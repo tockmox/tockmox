@@ -284,6 +284,13 @@ ingress:
 # Service (litellm.serviceMonitor.enabled in the AI layer, and a NetworkPolicy
 # path from Prometheus). With the switch on and the scrape missing,
 # TockmoxLiteLLMMetricsAbsent fires, so the gap is visible and not quiet.
+#
+# THE SCRAPE NEEDS A WAY IN. The gateway's /metrics requires a LiteLLM API key
+# by default (since LiteLLM v1.85.0), so a scrape with no credentials gets 401.
+# The target then exists and is down, no litellm_ series appear, and
+# TockmoxLiteLLMDown fires on a gateway that is healthy. Give the scrape a
+# bearer key, or use LiteLLM's dedicated metrics port (PROMETHEUS_METRICS_PORT,
+# LiteLLM v1.101.0 and later), which takes no key.
 # ---------------------------------------------------------------------------
 alertPack:
   prometheusTsdb:
