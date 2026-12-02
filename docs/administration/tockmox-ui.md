@@ -336,7 +336,9 @@ tockmoxUi:
     updateCheck:
       enabled: true
       feedUrl: https://<where the feed is published>/releases.json
-      publicKeys: ["<base64 Ed25519 public key>"]
+      # publicKeys: the chart pins the project's two feed keys (SECURITY.md,
+      # "Release feed keys"). Set it only for a feed you sign yourself; it
+      # replaces them.
 ```
 
 The feed is `{"schema": 1, "expires": <unix seconds>, "releases": [{"version",

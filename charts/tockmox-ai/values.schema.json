@@ -1719,6 +1719,28 @@
             "tockmoxRepo": {
               "type": "string",
               "description": "Optional. Unset, the Tockmox layers are the Applications whose source path is charts/tockmox-<layer>, whichever repository serves them. Set it to match on one repository URL."
+            },
+            "updateCheck": {
+              "type": "object",
+              "description": "The opt-in update check (docs/administration/tockmox-ui.md). Off unless enabled; the chart pins the release feed's two public keys (SECURITY.md).",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "feedUrl": {
+                  "type": "string",
+                  "pattern": "^(https://|file:///)"
+                },
+                "publicKeys": {
+                  "type": "array",
+                  "description": "Base64 of raw 32-byte Ed25519 public keys, current first. Setting it replaces the chart's two keys.",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9+/]{43}=$"
+                  }
+                }
+              }
             }
           }
         },

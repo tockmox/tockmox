@@ -115,6 +115,54 @@ repository at all is the honest bar, and it is not met yet: see
 If a published fingerprint ever changes without a signed announcement carrying
 the old key, treat it as a compromise and report it through the channel above.
 
+## Release feed keys
+
+The console's update check is off by default. When an operator turns it on, it
+reads `releases.json` and the detached `releases.json.sig` beside it, and
+believes them only if the signature verifies against a public key the chart
+pins and the feed has not expired. How a release writes and signs the feed is
+in [RELEASING.md](RELEASING.md) ("The release feed, from 0.9.0 onward").
+
+- **A dedicated key, not the tag key.** The feed is signed with an offline
+  Ed25519 key kept apart from the release signing key above, so neither can
+  stand in for the other.
+- **Two keys pinned from the start.** The **current** key signs the feed. The
+  **next** key is its pre-committed successor: generated at the same time, kept
+  offline, and pinned beside the current key from the first release that ships
+  them. Retiring the current key is then a matter of signing with the next one,
+  with no upgrade that every console must take first. When that happens, a new
+  next key is generated and pinned, and the change is announced in a signed
+  release.
+- **It expires.** Every signed feed carries an `expires` 45 days after it was
+  signed, and the console refuses an expired one, so an old feed replayed to a
+  console cannot hide a newer release.
+
+The two public keys, as `tockmoxUi.config.updateCheck.publicKeys` pins them in
+`charts/tockmox-ai/values.yaml` (base64 of the raw 32-byte key), current first:
+
+```
+current  XL1GYayvF9Cr+JkIkO0TDuuiJFsBRtiYdr5FM2F7/K0=   SHA256:0BLo0TN3t4ltxRD+oaz0KRIM6JaB6AjJLhVMWRU72DQ
+next     7FejW7F7Tuax8aodWDnlU9DvYtlqg+pbR3Ll2wSNYsI=   SHA256:rc98Q3+KI+GizAFypcmgZkpWDzN7fLv7fvhpVl+1WuU
+```
+
+The fingerprint is the SHA-256 of the raw key, base64 without padding. Check a
+key against it, and a downloaded feed against both keys (OpenSSL 3; on macOS
+set `OPENSSL` to a Homebrew OpenSSL 3):
+
+```bash
+printf '%s' '<key>' | base64 -d | openssl dgst -sha256 -binary | base64 | tr -d '='
+tools/release-feed.sh verify releases.json \
+  XL1GYayvF9Cr+JkIkO0TDuuiJFsBRtiYdr5FM2F7/K0= \
+  7FejW7F7Tuax8aodWDnlU9DvYtlqg+pbR3Ll2wSNYsI=
+```
+
+The keys are published here and in the chart default, the same two-file rule
+as the tag key, with the same limit: anyone who can rewrite one file can
+rewrite the other. If the pinned keys ever change outside a signed release that
+says so, treat it as a compromise and report it through the channel above.
+Pinning keys of your own in `publicKeys` replaces these two, which is what a
+site that signs its own feed does.
+
 ## Supported versions
 
 Pre-1.0. The current release line (`release-X.Y`) receives patch releases:
