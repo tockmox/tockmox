@@ -448,6 +448,23 @@ aiEgress:
     # that is NOT the shipped Garage (modelGateway.database.backup pointed at
     # your own object store). Without it, that backup path is blocked.
     extraEgress: []
+  # THE MODEL GATEWAY'S DEDICATED METRICS PORT, kept from every pod but
+  # Prometheus. 0 (the default) changes nothing.
+  #
+  # With litellm.metricsServer.enabled in the AI layer, the gateway serves
+  # metrics on a second port that takes no key. allow-prometheus-scrape admits
+  # Prometheus on it, but allow-intra-namespace (every pod in the namespace) and
+  # allow-from-traefik (the Traefik pod) admit every port too, and policies only
+  # add, so no new rule can close it. SET to the same port number as
+  # litellm.metricsServer.port, those two rules list port ranges that skip that
+  # one port (TCP below and above it, all of UDP) in place of "all ports".
+  #
+  # NOT YET PROVEN ON A CLUSTER: the ranges use `endPort`, which the cluster's
+  # NetworkPolicy controller must honour. A controller that ignores it would
+  # read the first range as the single port 1 and cut intra-namespace traffic.
+  # Proven by render only (tests/litellm-metrics-port/render.sh). SCTP in those
+  # two rules is not admitted once this is set. Allowed: 1024 to 65534.
+  gatewayMetricsPort: 0
 
 # ---------------------------------------------------------------------------
 # Diagnostic identity ... read-only, network-isolated, for automated agents.

@@ -305,6 +305,10 @@ alertPack:
     # that a site that renamed its namespace or release needs no template edit.
     namespaceRegex: "ai|tockmox-ai"
     serviceRegex: "litellm|tockmox-ai-litellm"
+    # The rules also match `<name>-metrics` for each name above: with the
+    # gateway's dedicated metrics port on (litellm.metricsServer.enabled in the AI
+    # layer) Prometheus scrapes the `-metrics` Service, and the `service` label
+    # carries its name. Do not add the suffix here.
     # Share of requests (0 to 1) failing over 5 minutes before the error alert.
     errorRatio: 0.05
     latency:

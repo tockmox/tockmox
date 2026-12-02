@@ -209,7 +209,7 @@ spec:
 {{- if $llOn }}
 {{- $nsRe := $ll.namespaceRegex | default "ai|tockmox-ai" }}
 {{- $svcRe := $ll.serviceRegex | default "litellm|tockmox-ai-litellm" }}
-{{- $sel := printf `namespace=~"%s", service=~"%s"` $nsRe $svcRe }}
+{{- $sel := printf `namespace=~"%s", service=~"(%s)(-metrics)?"` $nsRe $svcRe }}
     - name: tockmox.litellm
       interval: 30s
       rules:

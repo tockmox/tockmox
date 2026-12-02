@@ -1675,6 +1675,23 @@ costs you, with the reasoning in the documentation rather than here.
   do not. Until a scrape can authenticate, leave `alertPack.litellm.enabled` off,
   or `TockmoxLiteLLMDown` fires on a healthy gateway.
 
+- **The model gateway's metrics can be scraped on LiteLLM's dedicated port, which
+  takes no key.** The gateway's `/metrics` on the API port needs a LiteLLM key, so
+  a ServiceMonitor for it is always down. `litellm.metricsServer.enabled`
+  (`tockmox-ai`, off, port 4001) serves the same metrics from a separate listener
+  (LiteLLM v1.101.0 and later; the shipped image is past it): the subchart adds the
+  container port, `PROMETHEUS_METRICS_PORT`, a ClusterIP `<release>-litellm-metrics`
+  Service, and with `litellm.serviceMonitor.enabled` a ServiceMonitor that scrapes
+  that Service. The alert pack's selector now also matches `<name>-metrics`, so
+  `TockmoxLiteLLMDown` follows the scrape to its new Service. Because the port has
+  no key, `aiEgress.gatewayMetricsPort` (`tockmox-policy`, 0 by default, set it to
+  the same port) makes `allow-intra-namespace` and `allow-from-traefik` list port
+  ranges that skip it, so only Prometheus reaches it; this uses `endPort` and is
+  proven by render only, so with the value unset any pod in the AI namespace can
+  read the port. Every switch is off by default and the default render does not
+  change. A new gate, `tests/litellm-metrics-port/render.sh`, and a new alert test
+  cover it.
+
 ## [0.8.6] ... 2026-11-17
 
 A security release. It fixes two vulnerabilities, published as GitHub security

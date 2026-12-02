@@ -96,6 +96,12 @@
       "description": "Tockmox-owned block: aiEgress.",
       "x-tockmox-stability": "stable",
       "properties": {
+        "gatewayMetricsPort": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65534,
+          "description": "The model gateway's dedicated metrics port (litellm.metricsServer.port in the AI layer). When set, allow-intra-namespace and allow-from-traefik list port ranges that skip it, so only Prometheus reaches it. 0 changes nothing. Allowed: 1024 to 65534."
+        },
         "openWebui": {
           "type": "object",
           "additionalProperties": true,
