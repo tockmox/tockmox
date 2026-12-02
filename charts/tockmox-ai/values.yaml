@@ -1089,7 +1089,15 @@ contextAnalyzer:
 tockmoxUi:
   enabled: false
   image: ""
-  config: {}
+  # The UI's own config. The chart's one default here is the release feed's two
+  # public keys (SECURITY.md, "Release feed keys"): the current key first, then
+  # its pre-committed successor. The update check stays off until
+  # config.updateCheck.enabled; setting publicKeys replaces both keys.
+  config:
+    updateCheck:
+      publicKeys:
+        - XL1GYayvF9Cr+JkIkO0TDuuiJFsBRtiYdr5FM2F7/K0=   # current: signs the feed
+        - 7FejW7F7Tuax8aodWDnlU9DvYtlqg+pbR3Ll2wSNYsI=   # next: the pre-committed successor
   secrets:
     session: tockmox-ui-session          # key: secret
     oidcClient: tockmox-sso-tockmox-ui   # key: client-secret (when config.oidc.issuer is set)
