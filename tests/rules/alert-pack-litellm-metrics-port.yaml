@@ -1,0 +1,87 @@
+# The gateway alerts when it is scraped on its dedicated metrics port: the
+# ServiceMonitor then targets the `<name>-metrics` Service, so the `service`
+# label carries that name. TockmoxLiteLLMDown must still fire for it, and must
+# stay silent for a Service that only looks similar.
+#
+# DO NOT SET rule_files; tools/check-alert-rules.sh injects the rendered rules.
+# The group renders only with alertPack.litellm.enabled; ci/values-all-on.yaml
+# turns it on.
+#
+#   1  the metrics Service healthy              Down silent, MetricsAbsent silent
+#   2  the metrics Service failing, both name   Down fires (both conventions)
+#      conventions
+#   3  another Service whose name ends in       Down silent (the suffix is only
+#      -metrics is down                         accepted on the gateway's names)
+#   4  a Service that merely starts with the    Down silent (the match is anchored)
+#      gateway's name is down
+evaluation_interval: 1m
+
+tests:
+  # CASE 1: healthy, on the metrics Service. Silent.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="tockmox-ai", service="tockmox-ai-litellm-metrics", job="tockmox-ai-litellm-metrics", instance="192.0.2.5:4001"}'
+        values: '1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TockmoxLiteLLMDown
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: TockmoxLiteLLMMetricsAbsent
+        exp_alerts: []
+
+  # CASE 2: the scrape fails from minute 10, under the chart's own Service name
+  # and the shorter one. Silent at 11m, firing at 20m, for both.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="tockmox-ai", service="tockmox-ai-litellm-metrics", job="tockmox-ai-litellm-metrics", instance="192.0.2.5:4001"}'
+        values: '1x10 0x50'
+      - series: 'up{namespace="ai", service="litellm-metrics", job="litellm-metrics", instance="192.0.2.6:4001"}'
+        values: '1x10 0x50'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: TockmoxLiteLLMDown
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: TockmoxLiteLLMDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: tockmox-ai
+              service: tockmox-ai-litellm-metrics
+              job: tockmox-ai-litellm-metrics
+              instance: "192.0.2.5:4001"
+            exp_annotations: {"summary": "The model gateway cannot be scraped", "description": "Prometheus has failed to scrape the gateway's /metrics for 2 minutes or more. Chat and API traffic depend on it. Check `kubectl -n tockmox-ai get pods` and the gateway's log. If the gateway still answers chat requests, the scrape is what fails, not the gateway: its /metrics requires a LiteLLM API key by default (since LiteLLM v1.85.0), so a scrape with no credentials gets 401. The target's lastError on the Prometheus targets page says which. Give the scrape a bearer key, or point it at LiteLLM's dedicated metrics port (PROMETHEUS_METRICS_PORT, LiteLLM v1.101.0 and later), which takes no key."}
+          - exp_labels:
+              severity: critical
+              namespace: ai
+              service: litellm-metrics
+              job: litellm-metrics
+              instance: "192.0.2.6:4001"
+            exp_annotations: {"summary": "The model gateway cannot be scraped", "description": "Prometheus has failed to scrape the gateway's /metrics for 2 minutes or more. Chat and API traffic depend on it. Check `kubectl -n ai get pods` and the gateway's log. If the gateway still answers chat requests, the scrape is what fails, not the gateway: its /metrics requires a LiteLLM API key by default (since LiteLLM v1.85.0), so a scrape with no credentials gets 401. The target's lastError on the Prometheus targets page says which. Give the scrape a bearer key, or point it at LiteLLM's dedicated metrics port (PROMETHEUS_METRICS_PORT, LiteLLM v1.101.0 and later), which takes no key."}
+
+  # CASE 3: another Service's metrics endpoint is down in the same namespace; the
+  # gateway's is up. Down stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="tockmox-ai", service="tockmox-ai-litellm-metrics", job="tockmox-ai-litellm-metrics", instance="192.0.2.5:4001"}'
+        values: '1x60'
+      - series: 'up{namespace="tockmox-ai", service="tockmox-ai-open-webui-metrics", job="open-webui-metrics", instance="192.0.2.7:9090"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TockmoxLiteLLMDown
+        exp_alerts: []
+
+  # CASE 4: a Service whose name only starts with the gateway's is down; the
+  # gateway's is up. The match is anchored, so Down stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="tockmox-ai", service="tockmox-ai-litellm-metrics", job="tockmox-ai-litellm-metrics", instance="192.0.2.5:4001"}'
+        values: '1x60'
+      - series: 'up{namespace="tockmox-ai", service="tockmox-ai-litellm-metrics-proxy", job="litellm-metrics-proxy", instance="192.0.2.9:4001"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TockmoxLiteLLMDown
+        exp_alerts: []

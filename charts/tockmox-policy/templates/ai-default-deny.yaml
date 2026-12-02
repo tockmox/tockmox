@@ -48,6 +48,9 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.namespaces.ai }}
+      {{- if gt (int .Values.aiEgress.gatewayMetricsPort) 0 }}
+      {{- include "tockmox.aiMetricsPortRanges" . | nindent 6 }}
+      {{- end }}
 ---
 # Traefik -> Open WebUI, for `chat.<internalDomain>`. Scoped to the Traefik
 # pod, not its whole namespace.
@@ -75,6 +78,9 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: traefik
+      {{- if gt (int .Values.aiEgress.gatewayMetricsPort) 0 }}
+      {{- include "tockmox.aiMetricsPortRanges" . | nindent 6 }}
+      {{- end }}
 ---
 # Prometheus -> anything in this namespace that exposes /metrics. Mirrors the
 # allow-prometheus-scrape rule the other guarded namespaces carry.
@@ -193,4 +199,27 @@ spec:
         # Postgres itself, for the bootstrap and switchover paths.
         - protocol: TCP
           port: 5432
+{{- end }}
+
+{{/*
+Every port but the model gateway's dedicated metrics port, as NetworkPolicy
+port ranges, for the two rules above that otherwise admit all ports. Only
+included when aiEgress.gatewayMetricsPort is set, so by default nothing here
+renders. Prometheus keeps its own all-ports rule (allow-prometheus-scrape).
+*/}}
+{{- define "tockmox.aiMetricsPortRanges" -}}
+{{- $p := int .Values.aiEgress.gatewayMetricsPort -}}
+{{- if or (lt $p 1024) (gt $p 65534) }}
+{{- fail (printf "aiEgress.gatewayMetricsPort is %d: use a port from 1024 to 65534, or 0 to leave the metrics port as it is" $p) }}
+{{- end }}
+ports:
+  - protocol: TCP
+    port: 1
+    endPort: {{ sub $p 1 }}
+  - protocol: TCP
+    port: {{ add $p 1 }}
+    endPort: 65535
+  - protocol: UDP
+    port: 1
+    endPort: 65535
 {{- end }}

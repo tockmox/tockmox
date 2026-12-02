@@ -2128,3 +2128,32 @@ litellm:
   # port, and a NetworkPolicy cannot filter by path.
   serviceMonitor:
     enabled: false
+
+  # THE GATEWAY'S DEDICATED METRICS PORT. OFF.
+  #
+  # The gateway's /metrics on the API port wants a LiteLLM key (see
+  # serviceMonitor above), so a scrape of it with no credentials is always down.
+  # LiteLLM v1.101.0 and later can serve the same metrics from a separate
+  # listener (PROMETHEUS_METRICS_PORT) that takes no key. litellm-helm renders
+  # all of it from this block: the container port and the environment variable
+  # on the gateway, a ClusterIP Service named `<release>-litellm-metrics`, and,
+  # with serviceMonitor.enabled, a ServiceMonitor that scrapes that Service
+  # instead of the API port. The image tracks the subchart's appVersion, which
+  # is past v1.101.0.
+  #
+  # TO USE IT, set all of: metricsServer.enabled and serviceMonitor.enabled here,
+  # the `prometheus` callback in litellm.proxy_config.litellm_settings.callbacks,
+  # and alertPack.litellm.enabled in the observability layer (its selector reads
+  # the `-metrics` Service name too). Turning it on restarts the gateway pod.
+  #
+  # THE PORT HAS NO KEY, so who can reach it is a NetworkPolicy question.
+  # Prometheus always can. The AI namespace's allow-intra-namespace and
+  # allow-from-traefik rules admit every port, so with the policy layer at its
+  # defaults any pod in the namespace, and the Traefik pod, can also read it. To
+  # keep every pod but Prometheus off it, set aiEgress.gatewayMetricsPort in the
+  # policy layer to the same port number as below. That narrowing uses port
+  # ranges (endPort) and has been proven by render only, not on a cluster.
+  # Never route an Ingress to the `-metrics` Service.
+  metricsServer:
+    enabled: false
+    port: 4001
