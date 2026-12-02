@@ -1663,6 +1663,18 @@ costs you, with the reasoning in the documentation rather than here.
   an image, HTML or a note that reads like the opener's own in a body a human
   reads before approving. Nothing to change on upgrade.
 
+- **The gateway metrics comment and the LiteLLM alert text now say what a scrape
+  needs.** The comment above `litellm.serviceMonitor` (`tockmox-ai`) said the
+  gateway's `/metrics` is an enterprise feature and answers 404. It answers, and
+  since LiteLLM v1.85.0 it requires a LiteLLM API key by default, so a scrape
+  with no credentials gets 401 (observed on 1.110.4). The comment, the
+  `alertPack.litellm` comment and the descriptions of `TockmoxLiteLLMDown` and
+  `TockmoxLiteLLMMetricsAbsent` (`tockmox-observability`) now say so, and name the
+  two ways in: a bearer key on the scrape, or LiteLLM's dedicated metrics port.
+  The rendered alert descriptions change; the rule expressions and every default
+  do not. Until a scrape can authenticate, leave `alertPack.litellm.enabled` off,
+  or `TockmoxLiteLLMDown` fires on a healthy gateway.
+
 ## [0.8.6] ... 2026-11-17
 
 A security release. It fixes two vulnerabilities, published as GitHub security

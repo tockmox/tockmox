@@ -229,7 +229,14 @@ spec:
             description: >-
               Prometheus has failed to scrape the gateway's /metrics for 2
               minutes or more. Chat and API traffic depend on it. Check
-              `kubectl -n {{ `{{ $labels.namespace }}` }} get pods` and the gateway's log.
+              `kubectl -n {{ `{{ $labels.namespace }}` }} get pods` and the gateway's log. If the gateway still answers chat
+              requests, the scrape is what fails, not the gateway: its
+              /metrics requires a LiteLLM API key by default (since LiteLLM
+              v1.85.0), so a scrape with no credentials gets 401. The target's
+              lastError on the Prometheus targets page says which. Give the
+              scrape a bearer key, or point it at LiteLLM's dedicated metrics
+              port (PROMETHEUS_METRICS_PORT, LiteLLM v1.101.0 and later),
+              which takes no key.
         - alert: TockmoxLiteLLMMetricsAbsent
           # THE EXISTENCE ALARM FOR THIS GROUP. Either the gateway is gone, or
           # alertPack.litellm.enabled was switched on without the scrape that
@@ -250,7 +257,9 @@ spec:
               callback in litellm.proxy_config.litellm_settings.callbacks and
               scrape its Service (litellm.serviceMonitor.enabled, plus a
               NetworkPolicy path from Prometheus). If it is not deployed,
-              switch alertPack.litellm.enabled off.
+              switch alertPack.litellm.enabled off. If the target exists but is
+              down, the scrape is being refused: see TockmoxLiteLLMDown for the
+              key requirement on the gateway's /metrics.
         - alert: TockmoxLiteLLMHighErrorRate
           # The gateway has no failed-requests counter; failures are the non-2xx
           # status codes on the total-requests counter, per requested model. The

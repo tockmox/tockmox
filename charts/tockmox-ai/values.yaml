@@ -2113,8 +2113,18 @@ litellm:
     capabilities: { drop: ["ALL"] }
     readOnlyRootFilesystem: true
 
-  # /metrics on the LiteLLM proxy is an enterprise feature, so no
-  # ServiceMonitor is shipped: a scrape target that returns 404 reads as
-  # coverage on a dashboard and is not.
+  # The gateway's /metrics answers, but it wants a LiteLLM API key: since
+  # LiteLLM v1.85.0 `/metrics` requires one by default, so a scrape with no
+  # credentials gets 401 (observed on 1.110.4), not 404, and it is not an
+  # enterprise-only path. A ServiceMonitor from this switch sends no
+  # credentials, so the target stays down, no `litellm_` series appear and
+  # TockmoxLiteLLMDown fires on a healthy gateway. It stays off for that
+  # reason: a target that is always down reads as an outage, not as coverage.
+  # Before you turn it on, give the scrape a way in. Either a bearer key on the
+  # scrape, or LiteLLM's dedicated metrics port (PROMETHEUS_METRICS_PORT,
+  # LiteLLM v1.101.0 and later), which takes no key. Setting
+  # `require_auth_for_metrics_endpoint: false` under litellm_settings also
+  # works, but it leaves /metrics open to every client that can reach the API
+  # port, and a NetworkPolicy cannot filter by path.
   serviceMonitor:
     enabled: false
