@@ -225,9 +225,9 @@
     },
     {
       "name": "python",
-      "purl": "pkg:oci/python@sha256:63bb298d2b7b88f176f51b5189f54ce6535c997682ea70885d2132f5d473a8a5?tag=3.15-slim",
+      "purl": "pkg:oci/python@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e?tag=3.15-slim",
       "type": "container",
-      "version": "sha256:63bb298d2b7b88f176f51b5189f54ce6535c997682ea70885d2132f5d473a8a5"
+      "version": "sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e"
     },
     {
       "name": "quay.io/argoproj/argocli",
