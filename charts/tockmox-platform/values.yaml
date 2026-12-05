@@ -857,7 +857,7 @@ longhorn:
 # who do not.
 # ---------------------------------------------------------------------------
 garage:
-  image: dxflrs/garage:v2.5.0@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5
+  image: dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
   # ONE COPY, honestly. A single replica cannot satisfy a higher factor, and
   # claiming one would leave every write degraded while looking careful.
   replicationFactor: 1
@@ -1054,7 +1054,7 @@ garage:
     # configures the BackupTarget by another route. The Garage and the database
     # backup path are unaffected either way.
     wireLonghornBackupTarget: true
-    image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+    image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
 
   # ---------------------------------------------------------------------------
   # STATIC SITES SERVED FROM GARAGE: the web endpoint, and the list of
