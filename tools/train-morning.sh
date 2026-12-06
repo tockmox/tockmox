@@ -78,7 +78,7 @@
 #   GH_REPO          owner/repo on GitHub             default tockmox/tockmox
 #   REL_BRANCH       release-0.8
 #   TRAIN_BRANCH     train/0.8.2
-#   TAG              v0.8.2
+#   TAG              v0.8.2, or an rc: v0.8.2-rc1 (the Release is created with --prerelease)
 #   WITNESS_RUN      the lab stage's run name for this candidate (its record is <STAGE_REPORTS_DIR>/<run>.md)
 #   STAGE_REPORTS    a clone of the repo the lab stage lands its run records in (it is fetched, never written)
 #   STAGE_SUBMITTER  the stage's caller, as the record's commit names it (a "Submitted-by: ..." line)
@@ -122,7 +122,8 @@ FORBIDDEN=(
 )
 
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-TAG_RE='^v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$'
+# vX.Y.Z (a final) or vX.Y.Z-rcN (a release candidate, N from 1, published as a pre-release)
+TAG_RE='^v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*(-rc[1-9][0-9]*)?$'
 
 usage() { sed -n '7,10p' "$SELF" | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -160,7 +161,7 @@ load_spec() {
   printf '%s\n' "$WITNESS_RUN" | grep -E '^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$' >/dev/null \
     || stop "WITNESS_RUN '$WITNESS_RUN' is not a stage run name (lowercase letters, digits and dashes, at most 42)"
   [ -d "$STAGE_REPORTS/.git" ] || stop "STAGE_REPORTS $STAGE_REPORTS is not a git clone"
-  printf '%s\n' "$TAG" | grep -E "$TAG_RE" >/dev/null || stop "TAG '$TAG' is not vX.Y.Z (this script cuts finals; an rc is not a morning)"
+  printf '%s\n' "$TAG" | grep -E "$TAG_RE" >/dev/null || stop "TAG '$TAG' is not vX.Y.Z or vX.Y.Z-rcN"
   case "$TEMPLATE_PIN_PR" in ''|*[!0-9]*) stop "TEMPLATE_PIN_PR '$TEMPLATE_PIN_PR' is not a PR number" ;; esac
   for f in "$GATE_REPORT" "$RELEASE_NOTES"; do [ -s "$f" ] || stop "spec names a file that is missing or empty: $f"; done
   [ -z "$CHECK_ALL_RESULTS" ] || [ -s "$CHECK_ALL_RESULTS" ] || stop "spec names a file that is missing or empty: $CHECK_ALL_RESULTS"
@@ -585,6 +586,7 @@ publish() {
     return 0
   fi
   extra=""; [ -z "$ANNOUNCE" ] || extra=" --discussion-category $(q "$ANNOUNCE")"
+  case "$TAG" in *-rc*) extra="$extra --prerelease" ;; esac
   files=""; for a in "${ASSETS[@]}"; do files="$files $(q "$a")"; done
   write_images
   act "gh release create $TAG --repo $GH_REPO --title $(q "Tockmox $VER") --notes-file $(q "$RELEASE_NOTES") --verify-tag$extra$files"
@@ -853,8 +855,9 @@ EOS
   git -C "$tseed" add -A; st_commit "$tseed" "pin v0.8.1"
   git -C "$tseed" checkout -q -b pin
   printf 'spec:\n  sources:\n  - targetRevision: v0.8.2\n' > "$tseed/bootstrap/applications/a.yaml"
-  printf '# Site\n\nPinned to **v0.8.2**.\n' > "$tseed/README.md"
-  git -C "$tseed" add -A; st_commit "$tseed" "pin v0.8.2"
+  pin_tag="v0.8.2"; [ "$v" != rcok ] || pin_tag="v0.8.2-rc1"
+  printf '# Site\n\nPinned to **%s**.\n' "$pin_tag" > "$tseed/README.md"
+  git -C "$tseed" add -A; st_commit "$tseed" "pin $pin_tag"
   git init -q --bare "$d/template.git"; git -C "$d/template.git" symbolic-ref HEAD refs/heads/main
   git -C "$tseed" push -q "$d/template.git" refs/heads/main refs/heads/pin
   echo OPEN > "$d/pr-state"
@@ -884,8 +887,8 @@ EOS
   case "$v" in ciassets|cibadsum|cibadarch|cibadprov) echo 5 > "$d/ci-attach" ;; esac
   case "$v" in cibadsum) touch "$d/ci-badsum" ;; cibadarch) touch "$d/ci-badarch" ;; cibadprov) touch "$d/prov-bad" ;; tamper) touch "$d/tamper" ;; esac
   printf 'Release notes for the selftest.\n' > "$d/notes.md"
-  spec_tag="v0.8.2"   # badtag*: a TAG this script must refuse before anything else (it cuts finals only)
-  case "$v" in badtagrc) spec_tag="v0.8.2-rc1" ;; badtagnov) spec_tag="0.8.2" ;; badtagpart) spec_tag="v0.8" ;; esac
+  spec_tag="v0.8.2"   # badtag*: a TAG this script must refuse before anything else (vX.Y.Z or vX.Y.Z-rcN only)
+  case "$v" in rcok) spec_tag="v0.8.2-rc1" ;; badtagrc) spec_tag="v0.8.2-rc" ;; badtagrcword) spec_tag="v0.8.2-beta1" ;; badtagnov) spec_tag="0.8.2" ;; badtagpart) spec_tag="v0.8" ;; esac
   cat > "$d/spec" <<EOF
 REPO="$d/repo"
 GH_REPO="example/tockmox"
@@ -942,7 +945,8 @@ selftest_main() {
   export -f gh
 
   echo "selftest: refusals"
-  st_fixture badtagrc badtagrc;     st_run badtagrc;    st_probe "an rc tag is not a morning" badtagrc 1 "TAG 'v0.8.2-rc1' is not vX.Y.Z"
+  st_fixture badtagrc badtagrc;     st_run badtagrc;    st_probe "an rc tag without its number" badtagrc 1 "TAG 'v0.8.2-rc' is not vX.Y.Z"
+  st_fixture badtagrcword badtagrcword; st_run badtagrcword; st_probe "a pre-release word other than rc" badtagrcword 1 "TAG 'v0.8.2-beta1' is not vX.Y.Z"
   st_fixture badtagnov badtagnov;   st_run badtagnov;   st_probe "a tag without its leading v" badtagnov 1 "TAG '0.8.2' is not vX.Y.Z"
   st_fixture badtagpart badtagpart; st_run badtagpart;  st_probe "a tag with two parts" badtagpart 1 "TAG 'v0.8' is not vX.Y.Z"
   st_fixture witness witness;     st_run witness;     st_probe "witness head_sha differs from origin/train" witness 1 "witness mismatch"
@@ -975,7 +979,7 @@ selftest_main() {
   st_fixture cadirty cadirty;     st_run cadirty;     st_probe "check-all results from a dirty checkout" cadirty 1 "checkout was not clean"
   st_fixture capart capart;       st_run capart;      st_probe "check-all results of a --changed-from run" capart 1 "not a full run"
   st_fixture cawfnorun cawfnorun; st_run cawfnorun;   st_probe "a tree with check-all.yaml and no check-all run on the SHA" cawfnorun 1 "no check-all run on"
-  for n in badtagrc badtagnov badtagpart witness notready nooutcome whand wnorecord wedited wextra wsubmitter wnoblock wtwoblocks wrunname wverdict nonff forbidden tagexists wrongkey noimages canone caskip casha cadirty capart cawfnorun; do
+  for n in badtagrc badtagrcword badtagnov badtagpart witness notready nooutcome whand wnorecord wedited wextra wsubmitter wnoblock wtwoblocks wrunname wverdict nonff forbidden tagexists wrongkey noimages canone caskip casha cadirty capart cawfnorun; do
     st_assert "$n: nothing merged, pushed or signed" bash -c "[ ! -f $PT/$n/gh-calls ] && [ \"\$(cat $PT/$n/pr-state)\" = OPEN ] && [ ! -f $PT/$n/GATE-REPORT-v0.8.2.md.sig ]"
   done
 
@@ -989,6 +993,7 @@ selftest_main() {
   st_probe "it prints the fast-forward push" good 0 "would run: \$ git -C .*push origin $B:refs/heads/release-0.8"
   st_probe "it prints the signed tag" good 0 "would run: .*tag -s v0.8.2"
   st_probe "it prints the release with --verify-tag" good 0 "would run: \$ gh release create v0.8.2 .*--verify-tag"
+  st_assert "a final's Release is not marked a pre-release" bash -c "! grep 'gh release create v0.8.2 ' $PT/good/out | grep -q -e --prerelease"
   st_assert "origin/release-0.8 untouched" test "$(git -C "$PT/good/origin.git" rev-parse refs/heads/release-0.8)" = "$A"
   st_assert "no tag on origin" bash -c "! git -C $PT/good/origin.git rev-parse -q --verify refs/tags/v0.8.2 >/dev/null"
   st_assert "template PR not merged" test "$(cat "$PT/good/pr-state")" = OPEN
@@ -1017,6 +1022,13 @@ selftest_main() {
   st_assert "second run appended its own log line" test "$(wc -l < "$PT/good/train-log.txt")" -eq 2
   st_run good
   st_probe "report-only on a published Release verifies it for real (it only reads)" good 0 "PUBLISHED AND VERIFIED v0.8.2"
+
+  echo "selftest: an rc tag (vX.Y.Z-rcN) is cut through this script, as a pre-release"
+  st_fixture rcok rcok;           st_run rcok
+  st_probe "report-only accepts v0.8.2-rc1" rcok 0 "REPORT DONE: 9 actions would run"
+  st_probe "the re-pin PR is checked against the rc tag" rcok 0 "PR head pins v0.8.2-rc1"
+  st_probe "it prints the signed rc tag" rcok 0 "would run: .*tag -s v0.8.2-rc1 "
+  st_probe "the rc Release is a pre-release" rcok 0 "would run: \$ gh release create v0.8.2-rc1 .*--prerelease"
 
   echo "selftest: after publish, an archive that is not what was built stops the run before DONE"
   st_fixture tamper tamper
