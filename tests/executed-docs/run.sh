@@ -157,9 +157,11 @@ fi
 
 # ------------------------------------------------------- expected outcomes
 #
-# A run is green only if every path that ran left a PASS receipt, or a non-PASS
+# A run is green only if every path that ran left a PASS receipt. A non-PASS
 # outcome that tests/executed-docs/expected-outcomes.txt allows for that path,
-# with a reason. The receipt's CONTENT decides, never its presence and never
+# with a reason, is named as declared but still makes the run read BLOCKED
+# (status 4): the top level is the worst outcome of its parts.
+# The receipt's CONTENT decides, never its presence and never
 # the path's exit status: a path that says `path_outcome BLOCKED ...; exit 0`
 # used to leave the job green with "paths failed: 0".
 #
@@ -835,7 +837,7 @@ done
     done
   fi
   echo "  paths passed   : ${PASSED}  (a PASS receipt and exit status 0)"
-  echo "  paths blocked, as declared : ${DECLARED_N}  (allowed by expected-outcomes.txt; NOT covered, they proved nothing)"
+  echo "  paths blocked, as declared : ${DECLARED_N}  (allowed by expected-outcomes.txt; NOT covered, they proved nothing; status 4, BLOCKED)"
   if [ -n "$declared_names" ]; then printf '%s\n' "$declared_names" | sed '1{/^$/d;}'; fi
   echo "  paths blocked, NOT declared: ${BLOCKED_BAD}  (fails the run, status 4)"
   echo "  paths with INFRA_ERROR     : ${INFRA_BAD}  (fails the run, status 5; never declarable)"
@@ -853,7 +855,7 @@ done
   echo "================================================================"
   echo ""
   echo "Coverage is NOT what this summary reports. It reports what ran."
-  echo "A path blocked 'as declared' is allowed to leave the run green and is NOT covered:"
+  echo "A path blocked 'as declared' is NOT covered and the run reads BLOCKED (status 4):"
   echo "it examined nothing. Its row in expected-outcomes.txt says why."
   echo "For what is covered and what is knowingly not, read"
   echo "  tests/executed-docs/INVENTORY.md"
@@ -923,6 +925,18 @@ if [ "$BLOCKED_BAD" -gt 0 ]; then
     echo "${BLOCKED_BAD} path(s) ended BLOCKED or SKIPPED, and expected-outcomes.txt allows that for none of them in this run:${blocked_names}"
     echo ""
     echo "Fix what blocked it, or add a row with its condition and a reason. A row is a reviewed decision."
+  } | tee -a "$REPORT"
+  exit 4
+fi
+# A declared BLOCKED or SKIPPED is an allowed reason, not a pass: the path examined nothing. A full run that
+# holds one reads BLOCKED at the top (status 4), the worst outcome of its parts, never PASS. The summary and
+# expected-outcomes.txt still say which paths and why, so the red is explained rather than hidden.
+if [ "$DECLARED_N" -gt 0 ]; then
+  {
+    echo ""
+    echo "BLOCKED: THIS RUN CANNOT REPORT PASS."
+    echo ""
+    echo "${DECLARED_N} path(s) were blocked or skipped, as declared in expected-outcomes.txt. A declared reason explains a block; it does not make the path pass:${declared_names}"
   } | tee -a "$REPORT"
   exit 4
 fi
