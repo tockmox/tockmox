@@ -117,9 +117,9 @@
     },
     {
       "name": "ghcr.io/goauthentik/server",
-      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.8.6",
+      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.8.7",
       "type": "container",
-      "version": "2026.8.6"
+      "version": "2026.8.7"
     },
     {
       "name": "ghcr.io/jkroepke/access-log-exporter",
@@ -159,15 +159,15 @@
     },
     {
       "name": "quay.io/argoproj/argocli",
-      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.6",
+      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/argoproj/workflow-controller",
-      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.6",
+      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/jetstack/cert-manager-cainjector",
@@ -261,9 +261,9 @@
     },
     {
       "name": "registry.k8s.io/sig-storage/snapshot-controller",
-      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.0",
+      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.1",
       "type": "container",
-      "version": "v8.7.0"
+      "version": "v8.7.1"
     },
     {
       "description": "Helm chart dependency of tockmox-ai",
@@ -289,9 +289,9 @@
     {
       "description": "Helm chart dependency of tockmox-devops",
       "name": "argo-workflows",
-      "purl": "pkg:generic/helm/argo-workflows@2.0.18",
+      "purl": "pkg:generic/helm/argo-workflows@2.0.19",
       "type": "application",
-      "version": "2.0.18"
+      "version": "2.0.19"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
@@ -310,16 +310,16 @@
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-smartctl-exporter",
-      "purl": "pkg:generic/helm/prometheus-smartctl-exporter@0.19.2",
+      "purl": "pkg:generic/helm/prometheus-smartctl-exporter@0.19.3",
       "type": "application",
-      "version": "0.19.2"
+      "version": "0.19.3"
     },
     {
       "description": "Helm chart dependency of tockmox-identity",
       "name": "authentik",
-      "purl": "pkg:generic/helm/authentik@2026.8.6",
+      "purl": "pkg:generic/helm/authentik@2026.8.7",
       "type": "application",
-      "version": "2026.8.6"
+      "version": "2026.8.7"
     },
     {
       "description": "Helm chart dependency of tockmox-observability",
@@ -394,9 +394,9 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "snapshot-controller",
-      "purl": "pkg:generic/helm/snapshot-controller@5.4.0",
+      "purl": "pkg:generic/helm/snapshot-controller@5.4.1",
       "type": "application",
-      "version": "5.4.0"
+      "version": "5.4.1"
     }
   ],
   "metadata": {
