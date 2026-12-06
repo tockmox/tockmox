@@ -1033,7 +1033,9 @@
           "description": "Level for a created namespace with no entry in enforce. Empty renders none."
         }
       },
-      "x-tockmox-stability": "stable"
+      "x-tockmox-stability": "provisional",
+      "x-tockmox-stability-ruled": "2026-11-24",
+      "x-tockmox-stability-rerule": "0.10.0"
     },
     "grafanaDatabase": {
       "description": "Not this layer's key. Owned by the observability layer. Accepted and ignored here because one values file is passed to every layer; see docs/administration/values-contract.md."
