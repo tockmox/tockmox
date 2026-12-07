@@ -1,12 +1,12 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.8.6
+  version: 0.8.7
 - name: open-webui
   repository: https://helm.openwebui.com
   version: 17.0.0
 - name: litellm-helm
   repository: oci://ghcr.io/berriai
   version: 1.105.1
-digest: sha256:e0a9fca3eb9a6384c42efff2b1695d449bc29e7c053a7fe8b39644472caf56d9
-generated: "2026-11-16T14:39:44.55270226-06:00"
+digest: sha256:06617b72fcf63061cf466f8e311edc7a9ea8b0210d7b15855bad7eebf0a3df64
+generated: "2026-12-07T17:01:45.049207-06:00"

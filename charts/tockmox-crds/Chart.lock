@@ -1,9 +1,9 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.8.6
+  version: 0.8.7
 - name: prometheus-operator-crds
   repository: https://prometheus-community.github.io/helm-charts
   version: 32.0.2
-digest: sha256:a8a79a4bcaa7e581cb206ec505bf26bd72d5f5fc9fc9286baf4a4a5b5a4ec4eb
-generated: "2026-11-16T14:39:51.058115494-06:00"
+digest: sha256:b8421c2f70ea0248b5de1a80d6adb2953772d686c52a526af611bb22995a0def
+generated: "2026-12-07T17:02:01.619071-06:00"

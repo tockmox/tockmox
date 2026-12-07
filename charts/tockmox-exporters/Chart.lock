@@ -1,7 +1,7 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.8.6
+  version: 0.8.7
 - name: prometheus-blackbox-exporter
   repository: https://prometheus-community.github.io/helm-charts
   version: 11.20.2
@@ -11,5 +11,5 @@ dependencies:
 - name: prometheus-smartctl-exporter
   repository: https://prometheus-community.github.io/helm-charts
   version: 0.19.3
-digest: sha256:f0c20db62724fb86d8d6fc6dafd3d51e797e9b8447c5bc418dc1bfda9f404ad5
-generated: "2026-12-05T02:24:16.380041769Z"
+digest: sha256:dc4d4e9a7c49d4a422f304340768d36440bebdd08baba5e79758954ed88b267f
+generated: "2026-12-07T17:02:30.271252-06:00"

@@ -1,9 +1,9 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.8.6
+  version: 0.8.7
 - name: argo-workflows
   repository: https://argoproj.github.io/argo-helm
   version: 2.0.19
-digest: sha256:1a0d9806df6eabf85c25563241d8b8cc6a536ee437f73ed5c2d836f1e4199f97
-generated: "2026-12-05T02:24:09.831420465Z"
+digest: sha256:aaef4116ac37cc2fa6586044e4a809b83e6b852bbfd0cd21b3cf3841465cc47b
+generated: "2026-12-07T17:02:14.893142-06:00"
