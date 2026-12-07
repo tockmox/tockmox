@@ -144,11 +144,14 @@ that never adopted the model cannot count as green.
 
 `run.sh` also reads what each receipt says, never only that one exists, and never
 the path's exit status. A run is green only if every path that ran left a `PASS`
-receipt, or a `BLOCKED` or `SKIPPED` one that `expected-outcomes.txt` allows for
-that path under a stated condition, with a reason. An allowed one is listed in
-the summary as "blocked, as declared": it proved nothing and is not coverage. Any
-other non-`PASS` fails the run: `BLOCKED` not allowed exits 4, `INFRA_ERROR`
-(which can never be allowed) exits 5, `PRODUCT_FAIL` and `ABORTED` exit 1. The
+receipt. A `BLOCKED` or `SKIPPED` one that `expected-outcomes.txt` allows for that
+path under a stated condition, with a reason, is listed in the summary as
+"blocked, as declared": it proved nothing and is not coverage, so the run still
+exits 4 (BLOCKED), the worst outcome of its parts, never 0. A declared reason
+explains a block; it does not turn it into a pass. Any other non-`PASS` fails the
+run too: `BLOCKED` not allowed exits 4, `INFRA_ERROR` (which can never be
+allowed) exits 5, `PRODUCT_FAIL` and `ABORTED` exit 1, and the lowest-numbered of
+those wins over a declared block. The
 list is read only by a run with no path selectors; a run that names its paths, as
 the p09 lane does, decided to run them, so anything but `PASS` fails it. A row
 that no path used in a full run is reported as stale.

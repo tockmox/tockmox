@@ -2,10 +2,10 @@
 #
 # The outcomes a FULL run of run.sh (no path selectors) may end in without failing, other than PASS.
 #
-# run.sh reads each path's outcome receipt. PASS passes. A BLOCKED or SKIPPED outcome keeps the run green only
-# when a row below allows it for that path under that condition, and then it is reported as "blocked, as
-# declared", with the reason below: it proved nothing, and it is not coverage (INVENTORY.md is the list of
-# what is covered). Any other BLOCKED or SKIPPED fails the run with status 4. INFRA_ERROR fails it with
+# run.sh reads each path's outcome receipt. PASS passes. A BLOCKED or SKIPPED outcome that a row below allows
+# for that path under that condition is reported as "blocked, as declared", with the reason below: it proved
+# nothing, and it is not coverage (INVENTORY.md is the list of what is covered), so the run still reads
+# BLOCKED (status 4), never PASS. Any other BLOCKED or SKIPPED is booked as not declared, also status 4. INFRA_ERROR fails it with
 # status 5, PRODUCT_FAIL and ABORTED with status 1, and none of those three can be declared: a row naming
 # one is refused when run.sh starts.
 #
