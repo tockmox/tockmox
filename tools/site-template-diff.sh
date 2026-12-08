@@ -57,7 +57,7 @@ bash install/tockmox-install.sh --config "$work/cfg.yaml" --no-cluster > "$work/
 python3 - "$TPL" "$work/site" tools/site-template-divergences.txt <<'PY'
 import os, sys, yaml
 tpl, gen, rec = sys.argv[1:4]
-allowed = {"only-template": set(), "only-generated": set(), "prose": set()}
+allowed = {"only-template": set(), "only-generated": set(), "prose": set(), "gitignore": set()}
 for line in open(rec):
     line = line.strip()
     if line and not line.startswith("#"):
@@ -110,7 +110,7 @@ for p in sorted(T & G):
         for line in diff(a, b): problems.append(f"{p}: {line}")
     elif os.path.basename(p) == ".gitignore":
         pats = lambda f: {l.strip() for l in open(f) if l.strip() and not l.lstrip().startswith("#")}
-        missing = sorted(pats(os.path.join(gen, p)) - pats(os.path.join(tpl, p)))
+        missing = sorted(pats(os.path.join(gen, p)) - pats(os.path.join(tpl, p)) - allowed["gitignore"])
         for m in missing: problems.append(f"{p}: the installer ignores {m!r} and the template does not")
     else:
         if open(os.path.join(gen, p), "rb").read() != open(os.path.join(tpl, p), "rb").read():
