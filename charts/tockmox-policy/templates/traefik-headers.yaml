@@ -10,14 +10,7 @@
 #   Ingress anno:  traefik.ingress.kubernetes.io/router.middlewares: {{ .Values.namespaces.traefik }}-secure-headers@kubernetescrd
 #     (an Ingress in any namespace: the provider-qualified name reaches across namespaces)
 #   IngressRoute:  spec.routes[].middlewares: [{name: secure-headers}]
-#     (an IngressRoute in {{ .Values.namespaces.traefik }} only)
-# An IngressRoute in any other namespace cannot attach this Middleware. With
-# providers.kubernetesCRD.allowCrossNamespace off (the upstream default, and what
-# the platform chart leaves it at), Traefik refuses a Middleware from another
-# namespace and every `@kubernetescrd` reference, and answers the route 404. Give
-# such a route a Middleware of its own in its namespace with the spec below, as the
-# platform layer's dashboard route does. tools/check-forward-auth.sh (F7) fails a
-# render with an IngressRoute that reaches across namespaces.
+#     (an IngressRoute in {{ .Values.namespaces.traefik }} only, by local name)
 #
 # Context: these are internal-only services (*.int.example.com, LAN + Tailscale,
 # your internal CA TLS, most behind Authentik OIDC), so this is hardening polish, not an
