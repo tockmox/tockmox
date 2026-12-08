@@ -18,6 +18,8 @@
 #   pin <path>              a YAML file whose only allowed difference is
 #                           repoURL: PLACEHOLDER_SITE_REPO_URL (the template has no
 #                           real repository to name)
+#   gitignore <pattern>     a .gitignore pattern the installer writes and the template
+#                           deliberately does not carry
 
 # The template's own CI and licence. A generated site is the operator's repo,
 # with the operator's CI and licence.
@@ -34,3 +36,11 @@ only-generated secrets/.gitkeep
 # Hand-written for a reader who arrived from GitHub, not from the installer.
 prose README.md
 prose apps/README.md
+
+# Ignore patterns the installer writes into a generated site's .gitignore.
+# The template is a public starting point with no generated backups and no
+# cluster key material, so it has nothing for these patterns to hide; a
+# generated site does, and keeps them so a backup manifest or a sealed-secrets
+# key is never committed by accident.
+gitignore *.backup.yaml
+gitignore *sealed-secrets-key*
