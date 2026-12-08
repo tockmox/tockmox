@@ -93,9 +93,9 @@ save_counters() {
   {
     printf 'RAN=%s\nFAILED=%s\nSKIPPED=%s\nUNCONVERTED=%s\n' "$RAN" "$FAILED" "$SKIPPED" "$UNCONVERTED"
     printf 'ABSENT_NAMES=%q\nunconverted_names=%q\n' "$ABSENT_NAMES" "$unconverted_names"
-    printf 'PASSED=%s\nDECLARED_N=%s\nBLOCKED_BAD=%s\nINFRA_BAD=%s\n' "$PASSED" "$DECLARED_N" "$BLOCKED_BAD" "$INFRA_BAD"
-    printf 'declared_names=%q\nblocked_names=%q\ninfra_names=%q\nfailed_names=%q\nEO_USED=%q\n' \
-      "$declared_names" "$blocked_names" "$infra_names" "$failed_names" "$EO_USED"
+    printf 'PASSED=%s\nDECLARED_N=%s\nBLOCKED_BAD=%s\nINFRA_BAD=%s\nKNOWN_GAP_N=%s\n' "$PASSED" "$DECLARED_N" "$BLOCKED_BAD" "$INFRA_BAD" "$KNOWN_GAP_N"
+    printf 'declared_names=%q\nblocked_names=%q\ninfra_names=%q\nfailed_names=%q\nknown_gap_names=%q\nEO_USED=%q\n' \
+      "$declared_names" "$blocked_names" "$infra_names" "$failed_names" "$known_gap_names" "$EO_USED"
   } > "${RESUME}/counters"
 }
 yield_run() {
@@ -176,6 +176,12 @@ EO_FILE="${TOCKMOX_EXPECTED_OUTCOMES:-${HERE}/expected-outcomes.txt}"
 EO_PATH=(); EO_OUT=(); EO_WHEN=(); EO_WHY=()
 FULL_RUN=0
 [ $# -eq 0 ] && FULL_RUN=1
+# THE NIGHTLY. GitHub sets GITHUB_EVENT_NAME on every step, so the scheduled run is the one whose event is
+# `schedule`. Only there does a declared block whose row's condition holds (always, or unset:/nofile: that hold on
+# this run) become a known gap (judge_path) rather than a red-status block; a manual run, a push and the lane all
+# keep the block. The workflow needs no change for this.
+NIGHTLY=0
+[ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "$FULL_RUN" = 1 ] && NIGHTLY=1
 eo_trim() { # TEXT ... TEXT without leading and trailing blanks
   local t="$1"
   t="${t#"${t%%[![:space:]]*}"}"
@@ -631,8 +637,8 @@ RAN=0
 PASSED=0
 UNCONVERTED=0
 unconverted_names=""
-DECLARED_N=0; BLOCKED_BAD=0; INFRA_BAD=0
-declared_names=""; blocked_names=""; infra_names=""; failed_names=""
+DECLARED_N=0; BLOCKED_BAD=0; INFRA_BAD=0; KNOWN_GAP_N=0
+declared_names=""; blocked_names=""; infra_names=""; failed_names=""; known_gap_names=""
 EO_USED=""
 if [ -n "$RESUME" ] && [ -s "${RESUME}/counters" ]; then
   # shellcheck disable=SC1090
@@ -693,11 +699,21 @@ judge_path() {
       if eo_lookup "$n" "$o"; then
         case "${o}:${code}" in
           BLOCKED:0|BLOCKED:3|SKIPPED:0|SKIPPED:2)
-            DECLARED_N=$((DECLARED_N + 1))
             case " ${EO_USED} " in *" ${EO_HIT} "*) : ;; *) EO_USED="${EO_USED}${EO_USED:+ }${EO_HIT}" ;; esac
-            declared_names="${declared_names}
+            if [ "$NIGHTLY" = 1 ]; then
+              # A known gap: the row's condition holds on this scheduled run, so the path is blocked here and the nightly
+              # reports it by name and reason without letting it make the nightly read BLOCKED. Rows whose condition
+              # does not hold were not matched by eo_lookup, so they are not booked here at all.
+              KNOWN_GAP_N=$((KNOWN_GAP_N + 1))
+              known_gap_names="${known_gap_names}
   - ${n}  ${o}: ${EO_WHY[$EO_HIT]}  (the path said: ${why:-no reason})"
-            echo "${o} ${n}, as declared in expected-outcomes.txt: ${EO_WHY[$EO_HIT]}" | tee -a "$REPORT" ;;
+              echo "${o} ${n}, a known gap on the nightly (declared in expected-outcomes.txt): ${EO_WHY[$EO_HIT]}" | tee -a "$REPORT"
+            else
+              DECLARED_N=$((DECLARED_N + 1))
+              declared_names="${declared_names}
+  - ${n}  ${o}: ${EO_WHY[$EO_HIT]}  (the path said: ${why:-no reason})"
+              echo "${o} ${n}, as declared in expected-outcomes.txt: ${EO_WHY[$EO_HIT]}" | tee -a "$REPORT"
+            fi ;;
           *)
             FAILED=$((FAILED + 1)); failed_names="${failed_names}
   - ${n}  (declared ${o}, but exited ${code})"
@@ -839,6 +855,10 @@ done
   echo "  paths passed   : ${PASSED}  (a PASS receipt and exit status 0)"
   echo "  paths blocked, as declared : ${DECLARED_N}  (allowed by expected-outcomes.txt; NOT covered, they proved nothing; status 4, BLOCKED)"
   if [ -n "$declared_names" ]; then printf '%s\n' "$declared_names" | sed '1{/^$/d;}'; fi
+  if [ "$KNOWN_GAP_N" -gt 0 ]; then
+    echo "  known gaps, nightly only: ${KNOWN_GAP_N}  (declared in expected-outcomes.txt with its condition holding on this run; NOT covered; NOT counted in the status of this run. A manual or lane run of all still reads BLOCKED)"
+    printf '%s\n' "$known_gap_names" | sed '1{/^$/d;}'
+  fi
   echo "  paths blocked, NOT declared: ${BLOCKED_BAD}  (fails the run, status 4)"
   echo "  paths with INFRA_ERROR     : ${INFRA_BAD}  (fails the run, status 5; never declarable)"
   if [ "$FULL_RUN" = 1 ]; then

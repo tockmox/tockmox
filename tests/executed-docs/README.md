@@ -156,6 +156,15 @@ list is read only by a run with no path selectors; a run that names its paths, a
 the p09 lane does, decided to run them, so anything but `PASS` fails it. A row
 that no path used in a full run is reported as stale.
 
+The nightly is the one exception to the exit-4 rule. A scheduled run
+(`GITHUB_EVENT_NAME=schedule`) lists a declared block whose row's condition holds
+on that run (`always`, or an `unset:` or `nofile:` condition that is true there)
+as a "known gap", with its reason, under its own heading, and leaves it out of
+the exit status. A row whose condition does not hold is not declared at all, and
+counts as NOT declared (exit 4). A manual run (`workflow_dispatch`), a push, and a
+run that names its paths keep every block as exit 4. A known gap is not coverage;
+`INVENTORY.md` is still the list of what is covered.
+
 ## Layout
 
 ```
