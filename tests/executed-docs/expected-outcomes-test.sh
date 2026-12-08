@@ -165,9 +165,10 @@ P91 | BLOCKED | always | fixture: a row that never matches because P91 passes"
   runit "P09 | BLOCKED | always | fixture: declared for a full run"
   expect "${tag}... and with no selectors it is the declared case, which reads BLOCKED (4)" 4 "as declared"
 
-  # THE NIGHTLY (GITHUB_EVENT_NAME=schedule). An always-declared block is a KNOWN GAP: printed under its own heading
-  # with its reason, and left out of the exit status. A conditional row still counts, a run that names its paths is
-  # still the lane, and every other event (a manual run, a push) keeps the block. Nothing here is coverage.
+  # THE NIGHTLY (GITHUB_EVENT_NAME=schedule). A declared block is a KNOWN GAP when its row's condition holds on this
+  # scheduled run (always, or a condition that holds): printed under its own heading with its reason, and left out of
+  # the exit status. A row whose condition does not hold is not declared at all, a run that names its paths is still
+  # the lane, and every other event (a manual run, a push) keeps the block. Nothing here is coverage.
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'
   EVT=schedule; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=
   expect "${tag}nightly: an always-declared BLOCKED is a known gap: exit 0, not a block" 0 "known gaps, nightly only: 1"
@@ -182,12 +183,19 @@ P91 | BLOCKED | always | fixture: a row that never matches because P91 passes"
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 'path_outcome BLOCKED "inputs missing"; exit 0'
   EVT=schedule; runit "P91 | BLOCKED | always | fixture: no inputs on this runner
 P92 | BLOCKED | unset:FXVAR_NOT_SET | fixture: a conditional block"; EVT=
-  expect "${tag}nightly: a CONDITIONAL declared BLOCKED still counts: exit 4, the always one is a known gap beside it" 4 "paths blocked, as declared : 1"
-  say "known gaps, nightly only: 1" && ok "${tag}... and the always-declared one is still listed as a known gap" || bad "${tag}known gap beside conditional" "$(tail_of)"
+  expect "${tag}nightly: an always and a CONDITIONAL declared BLOCKED that both hold are known gaps: exit 0, neither counted" 0 "known gaps, nightly only: 2"
+  say "fixture: a conditional block" && ok "${tag}... the conditional one is named in the known-gaps line with its reason" || bad "${tag}conditional known gap reason" "$(tail_of)"
+  say "paths blocked, as declared : 0" && ok "${tag}... and nothing is counted as declared" || bad "${tag}nothing declared on the nightly" "$(tail_of)"
 
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'
   EVT=schedule; runit "P91 | BLOCKED | unset:FXVAR_NOT_SET | fixture: a conditional block"; EVT=
-  expect "${tag}nightly: a conditional declared BLOCKED that holds still reads BLOCKED: exit 4, not a known gap" 4 "as declared"
+  expect "${tag}nightly: a conditional declared BLOCKED whose condition holds is a known gap: exit 0, named" 0 "known gaps, nightly only: 1"
+  say "fixture: a conditional block" && ok "${tag}... with the row's reason" || bad "${tag}conditional known gap reason (single)" "$(tail_of)"
+
+  clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'
+  EVT=schedule; runit "P91 | BLOCKED | unset:FXVAR_SET | fixture: only when the variable is unset"; EVT=
+  expect "${tag}nightly: a conditional declared BLOCKED whose condition does NOT hold (the variable is set): not declared, exit 4" 4 "paths blocked, NOT declared: 1"
+  if say "known gaps, nightly only"; then bad "${tag}a row whose condition does not hold is not a known gap" "$(tail_of)"; else ok "${tag}... and it is not listed as a known gap"; fi
 
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 1'
   EVT=schedule; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=
@@ -372,7 +380,9 @@ exit 0'
 mutcase "a declared BLOCKED no longer makes the run read BLOCKED (the old green)" \
   'if [ "$DECLARED_N" -gt 0 ]; then' 'if false; then'
 mutcase "a nightly known gap is booked as a block again (the nightly's old exit 4)" \
-  '            if [ "$NIGHTLY" = 1 ] && [ "${EO_WHEN[$EO_HIT]}" = always ]; then' '            if false; then'
+  '            if [ "$NIGHTLY" = 1 ]; then' '            if false; then'
+mutcase "the nightly known gap is limited to always rows again (a conditional block that holds reads BLOCKED)" \
+  '            if [ "$NIGHTLY" = 1 ]; then' '            if [ "$NIGHTLY" = 1 ] && [ "${EO_WHEN[$EO_HIT]}" = always ]; then'
 mutcase "every run is treated as the nightly, so a manual run's block becomes a known gap" \
   '[ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "$FULL_RUN" = 1 ] && NIGHTLY=1' 'NIGHTLY=1'
 mut "$RUN_SH" "${ED}/run.sh" "" "" 2>/dev/null || cp "$RUN_SH" "${ED}/run.sh"
