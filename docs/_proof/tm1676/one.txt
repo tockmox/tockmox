@@ -1,0 +1,1 @@
+Proof file one. Inline content, no local staging.
