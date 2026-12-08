@@ -78,6 +78,38 @@ tests:
               description: Job tockmox-ai/tockmox-restore-drill-29859000 failed to complete. Removing failed job after investigation should clear this alert on cluster .
               runbook_url: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed
 
+  # CASE 4: CronJob-owned Jobs are left to the per-job alerts. A failed backup
+  # Job and a stale retained failed one (both owned by a CronJob) fire nothing
+  # here; a failed Job with no CronJob owner still fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_job_failed{job="kube-state-metrics", namespace="forge", job_name="forgejo-backup-29929155", condition="true"}'
+        values: '1x120'
+      - series: 'kube_job_owner{job="kube-state-metrics", namespace="forge", job_name="forgejo-backup-29929155", owner_kind="CronJob", owner_name="forgejo-backup"}'
+        values: '1x120'
+      - series: 'kube_job_failed{job="kube-state-metrics", namespace="forge", job_name="forgejo-backup-29930000", condition="true"}'
+        values: '1x120'
+      - series: 'kube_job_owner{job="kube-state-metrics", namespace="forge", job_name="forgejo-backup-29930000", owner_kind="CronJob", owner_name="forgejo-backup"}'
+        values: '1x120'
+      - series: 'kube_job_failed{job="kube-state-metrics", namespace="forge", job_name="one-off-migrate", condition="true"}'
+        values: '1x120'
+      - series: 'kube_job_owner{job="kube-state-metrics", namespace="forge", job_name="one-off-migrate", owner_kind="Pod", owner_name="x"}'
+        values: '1x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: KubeJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: kube-state-metrics
+              namespace: forge
+              job_name: one-off-migrate
+              condition: "true"
+            exp_annotations:
+              summary: Job failed to complete.
+              description: Job forge/one-off-migrate failed to complete. Removing failed job after investigation should clear this alert on cluster .
+              runbook_url: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubejobfailed
+
   # CASE 3: a failed check Job and a failed drill Job side by side, in the
   # same namespace, fire exactly one alert: the drill's.
   - interval: 1m
