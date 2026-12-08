@@ -78,11 +78,15 @@ spec:
             description: Job {{ "{{ $labels.namespace }}" }}/{{ "{{ $labels.job_name }}" }} failed to complete. Removing failed job after investigation should clear this alert on cluster {{ "{{ $labels.cluster }}" }}.
             runbook_url: {{ $runbook }}/kubernetes/kubejobfailed
             summary: Job failed to complete.
-          # Upstream's expression plus the one exclusion. The console-key
+          # Jobs owned by a CronJob are left out too: a CronJob's runs are
+          # covered by per-job alerts (for example CronJobLatestRunFailed), and
+          # a retained failed run would otherwise fire here until pruned, beside
+          # a latest run that passed. Only Jobs with no CronJob owner remain.
+          # Upstream's expression plus the exclusions. The console-key
           # check's failed Jobs are read by TockmoxConsoleKeyRejected
           # (charts/tockmox-ai), which says what happened and clears on the
           # next pass; a copy of this alert per failed Job said nothing more.
-          expr: kube_job_failed{job={{ $ksmJob | quote }}, namespace{{ $nsOp }}{{ $nsTarget | quote }}, job_name!~"tockmox-console-key-check-.*"} > 0
+          expr: kube_job_failed{job={{ $ksmJob | quote }}, namespace{{ $nsOp }}{{ $nsTarget | quote }}, job_name!~"tockmox-console-key-check-.*"} > 0 unless on (namespace, job_name) kube_job_owner{job={{ $ksmJob | quote }}, owner_kind="CronJob"}
           for: 15m
           labels:
             severity: warning
