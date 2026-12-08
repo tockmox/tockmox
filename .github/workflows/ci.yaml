@@ -814,15 +814,18 @@ jobs:
         #
         # AND ITS GENERATED-FILES COMMIT (2026-10-19, PR #53). renovate-regen.yaml
         # adds one commit to a Renovate branch holding the regenerated images.txt
-        # and sbom.cdx.json, written by the regen App. Same reasoning as above:
-        # a bot cannot certify the DCO. Three conditions, all required: Renovate
-        # opened the PR (unforgeable, from the event payload); the commit is
-        # authored by the regen App; and it touches ONLY those two files. The
-        # author email can be forged, so the file scope is the real limit, and it
-        # is a safe one: the two staleness steps in the charts job prove those
-        # files are exactly what the generators make from the tree, so a forged
-        # commit can carry nothing but the generators' own output. Anything else
-        # on the branch, including a person's commit, is still checked.
+        # and sbom.cdx.json, and (2026-12-08) the subcharts.sha256 lines for a
+        # new or bumped subchart, written by the regen App. Same reasoning as
+        # above: a bot cannot certify the DCO. Three conditions, all required:
+        # Renovate opened the PR (unforgeable, from the event payload); the
+        # commit is authored by the regen App; and it touches ONLY those three
+        # files. The author email can be forged, so the file scope is the real
+        # limit, and it is a safe one: the two staleness steps in the charts job
+        # prove images.txt and sbom.cdx.json are exactly what the generators make
+        # from the tree, and tools/helm-deps.sh in every job checks each archive
+        # against its subcharts.sha256 line, so a forged line fails the
+        # download it names. Anything else on the branch, including a person's
+        # commit, is still checked.
         #
         # AND THE MAINTAINER'S APP LANE (2026-11-02). The tockmox-engineer App
         # opens a PR with commits it authors; the maintainer certifies them by
@@ -853,7 +856,7 @@ jobs:
             if [ "$PR_OPENER" = "renovate[bot]" ] \
                && git log -1 --format='%ae' "$sha" | grep -qE "^[0-9]+\+${REGEN_BOT}\[bot\]@users\.noreply\.github\.com$" \
                && [ -n "$files" ] \
-               && [ -z "$(grep -vxE 'images\.txt|sbom\.cdx\.json' <<<"$files" || true)" ]; then
+               && [ -z "$(grep -vxE 'images\.txt|sbom\.cdx\.json|subcharts\.sha256' <<<"$files" || true)" ]; then
               echo "exempt: $(git log -1 --format='%h %s' "$sha") (generated files only, regen App, PR Renovate opened)"
               continue
             fi
