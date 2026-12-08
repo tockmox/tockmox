@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# Regenerate images.txt and sbom.cdx.json on a Renovate branch, so a chart bump
+# Regenerate images.txt and sbom.cdx.json on a Renovate branch, and record the
+# bytes of any new or bumped subchart in subcharts.sha256, so a chart bump
 # arrives with its generated files already right.
 #
 # WHY THIS EXISTS. ci.yaml refuses a tree whose images.txt or sbom.cdx.json is
@@ -11,10 +12,24 @@
 # files by hand (PR #53, 2026-10-19). The gate stays exactly as strict; this
 # makes the bot's PR satisfy it.
 #
+# SUBCHARTS.SHA256 (2026-12-08). tools/helm-deps.sh refuses an upstream subchart
+# archive that has no line in subcharts.sha256 unless it runs with --record, and
+# every gate runs helm-deps.sh first, so a Renovate chart bump was red on every
+# check until someone recorded the new archive by hand. This job now runs it with
+# --record. What --record may do is narrow: it adds a line for a name and
+# version no line names yet, and drops lines no Chart.lock pins. It never
+# rewrites the hash of a name and version already recorded, and an archive whose
+# bytes differ from its line is still refused here. So the bot can record the
+# bytes a new version arrived with (trust on first use, the same as a person
+# running --record on a bump), and can never re-pin a version the lock already
+# holds. ci.yaml's helm-deps.sh step then checks every archive against the
+# recorded line, and tools/check-subchart-sums.sh holds the file to every
+# Chart.lock.
+#
 # TWO JOBS, AND ONLY ONE OF THEM HOLDS A CREDENTIAL. `regen` checks out the
 # branch and runs repository code (helm, the generators) with a read-only
 # GITHUB_TOKEN and no secret in reach. `commit` runs NO repository code: no
-# checkout, no tools/. It takes the two files as job outputs, refuses anything
+# checkout, no tools/. It takes the three files as job outputs, refuses anything
 # else, mints a short-lived App token scoped to contents:write on this one
 # repository, and writes one commit through the GraphQL API. A generator that
 # misbehaved in `regen` can produce wrong file contents, which ci.yaml's own
@@ -74,6 +89,7 @@ jobs:
       changed: ${{ steps.diff.outputs.changed }}
       images: ${{ steps.diff.outputs.images }}
       sbom: ${{ steps.diff.outputs.sbom }}
+      sums: ${{ steps.diff.outputs.sums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -87,13 +103,15 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
 
-      - name: regenerate images.txt, then the SBOM from it
+      - name: record the subchart bytes, regenerate images.txt, then the SBOM from it
         # Order matters. gen-sbom.sh reads its image components from the
         # committed images.txt, so running it against a stale list reports the
-        # chart entry and misses the image entry (seen on PR #53).
+        # chart entry and misses the image entry (seen on PR #53). --record adds
+        # a line for a new or bumped subchart archive and never changes a line
+        # already recorded (see SUBCHARTS.SHA256 above).
         shell: bash -euo pipefail {0}
         run: |
-          ./tools/helm-deps.sh
+          ./tools/helm-deps.sh --record
           ./tools/gen-images.sh
           ./tools/gen-sbom.sh
 
@@ -101,10 +119,10 @@ jobs:
         id: diff
         shell: bash -euo pipefail {0}
         run: |
-          # The generators must touch nothing but their own two outputs. If
+          # The generators must touch nothing but their own three outputs. If
           # anything else in the tracked tree moved, stop: that is a generator
           # defect, and committing around it would hide it.
-          other="$(git diff --name-only | grep -vxE 'images\.txt|sbom\.cdx\.json' || true)"
+          other="$(git diff --name-only | grep -vxE 'images\.txt|sbom\.cdx\.json|subcharts\.sha256' || true)"
           if [ -n "$other" ]; then
             echo "::error::the generators changed files they do not own:"
             echo "$other"
@@ -126,8 +144,25 @@ jobs:
             changed=true
             echo "sbom=$(base64 -w0 sbom.cdx.json)" >> "$GITHUB_OUTPUT"
           fi
+          if git diff --quiet -- subcharts.sha256; then
+            echo "sums=" >> "$GITHUB_OUTPUT"
+          else
+            # Belt and braces over --record's own rule: a path the committed
+            # file names and the new file still names must keep its hash.
+            # A line may be added or dropped, never rewritten.
+            rewritten="$(LC_ALL=C join -j 2 -o 1.1,2.1,0 \
+              <(git show HEAD:subcharts.sha256 | LC_ALL=C sort -k2,2) \
+              <(LC_ALL=C sort -k2,2 subcharts.sha256) | awk '$1 != $2' || true)"
+            if [ -n "$rewritten" ]; then
+              echo "::error::subcharts.sha256 changed the hash of an archive it already recorded:"
+              echo "$rewritten"
+              exit 1
+            fi
+            changed=true
+            echo "sums=$(base64 -w0 subcharts.sha256)" >> "$GITHUB_OUTPUT"
+          fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          git diff --stat -I '^# Generated' -- images.txt sbom.cdx.json
+          git diff --stat -I '^# Generated' -- images.txt sbom.cdx.json subcharts.sha256
           echo "changed=$changed"
 
   commit:
@@ -154,10 +189,11 @@ jobs:
           HEAD_OID: ${{ github.sha }}
           IMAGES_B64: ${{ needs.regen.outputs.images }}
           SBOM_B64: ${{ needs.regen.outputs.sbom }}
+          SUMS_B64: ${{ needs.regen.outputs.sums }}
         run: |
           # Every value arrives through env, never interpolated into the
           # script: a branch name is input. The file list is fixed here, not
-          # taken from the other job, so nothing but these two paths can be
+          # taken from the other job, so nothing but these three paths can be
           # written however the outputs were produced.
           additions='[]'
           if [ -n "$IMAGES_B64" ]; then
@@ -165,6 +201,9 @@ jobs:
           fi
           if [ -n "$SBOM_B64" ]; then
             additions="$(jq -c --arg c "$SBOM_B64" '. + [{path: "sbom.cdx.json", contents: $c}]' <<<"$additions")"
+          fi
+          if [ -n "$SUMS_B64" ]; then
+            additions="$(jq -c --arg c "$SUMS_B64" '. + [{path: "subcharts.sha256", contents: $c}]' <<<"$additions")"
           fi
           jq -n \
             --arg repo "$REPO" --arg branch "$BRANCH" --arg head "$HEAD_OID" \
@@ -175,8 +214,8 @@ jobs:
                 branch: { repositoryNameWithOwner: $repo, branchName: $branch },
                 expectedHeadOid: $head,
                 message: {
-                  headline: "Regenerate images.txt and sbom.cdx.json",
-                  body: "Generated by tools/gen-images.sh and tools/gen-sbom.sh for the charts in \($head). Written by .github/workflows/renovate-regen.yaml; ci.yaml checks both files against the tree."
+                  headline: "Regenerate images.txt and sbom.cdx.json, record subchart bytes",
+                  body: "Generated by tools/helm-deps.sh --record, tools/gen-images.sh and tools/gen-sbom.sh for the charts in \($head). Written by .github/workflows/renovate-regen.yaml; ci.yaml checks all three files against the tree."
                 },
                 fileChanges: { additions: $additions }
               } }
