@@ -82,6 +82,48 @@ def test_a_new_alias_and_a_re_placement_are_local_tier_too():
     assert r.model_info["endpoint_tier"] == "local" and r.params["tags"] == ["internal", "open"]
 
 
+def _load_gate(monkeypatch):
+    """The policy gate module, with its proxy-only imports stubbed when they are not installed."""
+    import importlib.util
+    import sys
+    import types
+    from pathlib import Path
+    for name, attrs in (("fastapi", {"HTTPException": Exception}),
+                        ("litellm", {}), ("litellm.integrations", {}),
+                        ("litellm.integrations.custom_logger", {"CustomLogger": object})):
+        try:
+            __import__(name)
+        except Exception:
+            m = types.ModuleType(name)
+            m.__dict__.update(attrs)
+            monkeypatch.setitem(sys.modules, name, m)
+    path = Path(__file__).resolve().parents[2] / "charts/tockmox-ai/files/policy-gate/tockmox_gate.py"
+    spec = importlib.util.spec_from_file_location("tockmox_gate_under_test", path)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    return gate
+
+
+def test_a_new_alias_node_route_is_classified_local_by_the_gate_and_carries_all_tags(monkeypatch):
+    lc, inv = world()
+    src = ml.Source("huggingface", CAND_MODEL, REV)
+    _l, add_inv, _n = ml.propose_new("local-fresh", CAND_MODEL, src, "alpha", "mlx-lm-8080", "chat", lc, inv)
+    new_inv = nm.merge(inv, add_inv)
+    entry = next(m for m in nm.render_model_list(new_inv, "eval") if m["model_name"] == "local-fresh-next")
+    assert entry["litellm_params"]["tags"] == ["restricted", "internal", "open"]
+    gate = _load_gate(monkeypatch)
+    monkeypatch.setattr(gate, "_router_models", lambda **kw: [entry])
+    assert gate._alias_tiers("local-fresh-next") == {"local"}
+
+
+def test_a_new_alias_keeps_tags_the_caller_gave_it():
+    lc, inv = world()
+    src = ml.Source("huggingface", CAND_MODEL, REV)
+    _l, add_inv, _n = ml.propose_new("local-fresh", CAND_MODEL, src, "alpha", "mlx-lm-8080", "chat", lc, inv,
+                                     params={"tags": ["open"]})
+    assert next_route(add_inv, "local-fresh-next").params["tags"] == ["open"]
+
+
 def test_the_admit_button_writes_both(tmp_path):
     inv = inventory_doc()
     for r in inv["routes"]:
