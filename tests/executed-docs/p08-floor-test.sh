@@ -7,7 +7,7 @@
 #
 #   1. the real page, with a stub server at the floor it states, is green
 #   2. a copy of the page with the floor raised above the stub server is red (a changed page turns P08 red)
-#   3. a page with no Check 1 'Passes when' sentence is refused (exit 2), never green
+#   3. a page with no Check 1 'Passes when' sentence is refused (exit 3), never green
 #   4. a stub server below the real page's floor is red
 #
 # What it does not show: that a live cluster reports the version it is asked about. The path on a throwaway does.
@@ -39,7 +39,7 @@ fi
 
 sed 's/^\*\*Passes when\*\* the server is .*$/Check this by eye./' "$PAGE" > "$W/nofloor.md"
 run "$W/nofloor.md" "v${MAJ}.${MIN}.2"
-if [ "$RC" = 2 ] && grep -q 'REFUSED' "$W/err"; then pass "3: a page with no Check 1 sentence is refused"; else fail "3: no sentence -> rc=$RC out=$OUT"; fi
+if [ "$RC" = 3 ] && grep -q 'REFUSED' "$W/err"; then pass "3: a page with no Check 1 sentence is refused"; else fail "3: no sentence -> rc=$RC out=$OUT"; fi
 
 run "$PAGE" "v${MAJ}.$((MIN-1)).9"
 if [ "$RC" = 1 ]; then pass "4: a stub server below the page's floor is red"; else fail "4: below floor -> rc=$RC out=$OUT"; fi
