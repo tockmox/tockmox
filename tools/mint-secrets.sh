@@ -133,6 +133,17 @@ plaintext_key_backups() {
   done < <(grep -rl --exclude-dir=.git -e 'sealedsecrets.bitnami.com/sealed-secrets-key' "$root" 2>/dev/null)
 }
 
+# apprise_ntfy_line [TOKEN]: the Apprise config line for the shipped ntfy. With a
+# publisher token it authenticates (ntfy answers an anonymous publish 403); with
+# none it is the bare URL, which the caller reports as needing credentials.
+apprise_ntfy_line() {
+  if [ -n "${1:-}" ]; then
+    printf 'tockmox=ntfy://%s@tockmox-ntfy.tockmox-monitoring.svc/alerts?auth=token' "$1"
+  else
+    printf 'tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts'
+  fi
+}
+
 # Proves the guard above actually trips, on the value that actually shipped.
 # Needs no kubectl, no kubeseal and no cluster, so it runs anywhere ... which is
 # the point: the check that was missing must be testable where CI is, not only
@@ -164,6 +175,18 @@ selftest() {
   _t "a carriage return is REFUSED"            1 k $'a\rb'
   _t "ordinary base64 punctuation is fine"     0 k 'aB3+/xyz=='
   _t "an empty value is not a control char"    0 k ''
+  # The minted Apprise line must carry the publisher token, and be a single line.
+  local al
+  al="$(apprise_ntfy_line tk_abc123)"
+  _a() { # name expect(0|1) pattern line
+    local got=0
+    printf '%s' "$4" | grep -Eq "$3" || got=1
+    if [ "$got" -eq "$2" ]; then echo "  ok   $1"; else echo "  FAIL $1 (line: $4)"; fails=$((fails + 1)); fi
+  }
+  _a "apprise line with a token is tagged and authenticates" 0 '^tockmox=ntfy://tk_abc123@tockmox-ntfy\.tockmox-monitoring\.svc/alerts\?auth=token$' "$al"
+  _a "apprise line with a token has no newline"              0 '^[^[:cntrl:]]+$' "$al"
+  _a "apprise line without a token has no credentials"       0 '^tockmox=ntfy://tockmox-ntfy\.' "$(apprise_ntfy_line "")"
+  _a "apprise line with a token is not the bare URL"         1 '^tockmox=ntfy://tockmox-ntfy\.' "$al"
   # Guards the guard: a wrapped value must be caught by LENGTH, not by grep.
   if printf '%s' "$wrapped" | LC_ALL=C grep -q '[[:cntrl:]]'; then
     echo "  note grep DID match ... the length check is then belt and braces"
@@ -886,9 +909,19 @@ fi
 if $WITH_APPRISE; then
   # Keeping the ntfy:// line matters: adding email or Slack without it quietly
   # costs you the phone path.
+  #
+  # THE SHIPPED ntfy DENIES ANONYMOUS PUBLISH (auth-default-access is deny-all),
+  # so a URL with no credentials is refused with 403 / 40301. The line carries
+  # the alert bridge's write-only token, the one minted above for tockmox-ntfy-auth.
+  # That token is only known in the run that mints it: a sealed file cannot be read
+  # back. Without it the line is minted bare and NOTMADE says the operator must add
+  # the token.
+  if [ -z "$BRIDGE_TOKEN" ] && ! $DRY && [ ! -e "$OUT/apprise-config.sealed.yaml" ]; then
+    NOTMADE="${NOTMADE}tockmox-apprise-config ... minted WITHOUT credentials: the ntfy publisher token is only known in the run that mints tockmox-ntfy-auth, and it was not minted in this one. ntfy refuses an unauthenticated publish (403), so edit the ntfy:// line to ntfy://<NTFY_BRIDGE_TOKEN>@tockmox-ntfy.tockmox-monitoring.svc/alerts?auth=token (the value of NTFY_BRIDGE_TOKEN in tockmox-ntfy-auth) before relying on it; docs/administration/secrets.md, \"Adding Apprise later\".\n"
+  fi
   have apprise-config.sealed.yaml tockmox-apprise-config || \
   mk apprise-config.sealed.yaml tockmox-monitoring tockmox-apprise-config \
-    --from-literal=tockmox="tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts"
+    --from-literal=tockmox="$(apprise_ntfy_line "$BRIDGE_TOKEN")"
 else
   [ -z "$ONLY" ] && { have apprise-config.sealed.yaml tockmox-apprise-config || \
   NOTMADE="${NOTMADE}tockmox-apprise-config ... not requested. Needed only with notifications.apprise.enabled; re-run with --with-apprise.\n"; }
