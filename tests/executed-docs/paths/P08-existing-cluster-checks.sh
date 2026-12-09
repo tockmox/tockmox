@@ -70,8 +70,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # floor_verdict compares a server gitVersion against it. Both are also reachable
 # without a cluster, for the hermetic test:
 #   P08-existing-cluster-checks.sh --floor-of PAGE_FILE SERVER_VERSION
-# exits 0 when the server meets the page's floor, 1 when it is below it, and 2
-# when the page states no floor (a refusal, never a pass).
+# exits 0 when the server meets the page's floor, 1 when it is below it, and 3
+# when the page states no floor (a refusal, never a pass; the harness's
+# "recorded as an exception" code).
 page_floor() {
   # $1 = page file, $2 = the Check 1 heading line
   awk -v h="$2" '
@@ -98,7 +99,7 @@ if [ "${1:-}" = "--floor-of" ]; then
   _f="$(page_floor "${2:?page file}" "$_sec")"
   if [ -z "$_f" ]; then
     echo "REFUSED: no 'Passes when ... N.N or newer' sentence under '${_sec}' in ${2}" >&2
-    exit 2
+    exit 3
   fi
   _v="$(floor_verdict "$_f" "${3:-}")"
   printf '%s\n' "$_v"
@@ -154,7 +155,7 @@ PAGE_FLOOR="$(page_floor "$PAGE_BYTES" "$SECTION1")"
 rm -f "$PAGE_BYTES"
 if [ -z "$PAGE_FLOOR" ]; then
   _emit "REFUSED: ${PAGE} @ ${REF} states no server floor ('Passes when ... N.N or newer') under '${SECTION1}'; this path will not guess one."
-  exit 1
+  exit 3
 fi
 
 # --- is there a cluster? -------------------------------------------------------
@@ -225,7 +226,7 @@ assert_artifact \
 does_not_prove \
   "Checks 2, 4, 5 and 6. Check 2's config-file and restart blocks and Check 4's package check are node-local (rows B5, D1, D8, D10); Checks 5 and 6 are covered by reference through P04/P05 (row D11). Check 2 block 1 is read-only and not yet run." \
   "That the page's conditions hold on a cluster this project does not control, which the page's own 'What is not certified here' names as the case it exists for. The throwaway is stock k3s with traefik and servicelb disabled, one node." \
-  "That the version floor is the real constraint. The assertion reads the floor from the page's Check 1 'Passes when' sentence at the ref under test, and refuses (exit 1) if that sentence states none; it does not read the 'What Tockmox needs' table's '1.30 or newer' row, so the two can still disagree, and it does not install an older server and watch anything fail (row B9's shape)." \
+  "That the version floor is the real constraint. The assertion reads the floor from the page's Check 1 'Passes when' sentence at the ref under test, and refuses (exit 3) if that sentence states none; it does not read the 'What Tockmox needs' table's '1.30 or newer' row, so the two can still disagree, and it does not install an older server and watch anything fail (row B9's shape)." \
   "That '(default)' in kubectl's table output is the only way a default class is marked. It is what the page's own block shows a reader, so it is what is asserted; the annotation itself is not read." \
   "Anything about the count of success conditions beyond 'more than zero'. The exact figure is logged, not asserted, so a page gaining a seventh check moves the log and not this path."
 
