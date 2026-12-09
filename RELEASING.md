@@ -20,7 +20,9 @@ something; the history is in [releasing background](docs/development/releasing-b
 Then `tools/stamp-docs.sh`, which rewrites every docs footer from Chart.yaml
 and refuses to run if the ten charts disagree. The footer's copyright year comes
 from NOTICE, never the clock: a new year is its own change, an edit to NOTICE's
-`Copyright` line and one run of `tools/stamp-docs.sh`.
+`Copyright` line and one run of `tools/stamp-docs.sh`. The same run moves the
+`git ls-remote ... refs/tags/vX.Y.Z` line in `docs/deployment/install.md` and the
+copy of it in `tests/executed-docs/paths/P09-install-md-end-to-end.sh`: never hand-edit P09.
 
 Version-shaped and not generated, so check by hand at every bump:
 `install/tockmox.yaml.example`'s `revision:` and the `targetRevision` in

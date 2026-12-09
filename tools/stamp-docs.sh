@@ -48,13 +48,41 @@ if [ "${1:-}" = "--selftest" ]; then
   else
     echo "selftest: ok: red as required with NOTICE at $next"
   fi
+  # A bump to a version no release has: stamp a copy, then every tag lookup in P09 must resolve in it.
+  p09=tests/executed-docs/paths/P09-install-md-end-to-end.sh
+  mkdir -p "$T/tree/docs/deployment" "$T/tree/tests/executed-docs/paths"
+  cp docs/deployment/install.md "$T/tree/docs/deployment/install.md"
+  cp "$p09" "$T/tree/$p09"
+  if ! STAMP_DOCS_ROOT="$T/tree" STAMP_DOCS_VERSION=98.76.5 bash tools/stamp-docs.sh >/dev/null 2>&1; then
+    echo "selftest: FAILED: stamping a copy at 98.76.5 did not run"; rc=1
+  else
+    needles=$(grep -o 'git ls-remote https://github.com/tockmox/tockmox.git refs/tags/v[^]"'"'"' )]*' "$T/tree/$p09" | sort -u)
+    bad=0; n=0
+    while IFS= read -r needle; do
+      [ -n "$needle" ] || continue
+      n=$((n + 1))
+      case "$needle" in *refs/tags/v98.76.5) ;; *) bad=1 ;; esac
+      grep -qF -- "$needle" "$T/tree/docs/deployment/install.md" || bad=1
+    done <<EOF
+$needles
+EOF
+    if [ "$n" -gt 0 ] && [ "$bad" -eq 0 ]; then
+      echo "selftest: ok: at 98.76.5 every P09 tag lookup ($n) resolves in install.md"
+    else
+      echo "selftest: FAILED: at 98.76.5 a P09 tag lookup does not resolve in install.md ($n found)"; rc=1
+    fi
+  fi
   exit "$rc"
 fi
 
 CHECK=0
 [ "${1:-}" = "--check" ] && CHECK=1
 
-versions=$(grep -h '^version:' charts/tockmox-*/Chart.yaml | awk '{print $2}' | sort -u)
+if [ -n "${STAMP_DOCS_VERSION:-}" ]; then  # the selftest stamps a copy at a version no chart has
+  versions="$STAMP_DOCS_VERSION"
+else
+  versions=$(grep -h '^version:' charts/tockmox-*/Chart.yaml | awk '{print $2}' | sort -u)
+fi
 if [ "$(printf '%s\n' "$versions" | wc -l)" -ne 1 ]; then
   echo "ERROR: layer charts disagree on version:" >&2
   printf '%s\n' "$versions" >&2
@@ -79,7 +107,7 @@ YEAR = os.environ["YEAR"]
 CHECK = os.environ["CHECK"] == "1"
 HOLDER = "Tockmox LLC"
 
-ROOT = pathlib.Path(".").resolve()
+ROOT = pathlib.Path(os.environ.get("STAMP_DOCS_ROOT", ".")).resolve()  # the selftest points this at a copy
 HB, HE = "<!-- tockmox:header:begin -->", "<!-- tockmox:header:end -->"
 FB, FE = "<!-- tockmox:footer:begin -->", "<!-- tockmox:footer:end -->"
 
@@ -149,6 +177,25 @@ for p in targets:
     updated = splice(updated, FB, FE, footer(p), "bottom")
     if updated != original:
         stale.append(p.relative_to(ROOT))
+        if not CHECK:
+            p.write_text(updated)
+
+# The release tag install.md's Phase 1 precondition looks up, and the literal
+# the executed-docs path P09 finds that block by. Two copies of one text: they
+# move together here, so a bump never leaves P09 looking for the old tag.
+TAG_RE = re.compile(
+    r"(git ls-remote https://github\.com/tockmox/tockmox\.git refs/tags/)v[^\s'\")]+")
+for name in ("docs/deployment/install.md",
+             "tests/executed-docs/paths/P09-install-md-end-to-end.sh"):
+    p = ROOT / name
+    if not p.exists():
+        continue
+    original = p.read_text()
+    updated = TAG_RE.sub(lambda m: m.group(1) + "v" + VERSION, original)
+    if updated != original:
+        rp = p.relative_to(ROOT)
+        if rp not in stale:
+            stale.append(rp)
         if not CHECK:
             p.write_text(updated)
 
