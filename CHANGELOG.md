@@ -7,6 +7,106 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
+## [0.8.7] ... 2026-12-09
+
+A patch release of dependency updates, two of which carry upstream security
+fixes. The authentik identity provider moves to 2026.8.7 and Open WebUI to
+0.12.5, both for security fixes; Argo Workflows moves to v4.1.7, the volume
+snapshot controller to v8.7.1, Redis to 7.4.12 and the kubectl utility image
+to 1.37.2, and the documentation build takes a security fix in
+mkdocs-material. To upgrade from 0.8.6, change the nine `targetRevision` pins
+to `v0.8.7` and push. Nothing else is required.
+
+### What taking this patch costs
+
+- **Hand actions:** none beyond the nine `targetRevision` pins.
+- **Rollback:** a revision swap for every layer. No database or schema moves:
+  authentik 2026.8.6 and 2026.8.7 add no database migration. A rollback from
+  0.8.7 to 0.8.6 was not run for this release.
+- **Images:** seven references in `images.txt` move, listed under Component
+  versions; the count stays at 44, and the SBOM changes only in those versions
+  and the Tockmox version it names.
+- **Contract:** no `stable` values key moved, and no immutable field differs
+  between the 0.8.6 and 0.8.7 renders.
+- **Air-gap:** the static image-redirect check passed on 2026-12-08. An
+  air-gapped install was not exercised for this release.
+
+### Security
+
+- **authentik 2026.8.7** is an upstream security release. It backports eleven
+  fixes, published without advisory identifiers so far, covering forward-auth
+  path handling and its allowlist, HTTP request smuggling, a policy engine that
+  could fail open, the SAML inflate size limit, JWT federation user matching,
+  kubeconfig validation, notification webhook responses and link schemes, the
+  event email preview, and an SMS override. 2026.8.6, on the way, carries bug
+  fixes only.
+- **Open WebUI 0.12.5.** Upstream marks 0.12.4 and 0.12.5 as carrying security
+  fixes it will describe once they have CVE identifiers; 0.12.3 carries no such
+  note. Neither the licence nor the first-login role behaviour changes. On the
+  upgrade from 0.8.6 the console converged with no hand action.
+- **mkdocs-material 9.8.2** fixes GHSA-wxw8-4jgj-q85j in its privacy plugin.
+  It is a documentation build dependency only: no image a cluster runs changes
+  for it, and the documentation build does not enable that plugin.
+
+### Component versions
+
+- authentik chart 2026.8.5 -> 2026.8.7 (`ghcr.io/goauthentik/server`
+  2026.8.5 -> 2026.8.7)
+- argo-workflows chart 2.0.18 -> 2.0.19 (`quay.io/argoproj/workflow-controller`
+  and `quay.io/argoproj/argocli` v4.1.6 -> v4.1.7)
+- snapshot-controller chart 5.4.0 -> 5.4.1
+  (`registry.k8s.io/sig-storage/snapshot-controller` v8.7.0 -> v8.7.1)
+- prometheus-smartctl-exporter chart 0.19.0 -> 0.19.3
+- `redis` 7.4.11-alpine -> 7.4.12-alpine
+- `ghcr.io/open-webui/open-webui` 0.12.3 -> 0.12.5
+- `alpine/k8s` 1.37.1 -> 1.37.2
+- Documentation build: mkdocs-material 9.8.0 -> 9.8.2, Markdown 3.11.3 ->
+  3.11.4, PyYAML 6.0.3 -> 6.0.4, platformdirs 4.14.5 -> 4.14.9,
+  charset-normalizer 3.5.2 -> 3.5.3
+- CI: helm v4.3.1 -> v4.3.2
+- Tockmox's own components (the Tockmox UI, the Security Posture Probe) did not
+  change.
+
+### How this release was tested
+
+- **Upgrade from 0.8.6**, on a single-node k3s lab restored to the state
+  recorded at 0.8.6's release, with a 5,001-row checksum table in each of its
+  two CloudNativePG databases: the nine revision pins and nothing else. Every
+  layer reached the candidate revision and every Application synced about
+  seven minutes after the pins moved, with no hand action and no failure
+  events. Both checksums read byte-identical afterwards, every sealed secret
+  stayed synced, and the cluster kept one default StorageClass.
+- **Fresh install** of the candidate, on the same lab holding only k3s, Argo CD
+  and Sealed Secrets: one `root.yaml` applied, every Application
+  Synced and Healthy within 27 minutes with no hand action. On that install:
+  an on-demand database backup, a restore drill that restored it into a
+  scratch cluster and found 99 tables, and a test alert that Alertmanager
+  sent to the ntfy server with no failed notification.
+- The static checks on the candidate: every gate in `tools/check-all.sh`,
+  strict (none failed, none skipped), including kubeconform over every layer's
+  render and the SSO blueprint gate against the fresh install; the
+  immutable-field comparison with the 0.8.6 render (no field flagged), the
+  values-tier drift check against 0.8.6, and the air-gap image-redirect check.
+
+### Known issues
+
+- LiteLLM's database migration Job still logs a `Read-only file system` error
+  from `prisma generate` after the migrations have applied; the Job completes.
+- The model-gateway restore drill, run before the first base backup exists (on
+  a fresh install before its first nightly backup), waits out its fifteen-minute
+  timeout and records only "cluster never became Ready".
+
+### Not tested for this release
+
+- Upgrading from 0.8.0 to 0.8.5 straight to 0.8.7.
+- A rollback from 0.8.7 to 0.8.6.
+- An upgrade from a 0.8.6 install with `platformNetpol.nodeAddresses` set (the
+  starting state leaves it empty, the 0.8.5 behaviour).
+- An air-gapped install.
+- An alert reaching a phone: test alerts are read on the ntfy server, not on a
+  subscribed client.
+- Anything multi-node: the lab is a single node.
+
 ## [0.8.6] ... 2026-11-17
 
 A security release. It fixes two vulnerabilities, published as GitHub security
@@ -747,6 +847,8 @@ on what hardware, and what has not: [project-status.md](docs/project-status.md).
   by default.
 
 [Unreleased]: https://github.com/tockmox/tockmox/compare/v0.8.2...main
+[0.8.7]: https://github.com/tockmox/tockmox/releases/tag/v0.8.7
+[0.8.6]: https://github.com/tockmox/tockmox/releases/tag/v0.8.6
 [0.8.5]: https://github.com/tockmox/tockmox/releases/tag/v0.8.5
 [0.8.4]: https://github.com/tockmox/tockmox/releases/tag/v0.8.4
 [0.8.3]: https://github.com/tockmox/tockmox/releases/tag/v0.8.3
