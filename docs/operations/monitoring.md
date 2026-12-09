@@ -322,6 +322,14 @@ against two backends that disagree proceeds as soon as either says clear.
 Tockmox offers two mechanisms, both pass-throughs to values that already exist,
 and neither is on by default. Pick by what you need the guarantee to be.
 
+The layer will not render two replicas and leave the choice unmade: with
+`prometheusSpec.replicas` above 1 and `service.sessionAffinity` unset, the render
+fails and prints the block below to paste. Setting `sessionAffinity: None`
+answers it too, for a site that sends its consumers to one pod by the second
+mechanism. At one replica nothing is asked and the render is unchanged.
+`tools/check-prometheus-affinity.sh` proves both, and its `--selftest` proves it
+can go red.
+
 **Session affinity on the Service.** Set it in your values:
 
 ```yaml
@@ -344,7 +352,8 @@ of getting errors. What it does not: two different consumers can be pinned to
 different replicas and still disagree with each other; the pin moves when the
 replica restarts, and the new replica's `for:` clocks may differ; and a client
 behind NAT, a node or an ingress controller shares one source IP with everything
-else behind it. It also does nothing at one replica.
+else behind it. It does not make the two replicas agree on `ALERTS`: it only
+decides which one a given client asks. It also does nothing at one replica.
 
 **Point the consumer at one pod.** The operator creates a headless Service,
 `prometheus-operated`, and each pod resolves under it, so a consumer can use
