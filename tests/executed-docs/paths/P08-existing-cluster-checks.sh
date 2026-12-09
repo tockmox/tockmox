@@ -30,7 +30,8 @@
 #      is a page change, visible as a changed count in the log, not a harness
 #      failure.
 #   1. Check 1 "Passes when the server is 1.30 or newer and every node reports
-#      `Ready`": two reads, the server minor version floor and the set of Ready
+#      `Ready`": two reads, the server version floor (the number is parsed from
+#      that sentence, not typed here) and the set of Ready
 #      conditions across all nodes collapsing to the single value `True`.
 #   2. Check 3 "Passes when exactly one class is marked `(default)`": the count
 #      of `(default)` markers in the block's OWN output. On a stock k3s
@@ -62,6 +63,48 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # --kube-context from this variable, and an empty value is refused rather than
 # falling back to the current context (docs/deployment/fresh-install.md, "Name
 # the cluster"). run.sh exports it; a standalone run must export it itself.
+
+# The version floor is read from the page, never typed here. page_floor prints
+# "MAJOR.MINOR" from the "Passes when" sentence of the Check 1 section ("the
+# server is 1.30 or newer"), or prints nothing and fails when there is none.
+# floor_verdict compares a server gitVersion against it. Both are also reachable
+# without a cluster, for the hermetic test:
+#   P08-existing-cluster-checks.sh --floor-of PAGE_FILE SERVER_VERSION
+# exits 0 when the server meets the page's floor, 1 when it is below it, and 2
+# when the page states no floor (a refusal, never a pass).
+page_floor() {
+  # $1 = page file, $2 = the Check 1 heading line
+  awk -v h="$2" '
+    $0 == h { inside = 1; next }
+    inside && /^## / { exit }
+    inside && /\*\*Passes when\*\*/ { print; exit }
+  ' "$1" | sed -n 's/.*[^0-9.]\([0-9][0-9]*\.[0-9][0-9]*\) or newer.*/\1/p' | head -1
+}
+floor_verdict() {
+  # $1 = floor "MAJOR.MINOR", $2 = server gitVersion (vMAJOR.MINOR.PATCH...)
+  local fmaj fmin smaj smin
+  fmaj="${1%%.*}"; fmin="${1#*.}"
+  smaj="$(printf '%s' "$2" | sed -n 's/^v\([0-9]*\)\.[0-9]*.*/\1/p')"
+  smin="$(printf '%s' "$2" | sed -n 's/^v[0-9]*\.\([0-9]*\).*/\1/p')"
+  if [ -n "$smaj" ] && [ -n "$smin" ] \
+     && { [ "$smaj" -gt "$fmaj" ] || { [ "$smaj" -eq "$fmaj" ] && [ "$smin" -ge "$fmin" ]; }; }; then
+    printf 'server >= %s' "$1"
+  else
+    printf 'server %s is below %s' "${2:-<unreadable>}" "$1"
+  fi
+}
+if [ "${1:-}" = "--floor-of" ]; then
+  _sec="${TOCKMOX_P08_SECTION1:-## Check 1: version and node readiness}"
+  _f="$(page_floor "${2:?page file}" "$_sec")"
+  if [ -z "$_f" ]; then
+    echo "REFUSED: no 'Passes when ... N.N or newer' sentence under '${_sec}' in ${2}" >&2
+    exit 2
+  fi
+  _v="$(floor_verdict "$_f" "${3:-}")"
+  printf '%s\n' "$_v"
+  case "$_v" in "server >= "*) exit 0 ;; *) exit 1 ;; esac
+fi
+
 : "${KUBE_CONTEXT:?KUBE_CONTEXT is empty: export the context of the cluster under test}"
 
 REF="${TOCKMOX_DOCS_REF:?set TOCKMOX_DOCS_REF to the tag under test}"
@@ -107,7 +150,12 @@ assert_artifact \
   "success-condition census of ${PAGE} @ ${REF}, accepted forms: ${SUCCESS_CONDITION_FORMS} (the page labels every check 'Passes when')" \
   "census_verdict" \
   "stated"
+PAGE_FLOOR="$(page_floor "$PAGE_BYTES" "$SECTION1")"
 rm -f "$PAGE_BYTES"
+if [ -z "$PAGE_FLOOR" ]; then
+  _emit "REFUSED: ${PAGE} @ ${REF} states no server floor ('Passes when ... N.N or newer') under '${SECTION1}'; this path will not guess one."
+  exit 1
+fi
 
 # --- is there a cluster? -------------------------------------------------------
 if ! command -v kubectl >/dev/null 2>&1 \
@@ -130,22 +178,18 @@ _emit "(output above; the exit code is not the assertion)"
 _emit ""
 
 server_floor() {
-  # "the server is 1.30 or newer". Reads the server's gitVersion, not the
-  # client's: `kubectl version` prints both and the page's condition names the
-  # server. The minor may carry a `+` suffix on some builds; strip non-digits.
-  local v minor
+  # "the server is N.N or newer", N.N read from the page above. Reads the
+  # server's gitVersion, not the client's: `kubectl version` prints both and the
+  # page's condition names the server. The minor may carry a `+` suffix on some
+  # builds; the parse stops at the first non-digit.
+  local v
   v="$(kubectl --context="$KUBE_CONTEXT" version -o json 2>/dev/null | sed -n 's/.*"gitVersion": *"\(v[^"]*\)".*/\1/p' | tail -1)"
-  minor="$(printf '%s' "$v" | sed -n 's/^v1\.\([0-9]*\).*/\1/p')"
-  if [ -n "$minor" ] && [ "$minor" -ge 30 ]; then
-    printf 'server >= 1.30'
-  else
-    printf 'server %s is below 1.30' "${v:-<unreadable>}"
-  fi
+  floor_verdict "$PAGE_FLOOR" "$v"
 }
 assert_artifact \
-  "kubectl version: server gitVersion minor, against the page's floor of 1.30 (Check 1, 'Passes when')" \
+  "kubectl version: server gitVersion, against the page's floor of ${PAGE_FLOOR} (Check 1, 'Passes when')" \
   "server_floor" \
-  "server >= 1.30"
+  "server >= ${PAGE_FLOOR}"
 
 ready_set() {
   # The set of Ready-condition statuses across every node, deduplicated. A
@@ -181,7 +225,7 @@ assert_artifact \
 does_not_prove \
   "Checks 2, 4, 5 and 6. Check 2's config-file and restart blocks and Check 4's package check are node-local (rows B5, D1, D8, D10); Checks 5 and 6 are covered by reference through P04/P05 (row D11). Check 2 block 1 is read-only and not yet run." \
   "That the page's conditions hold on a cluster this project does not control, which the page's own 'What is not certified here' names as the case it exists for. The throwaway is stock k3s with traefik and servicelb disabled, one node." \
-  "That the version floor is the real constraint. The assertion reads the floor the page states; it does not install 1.29 and watch anything fail (row B9's shape)." \
+  "That the version floor is the real constraint. The assertion reads the floor from the page's Check 1 'Passes when' sentence at the ref under test, and refuses (exit 1) if that sentence states none; it does not read the 'What Tockmox needs' table's '1.30 or newer' row, so the two can still disagree, and it does not install an older server and watch anything fail (row B9's shape)." \
   "That '(default)' in kubectl's table output is the only way a default class is marked. It is what the page's own block shows a reader, so it is what is asserted; the annotation itself is not read." \
   "Anything about the count of success conditions beyond 'more than zero'. The exact figure is logged, not asserted, so a page gaining a seventh check moves the log and not this path."
 
