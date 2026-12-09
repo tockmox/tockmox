@@ -486,6 +486,40 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 # shellcheck source=forge-move-in-tests.sh
 . "$HERE/forge-move-in-tests.sh"
 
+# ---------------------------------------------------------------------- I9
+path_begin "I9" "site-template-diff flags a recorded gitignore pattern the installer no longer writes"
+# The script is copied beside a stub installer that writes one pattern, so the
+# run needs neither the real installer nor a template checkout.
+STD="$WORK/std"; mkdir -p "$STD/tools" "$STD/install" "$STD/tpl/site/values"
+cp "$REPO_ROOT/tools/site-template-diff.sh" "$STD/tools/"
+cat > "$STD/install/tockmox-install.sh" <<'EOF'
+#!/usr/bin/env bash
+site="$(sed -n 's/^  path: //p' "$2" | head -1)"
+mkdir -p "$site"
+printf '# generated\nkept.yaml\n' > "$site/.gitignore"
+EOF
+printf 'global: {}\n' > "$STD/tpl/site/values/global.yaml"
+printf '{}\n' > "$STD/tpl/site/values/platform.yaml"
+printf 'other.yaml\n' > "$STD/tpl/.gitignore"
+std_run() { # record-line
+  printf '%s\n' "$1" > "$STD/tools/site-template-divergences.txt"
+  set +e; bash "$STD/tools/site-template-diff.sh" "$STD/tpl" > "$STD/out.txt" 2>&1; STD_RC=$?; set -e
+}
+if python3 -c 'import yaml' 2>/dev/null; then
+  std_run "gitignore gone.backup.yaml"
+  assert_artifact \
+    "a recorded gitignore pattern the installer does not write is flagged stale" \
+    "grep -c 'recorded as gitignore but no longer is: gone.backup.yaml' '$STD/out.txt' || true" \
+    "1"
+  assert_artifact "and the run fails" "echo $STD_RC" "1"
+  std_run "gitignore kept.yaml"
+  assert_artifact \
+    "a recorded gitignore pattern the installer still writes is not flagged" \
+    "grep -c 'recorded as gitignore' '$STD/out.txt' || true" \
+    "0"
+  assert_artifact "and the run passes" "echo $STD_RC" "0"
+fi
+
 # ----------------------------------------------------------------
 # install/kit: the launcher's runtime request and the entrypoint's hand-off.
 # shellcheck source=kit-tests.sh
