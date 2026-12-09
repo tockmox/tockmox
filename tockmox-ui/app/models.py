@@ -875,12 +875,15 @@ def _tags_of(live: Route | None, gateway=()) -> list | None:
     return [str(x) for x in t] if isinstance(t, list) and t else None
 
 
-def local_defaults(route: Route, live: Route | None = None, gateway=()) -> Route:
+NODE_ROUTE_TAGS = ("restricted", "internal", "open")      # a node route is local, so it may serve every data class
+
+
+def local_defaults(route: Route, live: Route | None = None, gateway=(), default_tags=()) -> Route:
     """What the policy gate reads off a node route. A node route is local-tier by definition, and the gate reads a
     deployment with no model_info.endpoint_tier as external; with tag filtering on, an untagged deployment serves no class.
     So a -next route gets `model_info.endpoint_tier: local` (unless the live route already said otherwise) and the live
     alias's tags (a copy, never the same list). Idempotent; never overwrites what the route already has."""
-    tags = _tags_of(live, gateway)
+    tags = _tags_of(live, gateway) or (list(default_tags) or None)
     if tags and "tags" not in route.params:
         route.params["tags"] = tags
     route.model_info.setdefault("endpoint_tier", "local")
@@ -1082,7 +1085,8 @@ def propose_new(alias: str, model: str, source: Source, node: str, endpoint: str
         track = ("revision",) if source.kind in ("huggingface", "ollama") else ()
         add_lc.catalog.append(Entry(eid, model, source, family, base_model, quant, planning_size_or_none(size_gib), "candidate", track, {}))
     p, info = _route_limits(ep.engine, params, context_tokens)
-    route = local_defaults(Route(alias + NEXT, node, endpoint, model, kind, "", p, info, planning_size_or_none(size_gib)))
+    route = local_defaults(Route(alias + NEXT, node, endpoint, model, kind, "", p, info, planning_size_or_none(size_gib)),
+                           default_tags=NODE_ROUTE_TAGS)       # no incumbent to copy tags from
     add_inv = Inventory([n], [route])
     notes += [f"{alias} does not exist yet: {alias}{NEXT} is the only route, on the EVAL gateway, so no agent can call it",
               "there is no incumbent, so the comparison is judged on absolute bars, not against another model: " + "; ".join(ABSOLUTE_BARS),
