@@ -133,6 +133,13 @@ this row.
 | **Networking** | MetalLB across all three. An API-server endpoint that outlives one node ... **you supply this, Tockmox does not install it**, see [the API endpoint](../administration/api-endpoint.md) |
 | **DNS** | CoreDNS is the distribution's, and on k3s it runs as one replica. A replica floor and a disruption budget are **opt-in**: `apps.corednsHa`, see [DNS in the HA tier](#dns-in-the-ha-tier) |
 
+**The values as a file.** [`profiles/ha.yaml`](../../profiles/ha.yaml) sets the
+Longhorn, model-gateway and CoreDNS values in this table. It goes to every layer,
+as [profiles](profiles.md) describes, after your globals. The identity database's
+`instances: 3` goes in your identity layer's own file, because the identity keys
+are not accepted by the other layers. Read the file before you use it: it is the
+HA row written as settings, not a tested three-node install.
+
 **Three, because quorum.** k3s's embedded etcd needs a majority to elect a
 leader. Two nodes tolerate zero failures for the control plane: lose one and
 the survivor has no majority. Two nodes are strictly worse than one, because
