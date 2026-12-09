@@ -364,14 +364,27 @@ the 2026-10-04 run flagged eight:
 
 | Role | Where it comes from | Position |
 |---|---|---|
-| `tockmox-argo-admin` (Role, `tockmox-devops`) | Tockmox: admins of Argo Workflows | Deferred: the wildcard is the verbs on the Argo Workflows kinds; narrowing them is a product change with its own test |
-| `tockmox-diagnostic-readonly` (ClusterRole) | Tockmox: the read-only diagnostic identity | Deferred: read the rule that carries the `*` before deciding; the role grants no write verb |
+| `tockmox-argo-admin` (Role, `tockmox-devops`) | Tockmox: admins of Argo Workflows | Explicit verbs on the Argo Workflows kinds in the chart (no `*`); the host run predates it |
+| `tockmox-diagnostic-readonly` (ClusterRole) | Tockmox: the read-only diagnostic identity | Waived, see below |
 | `longhorn` (Role) and `longhorn-role` (ClusterRole) | Vendored Longhorn | Upstream's RBAC; Tockmox does not rewrite it |
 | `tockmox-platform-metallb-pod-lister` (Role) and `tockmox-platform-metallb:speaker` (ClusterRole) | Vendored MetalLB | Upstream's RBAC |
 | `argocd-application-controller`, `argocd-server` (ClusterRoles) | ArgoCD, a prerequisite | Not Tockmox's; ArgoCD's controller needs `*` on `*` by design |
 
-None is fixed or waived yet. The two Tockmox rows are the ones this repository
-can change.
+The vendored and ArgoCD rows are not fixed or waived here. The two Tockmox rows
+are the ones this repository can change: the Argo Workflows role now lists
+explicit verbs, and the diagnostic role is waived below.
+
+**5.1.3 waiver, `tockmox-diagnostic-readonly`.** The ClusterRole grants `get`,
+`list` and `watch` on every resource (`*`) in twelve non-core API groups:
+`apps`, `batch`, `networking.k8s.io`, `policy`, `storage.k8s.io`,
+`apiextensions.k8s.io`, `rbac.authorization.k8s.io`,
+`admissionregistration.k8s.io`, `autoscaling`, `coordination.k8s.io`,
+`discovery.k8s.io` and `metrics.k8s.io`. A site can add groups under
+`diagnosticIdentity.extraApiGroups`. The core group is listed by name and leaves
+out Secrets, and no verb writes, so the wildcard reads the API and changes
+nothing. Reading broadly is the role's purpose: it is the identity automated
+diagnosis runs as. **Waived.** The waiver ends if the role gains a write verb,
+a wildcard in the core group, or access to Secrets.
 
 **5.1.5 and 5.1.6, changed in 0.7.1.** Tockmox's own pods now each run as a
 service account of their own, with the token mount off unless the pod calls the
