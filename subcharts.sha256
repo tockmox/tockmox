@@ -1,5 +1,5 @@
 803872d3ee445c89c34e48c0b8b948393c1ec0d81e10559308d9c59359420f34  charts/tockmox-ai/charts/litellm-helm-1.106.6.tgz
-b8cbbaa14310006b3effa53c3cb0202e1141c8e7701e401b0fd114b635ae1d18  charts/tockmox-ai/charts/open-webui-18.4.0.tgz
+7fcd078bb6bd4259725f866b8c2adbea4c3b06b0ef23681313f111b5555027dc  charts/tockmox-ai/charts/open-webui-19.0.0.tgz
 deb80119aa72342845776db1ed004714ce87cbc807d9eecaa72f4837ee5f79f5  charts/tockmox-crds/charts/prometheus-operator-crds-33.0.2.tgz
 f8626de065fc597be16919b97f93226c23fea95a6c9f21d1f56951bb3259f24c  charts/tockmox-devops/charts/argo-workflows-2.0.18.tgz
 cfa0e007b6aa34ad9a4141fb6b85f7dd4d409b4a241dc842dda650d82fd1c8fa  charts/tockmox-exporters/charts/prometheus-blackbox-exporter-11.21.3.tgz

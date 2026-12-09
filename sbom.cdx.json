@@ -340,9 +340,9 @@
     {
       "description": "Helm chart dependency of tockmox-ai",
       "name": "open-webui",
-      "purl": "pkg:generic/helm/open-webui@18.4.0",
+      "purl": "pkg:generic/helm/open-webui@19.0.0",
       "type": "application",
-      "version": "18.4.0"
+      "version": "19.0.0"
     },
     {
       "description": "Helm chart dependency of tockmox-ai",
