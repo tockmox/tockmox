@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# THE HA PROFILE ... the three-node shape of docs/deployment/sizing.md, as a
+# values file.
+#
+# Pass it to EVERY layer, after your global values and before your per-layer
+# overrides, the same way as minimal.yaml and resilient.yaml. It is an addition:
+# it sets no footprint, no storage class and no component, and it does not
+# replace another profile. Add it after one, or after your own globals
+# (docs/deployment/profiles.md, "Pass it to every layer").
+#
+# WHAT IT SETS, and what sizing.md's HA row says each one is for:
+#
+#   Longhorn       3 replicas for every volume made from the shipped class
+#                  (longhorn.persistence.defaultClassReplicaCount), and the
+#                  same 3 for volumes made outside it
+#                  (defaultSettings.defaultReplicaCount, which the platform
+#                  chart says must match), with
+#                  defaultSettings.replicaSoftAntiAffinity OFF. With the
+#                  accommodation on, all three replicas can land on one host.
+#   model gateway  the LiteLLM database runs 3 CloudNativePG instances
+#                  (modelGateway.database.instances).
+#   CoreDNS        the opt-in replica floor and disruption budget
+#                  (apps.corednsHa), so one node's drain does not take cluster
+#                  DNS with it. docs/deployment/sizing.md, "DNS in the HA tier",
+#                  says what to check first on a distribution other than k3s.
+#
+# WHAT IT DOES NOT SET, and where it goes instead:
+#
+#   identity database instances. The identity layer's keys are not in the other
+#   layers' schemas, so a shared file that carried them would be refused by
+#   eight of the nine layers. Set this in your identity layer's own file,
+#   site/values/identity.yaml:
+#
+#       identity:
+#         database:
+#           instances: 3
+#
+#   context analyzer database instances (optional component, one instance by
+#   default). Set contextAnalyzer.database.instances: 3 in site/values/ai.yaml
+#   if you run it and want it replicated.
+#
+# WHAT IT ASSUMES OF YOUR CLUSTER. Three schedulable nodes, each with the
+# disk sizing.md gives for the HA tier, and an API endpoint that outlives any
+# one node (docs/administration/api-endpoint.md). On one node this profile is
+# wrong: replicas cannot be placed, the database pods wait Pending and the
+# CoreDNS floor sits Pending. Leave it out.
+#
+# WHAT IS NOT PROVEN. No release gate installs three nodes
+# (docs/deployment/deployment-shapes.md, "Documented, not gated"). The render
+# is checked by tools/check-ha-profile.sh: the values land where this file says
+# they do, the single-node default does not move, and every layer accepts the
+# file. That the cluster survives a node loss is not checked by anything in
+# this tree.
+
+apps:
+  corednsHa:
+    enabled: true
+
+longhorn:
+  persistence:
+    defaultClassReplicaCount: 3
+  defaultSettings:
+    defaultReplicaCount: 3
+    replicaSoftAntiAffinity: false
+
+modelGateway:
+  database:
+    instances: 3
