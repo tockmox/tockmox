@@ -37,6 +37,7 @@ worked**. If your symptom is not listed,
 | A greenfield install stalls with Certificates that never issue | A resource was applied in the same sync as the webhook that validates it | [The first platform sync wedges](#the-first-platform-sync-wedges) |
 | The first platform sync retries, and the controller log says `CRD is not established` | A known race on six snapshot CRDs. The assertion is false and it clears itself | [The first platform sync reports CRDs that are established](#the-first-platform-sync-reports-crds-that-are-established) |
 | SSO login returns from the provider and dies, while local logins work | The console's own container does not trust your private CA | [SSO login dies at the token step](#sso-login-dies-at-the-token-step-with-a-certificate-verify-failure) |
+| Every Open WebUI API key answers `403 Use of API key is not enabled` after a restart or upgrade | API keys were switched on in Admin Settings, which a restart resets | [Open WebUI API keys answer 403](#open-webui-api-keys-answer-403-use-of-api-key-is-not-enabled) |
 | PersistentVolumeClaims never leave `Pending` | No default StorageClass, or two of them | [PersistentVolumeClaims stay Pending](#persistentvolumeclaims-stay-pending) |
 | A change you made with `kubectl` came back | `selfHeal` did what it is for | [A change I made in the cluster reverted](#a-change-i-made-in-the-cluster-reverted) |
 | The layer is healthy and the thing you wanted is absent | It ships off by default | [Everything renders but nothing appears](#everything-renders-but-nothing-appears) |
@@ -596,6 +597,17 @@ token exchange now verifies.
 `sso.adminGroup` or `sso.userGroup`: those do not roll the pods on their own, so
 the consoles keep the old value until you restart them. See
 [day-2 § restart the consoles after an SSO change](day-2.md#restart-the-consoles-after-an-sso-change).
+
+## Open WebUI API keys answer 403 `Use of API key is not enabled`
+
+**You are in this case if** every API key worked, then all of them failed after
+the console restarted or the release was upgraded. The keys are intact. The
+console runs with persistent config off, so the switch you turned on in Admin
+Settings reset.
+
+**Fix.** Set `openWebUI.apiKeys.enabled: true` in your site values and restart
+the console. Detail:
+[Admin Settings changes reset on every restart](../administration/knowledge-mode.md#admin-settings-changes-reset-on-every-restart-api-keys-among-them).
 
 ## PersistentVolumeClaims stay `Pending`
 

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Open WebUI settings that must survive a restart, rendered by the PARENT chart
+# because the subchart's own templates cannot read this chart's values. The
+# console runs with ENABLE_PERSISTENT_CONFIG=False, so a switch turned on in
+# Admin Settings is gone at the next restart. Read through the optional
+# `extraEnvFrom` entry, so with nothing enabled nothing is rendered and the
+# console is exactly what it was.
+{{- if and (include "tockmox.appEnabled" (dict "ctx" $ "app" "openWebui")) (($.Values.openWebUI | default dict).apiKeys | default dict).enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tockmox-ai-openwebui-env
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+data:
+  ENABLE_API_KEYS: "true"
+{{- end }}

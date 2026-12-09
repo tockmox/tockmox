@@ -711,6 +711,21 @@ modelGateway:
     image: ""
 
 # ---------------------------------------------------------------------------
+# Open WebUI settings that must survive a pod restart. The console runs with
+# ENABLE_PERSISTENT_CONFIG=False, so a change made in Admin Settings is lost
+# on every restart and upgrade; what is worth keeping is set here instead.
+# Rendered as a ConfigMap the console reads through extraEnvFrom, so a change
+# needs a restart of the console to take effect (envFrom does not roll it).
+# ---------------------------------------------------------------------------
+openWebUI:
+  apiKeys:
+    # Sets ENABLE_API_KEYS=true. False (default) renders nothing, so API keys
+    # stay off as upstream ships them. Without this, enabling keys in Admin
+    # Settings resets on the next restart and every key answers 403
+    # "Use of API key is not enabled".
+    enabled: false
+
+# ---------------------------------------------------------------------------
 # Single sign-on (consumes the identity layer's Authentik). On by default and
 # harmless without it: the env Secret this renders is referenced optionally,
 # so with sso disabled or identity absent, Open WebUI keeps local login only.
@@ -1407,6 +1422,10 @@ open-webui:
   extraEnvFrom:
     - secretRef:
         name: tockmox-ai-sso-env
+        optional: true
+    # ENABLE_API_KEYS, from the parent-rendered ConfigMap; absent unless openWebUI.apiKeys.enabled.
+    - configMapRef:
+        name: tockmox-ai-openwebui-env
         optional: true
     # Knowledge mode's settings, from the parent-rendered ConfigMap; absent unless knowledge.enabled.
     - configMapRef:

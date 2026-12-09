@@ -1287,6 +1287,17 @@ object store answers nothing while it restarts; the restart was not timed, and
 which keys cause it was not tested one by one. Make those edits in a quiet moment, and
 not in the same commit as a bump you are watching.
 
+### Admin Settings changes reset on every restart and upgrade
+
+The console (Open WebUI) runs with persistent config off, so a setting changed
+in its Admin Settings lasts only until the pod restarts, and an upgrade
+restarts it. API keys are the one people meet: turned on in Admin Settings,
+they answer `403 Use of API key is not enabled` after the upgrade, although the
+keys, chats and users are all intact. Set what you need to keep through values
+instead. For API keys that is `openWebUI.apiKeys.enabled: true`, then restart
+the console. See
+[Admin Settings changes reset on every restart](../administration/knowledge-mode.md#admin-settings-changes-reset-on-every-restart-api-keys-among-them).
+
 ## Roll back
 
 **Conditional. Do this if** step 6 or step 7 failed and the release notes do not

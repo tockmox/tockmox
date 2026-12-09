@@ -114,6 +114,27 @@ The chart sets these as environment, and the console runs with
 `ENABLE_PERSISTENT_CONFIG=False`, so a change in the admin panel does not
 outlive a restart: the values file is the record.
 
+### Admin Settings changes reset on every restart, API keys among them
+
+With persistent config off, anything you change in the console's Admin Settings
+lasts only until the pod restarts, and every upgrade restarts it. Chats, users
+and the keys themselves are untouched; only the switch goes back. For API keys
+that means each key answers `403 Use of API key is not enabled` after the
+restart. Open WebUI ships API keys off.
+
+To keep them on without Knowledge sync, set the value, then restart the console
+(it is read through `envFrom`, which does not roll the pod):
+
+```yaml
+# site/values/ai.yaml, in your site repository
+openWebUI:
+  apiKeys:
+    enabled: true
+```
+
+With `knowledge.sync.enabled` the chart already turns API keys on, restricted to
+the Knowledge and file endpoints, so this value is not needed for that.
+
 **What has been run, and what has not.** Open WebUI's reranker request,
 through LiteLLM 1.106.6 and a route rendered from an inference node, reaches the
 node's `/rerank` and comes back in the shape Open WebUI reads (checked with a
