@@ -509,6 +509,10 @@ run_gate "mint-secrets refuses a value with a control character" \
 # and a NAME:TAG@sha256 entry lands, and is verified, under its tag as well as its derived tag.
 run_gate "mirror-images lands a tag-plus-digest entry under its tag too, and --verify goes red on one miss" \
   bash tools/mirror-images.sh --selftest
+# A Tier A image named in more than one place carries one tag@digest in every spelling (values key,
+# template fallback, installer default, images.txt). Not in ci.yaml yet, for the reason at the top of this file.
+run_gate "every spelling of a pinned image carries the same tag@digest" python3 tools/check-digest-pins.py
+run_gate "the digest-pin gate goes red on an unpinned or disagreeing spelling, and green on the revert" python3 tools/check-digest-pins.py --selftest
 
 # A TOOL THAT CANNOT RUN IS NOT A FINDING, added 2026-10-16. Four gates
 # partition on a missing helm or promtool; each now also treats one that is on
