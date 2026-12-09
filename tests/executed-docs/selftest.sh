@@ -1233,6 +1233,22 @@ if [ "$ED_CASES" -eq 0 ] || { [ "$ED_RC" -ne 0 ] && ! printf '%s\n' "$ED_OUT" | 
   bad "edge-deny-count-test.sh ran its cases" "rc=${ED_RC}, ${ED_CASES} case(s): $(printf '%s' "$ED_OUT" | tail -3)"
 fi
 
+# P08's version floor: its hermetic cases, folded in the same way, so the per-commit gate holds the path to
+# reading the floor from the page and to refusing when the page states none.
+PF_OUT="$(bash "${HERE}/p08-floor-test.sh" 2>&1)"; PF_RC=$?
+PF_CASES=0
+while IFS= read -r line; do
+  case "$line" in
+    "PASS "*) PF_CASES=$((PF_CASES+1)); ok "p08 floor: ${line#PASS }" ;;
+    "FAIL "*) PF_CASES=$((PF_CASES+1)); bad "p08 floor: ${line#FAIL }" "run tests/executed-docs/p08-floor-test.sh for detail" ;;
+  esac
+done <<EOF_PF
+$PF_OUT
+EOF_PF
+if [ "$PF_CASES" -eq 0 ] || { [ "$PF_RC" -ne 0 ] && ! printf '%s\n' "$PF_OUT" | grep '^FAIL' >/dev/null; }; then
+  bad "p08-floor-test.sh ran its cases" "rc=${PF_RC}, ${PF_CASES} case(s): $(printf '%s' "$PF_OUT" | tail -3)"
+fi
+
 # The air-gap lane's image list (lib/closed-set.sh): its hermetic cases, folded in the same way, so the per-commit
 # gate holds the list to "pinned charts, never newest" and "every image from a mirrored registry, or a STOP".
 CS_OUT="$(bash "${HERE}/closed-set-test.sh" 2>&1)"; CS_RC=$?
