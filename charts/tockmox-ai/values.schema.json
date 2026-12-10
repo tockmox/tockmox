@@ -626,6 +626,26 @@
       "additionalProperties": true,
       "description": "Upstream open-webui chart values, passed through unchanged."
     },
+    "openWebUI": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Tockmox-owned block: Open WebUI settings that must survive a pod restart. The console runs with persistent config off, so Admin Settings changes reset on every restart and upgrade; set them here.",
+      "properties": {
+        "apiKeys": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Sets ENABLE_API_KEYS=true for Open WebUI, so users can create API keys and the switch survives restarts and upgrades. Default false renders nothing, so keys stay off as upstream ships them. Without it, enabling keys in Admin Settings resets and every key answers 403 \"Use of API key is not enabled\". Restart the console after changing it."
+            }
+          }
+        }
+      },
+      "x-tockmox-stability": "provisional",
+      "x-tockmox-stability-ruled": "2026-12-09",
+      "x-tockmox-stability-rerule": "0.10.0"
+    },
     "sso": {
       "type": "object",
       "additionalProperties": true,
