@@ -641,7 +641,10 @@
             }
           }
         }
-      }
+      },
+      "x-tockmox-stability": "provisional",
+      "x-tockmox-stability-ruled": "2026-12-09",
+      "x-tockmox-stability-rerule": "0.10.0"
     },
     "sso": {
       "type": "object",

@@ -22,9 +22,6 @@
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root" || exit 1
-command -v helm >/dev/null 2>&1 || { echo "open-webui-api-keys render: REFUSING ... helm is not on PATH" >&2; echo "SKIPPED: helm is not on PATH" >&2; exit 2; }
-command -v python3 >/dev/null 2>&1 || { echo "open-webui-api-keys render: REFUSING ... python3 is not on PATH" >&2; echo "SKIPPED: python3 is not on PATH" >&2; exit 2; }
-python3 -c 'import yaml' 2>/dev/null || { echo "open-webui-api-keys render: REFUSING ... PyYAML is missing" >&2; echo "SKIPPED: PyYAML is missing" >&2; exit 2; }
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fail=0
 ok()  { printf '  ok   %s\n' "$1"; }
