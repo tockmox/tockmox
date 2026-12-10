@@ -21,7 +21,7 @@
 set -uo pipefail
 # The cases set the event themselves (EVT, passed to run.sh as GITHUB_EVENT_NAME). Whatever runs this file
 # must not leak its own event into them, so nothing is inherited.
-unset GITHUB_EVENT_NAME
+unset GITHUB_EVENT_NAME GITHUB_REF EXECUTED_DOCS_STRICT
 HERE="$(cd "$(dirname "$0")" && pwd)"
 RUN_SH="${RUN_SH:-${HERE}/run.sh}"
 LANE_SH="${HERE}/p09-lane.sh"
@@ -76,7 +76,7 @@ runit() {
   if [ "$list" = - ]; then rm -f "${TMP}/list.txt"; else printf '%s\n' "$list" > "${TMP}/list.txt"; fi
   OUT="$( cd "$FXREPO" && PATH="${TMP}/bin:${PATH}" TOCKMOX_DOCS_REF=HEAD TOCKMOX_EXISTING_KUBECONFIG="${TMP}/kubeconfig" \
       KUBE_CONTEXT=fixture TOCKMOX_WORKDIR="${TMP}/work-${MUI}-${N}" TOCKMOX_EXPECTED_OUTCOMES="${TMP}/list.txt" \
-      FXVAR_SET=yes GITHUB_EVENT_NAME="${EVT:-}" bash "${ED}/run.sh" "$@" 2>&1 )"
+      FXVAR_SET=yes GITHUB_EVENT_NAME="${EVT:-}" GITHUB_REF="${REF:-}" EXECUTED_DOCS_STRICT="${STRICT:-}" bash "${ED}/run.sh" "$@" 2>&1 )"
   RC=$?
 }
 say() { printf '%s\n' "$OUT" | grep -F -- "$1" >/dev/null; }
@@ -202,13 +202,46 @@ P92 | BLOCKED | unset:FXVAR_NOT_SET | fixture: a conditional block"; EVT=
   expect "${tag}nightly: a known-gap row does not excuse a path that also exited nonzero: red, status 1" 1
 
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'
-  for ev in workflow_dispatch push; do
+  for ev in workflow_dispatch push; do   # a push with no ref of main is not the neutral case
     EVT=$ev; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=
     expect "${tag}a ${ev} run keeps the always-declared BLOCKED as a block: exit 4" 4 "as declared"
   done
 
   EVT=schedule; runit "P91 | BLOCKED | always | fixture: no inputs on this runner" P91; EVT=
   expect "${tag}nightly, but the run NAMES its paths (the lane's case): not a known gap, booked as NOT declared: exit 4" 4 "paths blocked, NOT declared: 1"
+
+  # A PUSH TO MAIN (GITHUB_EVENT_NAME=push, GITHUB_REF=refs/heads/main): only declared blocks is neutral (exit 0) and the
+  # summary names how many and which. Any other event or ref keeps status 4; a FAIL, INFRA_ERROR or undeclared block still
+  # fails; EXECUTED_DOCS_STRICT=1 forces the strict rule.
+  clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'
+  EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to main, only a declared BLOCKED: neutral, exit 0, naming the count and the path" 0 "NEUTRAL: push to main. 1 path(s) were not covered"
+  say "P91-fixture" && ok "${tag}... and the path is named" || bad "${tag}push neutral names the path" "$(tail_of)"
+  EVT=push; REF=refs/heads/main; STRICT=1; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=; STRICT=
+  expect "${tag}push to main with EXECUTED_DOCS_STRICT=1: BLOCKED, exit 4" 4 "BLOCKED: THIS RUN CANNOT REPORT PASS"
+  EVT=push; REF=refs/heads/other; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to another branch: BLOCKED, exit 4" 4 "as declared"
+  EVT=workflow_dispatch; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}workflow_dispatch on main: BLOCKED, exit 4" 4 "as declared"
+  EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner" P91; EVT=; REF=
+  expect "${tag}push to main, but the run NAMES its paths: not declared, exit 4" 4 "paths blocked, NOT declared: 1"
+  EVT=push; REF=refs/heads/main; runit -; EVT=; REF=
+  expect "${tag}push to main, BLOCKED declared nowhere: exit 4" 4 "paths blocked, NOT declared: 1"
+
+  clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 'path_outcome PRODUCT_FAIL "claim false"; exit 0'
+  EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to main, a declared BLOCKED beside one FAIL: red, exit 1" 1 "paths failed   : 1"
+  EVT=push; REF=refs/heads/main; STRICT=1; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=; STRICT=
+  expect "${tag}the same FAIL with EXECUTED_DOCS_STRICT=1: red, exit 1" 1 "paths failed   : 1"
+  clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 'path_outcome INFRA_ERROR "no tool"; exit 0'
+  EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to main, a declared BLOCKED beside an INFRA_ERROR: red, exit 5" 5 "INFRA_ERROR P92"
+  clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 'echo "ran, said nothing"; exit 0'
+  EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to main, a declared BLOCKED beside an UNCONVERTED path: red, exit 1" 1 "UNCONVERTED P92"
+  clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 "$PASSBODY"
+  EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to main, a PASS beside a declared BLOCKED: neutral, exit 0, the PASS counted" 0 "paths passed   : 1"
 }
 
 cp "$RUN_SH" "${ED}/run.sh"
@@ -385,6 +418,12 @@ mutcase "the nightly known gap is limited to always rows again (a conditional bl
   '            if [ "$NIGHTLY" = 1 ]; then' '            if [ "$NIGHTLY" = 1 ] && [ "${EO_WHEN[$EO_HIT]}" = always ]; then'
 mutcase "every run is treated as the nightly, so a manual run's block becomes a known gap" \
   '[ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "$FULL_RUN" = 1 ] && NIGHTLY=1' 'NIGHTLY=1'
+mutcase "a push to main is no longer neutral" \
+  '[ "$DECLARED_N" -gt 0 ] && [ "$PUSH_MAIN" = 1 ]' '[ "$DECLARED_N" -gt 0 ] && [ "$PUSH_MAIN" = 2 ]'
+mutcase "EXECUTED_DOCS_STRICT=1 no longer forces the strict rule" \
+  '[ "${EXECUTED_DOCS_STRICT:-0}" != 1 ] && PUSH_MAIN=1' 'PUSH_MAIN=1'
+mutcase "every push is neutral, whatever the ref" \
+  '[ "${GITHUB_REF:-}" = refs/heads/main ] && [ "$FULL_RUN" = 1 ]' '[ "$FULL_RUN" = 1 ]'
 mut "$RUN_SH" "${ED}/run.sh" "" "" 2>/dev/null || cp "$RUN_SH" "${ED}/run.sh"
 
 printf '\n  %s passed, %s failed\n' "$pass" "$fail"
