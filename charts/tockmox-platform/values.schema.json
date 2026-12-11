@@ -475,6 +475,7 @@
             },
             "namespaces": {
               "type": "array",
+              "description": "Namespaces that get the register Secret, each with its own copy-target Role naming only that Secret. A namespace need not be in credentialsNamespaces, and one that is not never receives the backup credentials. It must already exist.",
               "items": {
                 "type": "string",
                 "minLength": 1

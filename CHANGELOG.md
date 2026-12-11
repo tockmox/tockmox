@@ -82,6 +82,11 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Added
 
+- **`garage.drillRegister.namespaces` stands on its own.** The register Secret is copied to every
+  namespace listed there, with a copy-target Role of its own that names only that Secret, whether or not
+  the namespace is in `garage.credentialsNamespaces`. A drill namespace listed only there holds the
+  register key and not the backup key; a namespace in both lists is unchanged. The namespace must already
+  exist, and a key rotation re-copies the Secret to it.
 - **The specialist pages can read each specialist's tier, cell and recovery time from your values.**
   `tockmoxUi.specialistPlacement` (experimental) lists them, one line per specialist, and the AI layer
   renders the list as written into the UI's configuration; a line without a tier or a recovery time, a
