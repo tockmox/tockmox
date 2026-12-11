@@ -1007,10 +1007,13 @@ garage:
     bucket: tockmox-drill-register
     credentialsSecretName: tockmox-drill-register-credentials
     # Only the namespaces that run a drill: a key that can write the register can
-    # forge a PASS. The Secret is copied to the ones that are also in
-    # credentialsNamespaces above (the bootstrap's Role in a copy target comes
-    # from that list), so a site that took tockmox-authentik out of it because
-    # identity is off needs nothing here.
+    # forge a PASS. The Secret is copied to every namespace listed here, whether
+    # or not it is in credentialsNamespaces above, under a copy-target Role of its
+    # own that names only this Secret. A drill namespace that is only listed here
+    # holds the register key and never the backup key (read/write on the backups
+    # bucket), which a drill must not hold. The namespace must already exist. A
+    # key rotation re-copies the Secret to each of them. A namespace in both lists
+    # gets both Secrets, as before.
     namespaces:
       - tockmox-ai
       - tockmox-authentik

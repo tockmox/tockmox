@@ -23,6 +23,10 @@
 # K5  A copy older than REGION gets REGION, under the Job's own Role in the
 #     copy's namespace (the stand-in kubectl refuses anything the rendered Roles
 #     do not grant, so a branch the Role cannot run fails here and not in a Job).
+# K6  A namespace listed only in garage.drillRegister.namespaces (not in
+#     garage.credentialsNamespaces) gets the register Secret, re-copied on
+#     rotation, under a Role of its own that names only that Secret, and never
+#     the backup credentials; a namespace in both lists keeps both.
 #
 # LIMIT: a stand-in Garage, written to the v2 admin API reference (ListKeys,
 # DeleteKey, CreateKey, AllowBucketKey, GetBucketInfo). The same script against
@@ -43,10 +47,10 @@ trap cleanup EXIT
 helm template t charts/tockmox-platform -f ci/values.yaml --set apps.docs.enabled=false > "$T/plat.yaml" 2>"$T/plat.err" \
   || { cat "$T/plat.err" >&2; exit 1; }
 
-python3 - "$T" <<'PY' || exit 1
+cat > "$T/extract.py" <<'PY'
 import sys, yaml, json
 t = sys.argv[1]
-docs = [d for d in yaml.safe_load_all(open(t + "/plat.yaml")) if d]
+docs = [d for d in yaml.safe_load_all(open(sys.argv[2])) if d]
 job = [d for d in docs if d.get("kind") == "Job" and d["metadata"]["name"] == "tockmox-garage-bootstrap"]
 if len(job) != 1: sys.exit("no tockmox-garage-bootstrap Job in the render")
 c = job[0]["spec"]["template"]["spec"]["containers"][0]
@@ -58,6 +62,14 @@ for d in docs:
         roles[d["metadata"]["namespace"]] = d["rules"]
 json.dump(roles, open(t + "/roles.json", "w"))
 PY
+python3 "$T/extract.py" "$T" "$T/plat.yaml" || exit 1
+
+# The same render with a drill namespace that is NOT a backup-credentials namespace.
+mkdir -p "$T/v6"
+helm template t charts/tockmox-platform -f ci/values.yaml --set apps.docs.enabled=false \
+  --set 'garage.drillRegister.namespaces={tockmox-ai,tockmox-authentik,restore-drill}' > "$T/plat6.yaml" 2>"$T/plat6.err" \
+  || { cat "$T/plat6.err" >&2; exit 1; }
+python3 "$T/extract.py" "$T/v6" "$T/plat6.yaml" || exit 1
 
 cat > "$T/fake-garage.py" <<'PY'
 # A stand-in for the parts of Garage's v2 admin API the bootstrap calls. State in
@@ -262,7 +274,39 @@ k5() { local s="$1" bad=0 ns sec
   done; done
   return "$bad"; }
 
-ALL="k1 k2 k3 k4 k5"
+k6() { local s="$1" bad=0 ns r nr rolefile="$T/roles.json"
+  # run() reads the env and the Roles of the default render; point it at the variant render for this scenario
+  cp "$T/bootstrap.env" "$T/env.keep"; cp "$rolefile" "$T/roles.keep"
+  cp "$T/v6/bootstrap.env" "$T/bootstrap.env"; cp "$T/v6/roles.json" "$rolefile"
+  fresh; run "$T/v6/bootstrap.sh" || { echo "    first run failed: $(tail -1 "$T/run.log")"; bad=1; }
+  if [ "$bad" = 0 ]; then
+    r=$(keys tockmox-drill-register)
+    [ "$(held restore-drill tockmox-drill-register-credentials)" = "$r" ] || { echo "    restore-drill has no copy of the register key"; bad=1; }
+    [ ! -e "$T/k/restore-drill/tockmox-garage-credentials" ] || { echo "    restore-drill holds the backup credentials"; bad=1; }
+    for ns in tockmox-ai tockmox-authentik; do
+      [ -n "$(held "$ns" tockmox-garage-credentials)" ] && [ "$(held "$ns" tockmox-drill-register-credentials)" = "$r" ] || { echo "    $ns lost one of its two Secrets"; bad=1; }
+    done
+    python3 - "$T/roles.json" <<'PY' || bad=1
+import json, sys
+roles = json.load(open(sys.argv[1]))
+rules = roles.get("restore-drill")
+if not rules: print("    no copy-target Role in restore-drill"); sys.exit(1)
+names = sorted(n for r in rules for n in r.get("resourceNames", []))
+if names != ["tockmox-drill-register-credentials"]: print("    restore-drill's Role names %r, want only the register Secret" % names); sys.exit(1)
+both = sorted(n for r in roles["tockmox-ai"] for n in r.get("resourceNames", []))
+if both != ["tockmox-drill-register-credentials", "tockmox-garage-credentials"]: print("    tockmox-ai's Role names %r, want both Secrets" % both); sys.exit(1)
+PY
+    # rotation: the Secret is re-created at the source and the drill namespace's copy follows it, under its own Role
+    rm -rf "$T/k/default/tockmox-drill-register-credentials"; rm -f "$T/k/restore-drill/tockmox-drill-register-credentials/REGION"
+    run "$T/v6/bootstrap.sh" || { echo "    the rotation run failed: $(grep -m1 -i -E 'forbidden|error' "$T/run.log" || tail -1 "$T/run.log")"; bad=1; }
+    nr=$(keys tockmox-drill-register)
+    [ "$nr" != "$r" ] && [ "$(held restore-drill tockmox-drill-register-credentials)" = "$nr" ] || { echo "    restore-drill does not hold the rotated register key"; bad=1; }
+    [ -n "$(held restore-drill tockmox-drill-register-credentials REGION)" ] || { echo "    restore-drill's copy got no REGION"; bad=1; }
+  fi
+  cp "$T/env.keep" "$T/bootstrap.env"; cp "$T/roles.keep" "$rolefile"
+  return "$bad"; }
+
+ALL="k1 k2 k3 k4 k5 k6"
 desc() {
   case "$1" in
     k1) echo "K1 a fresh run mints one key per name, held by its Secret and copied; a second run changes no key" ;;
@@ -270,6 +314,7 @@ desc() {
     k3) echo "K3 a run that dies between CreateKey and the Secret create leaves a key with no grant, and the next run deletes it" ;;
     k4) echo "K4 an orphaned key of the same name is deleted with the Secret present" ;;
     k5) echo "K5 a copy without REGION gets it, under the Job's own Role" ;;
+    k6) echo "K6 a drill namespace listed only in drillRegister.namespaces gets the register key, its own Role and no backup key" ;;
   esac
 }
 

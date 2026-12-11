@@ -51,18 +51,24 @@ never a credential of its own.
 {{- /*
 THE RESTORE-DRILL REGISTER. Decided at render time like step 7, so the
 Role, the env and the script agree. The Secret is copied only to the namespaces
-that are BOTH on the register's list and in credentialsNamespaces: the copy
-target's Role is rendered from credentialsNamespaces, and a site that took
-`tockmox-authentik` out of it (identity off, as that list's comment says to) must
-not have its render refused by a key it never set.
+on the register's own list, whether or not they are in credentialsNamespaces.
+Each gets a copy-target Role of its own, naming only the register Secret, so a
+drill namespace holds the register key and never the backup key. A namespace in
+both lists gets one Role naming both Secrets.
 */ -}}
 {{- $dr := $g.drillRegister | default dict -}}
 {{- $drOn := $dr.enabled | default false -}}
 {{- $drSecret := $dr.credentialsSecretName | default "tockmox-drill-register-credentials" -}}
 {{- $drBucket := $dr.bucket | default "tockmox-drill-register" -}}
 {{- $drNamespaces := list -}}
+{{- if $drOn }}
 {{- range ($dr.namespaces | default list) }}
-{{- if has . $g.credentialsNamespaces }}{{- $drNamespaces = append $drNamespaces . }}{{- end }}
+{{- if not (has . $drNamespaces) }}{{- $drNamespaces = append $drNamespaces . }}{{- end }}
+{{- end }}
+{{- end }}
+{{- $copyTargets := $g.credentialsNamespaces | default list -}}
+{{- range $drNamespaces }}
+{{- if not (has . $copyTargets) }}{{- $copyTargets = append $copyTargets . }}{{- end }}
 {{- end }}
 {{- if and $drOn (eq $drBucket $g.bucket) }}
 {{- fail "garage.drillRegister.bucket is the same bucket as garage.bucket. The register is a bucket of its own so that the key that writes evidence cannot touch the backups, and the key that writes backups cannot forge evidence." }}
@@ -265,8 +271,11 @@ metadata:
     tockmox.com/layer: platform
 automountServiceAccountToken: false
 {{- end }}
-{{- range $ns := $g.credentialsNamespaces }}
+{{- range $ns := $copyTargets }}
 {{- if ne $ns $.Release.Namespace }}
+{{- $secretNames := list }}
+{{- if has $ns ($g.credentialsNamespaces | default list) }}{{- $secretNames = append $secretNames ($g.credentialsSecretName | quote) }}{{- end }}
+{{- if has $ns $drNamespaces }}{{- $secretNames = append $secretNames ($drSecret | quote) }}{{- end }}
 ---
 # The copy target needs its own Role: RBAC is namespaced, and a ClusterRole for
 # this would grant Secret access everywhere to mint two keys in one place.
@@ -286,7 +295,7 @@ rules:
   # only the Secrets this Job copies here.
   - apiGroups: [""]
     resources: ["secrets"]
-    resourceNames: [{{ $g.credentialsSecretName | quote }}{{- if and $drOn (has $ns $drNamespaces) }}, {{ $drSecret | quote }}{{- end }}]
+    resourceNames: [{{ join ", " $secretNames }}]
     verbs: ["get", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
