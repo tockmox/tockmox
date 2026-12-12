@@ -600,6 +600,9 @@ def schedule_state(item: dict, now: float) -> tuple[str, str, float | None, floa
     last_run, last_ok = item.get("last_run"), item.get("last_success")
     if item.get("suspended"):
         return "paused", "suspended in its manifest", expected, None
+    if last_ok and now - last_ok > 2 * interval:
+        # A run that is retried forever is always active, so a missing success is read before "running".
+        return "failed", f"no success since {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(last_ok))}", expected, nxt
     if item.get("active"):
         # A run that outlives its own cadence is not "running fine": with concurrencyPolicy Forbid it
         # silently blocks every later run.
