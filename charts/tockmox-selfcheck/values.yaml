@@ -184,7 +184,7 @@ apps:
 
 heartbeat:
   schedule: "*/15 * * * *"
-  image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+  image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
 
 # How long without a SUCCESSFUL heartbeat before the platform declares itself
 # unwatched. Seconds, because the value lands inside a PromQL comparison.
@@ -207,7 +207,7 @@ kubeBench:
   schedule: "23 3 * * 0"
   # Pinned by tag. Upstream publishes the tag as a multi-arch index; the digest
   # is not pinned here (docs/deployment/registry.md is the digest posture).
-  image: docker.io/aquasec/kube-bench:v0.16.0
+  image: docker.io/aquasec/kube-bench:v0.17.0
   # WHICH BENCHMARK. v0.16.0 ships k3s-cis-1.7, 1.8 and 1.9, and 1.9 is the newest
   # (its own table says k3s v1.27 to v1.29). The reference platform runs a newer
   # k3s than any benchmark v0.16.0 knows, so this is the nearest one, not a

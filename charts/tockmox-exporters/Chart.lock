@@ -4,9 +4,9 @@ dependencies:
   version: 0.9.0
 - name: prometheus-blackbox-exporter
   repository: https://prometheus-community.github.io/helm-charts
-  version: 11.21.3
+  version: 11.26.2
 - name: prometheus-snmp-exporter
   repository: https://prometheus-community.github.io/helm-charts
   version: 9.21.1
-digest: sha256:1ba3e3feb9564d8c672932bc6ca1e2cddc7b1e305f98280260da0454c4dad41f
-generated: "2026-11-26T17:57:52.912820699Z"
+digest: sha256:ca98f672ebfc9b602910772441df66584e18c10083c403fe4d2a184c6819667e
+generated: "2026-12-12T02:41:57.390340357Z"

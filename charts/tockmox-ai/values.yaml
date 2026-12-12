@@ -429,7 +429,7 @@ modelGateway:
         # is a Kubernetes CronJob, unlike the CNPG six-field schedule above.
         schedule: "30 4 * * 1"
         suspend: false
-        image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+        image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
         # WHERE THE DRILL RECORDS ITS ROW: one JSON object per run in
         # a bucket of its own in the shipped Garage, read back and checksummed
         # before the run may end as a PASS. A run whose row cannot be written or
@@ -646,7 +646,7 @@ modelGateway:
     # .defaultModels set the key sees only those models; name them here
     # ({"models": ["local-chat"]}) to widen or narrow that.
     generateExtra: {}
-    image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+    image: alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
     # Same budget as litellm.migrationJob and for the same measured reason: a
     # cold install's database took 12 minutes to bootstrap on NVMe.
     backoffLimit: 20
@@ -1304,7 +1304,7 @@ open-webui:
       # events out between replicas, so a restart loses nothing.
       image:
         repository: valkey/valkey
-        tag: 9.1.3-alpine
+        tag: 9.2.1-alpine
       resources:
         # measured on the prod install 2026-10-05 (accepted for the lab):
         # peak 12.7 MiB in the tockmox-* namespaces (~3-4 days at v0.7.2); average 11.7 MiB.
@@ -1794,7 +1794,7 @@ litellm:
       # renders the vendored subchart on its own, where that helper (and
       # .Values.global) is absent.
       # Same result: global.imageRegistry, when set, prefixes the repository.
-      image: '{{ with dig "imageRegistry" "" (.Values.global | default dict) }}{{ trimSuffix "/" . }}/{{ end }}alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0'
+      image: '{{ with dig "imageRegistry" "" (.Values.global | default dict) }}{{ trimSuffix "/" . }}/{{ end }}alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa'
       imagePullPolicy: IfNotPresent
       env:
         - name: DB_HOST
