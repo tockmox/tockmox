@@ -3,21 +3,21 @@
   "components": [
     {
       "name": "alpine/k8s",
-      "purl": "pkg:oci/k8s@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0?repository_url=alpine/k8s&tag=1.37.2",
+      "purl": "pkg:oci/k8s@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa?repository_url=alpine/k8s&tag=1.37.3",
       "type": "container",
-      "version": "sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0"
+      "version": "sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa"
     },
     {
       "name": "binwiederhier/ntfy",
-      "purl": "pkg:oci/ntfy@sha256:771309aecfce18d8fe2bfb8069994ddd6be6ca6ccdd7badace3d791a0045ff0d?repository_url=binwiederhier/ntfy&tag=v2.38.0",
+      "purl": "pkg:oci/ntfy@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559?repository_url=binwiederhier/ntfy&tag=v2.38.4",
       "type": "container",
-      "version": "sha256:771309aecfce18d8fe2bfb8069994ddd6be6ca6ccdd7badace3d791a0045ff0d"
+      "version": "sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559"
     },
     {
       "name": "caronc/apprise",
-      "purl": "pkg:oci/apprise@sha256:bd7dc73b75882326b97d2963b7c3dd2a5e033df27d84c51f0090465d583fb316?repository_url=caronc/apprise&tag=2.1.0",
+      "purl": "pkg:oci/apprise@sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f?repository_url=caronc/apprise&tag=2.4.0",
       "type": "container",
-      "version": "sha256:bd7dc73b75882326b97d2963b7c3dd2a5e033df27d84c51f0090465d583fb316"
+      "version": "sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f"
     },
     {
       "name": "code.forgejo.org/forgejo/forgejo",
@@ -27,9 +27,9 @@
     },
     {
       "name": "docker.io/aquasec/kube-bench",
-      "purl": "pkg:oci/kube-bench?repository_url=docker.io/aquasec/kube-bench&tag=v0.16.0",
+      "purl": "pkg:oci/kube-bench?repository_url=docker.io/aquasec/kube-bench&tag=v0.17.0",
       "type": "container",
-      "version": "v0.16.0"
+      "version": "v0.17.0"
     },
     {
       "name": "docker.io/grafana/alloy",
@@ -45,15 +45,15 @@
     },
     {
       "name": "docker.io/grafana/loki-canary",
-      "purl": "pkg:oci/loki-canary?repository_url=docker.io/grafana/loki-canary&tag=3.7.10",
+      "purl": "pkg:oci/loki-canary?repository_url=docker.io/grafana/loki-canary&tag=3.7.11",
       "type": "container",
-      "version": "3.7.10"
+      "version": "3.7.11"
     },
     {
       "name": "docker.io/grafana/loki",
-      "purl": "pkg:oci/loki?repository_url=docker.io/grafana/loki&tag=3.7.10",
+      "purl": "pkg:oci/loki?repository_url=docker.io/grafana/loki&tag=3.7.11",
       "type": "container",
-      "version": "3.7.10"
+      "version": "3.7.11"
     },
     {
       "name": "docker.io/library/busybox",
@@ -147,21 +147,21 @@
     },
     {
       "name": "docker.io/nginx/nginx-unprivileged",
-      "purl": "pkg:oci/nginx-unprivileged?repository_url=docker.io/nginx/nginx-unprivileged&tag=1.31-alpine",
+      "purl": "pkg:oci/nginx-unprivileged?repository_url=docker.io/nginx/nginx-unprivileged&tag=1.31.10-alpine3.24",
       "type": "container",
-      "version": "1.31-alpine"
+      "version": "1.31.10-alpine3.24"
     },
     {
       "name": "docker.io/traefik",
-      "purl": "pkg:oci/traefik?repository_url=docker.io/traefik&tag=v3.7.18",
+      "purl": "pkg:oci/traefik?repository_url=docker.io/traefik&tag=v3.7.20",
       "type": "container",
-      "version": "v3.7.18"
+      "version": "v3.7.20"
     },
     {
       "name": "dxflrs/garage",
-      "purl": "pkg:oci/garage@sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5?repository_url=dxflrs/garage&tag=v2.5.0",
+      "purl": "pkg:oci/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013?repository_url=dxflrs/garage&tag=v2.6.0",
       "type": "container",
-      "version": "sha256:677e5b758e4425a325b811c425c026bf35a4bf42f7ddbaa773de3f4fd779a5a5"
+      "version": "sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013"
     },
     {
       "name": "ghcr.io/berriai/litellm-database",
@@ -189,15 +189,15 @@
     },
     {
       "name": "ghcr.io/goauthentik/server",
-      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.8.5",
+      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.11.0",
       "type": "container",
-      "version": "2026.8.5"
+      "version": "2026.11.0"
     },
     {
       "name": "ghcr.io/jkroepke/access-log-exporter",
-      "purl": "pkg:oci/access-log-exporter?repository_url=ghcr.io/jkroepke/access-log-exporter&tag=1.0.2",
+      "purl": "pkg:oci/access-log-exporter?repository_url=ghcr.io/jkroepke/access-log-exporter&tag=1.0.4",
       "type": "container",
-      "version": "1.0.2"
+      "version": "1.0.4"
     },
     {
       "name": "ghcr.io/jkroepke/kube-webhook-certgen",
@@ -231,15 +231,15 @@
     },
     {
       "name": "quay.io/argoproj/argocli",
-      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.6",
+      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/argoproj/workflow-controller",
-      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.6",
+      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/jetstack/cert-manager-cainjector",
@@ -327,15 +327,15 @@
     },
     {
       "name": "registry.k8s.io/sig-storage/snapshot-controller",
-      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.0",
+      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.1",
       "type": "container",
-      "version": "v8.7.0"
+      "version": "v8.7.1"
     },
     {
       "name": "valkey/valkey",
-      "purl": "pkg:oci/valkey?repository_url=valkey/valkey&tag=9.1.3-alpine",
+      "purl": "pkg:oci/valkey?repository_url=valkey/valkey&tag=9.2.1-alpine",
       "type": "container",
-      "version": "9.1.3-alpine"
+      "version": "9.2.1-alpine"
     },
     {
       "description": "Helm chart dependency of tockmox-ai",
@@ -361,16 +361,16 @@
     {
       "description": "Helm chart dependency of tockmox-devops",
       "name": "argo-workflows",
-      "purl": "pkg:generic/helm/argo-workflows@2.0.18",
+      "purl": "pkg:generic/helm/argo-workflows@2.0.21",
       "type": "application",
-      "version": "2.0.18"
+      "version": "2.0.21"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-blackbox-exporter",
-      "purl": "pkg:generic/helm/prometheus-blackbox-exporter@11.21.3",
+      "purl": "pkg:generic/helm/prometheus-blackbox-exporter@11.26.2",
       "type": "application",
-      "version": "11.21.3"
+      "version": "11.26.2"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
@@ -382,9 +382,9 @@
     {
       "description": "Helm chart dependency of tockmox-identity",
       "name": "authentik",
-      "purl": "pkg:generic/helm/authentik@2026.8.5",
+      "purl": "pkg:generic/helm/authentik@2026.11.0",
       "type": "application",
-      "version": "2026.8.5"
+      "version": "2026.11.0"
     },
     {
       "description": "Helm chart dependency of tockmox-observability",
@@ -396,9 +396,9 @@
     {
       "description": "Helm chart dependency of tockmox-observability",
       "name": "loki",
-      "purl": "pkg:generic/helm/loki@21.2.3",
+      "purl": "pkg:generic/helm/loki@21.6.6",
       "type": "application",
-      "version": "21.2.3"
+      "version": "21.6.6"
     },
     {
       "description": "Helm chart dependency of tockmox-observability",
@@ -424,9 +424,9 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "traefik",
-      "purl": "pkg:generic/helm/traefik@42.4.0",
+      "purl": "pkg:generic/helm/traefik@42.4.3",
       "type": "application",
-      "version": "42.4.0"
+      "version": "42.4.3"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",
@@ -459,9 +459,9 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "snapshot-controller",
-      "purl": "pkg:generic/helm/snapshot-controller@5.4.0",
+      "purl": "pkg:generic/helm/snapshot-controller@5.4.1",
       "type": "application",
-      "version": "5.4.0"
+      "version": "5.4.1"
     },
     {
       "description": "Helm chart of the built-in site forge (installed by tockmox-install.sh bootstrap-forge)",
