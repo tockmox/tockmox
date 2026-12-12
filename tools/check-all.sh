@@ -583,7 +583,9 @@ run_gate "Loki is one replica on the filesystem by default, a second replica on 
 run_gate "the Loki HA check goes red on one replica, a filesystem schema, a filesystem compactor, replication factor 1 and filesystem storage" bash tools/check-loki-ha.sh --selftest
 run_gate "opt-in CoreDNS HA: the stock render writes no HPA or PDB in kube-system, the switch adds exactly those two, a floor under 2 is refused by name" bash tools/check-coredns-ha.sh
 run_gate "the CoreDNS HA gate goes red on every mutation" bash tools/check-coredns-ha.sh --selftest
-run_gate "every CNPG database has an ingress NetworkPolicy" bash tools/check-cnpg-netpol.sh
+run_gate "two Prometheus replicas with sessionAffinity unset are refused by name with the values block, one replica renders as before, ClientIP lands on the Service" bash tools/check-prometheus-affinity.sh
+run_gate "the Prometheus affinity gate goes red on an inverted condition, a missing guard, a guard at one replica and a refusal without its reason" bash tools/check-prometheus-affinity.sh --selftest
+run_gate "every CNPG database has an ingress NetworkPolicy"bash tools/check-cnpg-netpol.sh
 run_gate "every CNPG database is reachable by its operator on :8000" bash tools/check-cnpg-operator-reach.sh
 run_gate "storage policy holds on the rendered claims" bash tools/check-storage-policy.sh
 run_gate "no namespace enforces a Pod Security level its pods fail" bash tools/check-pod-security.sh

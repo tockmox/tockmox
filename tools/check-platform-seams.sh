@@ -324,7 +324,7 @@ r np.good policy -f ci/values-all-on.yaml --set 'platformNetpol.extraPrometheusN
 r np.bad policy -f ci/values-all-on.yaml
 r lh.good platform
 r aff.good observability --set kube-prometheus-stack.prometheus.prometheusSpec.replicas=2 --set kube-prometheus-stack.prometheus.service.sessionAffinity=ClientIP
-r aff.bad observability --set kube-prometheus-stack.prometheus.prometheusSpec.replicas=2
+r aff.bad observability --set kube-prometheus-stack.prometheus.prometheusSpec.replicas=2 --set kube-prometheus-stack.prometheus.service.sessionAffinity=None
 r prom.bad observability --set kube-prometheus-stack.prometheus.prometheusSpec.image.tag=v3.14.0-distroless
 r bb.bad exporters --set probes.module=http_2xx
 r argo.good devops --api-versions monitoring.coreos.com/v1

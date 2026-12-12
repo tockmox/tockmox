@@ -750,9 +750,11 @@ kube-prometheus-stack:
     # independently and can disagree about ALERTS (their `for:` clocks start
     # when each pod started), while the Service below round-robins between
     # them. `service.sessionAffinity: ClientIP` makes each consumer stick to one
-    # replica; it is NOT set here, because it is a rendered default change and
-    # means nothing at one replica. What it does and does not guarantee, and the
-    # single-pod alternative, are in docs/operations/monitoring.md.
+    # replica; it is NOT set here, because it means nothing at one replica.
+    # templates/preflight.yaml refuses to render replicas above one while
+    # sessionAffinity is unset, and prints the block to paste. What affinity does
+    # and does not guarantee, and the single-pod alternative, are in
+    # docs/operations/monitoring.md.
     prometheusSpec:
       # Tockmox does NOT restrict rule/monitor discovery by Helm release.
       # Upstream defaults to matching only its own release's objects, which

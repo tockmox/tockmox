@@ -156,6 +156,27 @@ cluster). That is not SQLite, so it satisfies the same need as grafanaDatabase
 {{- end -}}
 {{- end -}}
 {{- /*
+TWO PROMETHEUSES AND NO AFFINITY. The Prometheus Service selects every replica
+and, with `sessionAffinity` unset, hands each request to whichever one kube-proxy
+picks. The replicas keep their own `for:` clocks, so `ALERTS` can read firing from
+one and pending from the other, and a consumer that polls (kured's reboot gate)
+sees the answer flip. Affinity pins each client IP to one replica. It does not
+make the replicas agree; docs/operations/monitoring.md says what it does and does
+not fix. At one replica it means nothing, so nothing is asked of a default install.
+
+The chart does not set it for the site: it is a rendered default that only means
+something at replicas > 1, so the operator states it. `None` is an answer too (a
+site that routes to one pod by another means), only the unset value is refused.
+*/ -}}
+{{- if (include "tockmox.appEnabled" (dict "ctx" $ "app" "kubePrometheusStack")) -}}
+{{- $prom := $kps.prometheus | default dict -}}
+{{- $promReplicas := int ((($prom.prometheusSpec | default dict).replicas) | default 1) -}}
+{{- $promAffinity := (($prom.service | default dict).sessionAffinity) | default "" -}}
+{{- if and (gt $promReplicas 1) (not $promAffinity) -}}
+{{- fail (printf "kube-prometheus-stack.prometheus.prometheusSpec.replicas is %d and kube-prometheus-stack.prometheus.service.sessionAffinity is unset, so the Prometheus Service sends each request to whichever replica kube-proxy picks and ALERTS can read firing from one replica and pending from the other. Paste this into your values (affinity pins each client IP to one replica; it does not make the replicas agree, see docs/operations/monitoring.md):\n\nkube-prometheus-stack:\n  prometheus:\n    service:\n      sessionAffinity: ClientIP\n      sessionAffinityConfig:\n        clientIP:\n          timeoutSeconds: 10800\n\nOr set sessionAffinity: None to say you route to one replica by another means." $promReplicas) -}}
+{{- end -}}
+{{- end -}}
+{{- /*
 THE NODE AGENTS' NAMESPACE. node-exporter and Alloy's log DaemonSet are
 subcharts, and a subchart's namespace is its `namespaceOverride`, a value Helm does not
 run through `tpl`: it is a literal in values.yaml, not a reference to
