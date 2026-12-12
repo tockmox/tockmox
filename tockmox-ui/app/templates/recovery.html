@@ -31,4 +31,6 @@ kubectl -n {{ argocd_ns }} get applications | grep -i identity</code></pre>
 kubectl -n tockmox-ui logs deploy/tockmox-ui --tail=50</code></pre>
   <p>Every console keeps working on its own address while the UI is down. The short links (like <code>/grafana</code>) do not.</p>
 </section>
+
+<p class="muted"><a href="{{ shell.docs_home if shell else docs_repo_link }}" rel="noopener">Documentation</a></p>
 {% endblock %}
