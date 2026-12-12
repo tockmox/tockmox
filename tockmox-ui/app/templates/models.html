@@ -110,7 +110,7 @@
     <section class="panel flush" aria-labelledby="prov-{{ loop.index }}-h">
       <div class="prov-head"><h3 id="prov-{{ loop.index }}-h">{{ g.name }}</h3><span class="muted small">{{ g.families|length }} famil{{ "ies" if g.families|length != 1 else "y" }} &middot; {{ g.count }} model{{ "s" if g.count != 1 }}</span></div>
       <div class="table-wrap" role="region" aria-labelledby="prov-{{ loop.index }}-h" tabindex="0">
-      <table class="mk frontier">
+      <table class="mk frontier frontier-table">
         <caption class="visually-hidden">Hosted models from {{ g.name }}, by family</caption>
         <colgroup><col class="c-fmodel"><col class="c-falias"><col class="c-fstage"><col class="c-fnum"><col class="c-fnum"><col class="c-fnum"></colgroup>
         <thead><tr><th scope="col">Model</th><th scope="col">Gateway alias</th><th scope="col">Stage</th><th scope="col" class="num">Price per 1M tokens, in / out</th><th scope="col" class="num">{{ fin.spend_head }}</th><th scope="col" class="num">{{ fin.calls_head }}</th></tr></thead>
