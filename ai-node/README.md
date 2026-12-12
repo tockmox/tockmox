@@ -13,12 +13,29 @@ directory and the commands for working on it. Experimental, macOS only.
 | `bootstrap-node.sh` | The first step on a new Mac: accounts, Homebrew, keys, pins, first converge. Bash 3.2, run as the human administrator |
 | `bin/tockmox-ai-node-converge` | The converger: fetch, verify signatures, decrypt, load, run; writes `converge.prom` and `state.json` |
 | `bin/tockmox-ai-node-facts` | The unprivileged readiness writer, run by launchd as the service account |
-| `bin/tockmox-ai-node-engine-watch` | Restarts an engine that is up but answers 503 on its health path (mlx-lm: generation thread died), every 60 s as root; writes `engine-watch.prom` |
+| `bin/tockmox-ai-node-engine-watch` | Restarts an engine that is up but answers 503 on its health path (mlx-lm: generation thread died), every 60 s as root; writes `engine-watch.prom`. It also catches a hung engine whose health path stays 200: see the wedge check settings below |
 | `playbooks/ai-node.yml` | The one playbook; `playbooks/filter_plugins/` holds its Python filters |
 | `roles/` | One role per concern; `launchd_service` is the helper the others call |
 | `schema/` | JSON Schemas for `ai-node.yaml` and `desired.yaml` (written by the renderer) |
 | `examples/` | A generic site slice to copy: `fleet.yaml`, signers, a node's two files, encrypted secrets |
 | `tests/` | Unit tests, the converger and bootstrap tests, and the Linux simulation |
+
+### Engine watch: the wedge check
+
+The watch restarts after two consecutive 503s from `/health`. A generation thread that
+is alive but hung leaves `/health` at 200, so for each engine whose log
+(`<root>/log/<instance>.log`) it can read, it also reads the lines written since the last
+check. These settings are environment variables of the watch's LaunchDaemon:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `TOCKMOX_ENGINE_WATCH_IDLE_MINUTES` | `10` | With no completed request in the log for this long, send one `max_tokens` 1 completion; a failure or timeout is a strike. `0` turns the whole wedge check off (the 503 path is unchanged) |
+| `TOCKMOX_ENGINE_WATCH_PROBE_TIMEOUT` | `20` | Seconds the probe may take before it counts as failed |
+| `TOCKMOX_ENGINE_WATCH_LOG_PATTERN` | `generation thread died\|RuntimeError` | An extended regex; a new log line matching it is a strike |
+
+Strikes share the count of the 503 path (`TOCKMOX_ENGINE_WATCH_STRIKES`, default 2). A
+strike is confirmed by a probe at the next check, so one stray log line on a working
+engine clears. An engine that completed a request since the last check is never probed.
 
 ## Contract with the rest of Tockmox
 

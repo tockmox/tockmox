@@ -17,6 +17,15 @@
 #   503                      one strike; at STRIKES consecutive strikes, launchctl kickstart -k
 #                            system/<label> and count the restart
 #   200                      clear the strikes
+#   200                      also the wedge check (a generation thread alive but hung leaves /health at
+#                            200): when the engine log (<root>/log/<instance>.log) shows no completed
+#                            request for TOCKMOX_ENGINE_WATCH_IDLE_MINUTES (default 10; 0 turns the
+#                            wedge check off) one max_tokens 1 completion is sent with a
+#                            TOCKMOX_ENGINE_WATCH_PROBE_TIMEOUT (default 20 s) limit; a failure, or a
+#                            new log line matching TOCKMOX_ENGINE_WATCH_LOG_PATTERN (default
+#                            "generation thread died|RuntimeError"), is a strike, counted with the 503
+#                            strikes. A strike is followed by a probe at the next check. An engine that
+#                            completed a request since the last check is never probed.
 #   anything else            clear the strikes and do nothing: no answer means the process is down
 #                            or still loading its model, which launchd and the converge own
 #
@@ -46,6 +55,11 @@ ENVF="$ROOT/etc/facts.env"
 STRIKES="${TOCKMOX_ENGINE_WATCH_STRIKES:-2}"
 TIMEOUT="${TOCKMOX_ENGINE_WATCH_TIMEOUT:-5}"
 LAUNCHCTL="${TOCKMOX_LAUNCHCTL:-launchctl}"
+IDLE_MIN="${TOCKMOX_ENGINE_WATCH_IDLE_MINUTES:-10}"
+PROBE_TIMEOUT="${TOCKMOX_ENGINE_WATCH_PROBE_TIMEOUT:-20}"
+LOG_PATTERN="${TOCKMOX_ENGINE_WATCH_LOG_PATTERN:-generation thread died|RuntimeError}"
+case "$IDLE_MIN" in ''|*[!0-9]*) IDLE_MIN=10 ;; esac
+case "$PROBE_TIMEOUT" in ''|*[!0-9]*) PROBE_TIMEOUT=20 ;; esac
 
 log() { printf '%s engine-watch: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 prom_escape() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
@@ -71,7 +85,60 @@ for list in "$LISTDIR"/*.tsv; do
     strikes_f="$STATE/$label.strikes"
     restarts_f="$STATE/$label.restarts"
     strikes=0
+    # The wedge check reads the engine's own log (<root>/log/<instance>.log, the instance being the
+    # label's last dot-part): lines written since the last check are scanned for completed requests
+    # and for the generation-thread RuntimeError. No log, no wedge check (nothing says it is idle).
+    logf="$ROOT/log/${label##*.}.log"; off_f="$STATE/$label.logoff"; active_f="$STATE/$label.active"
+    have_log=0; log_hits=0; served=0
+    if [ "$IDLE_MIN" -gt 0 ] && [ -r "$logf" ]; then
+      have_log=1
+      size="$(wc -c < "$logf" | tr -d ' ')"
+      if [ -f "$off_f" ]; then off="$(read_int "$off_f")"; else off="$size"; fi
+      [ "$off" -le "$size" ] || off=0
+      if [ "$size" -gt "$off" ]; then
+        fresh="$(tail -c +$((off + 1)) "$logf")"
+        log_hits="$(printf '%s\n' "$fresh" | grep -cE "$LOG_PATTERN")"
+        served="$(printf '%s\n' "$fresh" | grep -cE '"POST /v1/[^"]*" 200')"
+      fi
+      printf '%s\n' "$size" > "$off_f"
+    fi
     case "$code" in
+      200)
+        if [ "$have_log" = 1 ]; then
+          now="$(date +%s)"
+          active="$(read_int "$active_f")"
+          [ "$active" -gt 0 ] || active="$now"
+          [ "$served" -gt 0 ] && active="$now"
+          prev="$(read_int "$strikes_f")"
+          why=""
+          [ "$log_hits" -gt 0 ] && why="the engine log shows a generation thread RuntimeError"
+          # Probe only an engine that completed nothing since the last check, and only when it has been
+          # idle for IDLE_MIN minutes or is already under suspicion; a serving engine is never probed.
+          if [ "$served" = 0 ] && { [ "$prev" -gt 0 ] || [ "$log_hits" -gt 0 ] || [ $((now - active)) -ge $((IDLE_MIN * 60)) ]; }; then
+            pcode="$(curl -s -o /dev/null -m "$PROBE_TIMEOUT" -w '%{http_code}' -H 'Content-Type: application/json' \
+              -d '{"messages":[{"role":"user","content":"hi"}],"max_tokens":1}' "http://127.0.0.1:${port}/v1/chat/completions" 2>/dev/null)"
+            case "${pcode:-000}" in
+              2??) active="$now" ;;
+              *) [ -n "$why" ] || why="a one-token completion did not finish (answered ${pcode:-000})" ;;
+            esac
+          fi
+          if [ -n "$why" ]; then
+            strikes=$((prev + 1))
+            if [ "$strikes" -ge "$STRIKES" ]; then
+              if "$LAUNCHCTL" kickstart -k "system/$label" >/dev/null 2>&1; then
+                printf '%s\n' $(( $(read_int "$restarts_f") + 1 )) > "$restarts_f"
+                log "restarted $label: $why, on $strikes consecutive checks"
+              else
+                log "could not restart $label (launchctl kickstart failed); will try again"
+              fi
+              strikes=0; active="$now"
+            else
+              log "$label: $why ($strikes of $STRIKES)"
+            fi
+          fi
+          printf '%s\n' "$active" > "$active_f"
+        fi
+        ;;
       503)
         strikes=$(( $(read_int "$strikes_f") + 1 ))
         if [ "$strikes" -ge "$STRIKES" ]; then
