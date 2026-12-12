@@ -8,9 +8,9 @@
 # VIRTUAL_ENV, so the shell is in the gates' venv exactly as if it had been activated; without it, it prints ONE
 # line pointing at tools/dev-env.sh, which builds the venv from tools/requirements-gates.txt with hashes.
 #
-# Why not mise's own `_.python.venv` directive: with `create = false` and no venv, mise warns on several lines
-# and points at a bare `python -m venv`, which would build a venv without the hashed packages; with `create = true`
-# it builds one itself, also without them. Either way the venv would not be the one CI uses.
+# mise.toml also declares the venv with `_.python.venv` (create = false, since `create = true` would build a venv
+# without the hashed packages), so that its bin comes ahead of mise's own python. With no venv, mise warns on
+# several lines and points at a bare `python -m venv`; the line below is the pointer that matters.
 _tockmox_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ -x "$_tockmox_root/build/gates-venv/bin/python" ]; then
   export VIRTUAL_ENV="$_tockmox_root/build/gates-venv"
