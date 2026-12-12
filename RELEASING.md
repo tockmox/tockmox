@@ -267,8 +267,8 @@ morning took; they are the measure of whether the train is paying for itself.
 - **Target, not a commitment:** one train a week, built on Saturday night from
   what merged to `release-X.Y` by Friday, the first a week after `X.Y.0`. A
   READY candidate waits for its morning until the next cutoff. The cadence is
-  published, as a target, once three trains have run; until then it is this
-  sentence.
+  published, as a target, in SECURITY.md ("Patch cadence"), citing the first
+  three trains (0.8.2, 0.8.3, 0.8.4). Change both together.
 - **Skip rule.** Churn that is only dependency updates cuts at most monthly. A
   train cuts when it carries a fix, a security-relevant bump, or a fix to a
   published Known Issue. A skip writes a ledger row, never silence. Two
