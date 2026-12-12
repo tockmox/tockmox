@@ -213,9 +213,9 @@
     },
     {
       "name": "ghcr.io/open-webui/open-webui",
-      "purl": "pkg:oci/open-webui?repository_url=ghcr.io/open-webui/open-webui&tag=v0.13.4",
+      "purl": "pkg:oci/open-webui?repository_url=ghcr.io/open-webui/open-webui&tag=v0.14.0",
       "type": "container",
-      "version": "v0.13.4"
+      "version": "v0.14.0"
     },
     {
       "name": "nginxinc/nginx-unprivileged",
