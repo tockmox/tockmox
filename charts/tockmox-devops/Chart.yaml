@@ -12,6 +12,6 @@ dependencies:
     version: 0.8.7
     repository: "file://../tockmox-common"
   - name: argo-workflows
-    version: 2.0.19
+    version: 2.0.20
     repository: "https://argoproj.github.io/argo-helm"
     condition: apps.argoWorkflows.enabled,capabilities.workflowAutomation.enabled

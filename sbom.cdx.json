@@ -3,9 +3,9 @@
   "components": [
     {
       "name": "alpine/k8s",
-      "purl": "pkg:oci/k8s?repository_url=alpine/k8s&tag=1.37.2",
+      "purl": "pkg:oci/k8s?repository_url=alpine/k8s&tag=1.37.3",
       "type": "container",
-      "version": "1.37.2"
+      "version": "1.37.3"
     },
     {
       "name": "binwiederhier/ntfy",
@@ -289,9 +289,9 @@
     {
       "description": "Helm chart dependency of tockmox-devops",
       "name": "argo-workflows",
-      "purl": "pkg:generic/helm/argo-workflows@2.0.19",
+      "purl": "pkg:generic/helm/argo-workflows@2.0.20",
       "type": "application",
-      "version": "2.0.19"
+      "version": "2.0.20"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
