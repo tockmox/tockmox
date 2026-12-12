@@ -485,6 +485,83 @@ need() {  # value, human name
   [[ -n "${1// }" ]] || die "required setting missing: $2"
 }
 
+# Every value written into generated YAML is held to the shape its consumer
+# accepts, and a refusal names the setting and the value. The reader below is
+# line-oriented, so a value can arrive as a flow map, a boolean, a number or a
+# malformed name, and without these checks Argo CD reports it later, naming
+# neither this file nor the setting.
+#
+# The regexes live in variables: bash 3.2 (macOS) reads a quoted right-hand
+# side as a literal string, and an unquoted one inline trips on the braces.
+RE_IPV4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
+RE_LABEL='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+RE_SUBDOMAIN='[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?'
+RE_TZ='[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*'
+RE_REGISTRY='[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._-]+)*'
+RE_YAML_NUMBER='[-+]?[0-9_]*\.?[0-9_]*([eE][-+]?[0-9]+)?'
+RE_YAML_PLAIN='[A-Za-z0-9._/][A-Za-z0-9._/@:+-]*'
+
+yaml_word() {  # value ... true when bare YAML would read it as a bool or null
+  local lc
+  lc=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+  case "$lc" in true|false|yes|no|on|off|y|n|null|'~') return 0 ;; esac
+  return 1
+}
+
+# true when bare YAML would read the value as something other than a string
+yaml_nonstring() {
+  yaml_word "$1" && return 0
+  [[ "$1" =~ [0-9] && "$1" =~ ^${RE_YAML_NUMBER}$ ]] && return 0
+  [[ "$1" =~ ^0[xob][0-9a-fA-F_]+$ ]] && return 0
+  [[ "$1" =~ ^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2} ]] && return 0
+  return 1
+}
+
+# q: the value as it must be written after `key: `. Bare when bare YAML reads it
+# back as the same string, so a stock site is byte-identical; double-quoted when
+# it is empty (a bare `key:` is null, and the charts' schema wants strings), a
+# bool, null or number word, or holds a character that is not plain-safe.
+q() {
+  local v="$1"
+  if [[ -z "${v// }" ]]; then printf '""'; return; fi
+  if [[ "$v" =~ ^${RE_YAML_PLAIN}$ && "$v" != *: ]] && ! yaml_nonstring "$v"; then
+    printf '%s' "$v"; return
+  fi
+  v="${v//\\/\\\\}"; v="${v//\"/\\\"}"
+  printf '"%s"' "$v"
+}
+
+check_shape() {  # setting, value, ERE, what it must be
+  [[ "$2" =~ ^${3}$ ]] || die "$1 must be $4: '$2'"
+}
+
+# A namespace is a DNS-1123 label, and not a word or number YAML would read as
+# something else: refused, not quoted, because Kubernetes and Argo CD name it
+# elsewhere too and a quoted `true` would still be the wrong namespace.
+check_namespace() {  # setting, value
+  check_shape "$1" "$2" "$RE_LABEL" "a DNS-1123 label (lowercase letters, digits and -)"
+  if yaml_nonstring "$2"; then
+    die "$1 reads as a YAML bool, null or number, not a name: '$2'"
+  fi
+}
+
+check_optional() {  # setting, value, ERE, what it must be ... empty is allowed
+  [[ -z "${2// }" ]] || check_shape "$1" "$2" "$3" "$4"
+}
+
+# addressPool.range: a CIDR or a FROM-TO range, or a flow list of them.
+check_pool() {  # value
+  local raw="$1" rest items=() item
+  rest="${raw#\[}"; rest="${rest%\]}"
+  IFS=, read -ra items <<<"$rest" || true
+  [[ ${#items[@]} -gt 0 ]] || die "addressPool.range names no address: '$raw'"
+  for item in "${items[@]}"; do
+    item="${item#"${item%%[![:space:]]*}"}"; item="${item%"${item##*[![:space:]]}"}"
+    [[ "$item" =~ ^${RE_IPV4}/[0-9]{1,2}$ || "$item" =~ ^${RE_IPV4}-${RE_IPV4}$ ]] \
+      || die "addressPool.range entries must be a CIDR (192.0.2.0/28) or a range (192.0.2.10-192.0.2.20): '$item' in '$raw'"
+  done
+}
+
 # ---------------------------------------------------------------- gather
 declare SITE_NAME SITE_PATH TM_REV TM_REPO SITE_FORGE
 declare G_INT G_ISSUER G_LAN G_CLUSTER G_SVC G_TZ G_REG G_SC G_LSC
@@ -594,7 +671,10 @@ if [[ -n "$CONFIG" ]]; then
   NS_OVERRIDES=""
   for k in ai monitoring platform traefik authentik forgejo harbor tailscale selfcheck devops; do
     v="$(yget "namespaces.$k" "$CONFIG")"
-    [[ -n "$v" ]] && NS_OVERRIDES+="  ${k}: ${v}"$'\n'
+    if [[ -n "$v" ]]; then
+      check_namespace "namespaces.$k" "$v"
+      NS_OVERRIDES+="  ${k}: ${v}"$'\n'
+    fi
   done
 else
   say "Tockmox installer v${VERSION} ... interactive"
@@ -668,6 +748,17 @@ for cidr in "$G_LAN" "$G_CLUSTER" "$G_SVC"; do
   [[ "$cidr" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] || die "not a CIDR: '$cidr'"
 done
 [[ "$G_INT" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "not a domain: '$G_INT'"
+check_pool "$ADDR_POOL"
+check_namespace "argocd.namespace" "$ARGO_NS"
+check_optional "global.certIssuer"       "$G_ISSUER" "$RE_SUBDOMAIN" "empty or a DNS subdomain name"
+check_optional "global.storageClass"      "$G_SC"     "$RE_SUBDOMAIN" "empty or a DNS subdomain name"
+check_optional "global.localStorageClass" "$G_LSC"    "$RE_SUBDOMAIN" "empty or a DNS subdomain name"
+check_shape "global.timezone" "$G_TZ" "$RE_TZ" "an IANA timezone name such as UTC or Europe/Berlin"
+check_optional "global.imageRegistry" "$G_REG" "$RE_REGISTRY" "host[:port][/path]"
+for _sw in "argocd.autoSync:$ARGO_AUTO" "argocd.selfHeal:$ARGO_HEAL"; do
+  [[ "${_sw#*:}" == true || "${_sw#*:}" == false ]] \
+    || die "${_sw%%:*} must be exactly true or false: '${_sw#*:}'"
+done
 # tockmox.repoURL and tockmox.revision reach `git ls-remote` below and are written
 # into every generated Application, so their shape is checked first (0.8.6). A
 # value that begins with `-` would be read by git as an OPTION, and
@@ -828,7 +919,6 @@ else
   # Emit "" for empties: a bare `key:` is YAML null, and the charts' JSON
   # schema requires strings. Caught by validating generated output against the
   # real chart rather than eyeballing it.
-  q() { if [[ -z "${1// }" ]]; then printf '""'; else printf '%s' "$1"; fi; }
   wr "$SITE_PATH/site/values/global.yaml" <<EOF
 # Generated by tockmox-install.sh v${VERSION} for site "${SITE_NAME}".
 # Safe to edit. Read by every Tockmox layer chart.
