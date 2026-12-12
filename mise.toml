@@ -45,5 +45,10 @@ python = "3.12"
 lockfile = true
 
 [env]
+# The venv is declared to mise as the Python venv it activates (create = false: the hashed build is
+# tools/dev-env.sh's, never mise's). mise puts a declared venv's bin ahead of the python tool's own, which a
+# plain _.path entry did not do on the Mac (python3 resolved to mise's python and `import celpy` failed).
+# _.path stays as the fallback for a mise that orders them otherwise.
+_.python.venv = { path = "{{config_root}}/build/gates-venv", create = false }
 _.path = ["{{config_root}}/build/gates-venv/bin"]
 _.source = { path = "tools/mise-venv.sh" }
