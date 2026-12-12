@@ -92,6 +92,18 @@ applies the same defaults and the same refusal (app/nodes.py render_model_list).
 {{- end -}}
 
 {{- /*
+The production gateway's model_list as this chart knows it: litellm.proxy_config.model_list as written, then the
+routes derived from inferenceNodes. One source for the gateway's own config (litellm-config.yaml) and for the
+console, which reads its gateway list from inferenceNodes.gateway.modelList (tockmox-ui.yaml fills it from here
+when the site sets none). Call with the root context; returns a YAML list.
+*/ -}}
+{{- define "tockmox-ai.gatewayModelList" -}}
+{{- $hand := (((.Values.litellm | default dict).proxy_config | default dict).model_list) | default list -}}
+{{- $derived := include "tockmox-ai.nodeRoutes" (dict "root" . "gateway" "production") | fromYamlArray -}}
+{{- toYaml (concat $hand $derived) -}}
+{{- end -}}
+
+{{- /*
 Hosted models admitted for evaluation (REQ-0048): catalog entries at stage `candidate` whose source is a
 hosted provider. They go to the eval gateway only, tagged `open` alone: the eval gateway filters by tag,
 so only public eval data reaches them. Production tags are chosen when one is promoted, and a promoted hosted model

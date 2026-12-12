@@ -50,7 +50,7 @@ Three render-time refusals, each a quiet failure otherwise:
 {{- fail (printf "inferenceNodes.routes: %s is also a hand-written entry in litellm.proxy_config.model_list. LiteLLM load-balances one name across every entry that carries it, so one route's traffic would reach the other's backend. Remove one of them." .model_name) -}}
 {{- end -}}
 {{- end -}}
-{{- $_ := set $config "model_list" (concat $hand $derived) -}}
+{{- $_ := set $config "model_list" (include "tockmox-ai.gatewayModelList" $ | fromYamlArray) -}}
 {{- /*
 DEFAULT MODELS FOR NEW KEYS (REQ-0048). On LiteLLM a virtual key minted with no model list can call
 every model the gateway has. modelLifecycle.productionKeys.defaultModels gives such keys a list instead.

@@ -67,7 +67,18 @@ ServiceMonitor scrapes it and a PrometheusRule alerts on failed sign-in steps an
 {{- if not $lcCfg.resultsDir -}}{{- $_ := set $lcCfg "resultsDir" "/var/lib/tockmox/evals/site/evals/results" -}}{{- end -}}
 {{- end -}}
 {{- $_ := set $cfg "modelLifecycle" $lcCfg -}}
-{{- $_ := set $cfg "inferenceNodes" $in -}}
+{{- /* The console reads the gateway's routes from inferenceNodes.gateway.modelList only. With none written, fill it from
+       the same list the gateway's own config is built from; a modelList in values wins. A copy: .Values is not changed. */ -}}
+{{- $inCfg := deepCopy $in -}}
+{{- $gwCfg := $inCfg.gateway | default dict -}}
+{{- if not (hasKey $gwCfg "modelList") -}}
+{{- $gwList := include "tockmox-ai.gatewayModelList" . | fromYamlArray -}}
+{{- if $gwList -}}
+{{- $_ := set $gwCfg "modelList" $gwList -}}
+{{- $_ := set $inCfg "gateway" $gwCfg -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $cfg "inferenceNodes" $inCfg -}}
 {{- $_ := set $cfg "session" (merge (dict "secretFile" "/etc/tockmox-ui/session/secret") (omit ($cfg.session | default dict) "secretFile")) -}}
 {{- $oidcOn := and $cfg.oidc ($cfg.oidc.issuer) -}}
 {{- if $oidcOn -}}
