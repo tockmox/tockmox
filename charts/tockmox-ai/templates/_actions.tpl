@@ -50,7 +50,7 @@ Alertmanager-reading observability capability for the Alertmanager kinds.
 {{- $wl = concat $wl ($rs.allow | default list) -}}
 {{- $ar := $a.argocd | default dict -}}
 {{- if and $ar.enabled (or (not $ar.url) (not $ar.tokenSecret)) -}}
-{{- fail "tockmoxUi.actions.argocd.enabled needs argocd.url (the Argo CD API, e.g. http://argocd-server.argocd.svc) and argocd.tokenSecret (a Secret, key token, for an Argo CD local account allowed get and sync on applications only): docs/administration/tockmox-ui.md, \"Taking action\"" -}}
+{{- fail "tockmoxUi.actions.argocd.enabled needs argocd.url (the Argo CD API, e.g. https://argocd-server.argocd.svc) and argocd.tokenSecret (a Secret, key token, for an Argo CD local account allowed get and sync on applications only): docs/administration/tockmox-ui.md, \"Taking action\"" -}}
 {{- end -}}
 {{- $_ := set $out "silence" (dict "enabled" $sil) -}}
 {{- $_ := set $out "testAlert" (dict "enabled" $test) -}}

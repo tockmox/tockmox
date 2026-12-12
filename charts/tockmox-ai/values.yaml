@@ -1150,7 +1150,7 @@ tockmoxUi:
       allow: []                          # plus yours: [{namespace: tockmox-monitoring, kind: Deployment, name: tockmox-observability-grafana, part: dashboards}]
     argocd:
       enabled: false                     # needs url and tokenSecret: an Argo CD local account with get and sync only
-      url: ""                            # http://argocd-server.argocd.svc
+      url: ""                            # https://argocd-server.argocd.svc (a stock argocd-server answers http with 307)
       tokenSecret: ""                    # a Secret in this namespace, key token
     identity:
       # A recovery link for anyone who is not an administrator, and membership of the user group. Needs
