@@ -59,6 +59,11 @@
 </div>
 {%- endmacro %}
 
+{# The small lock that marks a private item (registry.py): its label is the word Private, for hover and screen readers. #}
+{% macro lock(cls="") -%}
+<span class="lock {{ cls }}" title="{{ marker_title('Private') }}" role="img" aria-label="Private"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+{%- endmacro %}
+
 {# App tiles: icon, name, one line. The URL is the link; it is not printed under it. #}
 {% macro app_tiles(items, site, markers=none) -%}
 <ul class="apps">
@@ -67,8 +72,9 @@
   <li>
     <a class="app" href="/{{ a.id }}/" rel="noopener" target="_blank" title="{{ site.domain and ('tockmox.' ~ site.domain ~ '/' ~ a.id) or ('/' ~ a.id) }}">
       {{ app_icon(a.icon) }}
-      <span class="app-text"><span class="app-name">{{ a.name }}{% if mk %}<span class="fmark" title="{{ marker_title(mk) }}">{{ mk }}</span>{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></span>
+      <span class="app-text"><span class="app-name">{{ a.name }}{% if mk and mk != "Private" %}<span class="fmark" title="{{ marker_title(mk) }}">{{ mk }}</span>{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></span>
       {% if a.description %}<span class="app-desc">{{ a.description }}</span>{% endif %}</span>
+      {% if mk == "Private" %}{{ lock("lock-tile") }}{% endif %}
     </a>
   </li>
   {% endfor %}

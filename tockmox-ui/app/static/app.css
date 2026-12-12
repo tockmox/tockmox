@@ -489,28 +489,26 @@ table.gens .sub { display: block; margin-top: .15rem; color: var(--tx-text-muted
    One per screen; 56 in a section header, 76 beside the verdict, 160 on a full-page error or the sign-in page.
    At most a one-time fade, and none under reduced motion. */
 .mascot { flex: none; object-fit: contain; }
-.mascot.m56 { width: 56px; height: 56px; } .mascot.m76 { width: 76px; height: 76px; } .mascot.m128 { width: 128px; height: 128px; } .mascot.m160 { width: 160px; height: 160px; }
+.mascot.m56 { width: 56px; height: 56px; } .mascot.m76 { width: 76px; height: 76px; } .mascot.m128 { width: 128px; height: 128px; } .mascot.m160 { width: 160px; height: 160px; } .mascot.m192 { width: 192px; height: 192px; }
 @media (prefers-reduced-motion: no-preference) { .mascot { animation: mascot-in .4s ease-out 1; } }
 @keyframes mascot-in { from { opacity: 0; } to { opacity: 1; } }
 .titled { display: flex; align-items: center; gap: .85rem; min-width: 0; }
 .error-page { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; padding: 1.5rem 0; }
-@media (max-width: 600px) { .mascot.m76, .mascot.m128 { width: 76px; height: 76px; } .mascot.m160 { width: 112px; height: 112px; } }
+@media (max-width: 600px) { .mascot.m76, .mascot.m128 { width: 76px; height: 76px; } .mascot.m160 { width: 112px; height: 112px; } .mascot.m192 { width: 112px; height: 112px; } }
 
 /* ------------------------------------------------------------ Home: verdict, chips, the stack strip */
 .home-verdict { align-items: center; }
 .home-verdict .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: .5rem 0 0; }
-.strip ol { display: flex; flex-wrap: wrap; gap: .4rem; margin: 1rem 0 1.5rem; padding: 0; }
-.strip .cell { display: inline-flex; align-items: center; gap: .4rem; min-height: 40px; padding: .3rem .75rem; border: 1px solid var(--tx-border); border-radius: var(--tx-radius-sm); background: var(--tx-surface); color: var(--tx-text); text-decoration: none; font-weight: 600; }
-.strip .cell .ico { width: 1.05em; height: 1.05em; }
-.strip .cell.st-ok { background: var(--tx-surface); color: var(--tx-text); } .strip .cell.st-ok .ico { color: var(--st-ok); }
-.strip .cell.st-warning { background: var(--st-warning-soft); border-color: var(--st-warning); color: var(--tx-text); } .strip .cell.st-warning .ico { color: var(--st-warning); }
-.strip .cell.st-critical { background: var(--st-critical-soft); border-color: var(--st-critical); color: var(--tx-text); } .strip .cell.st-critical .ico { color: var(--st-critical); }
-.strip .cell.st-unknown { background: var(--st-unknown-soft); border: 1px dashed var(--st-unknown); color: var(--tx-text); } .strip .cell.st-unknown .ico { color: var(--st-unknown); }
-.strip .cell:hover { border-color: var(--tx-trim); }
-.strip .cv { font-weight: 400; font-size: var(--fs-1); color: var(--tx-text-muted); font-variant-numeric: tabular-nums; }
-/* Next to the bands, set off by a rule, not pushed to the far edge (the lab run, 2026-11-01: the gap read as broken). */
-.strip .side-cell { margin-left: .4rem; padding-left: .8rem; border-left: 1px solid var(--tx-border); }
-@media (max-width: 860px) { .strip ol { flex-direction: column; } .strip .side-cell { margin-left: 0; padding-left: 0; border-left: 0; } .strip .cell { width: 100%; } }
+/* A thin plain green line under the verdict. It is the same in every state: trouble is not repeated here. */
+.home-rule { border: 0; border-top: 2px solid var(--st-ok); margin: 1rem 0 1.5rem; }
+/* The lock on a private item: small, upper-right of its card, or inline beside a top-bar section. */
+.lock { display: inline-flex; color: var(--tx-copper-400); }
+[data-theme="light"] .lock { color: var(--tx-copper-700); }
+.lock svg { width: 1em; height: 1em; }
+.lock.lock-tile { position: absolute; top: .35rem; right: .4rem; }
+.lock.lock-tile svg { width: .95rem; height: .95rem; }
+.nav .lock { margin-left: .35rem; vertical-align: middle; }
+.apps > li { position: relative; }
 
 /* ------------------------------------------------------------ trend panels */
 :root { --ch-0: #6FB3DD; --ch-1: #E0A43A; --ch-2: #C77DDB; --ch-3: #4FC1A0; --ch-4: #E8838C; --ch-5: #B8C0C8; }

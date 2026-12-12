@@ -146,6 +146,16 @@ def test_version_is_in_the_footer_and_not_on_the_home_healthy_line(tmp_path, wor
     assert "Tockmox" not in line
 
 
+def test_the_footer_has_no_links_but_a_copyright_and_status_carries_it_too(tmp_path, world):
+    c = adm(tmp_path, world)
+    for p in ("/", "/status"):
+        foot = c.get(p).text.split('<footer class="foot">', 1)[1].split("</footer>", 1)[0]
+        assert "Copyright &copy; 2026 Tockmox LLC" in foot, p
+        for gone in ("Documentation", "Status", "If something is down"):
+            assert gone not in foot, (p, gone)
+    assert ">If something is down" in top(c.get("/status").text)               # still in the ? menu
+
+
 def test_version_redirects_to_platform_updates(tmp_path, world):
     c = adm(tmp_path, world)
     r = c.get("/version")

@@ -274,7 +274,8 @@ def test_a_section_feature_adds_a_top_bar_section_with_its_rail_and_the_private_
     assert r.status_code == 200
     t = r.text
     nav = top(t)
-    assert re.search(r'<a href="/f/delivery/flow" aria-current="page">Delivery<span class="fmark">Private</span></a>', nav)
+    assert re.search(r'<a href="/f/delivery/flow" aria-current="page">Delivery<span class="lock " title="[^"]*" role="img" aria-label="Private">', nav)
+    assert ">Private<" not in nav
     assert nav.index(">Platform<") < nav.index(">Delivery<")
     rl = rail(t)
     assert '<a href="/f/delivery/flow" aria-current="page">Flow<span class="fmark">Private</span>' in rl
