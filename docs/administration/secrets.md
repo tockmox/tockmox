@@ -462,12 +462,17 @@ Verified end to end on ntfy v2.27.0: anonymous publish `403`, bridge token
 publish `200`, that same token reading the topic `403`, and that same token
 publishing to any other topic `403`.
 
-Adding Apprise later:
+Adding Apprise later. The shipped ntfy denies anonymous publish, so the `ntfy://`
+line must carry the bridge's token (`NTFY_BRIDGE_TOKEN` in `tockmox-ntfy-auth`),
+or ntfy answers `403` (error `40301`). `tools/mint-secrets.sh --with-apprise`
+puts that token in the line when it mints `tockmox-ntfy-auth` in the same run;
+in any other run it mints the bare URL and its NOT MINTED note says you must add
+the token yourself:
 
 ```bash
 kubectl -n tockmox-monitoring create secret generic tockmox-apprise-config \
   --from-literal=tockmox="$(printf '%s\n' \
-      'tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts' \
+      'tockmox=ntfy://<NTFY_BRIDGE_TOKEN>@tockmox-ntfy.tockmox-monitoring.svc/alerts?auth=token' \
       'tockmox=mailto://user:pass@smtp.example.com')" \
   --dry-run=client -o yaml | seal > secrets/apprise-config.sealed.yaml
 ```
