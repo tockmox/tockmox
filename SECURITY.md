@@ -172,6 +172,28 @@ remediation path. A line ends when the next minor's final tag ships: once
 `vX.(Y+1).0` exists, `X.Y` receives no further patches. A security fix may ship
 out of band, ahead of the normal patch cadence.
 
+### Patch cadence
+
+This is a target for one person, not an SLA, and nothing here is a date
+promised to you. It is published after three patch trains have run, so the
+number is one that was measured: 0.8.2 on 2026-10-25, 0.8.3 on 2026-11-02 and
+0.8.4 on 2026-11-08.
+
+- **Target:** one patch train a week on the current line, built on Saturday
+  night from what merged to `release-X.Y` by the Friday cutoff. A candidate
+  that is not ready waits for the next cutoff.
+- **Skip rule:** a train is skipped when it would carry only dependency
+  updates, which cut at most monthly. A train cuts when it carries a fix, a
+  security-relevant bump, or a fix to a published known issue. Two candidates
+  in a row left unsigned drop the target to every two weeks.
+- **Security fixes ship out of band**, as soon as they are ready and not on the
+  next train. An embargoed fix is worked in the private advisory, never on a
+  public branch.
+- **End of line:** trains on `X.Y` stop when `X.(Y+1).0` ships.
+
+Operators who want fewer upgrades can take every second or third patch; the
+patches are cumulative, and only the latest patch of the line is supported.
+
 ## Scope
 
 **In scope:**
