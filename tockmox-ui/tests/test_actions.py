@@ -690,6 +690,19 @@ def test_an_argocd_error_that_is_not_a_redirect_keeps_its_short_reason(kind, sta
     assert "server.insecure" not in out["reason"] and SENTINEL not in out["reason"]
 
 
+@pytest.mark.parametrize("status, words", [(307, "redirected"), (500, "refused the silence")])
+def test_an_alertmanager_refusal_says_what_happened_without_its_body(status, words):
+    s, am, _ = service()
+    real = am.handler
+    s.tp_am = httpx.MockTransport(lambda req: httpx.Response(status, headers={"location": "https://am.test/x"}, text=SENTINEL)
+                                  if req.method == "POST" else real(req))
+    it = silence_intent()
+    code, out = s.handle({"intent": it, "id_token": token(act.nonce_for(it))})
+    assert code == 403 and words in out["reason"] and str(status) in out["reason"]
+    assert ("alertmanager.url" in out["reason"]) == (status == 307)
+    assert SENTINEL not in out["reason"] and "am.test" not in out["reason"]
+
+
 def test_a_refusal_carries_its_reason_as_an_attribute():
     e = act.Refused("the sign-in was not made for this action")
     assert e.reason == str(e) == "the sign-in was not made for this action"

@@ -139,6 +139,14 @@ def _argo_refusal(what: str, status: int) -> str:
     return f"Argo CD {what} ({status})"
 
 
+def _am_refusal(what: str, status: int) -> str:
+    """The same for Alertmanager: status class and fixed words only. A redirect is a wrong URL or scheme."""
+    if 300 <= status < 400:
+        return (f"Alertmanager redirected the console ({status}) and {what}; check that alertmanager.url "
+                "points at Alertmanager's own address and scheme")
+    return f"Alertmanager {what} ({status})"
+
+
 class Kube:
     """The few verbs the allowlists need, against the API server, with this pod's token."""
 
@@ -471,7 +479,7 @@ class Service:
                         "comment": f"{str(p['reason']).strip()} [tockmox-action {it['key']}]"})
                     if r.status_code >= 300:
                         log.warning("Alertmanager refused a silence for %s (%s): %s", it["key"], r.status_code, r.text[:200])
-                        raise act.Refused(f"Alertmanager refused the silence ({r.status_code})")
+                        raise act.Refused(_am_refusal("refused the silence", r.status_code))
                     ids.append(str(r.json().get("silenceID", "")))
             except Exception:
                 for sid in ids:                     # all or none: expire what was made before the failure
@@ -488,7 +496,8 @@ class Service:
             r = c.get(f"/api/v2/silence/{sid}")
             if r.status_code == 404:
                 raise act.Refused("Alertmanager has no such silence")
-            r.raise_for_status()
+            if r.status_code >= 300:
+                raise act.Refused(_am_refusal("could not read that silence", r.status_code))
             s = r.json()
             if not str(s.get("createdBy", "")).endswith(act.CREATED_BY_SUFFIX):
                 raise act.Refused("that silence was not made from the console; expire it in Alertmanager")
@@ -496,7 +505,7 @@ class Service:
                 return {"ref": [sid], "detail": "already expired"}
             r = c.delete(f"/api/v2/silence/{sid}")
             if r.status_code >= 300:
-                raise act.Refused(f"Alertmanager did not expire it ({r.status_code})")
+                raise act.Refused(_am_refusal("did not expire it", r.status_code))
         return {"ref": [sid], "detail": "expired"}
 
     def do_run_job(self, it, who):
@@ -568,7 +577,7 @@ class Service:
         with self._am() as c:
             r = c.post("/api/v2/alerts", json=[alert])
             if r.status_code >= 300:
-                raise act.Refused(f"Alertmanager refused the test alert ({r.status_code})")
+                raise act.Refused(_am_refusal("refused the test alert", r.status_code))
         return {"ref": [], "detail": "sent; resolves in five minutes"}
 
     def do_recovery_link(self, it, who):
