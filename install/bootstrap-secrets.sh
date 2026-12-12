@@ -642,7 +642,7 @@ if [[ "$MODE" == "recover" ]]; then
 elif $I_HAVE_BACKUP; then
   warn "you state a current backup of this controller's key exists elsewhere. This run did not write one and cannot check it."
   BACKUP_NOTE="NOT WRITTEN BY THIS RUN. You declared one exists."
-elif [[ -e "$BACKUP_OUT" ]]; then
+elif [[ -e "$BACKUP_OUT" || -L "$BACKUP_OUT" ]]; then
   warn "$BACKUP_OUT already exists, so it was not overwritten (it may be your only good copy)."
   info "To re-export after a key renewal, give a new --backup-out path."
   BACKUP_NOTE="$BACKUP_OUT (existing file kept, NOT re-exported this run)"
@@ -650,7 +650,10 @@ else
   say "Exporting the controller's private key, encrypted"
   NK="$(count_keys "$CTRL_NS")"
   [[ "$NK" -ge 1 ]] || die "the controller has no sealing key yet ($CTRL_NS). Nothing has been sealed."
-  BAK_TMP="$BACKUP_OUT.tmp.$$"
+  # mktemp, beside the target so the final move stays on one filesystem: a name
+  # built from the PID can be planted ahead of time as a link, and the redirect
+  # below would write the ciphertext through it.
+  BAK_TMP="$(mktemp "$BACKUP_OUT.XXXXXX")" || die "cannot create a temporary file beside $BACKUP_OUT. Nothing has been sealed."
   # umask in a subshell so it does not leak. The key never touches a file until
   # it is ciphertext.
   if ! ( umask 077
@@ -669,7 +672,19 @@ else
     [[ "$NBACK" -ge 1 ]] || die "the backup does not decrypt back to a key. It was discarded; nothing has been sealed."
     ok "backup decrypts and holds $NBACK key(s) of $NK"
   fi
-  mv "$BAK_TMP" "$BACKUP_OUT"; BAK_TMP=""
+  # Linked into place, never moved over: the existence check above was made
+  # before the export ran, and a plain mv would replace whatever appeared since
+  # (it may be the only good copy). Without hard links, mv -n and a check that
+  # the temporary file went.
+  if ln "$BAK_TMP" "$BACKUP_OUT" 2>/dev/null; then
+    rm -f "$BAK_TMP"
+  elif [[ -e "$BACKUP_OUT" || -L "$BACKUP_OUT" ]]; then
+    die "$BACKUP_OUT appeared while the key was exported, so it was not overwritten. The export was discarded; nothing has been sealed."
+  else
+    mv -n "$BAK_TMP" "$BACKUP_OUT"
+    [[ ! -e "$BAK_TMP" ]] || die "could not place the key backup at $BACKUP_OUT without replacing something. The export was discarded; nothing has been sealed."
+  fi
+  BAK_TMP=""
   ok "encrypted key backup written: $BACKUP_OUT"
   BACKUP_NOTE="$BACKUP_OUT (${ENC}, ${NK} key(s) as of now)"
 fi
