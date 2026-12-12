@@ -81,6 +81,15 @@ for kind in ("only-template", "only-generated"):
     for p in sorted(allowed[kind]):
         if (kind == "only-template" and p not in T - G) or (kind == "only-generated" and p not in G - T):
             problems.append(f"recorded as {kind} but no longer is: {p} (update the record)")
+# a recorded gitignore pattern is live while some shared .gitignore has the
+# installer writing it and the template not carrying it
+pats = lambda f: {l.strip() for l in open(f) if l.strip() and not l.lstrip().startswith("#")}
+live_ignores = set()
+for p in T & G:
+    if os.path.basename(p) == ".gitignore":
+        live_ignores |= pats(os.path.join(gen, p)) - pats(os.path.join(tpl, p))
+for p in sorted(allowed["gitignore"] - live_ignores):
+    problems.append(f"recorded as gitignore but no longer is: {p} (update the record)")
 GEN_URL = None
 def norm(v):
     if isinstance(v, dict): return {k: norm(x) for k, x in v.items()}
