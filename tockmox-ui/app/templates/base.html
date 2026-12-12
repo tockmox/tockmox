@@ -3,6 +3,7 @@
     template fills the Tockmox UI's blocks. specs/tockmox-ui/SPEC.md sections 2-3: four sections,
     a rail per section, the health pill, Help and account menus on the right, the version in the footer. -#}
 {% from "kit/macros.html" import state_icon, appearance %}
+{% from "macros.html" import lock %}
 {% block title %}{{ site.site_name }}{% endblock %}
 {% block title_suffix %}{% if site.site_name %} · {{ site.site_name }}{% else %} · Tockmox{% endif %}{% endblock %}
 {% block head %}
@@ -16,7 +17,7 @@
     <nav aria-label="Main">
       <ul class="nav">
         {% for it in shell.sections %}
-        <li><a href="{{ it.href }}"{% if shell.section_item and it.href == shell.section_item.href %} aria-current="page"{% endif %}>{{ it.label }}{% if it.marker %}<span class="fmark">{{ it.marker }}</span>{% endif %}</a></li>
+        <li><a href="{{ it.href }}"{% if shell.section_item and it.href == shell.section_item.href %} aria-current="page"{% endif %}>{{ it.label }}{% if it.marker == "Private" %}{{ lock() }}{% elif it.marker %}<span class="fmark">{{ it.marker }}</span>{% endif %}</a></li>
         {% endfor %}
       </ul>
     </nav>
@@ -72,8 +73,6 @@
     {%- elif footer and footer.state == "mixed" %}Tockmox (layers on mixed revisions)
     {%- else %}Tockmox{% endif %}
     {%- if footer and footer.newer %} · <a class="pill" href="/platform/updates">{{ footer.newer }} is available</a>{% endif %}
-    · <a href="{{ shell.docs_home if shell else docs_repo_link }}" rel="noopener">Documentation</a>
-    {%- if user and user.is_admin %} · <a href="/status">Status</a>{% endif %}
-    · <a href="/recovery">If something is down</a></p>
+    · Copyright &copy; 2026 Tockmox LLC</p>
 </footer>
 {% endblock %}

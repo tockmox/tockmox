@@ -16,11 +16,12 @@ _RANK = {"critical": 0, "warning": 1, "unknown": 2, "ok": 3}
 # Which "Your apps" group a tile belongs to, by the icon the site chose for it. A site may also set
 # `group:` on an app in its values; that wins. Everything else lands in Everyday.
 _GROUP_BY_ICON = {
-    "chat": "Everyday", "book": "Everyday", "news": "Everyday",
+    "chat": "Everyday", "news": "Everyday",
     "chart": "Operate", "sync": "Operate", "disk": "Operate", "bell": "Operate", "flow": "Operate", "key": "Operate",
     "git": "Build", "gateway": "Build",
+    "book": "Documentation",
 }
-_GROUP_ORDER = ("Everyday", "Operate", "Build")
+_GROUP_ORDER = ("Everyday", "Operate", "Build", "Documentation")   # Documentation is the last section on Home
 
 
 def _since(iso: str) -> str:
@@ -205,7 +206,7 @@ def healthy_parts(readings: dict, pipeline: list | None = None) -> list[str]:
 
 
 def app_groups(apps: list[Any]) -> list[tuple[str, list[Any]]]:
-    """Group tiles as Everyday / Operate / Build; an app's own `group` wins over the icon rule.
+    """Group tiles as Everyday / Operate / Build / Documentation; an app's own `group` wins over the icon rule.
     Groups come back in a fixed order and only when non-empty."""
     buckets: dict[str, list[Any]] = {}
     for a in apps:

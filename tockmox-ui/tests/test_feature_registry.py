@@ -225,7 +225,10 @@ def test_preview_never_shows_on_a_tagged_build(tmp_path, world):
 def test_tiles_carry_private_from_the_app_and_preview_from_the_registry(tmp_path, world):
     t = preview_client(tmp_path, world, UNTAGGED, tiles={"grafana": {"since": "0.9.0"}},
                        apps_origin={"chat": "private"}).get("/").text
-    assert re.search(r'Chat<span class="fmark"[^>]*>Private</span>', t)
+    chat = t.split('href="/chat/"', 1)[1].split("</li>", 1)[0]
+    assert 'class="lock lock-tile" title="' in chat and 'aria-label="Private"' in chat   # a lock, not the word
+    assert ">Private<" not in chat and 'class="fmark"' not in chat
+    assert 'aria-label="Private"' not in t.split('href="/grafana/"', 1)[1].split("</li>", 1)[0]
     assert re.search(r'Grafana<span class="fmark"[^>]*>Preview</span>', t)
     assert not re.search(r'Storage<span class="fmark"', t)
     tagged = preview_client(tmp_path, world, TAGGED, tiles={"grafana": {"since": "0.9.0"}}).get("/").text

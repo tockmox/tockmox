@@ -5,7 +5,7 @@ the mascot at a moment (specs/tockmox-ui/SPEC.md sections 4, 6 and 11 in the pla
   panels     one file, panels.yaml; every PromQL there once; the Tockmox / Status board is generated from it
   reading    a failed or an empty range query reads Unknown with a reason, never a flat zero
   drawing    SVG with a text alternative carrying the numbers; links to the board by UID
-  Home       Everything is running with no chips; a problem names its part; the strip links each band on Status
+  Home       Everything is running with no chips; a problem names its part; a green rule, no strip or pill line
   mascot     one per screen, alt="", never in the top bar, rail, menus, tables or the drawer
 
 Run from tockmox-ui/: python -m pytest tests
@@ -252,18 +252,29 @@ def test_home_all_ok_reads_everything_is_running_with_no_chips(tmp_path, world):
     assert '<h1 id="verdict-h">Everything is running.</h1>' in t
     assert 'class="chips"' not in t and "Needs attention" not in t
     assert 'data-pose="all-clear"' in t
+    assert 'class="mascot m192"' in t
 
 
-def test_home_names_the_part_and_the_strip_links_each_band(tmp_path, world):
+def test_home_has_no_pill_line_no_strip_and_one_green_rule_in_every_state(tmp_path, world):
+    healthy = adm(tmp_path, world).get("/").text
+    world.apps.append(app_obj("forgejo-backup", health="Degraded"))
+    for t in (healthy, adm(tmp_path, world).get("/").text):
+        main = t.split("<main", 1)[1].split("</main>", 1)[0]
+        assert "sources answered" not in main and 'href="/status">Status</a>' not in main
+        assert 'class="badge' not in main.split("</section>", 1)[0]
+        assert 'class="strip"' not in t and 'class="cell' not in t
+        assert main.count('<hr class="home-rule">') == 1
+    assert 'class="part st-critical"' in t and 'data-pose="puzzled"' in t     # trouble stays in the chips and the pose
+    assert 'class="hpill st-' in t
+
+
+def test_home_names_the_part_and_points_at_its_status_page(tmp_path, world):
     world.apps.append(app_obj("forgejo-backup", health="Degraded"))
     world.apps.append(app_obj("forgejo"))
     t = adm(tmp_path, world).get("/").text
     h1 = t.split('<h1 id="verdict-h">', 1)[1].split("</h1>", 1)[0]
     assert h1.startswith("Forgejo has a problem: forgejo-backup application") and "Everything else is running." in h1
     assert '<a class="part st-critical" href="/status/site-forgejo">' in t
-    strip = t.split('<nav class="strip"', 1)[1].split("</nav>", 1)[0]
-    assert 'href="/status#band-hosts"' in strip and 'href="/status#band-site"' in strip
-    assert strip.index("band-hosts") < strip.index("band-site")              # bottom of the stack on the left
     assert 'data-pose="puzzled"' in t
     # the anchor exists on Status
     assert 'id="band-hosts"' in adm(tmp_path, world).get("/status").text
