@@ -1326,6 +1326,18 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **The installer refuses a malformed setting by name before it writes a
+  site.** The address pool (a CIDR, a range, or a list of them), the namespaces
+  (DNS-1123 labels, never `true` or a number), the issuer and storage classes,
+  the timezone, the image registry and the two Argo CD switches are checked, and
+  a class name YAML would read as a bool or number is quoted. A stock site is
+  byte-identical. **Action:** a config that used `autoSync: True`, a bracketed
+  IPv6 registry or a pool that is not a CIDR or range is now refused; correct
+  the value.
+- **The key backup's temporary file is made with `mktemp` and linked into
+  place.** `bootstrap-secrets` no longer writes through a link planted at a
+  guessable name, and no longer replaces a backup that appeared during the
+  export: it discards the export and says so. Nothing to do on upgrade.
 - **A cluster without Argo Workflows no longer reads its scheduled workflows as
   Unknown.** When the Kubernetes API answers 404 to the cluster-wide
   CronWorkflow list (the CRD is not installed, or another API version is
