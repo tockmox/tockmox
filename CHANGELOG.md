@@ -7,7 +7,7 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
-## [Unreleased]
+## [0.9.0] ... GAP: date set at the tag
 
 ### Breaking
 
@@ -80,6 +80,76 @@ costs you, with the reasoning in the documentation rather than here.
   `docs/administration/secrets.md`. A site that brought its own PostgreSQL sets
   `identity.database.enabled: false` and keeps its host.
 
+- **A subchart byte lock: a verified tag now vouches for the bytes of every upstream subchart you vendor.** `subcharts.sha256` records one sha256 per upstream subchart archive a `Chart.lock` pins. `tools/helm-deps.sh` refuses an archive whose bytes differ from its line, on its offline path and after a download alike, and never re-records it; `tools/helm-deps.sh --record` adds the line for a new or bumped subchart and drops lines no `Chart.lock` pins, and a new gate holds the file to every `Chart.lock`. Argo CD's own subchart download on a connected site is still not checked, and the verify page now says so. Verifying the tag is now Required in the upgrade procedure, and step 6 compares the commit Argo CD synced with the commit you verified (docs/deployment/verify.md, "What a signed tag does not cover"; docs/deployment/upgrade.md, steps 1 and 6). **Action, for anyone who bumps a subchart in a fork:** run `tools/helm-deps.sh --record` and commit `subcharts.sha256` with the `Chart.lock` change.
+
+- **The LiteLLM migrations Job is LiteLLM's own, as an Argo CD `Sync` hook, and
+  a version change takes a database backup first.** `tockmox-ai` no longer
+  renders its own hash-named copy of the Job: the vendored `litellm-helm` renders
+  `tockmox-ai-litellm-migrations` with `argocd.argoproj.io/hook: Sync` and
+  `hook-delete-policy: BeforeHookCreation`, so a LiteLLM image bump re-runs the
+  migrations without `field is immutable`, and the render refuses
+  `litellm.migrationJob.enabled: false` and the subchart's own hook switches.
+  A new `PreSync` hook, `tockmox-pre-upgrade-backup`, compares the running
+  LiteLLM version (and Open WebUI's, when `modelGateway.upgradeBackup.openWebuiClusterName`
+  names a CNPG Cluster) with the version being applied; if it differs it creates a
+  CloudNativePG `Backup`, waits for `completed`, and fails the sync with nothing of
+  the new version applied if it does not. A first install and an unchanged version
+  do nothing. Open WebUI's default SQLite database is not covered by this hook;
+  its volume backup is. `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
+  none with Argo CD, which prunes the old hash-named Job; with a sync that does not
+  prune, delete it (`docs/deployment/upgrade.md`, "The LiteLLM migrations Job
+  becomes an Argo CD hook"). A plain `helm upgrade` has no hook machinery: the Job
+  is an ordinary fixed-name object there and must be deleted before a LiteLLM
+  image bump.
+
+- **An Open WebUI or LiteLLM bump no longer needs a site edit.** Open WebUI's
+  trust-bundle initContainer learns whether a CA is coming from a new ConfigMap,
+  `tockmox-ai-trust-env`, that renders whether or not SSO is on (`true` when
+  `global.certIssuer` is set; `modelGateway.trustBundle.expectCA` overrides it), so
+  a site with SSO off no longer restates the container, and its image, to set
+  `TOCKMOX_EXPECT_CA`. A `build-ca-bundle` initContainer a site adds to LiteLLM
+  may name its image `{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}`
+  and then follows every bump; the render now refuses one that names any other
+  image. **Action, if your site restates either container:** delete the Open WebUI
+  `extraInitContainers` and `image.tag`, and give LiteLLM's `build-ca-bundle` the
+  expression above and drop `litellm.image.tag`
+  (`docs/administration/tls-and-trust.md`, "Trust inside the cluster").
+
+- **The node agents run in a namespace of their own, and the monitoring namespace
+  now enforces Pod Security `baseline`.** node-exporter, Alloy's log DaemonSet and
+  the SMART exporter read the host (host network, host PID, `hostPath`, a
+  privileged container), which no `securityContext` can make acceptable to a
+  stricter level, so they moved out of `tockmox-monitoring` into
+  `tockmox-node-agents` (new, `enforce: privileged`, ingress default-deny,
+  `allow-from-prometheus`). What stays in `tockmox-monitoring` (Grafana, Loki, the
+  blackbox and SNMP exporters) is checked against `baseline` and enforced there.
+  Alloy pushes to Loki across namespaces, so a NetworkPolicy
+  (`allow-from-node-agents`) admits exactly that and the push URL now names the
+  Loki gateway's namespace. The name is `namespaces.node_agents` (policy layer),
+  `namespaces.nodeAgents` (observability and exporters layers) and a literal
+  `namespaceOverride` handed to node-exporter and Alloy; the observability
+  preflight refuses a mismatch by name. **Action:** the first sync replaces the
+  three DaemonSets (a few minutes without node metrics and logs). A dashboard or
+  rule that selects these pods by `namespace="tockmox-monitoring"` needs the new
+  name. A site that keeps its own layout sets the two `namespaceOverride` values to
+  `""` and `podSecurity.enforce.monitoring: ""` in the policy layer, and sets
+  `namespaces.nodeAgents: tockmox-monitoring` in the exporters layer, which
+  restores the 0.8 placement. Not yet observed on a live cluster.
+
+- **A disconnected install's charts repository now carries the vendored subchart
+  archives.** `.gitignore` keeps them out of every release commit, so ArgoCD read
+  a commit without them and fetched every subchart from its chart repository,
+  which a disconnected cluster cannot reach. `bootstrap-forge --charts-repo` now
+  commits them under `TAG-vendored` (the release plus exactly the archives each
+  `Chart.lock` names, made by the new `install/charts-vendored-tag.sh`) and pushes
+  that tag beside the release tag; it refuses while an archive is missing, and it
+  never moves either tag. An operator with their own git server runs the same
+  script and pushes the tag. The air-gap lane serves that tag instead of forcing
+  the archives into its snapshot (docs/deployment/airgap.md, steps 3, 5 and 8).
+  **Action, for a site generated for `--charts-repo`:** set `tockmox.revision` to
+  `TAG-vendored` and generate it again; `bootstrap-forge` refuses a site whose
+  Applications read the charts at another tag.
+
 ### Added
 
 - **`garage.drillRegister.namespaces` stands on its own.** The register Secret is copied to every
@@ -93,8 +163,6 @@ costs you, with the reasoning in the documentation rather than here.
   tier outside `t0`, `t1`, `t2`, an unknown key, the same id twice and the list with Platform Management
   off are refused at render. With no list nothing changes and the UI does not restart
   (docs/administration/platform-management.md, "Specialist placement").
-
-- **A subchart byte lock: a verified tag now vouches for the bytes of every upstream subchart you vendor.** `subcharts.sha256` records one sha256 per upstream subchart archive a `Chart.lock` pins. `tools/helm-deps.sh` refuses an archive whose bytes differ from its line, on its offline path and after a download alike, and never re-records it; `tools/helm-deps.sh --record` adds the line for a new or bumped subchart and drops lines no `Chart.lock` pins, and a new gate holds the file to every `Chart.lock`. Argo CD's own subchart download on a connected site is still not checked, and the verify page now says so. Verifying the tag is now Required in the upgrade procedure, and step 6 compares the commit Argo CD synced with the commit you verified (docs/deployment/verify.md, "What a signed tag does not cover"; docs/deployment/upgrade.md, steps 1 and 6). **Action, for anyone who bumps a subchart in a fork:** run `tools/helm-deps.sh --record` and commit `subcharts.sha256` with the `Chart.lock` change.
 
 - **Platform › Schedule shows how each Argo CronWorkflow's newest run ended.** The console reads the
   newest Workflow each CronWorkflow made and shows its phase (Succeeded, Failed, Running) with the
@@ -979,6 +1047,9 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Changed
 
+- **The Tockmox UI is on by default and is no longer marked experimental.** The
+  features and actions that the entries below mark experimental keep that label.
+
 - **Prisma's telemetry is off for the model gateway on every site.** LiteLLM
   runs the Prisma CLI for its migrations and when the proxy starts, and Prisma
   sends a version check and usage data to `checkpoint.prisma.io` unless
@@ -1150,26 +1221,6 @@ costs you, with the reasoning in the documentation rather than here.
   bad version names no digest; `1.107.1` and pre-releases are untouched). Cost: a LiteLLM fix on `main` reaches
   a PR three days later than before, and a security alert still jumps the queue.
 
-- **The LiteLLM migrations Job is LiteLLM's own, as an Argo CD `Sync` hook, and
-  a version change takes a database backup first.** `tockmox-ai` no longer
-  renders its own hash-named copy of the Job: the vendored `litellm-helm` renders
-  `tockmox-ai-litellm-migrations` with `argocd.argoproj.io/hook: Sync` and
-  `hook-delete-policy: BeforeHookCreation`, so a LiteLLM image bump re-runs the
-  migrations without `field is immutable`, and the render refuses
-  `litellm.migrationJob.enabled: false` and the subchart's own hook switches.
-  A new `PreSync` hook, `tockmox-pre-upgrade-backup`, compares the running
-  LiteLLM version (and Open WebUI's, when `modelGateway.upgradeBackup.openWebuiClusterName`
-  names a CNPG Cluster) with the version being applied; if it differs it creates a
-  CloudNativePG `Backup`, waits for `completed`, and fails the sync with nothing of
-  the new version applied if it does not. A first install and an unchanged version
-  do nothing. Open WebUI's default SQLite database is not covered by this hook;
-  its volume backup is. `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
-  none with Argo CD, which prunes the old hash-named Job; with a sync that does not
-  prune, delete it (`docs/deployment/upgrade.md`, "The LiteLLM migrations Job
-  becomes an Argo CD hook"). A plain `helm upgrade` has no hook machinery: the Job
-  is an ordinary fixed-name object there and must be deleted before a LiteLLM
-  image bump.
-
 - **`tools/helm-deps.sh` works with no network when the tree already carries
   its subcharts.** When every layer's Chart.lock matches its Chart.yaml and
   every upstream archive is already in `charts/*/charts` at the locked version,
@@ -1232,39 +1283,6 @@ costs you, with the reasoning in the documentation rather than here.
   rollback has not been run end to end, and the page says so.
   Nothing to do on upgrade.
 
-- **An Open WebUI or LiteLLM bump no longer needs a site edit.** Open WebUI's
-  trust-bundle initContainer learns whether a CA is coming from a new ConfigMap,
-  `tockmox-ai-trust-env`, that renders whether or not SSO is on (`true` when
-  `global.certIssuer` is set; `modelGateway.trustBundle.expectCA` overrides it), so
-  a site with SSO off no longer restates the container, and its image, to set
-  `TOCKMOX_EXPECT_CA`. A `build-ca-bundle` initContainer a site adds to LiteLLM
-  may name its image `{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}`
-  and then follows every bump; the render now refuses one that names any other
-  image. **Action, if your site restates either container:** delete the Open WebUI
-  `extraInitContainers` and `image.tag`, and give LiteLLM's `build-ca-bundle` the
-  expression above and drop `litellm.image.tag`
-  (`docs/administration/tls-and-trust.md`, "Trust inside the cluster").
-
-- **The node agents run in a namespace of their own, and the monitoring namespace
-  now enforces Pod Security `baseline`.** node-exporter, Alloy's log DaemonSet and
-  the SMART exporter read the host (host network, host PID, `hostPath`, a
-  privileged container), which no `securityContext` can make acceptable to a
-  stricter level, so they moved out of `tockmox-monitoring` into
-  `tockmox-node-agents` (new, `enforce: privileged`, ingress default-deny,
-  `allow-from-prometheus`). What stays in `tockmox-monitoring` (Grafana, Loki, the
-  blackbox and SNMP exporters) is checked against `baseline` and enforced there.
-  Alloy pushes to Loki across namespaces, so a NetworkPolicy
-  (`allow-from-node-agents`) admits exactly that and the push URL now names the
-  Loki gateway's namespace. The name is `namespaces.node_agents` (policy layer),
-  `namespaces.nodeAgents` (observability and exporters layers) and a literal
-  `namespaceOverride` handed to node-exporter and Alloy; the observability
-  preflight refuses a mismatch by name. **Action:** the first sync replaces the
-  three DaemonSets (a few minutes without node metrics and logs). A dashboard or
-  rule that selects these pods by `namespace="tockmox-monitoring"` needs the new
-  name. A site that keeps its own layout sets the two `namespaceOverride` values to
-  `""` and `podSecurity.enforce.monitoring: ""` in the policy layer, and sets
-  `namespaces.nodeAgents: tockmox-monitoring` in the exporters layer, which
-  restores the 0.8 placement. Not yet observed on a live cluster.
 - **The SMART exporter is rendered by `tockmox-exporters` instead of vendored.**
   The `prometheus-smartctl-exporter` subchart (0.17.1) could not take a namespace
   of its own and bound its ServiceAccount to a PodSecurityPolicy role, which no
@@ -1351,20 +1369,6 @@ costs you, with the reasoning in the documentation rather than here.
   value to `increase()`), and a key's budget is reported only once that key is
   used, unless `litellm_settings.prometheus_initialize_budget_metrics` is true.
   Nothing to do on upgrade.
-- **A disconnected install's charts repository now carries the vendored subchart
-  archives.** `.gitignore` keeps them out of every release commit, so ArgoCD read
-  a commit without them and fetched every subchart from its chart repository,
-  which a disconnected cluster cannot reach. `bootstrap-forge --charts-repo` now
-  commits them under `TAG-vendored` (the release plus exactly the archives each
-  `Chart.lock` names, made by the new `install/charts-vendored-tag.sh`) and pushes
-  that tag beside the release tag; it refuses while an archive is missing, and it
-  never moves either tag. An operator with their own git server runs the same
-  script and pushes the tag. The air-gap lane serves that tag instead of forcing
-  the archives into its snapshot (docs/deployment/airgap.md, steps 3, 5 and 8).
-  **Action, for a site generated for `--charts-repo`:** set `tockmox.revision` to
-  `TAG-vendored` and generate it again; `bootstrap-forge` refuses a site whose
-  Applications read the charts at another tag.
-
 - **A restore or a power cycle no longer fires a missed CronJob slot into a cold
   cluster.** The console-key check, the model-gateway and Authentik restore
   drills and the Authentik database dump ran the slot they had missed as soon as
@@ -1696,6 +1700,38 @@ costs you, with the reasoning in the documentation rather than here.
   read the port. Every switch is off by default and the default render does not
   change. A new gate, `tests/litellm-metrics-port/render.sh`, and a new alert test
   cover it.
+
+### Component versions
+
+Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`. A version
+that goes down is listed as it reads on this release.
+
+- tockmox-common chart 0.8.7 -> 0.9.0 (Tockmox's shared chart, pinned in every layer)
+- open-webui chart 17.0.0 -> 19.0.0; `open-webui` 0.12.5 -> 0.13.4
+- litellm-helm chart 1.105.1 -> 1.106.6; `litellm-database` 1.105.1 -> 1.106.6
+- authentik chart 2026.8.7 -> 2026.8.5; `authentik/server` 2026.8.7 -> 2026.8.5
+- argo-workflows chart 2.0.19 -> 2.0.18; `workflow-controller` and `argocli` v4.1.7 -> v4.1.6
+- prometheus-operator-crds chart 32.0.2 -> 33.0.2
+- kube-prometheus-stack chart 92.17.0 -> 92.22.0
+- prometheus-blackbox-exporter chart 11.20.2 -> 11.21.3
+- prometheus-snmp-exporter chart 9.19.0 -> 9.21.1
+- prometheus-smartctl-exporter chart 0.19.3 -> removed (the exporters layer renders the SMART exporter itself; see Changed)
+- loki chart 18.17.1 -> 21.2.3; `loki` and `loki-canary` 3.7.8 -> 3.7.10
+- alloy chart 1.15.0 -> 1.16.0; `alloy` v1.21.3 -> v1.22.0
+- traefik chart 41.7.1 -> 42.4.0; `traefik` v3.7.17 -> v3.7.18
+- snapshot-controller chart 5.4.1 -> 5.4.0; `snapshot-controller` v8.7.1 -> v8.7.0
+- `redis` 7.4.12-alpine is replaced by `valkey` 9.1.3-alpine
+- `postgres` 17.11-bookworm -> 17.12-bookworm
+- `ntfy` v2.36.0 -> v2.38.0
+- `apprise` 2.0.2 -> 2.1.0
+- `access-log-exporter` 0.5.1 -> 1.0.2
+- `kube-webhook-certgen` 1.11.0 -> 1.11.1
+- `k8s-sidecar` 2.14.1 -> 2.14.3
+- `python` 3.14-slim -> 3.15-slim
+- New in this release: the CloudNativePG `postgresql` 18.6 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
+- New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn 1.13.0 chart already deploys (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
+- `nginx-unprivileged` 1.31-alpine is listed under `nginx/` rather than `nginxinc/` for one of its two entries; the tag did not change
+- GAP: Tockmox's own components (the Tockmox UI, the add-ons, the AI-node tooling) are not in this list; they are not computed in this change
 
 ## [0.8.7] ... 2026-12-09
 
