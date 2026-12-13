@@ -386,6 +386,10 @@ table.deploys .c-alias { width: 12rem; } table.deploys .c-build { width: 5rem; }
 table.deploys .c-tune { width: 6.5rem; } table.deploys .c-think { width: 6rem; } table.deploys .c-state { width: 9.5rem; }
 table.deploys .tag, table.frontier .tag { font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .04em; border: 1px solid var(--tx-border); border-radius: 3px; padding: 0 .3rem; }
 table.frontier { min-width: 860px; }
+table.frontier-table { min-width: 76rem; }
+table.frontier-table .c-falias { width: 13rem; min-width: 13rem; }
+table.frontier-table th { overflow-wrap: break-word; }
+table.frontier-table tr.gen > td:nth-child(2) code { white-space: nowrap; word-break: keep-all; overflow-wrap: normal; }
 table.frontier .c-fmodel { width: 20rem; } table.frontier .c-fstage { width: 16rem; } table.frontier .c-fnum { width: 9rem; }
 table.frontier tr.fam > th { background: var(--tx-surface-raised); border-bottom: 1px solid var(--tx-border); padding-top: .6rem; padding-bottom: .6rem; font-weight: 400; }
 table.frontier tr.fam code { font-weight: 700; font-size: var(--fs-3); margin-right: .4rem; }
