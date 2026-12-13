@@ -296,6 +296,21 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         """The enabled features with pages this user may open, in values order."""
         return [f for f in s.features if f.id in page_sources and (u.is_admin or not f.admin_only)]
 
+    home_pages = fpages.home_pages(s.features, contribs)
+
+    def home_area_for(u: User):
+        """The pages features put at the top of Home, for this viewer only; None when none is contributed."""
+        may = {f.id for f in paged_for(u)}
+        out = []
+        for f, pid in home_pages:
+            if f.id not in may:
+                continue
+            rd = page_sources[f.id].read(pid)
+            pg = dict(rd.page, **fpages.freshness(rd.page)) if rd.page else None
+            out.append({"feature": f, "reading": rd, "pg": pg,
+                        "age": fpages.age_words(pg["age_s"]) if pg else None})
+        return out or None
+
     def feature_nav(u: User):
         """-> (where each feature's pages sit, the top-bar sections features add, the rail groups by section)."""
         where, secs, groups = {}, [], {}
@@ -602,6 +617,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
             checker.check()
             pl = placed(r)                  # Home reads the same part states as Status
         return render(request, "home.html", u, verdict=v, readings=r, apps=apps, version=ver,
+                      home_area=home_area_for(u),
                       tile_markers={a.id: tile_marker(a) for a in apps},
                       target=_latest_target(ver.get("version")) if ver else None,
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),

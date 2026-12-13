@@ -6,6 +6,17 @@
     (app/stack.py home), up to two chips to the parts that need a look, and a plain green rule. Healthy is a clean
     page: trouble is the mascot, the headline and the header pill, nothing else repeats it. Members keep the verdict
     for their own apps. The Needs attention table and the version left Home. -#}
+{% if home_area %}
+{% for area in home_area %}
+<section class="home-area" aria-label="{{ area.feature.name }}">
+{% if area.pg %}
+{% with pg = area.pg %}{% include "feature_blocks.html" %}{% endwith %}
+{% else %}
+<div class="panel quiet"><p>{{ badge("unknown", "Unknown") }} {{ area.feature.name }} did not give this page: {{ area.reading.reason }}.</p></div>
+{% endif %}
+</section>
+{% endfor %}
+{% endif %}
 {% if user.is_admin and home %}
 <section class="verdict-row home-verdict" aria-labelledby="verdict-h">
   {{ mascot("all-clear" if home.state == "ok" else "puzzled", 192) }}
