@@ -4,12 +4,6 @@
 
 # Tockmox
 
-<em>Magic is just well-documented engineering.</em>
-
-**A sovereign AI platform you actually own.**
-
-Local first. Frontier by exception. Built from established infrastructure with identity, policy, observability, recovery and GitOps designed in.
-
 [Get started](#get-started) ·
 [Documentation](docs/) ·
 [Why Tockmox?](docs/why-tockmox.md) ·
@@ -26,183 +20,211 @@ Local first. Frontier by exception. Built from established infrastructure with i
 
 </div>
 
-<!-- EARLY-ADOPTER BLOCK ... remove at 1.0. Nothing outside it depends on it. -->
+**Your own AI platform, on hardware you control.**
 
-> [!IMPORTANT]
-> Tockmox is pre-1.0. It is running in the maintainer's production homelab, but it remains a one-maintainer project with a deliberately limited support model. Read [project status](docs/project-status.md) and [support](SUPPORT.md) before depending on it for something that must not break.
+Tockmox gives you private chat and model routing. Run local models, hosted models, or both. Requests go to hosted models only when you choose, never by default. Tockmox includes single sign-on, storage, certificates, monitoring and alerts, backup and restore, and network policy. Git records every change.
 
-<!-- END EARLY-ADOPTER BLOCK -->
+Tockmox 0.9.0 takes less work to run. The installer asks less of you and sets up your site's repository for you. The Tockmox UI answers everyday questions in one place so you can focus on your AI work. You can still open any underlying console when you need it.
 
-## In 30 seconds
+**Who it is for:** People and small teams who want to keep their AI and what they tell it under their own roof. Tockmox is for those who'd rather start with an integrated platform than put together identity, monitoring, storage, policy and recovery themselves. It runs on Kubernetes, so you'll need a small cluster or the willingness to set one up. It's not a one-click desktop app.
 
-Tockmox is an opinionated Kubernetes platform for running AI infrastructure on hardware you control.
+Tockmox is pre-1.0, with one maintainer and limited [support](SUPPORT.md). See [project status](docs/project-status.md).
 
-It gives you private chat and model routing surrounded by the infrastructure that usually becomes a second project: single sign-on, storage, certificates, observability, alerting, backup and restore paths, network policy, admission guardrails and GitOps.
+## See it
 
-Your models can be local, hosted, or both. Tockmox makes reaching a hosted model an explicit routing decision rather than the default.
+The Tockmox web console is on by default in 0.9.0. It brings everyday questions about your AI and the platform into one place. These views use demo data.
 
-![Tockmox at a glance. A solid boundary marks your hardware and your control. Inside it, your browser reaches private chat (Open WebUI), which sends every request through the model gateway (LiteLLM) to local models. Around the AI plane sit the platform capabilities: identity (Authentik), policy (network policy and admission guardrails), storage (Longhorn), observability (Grafana and its stack) and recovery (backups), all on Kubernetes reconciled by GitOps. Outside the boundary, drawn dashed, frontier models are reachable over HTTPS only through the gateway and only as an explicit choice. The boundary describes ownership, not an air-gap guarantee.](docs/diagrams/rendered/platform-overview.svg)
+<!-- SCREENSHOT: Home, show the full console page with platform health and what needs attention. -->
+Home tells you how the platform is doing.
 
-### Tockmox is probably a good fit if
+<!-- SCREENSHOT: Models inbox, show the full page with demo data. -->
+Models inbox
 
-- you already operate Kubernetes, or are comfortable learning its operational model;
-- you want your AI data, consoles and supporting infrastructure under your control;
-- you prefer GitOps and declared configuration to hand-managed servers;
-- you want to choose when a request stays local and when it reaches a frontier model;
-- you would rather use an integrated platform than assemble identity, monitoring, storage, policy and recovery yourself.
+<!-- SCREENSHOT: Budget, show the full page with demo data. -->
+Budget
 
-### It is probably not a good fit if
+<!-- SCREENSHOT: AI nodes, show the full page with demo data. -->
+AI nodes
 
-- you want a one-click desktop AI application;
-- you do not want to operate infrastructure;
-- you need a bundled model or turnkey GPU appliance;
-- you need a commercial 24×7 support organization or SLA;
-- Kubernetes and GitOps are costs you specifically want to avoid.
+<!-- SCREENSHOT: Platform, show the capabilities overview and its release markers. -->
+The Platform page shows which capabilities are available and their release status.
 
-Still deciding? Read [Why Tockmox?](docs/why-tockmox.md).
+<!-- SCREENSHOT: Service Desk, show the full page with demo data. -->
+Service Desk
+
+### The applications
+
+[![Open WebUI signed in through Tockmox SSO](docs/assets/getting-started/chat-home.jpg)](docs/assets/getting-started/chat-home.jpg)
+<!-- SCREENSHOT: refresh private chat -->
+
+[![Grafana dashboards shipped with Tockmox](docs/assets/getting-started/grafana-dashboards.jpg)](docs/assets/getting-started/grafana-dashboards.jpg)
+<!-- SCREENSHOT: refresh Grafana dashboards -->
+
+[![A Tockmox alert delivered through ntfy](docs/assets/monitoring/ntfy-alert-delivered.jpg)](docs/assets/monitoring/ntfy-alert-delivered.jpg)
+<!-- SCREENSHOT: refresh the ntfy alert -->
+
+### What is experimental
+
+Console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on are experimental in 0.9.0. See **Platform > Capabilities** in the console for the current list and the [capability inventory](docs/usage/what-you-get.md) for details.
 
 ## What you get
 
 | Area | What Tockmox provides |
 |---|---|
-| AI | Private chat and a model gateway for local and hosted models |
-| Identity | Single sign-on for the consoles wired to Authentik, with local break-glass access retained |
-| Observability | Metrics, logs, dashboards and alerts that can reach your phone |
-| Platform | Storage, databases, ingress, certificates, load balancing and node patching |
-| Policy | Default-deny ingress for Tockmox namespaces, additional AI-plane egress containment, RBAC and admission guardrails |
-| DevOps | Optional workflows behind SSO |
-| Recovery | Documented backup paths and scheduled restore proof for the model-gateway database |
-| Self-check | A heartbeat that proves the monitoring and alert path is alive |
+| AI | Private chat and a gateway for local and hosted models |
+| Identity | Single sign-on for connected consoles, with local access for emergencies |
+| Monitoring | Metrics, logs, dashboards and alerts that can reach your phone |
+| Infrastructure | Storage, databases, ingress, certificates, load balancing and node patching |
+| Policy | Default-deny inbound traffic for Tockmox namespaces, outbound traffic controls for AI, role-based access and admission rules |
+| DevOps | Optional workflows behind single sign-on |
+| Recovery | Documented backup procedures and scheduled restore tests for the model gateway database |
+| Self-check | A heartbeat that checks the monitoring and alert path |
 
-The exact boundaries matter. Tockmox deliberately distinguishes between what is configured, what has been tested, and what has not yet been proven.
+The [full capability inventory](docs/usage/what-you-get.md) distinguishes what Tockmox configures, what tests verify and what remains unproven.
 
-[See the complete capability and limitation inventory →](docs/usage/what-you-get.md)
+## Is it for you?
 
-## See it
+**Tockmox is a good fit if you:**
 
-<table> <tr> <td align="center" width="33%"> <a href="docs/assets/getting-started/chat-home.jpg"><img src="docs/assets/getting-started/chat-home.jpg" alt="Open WebUI signed in through Tockmox SSO"></a> <br><strong>Private chat behind your SSO</strong> </td> <td align="center" width="33%"> <a href="docs/assets/getting-started/grafana-dashboards.jpg"><img src="docs/assets/getting-started/grafana-dashboards.jpg" alt="Grafana dashboards shipped with Tockmox"></a> <br><strong>Dashboards on arrival</strong> </td> <td align="center" width="33%"> <a href="docs/assets/monitoring/ntfy-alert-delivered.jpg"><img src="docs/assets/monitoring/ntfy-alert-delivered.jpg" alt="A Tockmox alert delivered through ntfy"></a> <br><strong>Alerts that reach a human</strong> </td> </tr> </table>
+- Run Kubernetes or want to learn how to operate it.
+- Prefer to review configuration changes in Git rather than manage servers by hand.
+- Want to control which conversations stay local and which go to a hosted model.
 
-<!-- Replace this gallery with one strong Tockmox UI hero screenshot when the UI leaves experimental. -->
+**It may not be a good fit if you:**
+
+- Want to use AI without operating infrastructure.
+- Need a bundled model or a ready-to-use GPU appliance.
+- Need commercial 24-hour support or a service-level agreement.
+
+[Why Tockmox?](docs/why-tockmox.md) explains the tradeoffs.
 
 ## How it works
 
-Tockmox is delivered as Helm charts and reconciled by Argo CD.
+Tockmox supplies Helm charts in the product repository. The installer creates a separate site repository for your configuration, sealed secrets and applications. Argo CD reads both repositories at sync time. That way, upgrading Tockmox does not overwrite your settings.
 
-The product and your configuration live in different repositories. Tockmox supplies the charts; your site repository supplies your values, sealed secrets and applications. Argo CD composes them at sync time.
+![Tockmox at a glance. A solid boundary marks your hardware and your control. Inside it, your browser reaches private chat (Open WebUI), which sends every request through the model gateway (LiteLLM) to local models. Around the AI plane sit the platform capabilities: identity (Authentik), policy (network policy and admission guardrails), storage (Longhorn), observability (Grafana and its stack) and recovery (backups), all on Kubernetes reconciled by GitOps. Outside the boundary, drawn dashed, frontier models are reachable over HTTPS only through the gateway and only as an explicit choice. The boundary describes ownership, not an air-gap guarantee.](docs/diagrams/rendered/platform-overview.svg)
 
-That separation is intentional: upgrading Tockmox does not overwrite files you own.
+See [Architecture](docs/architecture.md) for how the platform fits together and how Argo CD installs it in dependency order.
 
-Nine layers build the platform in dependency order:
+## Your model, your decision
 
-crds → policy → platform → observability + exporters → identity → devops + ai + selfcheck
+The model gateway starts with an empty model list. You can connect it to:
 
-[Architecture →](docs/architecture.md)
+- An OpenAI-compatible model running on your own hardware.
+- A hosted model provider.
+- Both.
+
+Every chat request goes through the gateway. When you route a request to a hosted provider, its conversation leaves your network.
+
+![The AI request path. Inside your network and your cluster, the browser reaches the chat console through ingress and single sign-on. The console holds only a scoped key and cannot reach a model host or the internet directly, so every request goes through the model gateway, which holds the provider credentials and whose model list ships empty. From the gateway: an optional in-cluster Ollama, off by default; a model host on your network, reachable once you add an egress entry for it; or, crossing the boundary on HTTPS port 443, a frontier provider, only if you add one to the model list. Local inference does not by itself make an installation air-gapped.](docs/diagrams/rendered/ai-request-path.svg)
+
+[Configure the AI plane](docs/usage/ai-plane.md)
 
 <a id="get-started"></a>
 <a id="quickstart"></a>
 
 ## Get started
 
+By default, Tockmox runs its own Git forge alongside Argo CD. It creates your site repository and can keep a copy off-site if you provide a destination. You do not need to create a remote repository, copy a URL or enter a token.
+
+The [installation guide](docs/deployment/install.md) estimates 45 to 90 minutes, most of it waiting for sync waves to report healthy.
+
 ### Before you start
 
-You need:
+Choose your preparation path:
 
-- a Kubernetes cluster;
-- Argo CD 2.6 or newer;
-- sealed-secrets with your own key;
-- an internal DNS zone;
-- an address range for load balancing;
-- a model endpoint the cluster can reach when you are ready to chat.
+- **No cluster yet?** [Prepare a fresh cluster](docs/deployment/fresh-install.md).
+- **Already running Kubernetes?** Check the [prerequisites](docs/deployment/prerequisites.md) and [prepare your existing cluster](docs/deployment/existing-cluster.md).
 
-You do not need to preinstall cert-manager, MetalLB, ingress or storage. Tockmox supplies those.
+The release gate tests one openSUSE MicroOS node running as a Harvester virtual machine. Other [deployment shapes](docs/deployment/deployment-shapes.md) are documented but do not run through that gate.
 
-No cluster yet? Start with [Prepare a fresh cluster](docs/deployment/fresh-install.md).
+Both preparation paths leave you with:
 
-Already have Kubernetes? Start with [Prerequisites](docs/deployment/prerequisites.md) and follow the [existing-cluster path](docs/deployment/existing-cluster.md). A release gate installs one shape only, a single MicroOS node as a Harvester virtual machine; [deployment shapes](docs/deployment/deployment-shapes.md) says where your plan sits.
+- A Kubernetes cluster with every node ready.
+- Argo CD 2.6 or newer.
+- Sealed Secrets running with your own key, backed up off the cluster.
+- An iSCSI initiator and NFS client on each node.
+- An internal DNS zone, your LAN's address range and a free range for load balancing.
 
-### Generate your site repository
+Tockmox supplies cert-manager, MetalLB, ingress and storage. When you're ready to chat, you'll also need a model endpoint the cluster can reach.
+
+For your workstation, the install kit includes the tools tested with this release. You only need to install a container runtime. The [installation guide](docs/deployment/install.md) covers the kit and the tools you can install separately.
+
+### Phase 1: Generate your site repository
+
+If you're using the source tree, clone Tockmox on your workstation:
 
 ```bash
 git clone https://github.com/tockmox/tockmox.git
 cd tockmox
+```
 
+Follow **Before you begin** in the [installation guide](docs/deployment/install.md) to set your environment variables, confirm the cluster address and check that the cluster is ready.
+
+Then choose one of two ways to generate your site repository. The installer writes your configuration without applying anything to the cluster.
+
+**Interactive:** Run the installer and answer its questions.
+
+```bash
 ./install/tockmox-install.sh
 ```
 
-For a repeatable non-interactive install:
+**Config file:** For a repeatable install, copy the example and edit your settings.
 
 ```bash
 cp install/tockmox.yaml.example tockmox.yaml
 $EDITOR tockmox.yaml
-./install/tockmox-install.sh --config tockmox.yaml
 ```
 
-To inspect what the installer would do without changing anything:
+Set `site.name`, `global.internalDomain`, `global.lanCIDR` and `addressPool.range`. The example uses `tockmox-ca` as the certificate issuer for HTTPS and single sign-on.
+
+Both routes default to the built-in forge. To use your own forge, choose `external` at the prompt or set `site.forge: external` in your config file.
+
+Preview the configuration, then generate the repository:
 
 ```bash
 ./install/tockmox-install.sh --config tockmox.yaml --dry-run
+./install/tockmox-install.sh --config tockmox.yaml
 ```
 
-> [!NOTE]
-> The installer generates your site repository; it does not apply Tockmox to your cluster. You still publish that repository, create the required credentials and bootstrap the Argo CD Applications.
+If you're using the install kit, run `./tockmox-kit` in place of `./install/tockmox-install.sh`.
 
-Continue with the [full installation walkthrough →](docs/deployment/install.md).
+Continue with the [installation walkthrough](docs/deployment/install.md) to finish Phase 1 and follow the checks and commands in the remaining phases.
 
-### How long?
+### Phase 2: Publish your repository
 
-A scripted greenfield test on 2026-10-06 reached its first chat reply 11m22s after starting from an empty cluster and 15m02s after VM creation.
+With the built-in forge, skip to Phase 2.5. If you use your own forge, follow steps 2a through 2c in the [installation guide](docs/deployment/install.md) to publish your repository where the cluster can reach it.
 
-That is one automated run, not an estimate for a person following the documentation. The model host already existed and reading time was not included.
+### Phase 2.5: Mint your credentials
 
-The [installation guide](docs/deployment/install.md) carries the evidence and qualifications.
+Follow Phase 2.5 in the [installation guide](docs/deployment/install.md) to create and seal your credentials using the recommended `bootstrap-secrets` route or the manual `mint-secrets.sh` route. With the built-in forge, finish this phase by publishing your site repository and its sealed credentials with one `bootstrap-forge` command.
 
-## Your model, your decision
+### Phase 3: Apply the configuration
 
-Tockmox does not choose a model for you.
+Follow Phase 3 in the [installation guide](docs/deployment/install.md) to apply the root Argo CD Application, confirm that your sealed secrets arrived and watch the sync waves.
 
-The chat console is routed through the bundled model gateway, which starts with an empty model list. Point it at:
+### After the first sync
 
-- an OpenAI-compatible model running on your own hardware;
-- a hosted model provider;
-- or both.
+Point your internal DNS records at Traefik's address. If you use the built-in forge, connect its sign-in once `tockmox-identity` reports `Synced` and `Healthy`.
 
-A request routed to a hosted provider takes its conversation outside your network. Tockmox makes that boundary explicit.
+Complete the **After the first sync** steps in the [installation guide](docs/deployment/install.md), then follow [Getting started](docs/usage/getting-started.md) to set up identity and sign in.
 
-![The AI request path. Inside your network and your cluster, the browser reaches the chat console through ingress and single sign-on. The console holds only a scoped key and cannot reach a model host or the internet directly, so every request goes through the model gateway, which holds the provider credentials and whose model list ships empty. From the gateway: an optional in-cluster Ollama, off by default; a model host on your network, reachable once you add an egress entry for it; or, crossing the boundary on HTTPS port 443, a frontier provider, only if you add one to the model list. Local inference does not by itself make an installation air-gapped.](docs/diagrams/rendered/ai-request-path.svg)
+## After installation
 
-[Configure the AI plane →](docs/usage/ai-plane.md)
+- **First hour:** [Trust your certificate authority, set up identity and send your first message](docs/usage/getting-started.md).
+- **Operate:** [Monitor the platform, troubleshoot problems and manage backups and recovery](docs/operations/).
+- **Change:** [Configure services, integrations and your own applications](docs/administration/). See the [values contract](docs/administration/values-contract.md#before-10-there-is-no-downstream-abi).
+- **Upgrade:** [Pin releases, review changes and follow the tested upgrade procedure](docs/deployment/upgrade.md).
 
-## What happens after installation?
+## Try it with your own AI
 
-**First hour:** trust your CA, bootstrap identity, create your user and send your first message.
-
-[Sign in for the first time →](docs/usage/getting-started.md)
-
-**Operate it:** monitoring, routine maintenance, troubleshooting, backup/restore and recovery.
-
-[Operations →](docs/operations/)
-
-**Change it:** configuration, identity, storage, capabilities, integrations and your own applications. Before 1.0, the service names, Secret shapes and endpoints your applications wire to are the supported wiring, not a promised interface ([values contract](docs/administration/values-contract.md#before-10-there-is-no-downstream-abi)).
-
-[Administration →](docs/administration/)
-
-**Upgrade it:** pin releases, read the changelog and follow the tested upgrade procedure.
-
-[Upgrade Tockmox →](docs/deployment/upgrade.md)
-
-## Not sure whether to try it?
-
-You can also hand the repository to an AI you already use:
+If you're still deciding whether Tockmox fits, give an AI you already use this prompt:
 
 ```text
 Read AGENTS.md and docs/why-tockmox.md in https://github.com/tockmox/tockmox,
 then tell me whether Tockmox fits my situation, including the reasons it might
 not. Ask me only for what you need and don't already know.
 ```
-
-Tockmox ships no agent and requires none. If your agent uses a hosted model, anything you provide to it may leave your network.
-
-[Working with a coding agent →](docs/usage/working-with-an-agent.md)
 
 ## Documentation
 
@@ -219,9 +241,7 @@ Tockmox ships no agent and requires none. If your agent uses a hosted model, any
 
 ## Project and community
 
-Tockmox is maintained on a best-effort basis with no SLA.
-
-Questions belong in [Discussions](https://github.com/tockmox/tockmox/discussions). Bugs and configuration gaps belong in [Issues](https://github.com/tockmox/tockmox/issues). Security vulnerabilities do not belong in a public issue; follow [SECURITY.md](SECURITY.md).
+Ask questions in [Discussions](https://github.com/tockmox/tockmox/discussions). Report bugs and configuration gaps in [Issues](https://github.com/tockmox/tockmox/issues). To report a security vulnerability privately, follow [SECURITY.md](SECURITY.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SUPPORT.md](SUPPORT.md), [GOVERNANCE.md](GOVERNANCE.md) and [ROADMAP.md](ROADMAP.md).
 
