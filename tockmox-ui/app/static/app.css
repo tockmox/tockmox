@@ -21,13 +21,13 @@ table.problems tbody th a:hover { color: var(--tx-accent-text); text-decoration:
 .app-groups { display: grid; gap: 1.25rem; }
 .app-group h2 { font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .06em; color: var(--tx-text-muted); margin: 0 0 .5rem; }
 .apps { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
-.app { display: flex; gap: .7rem; align-items: center; padding: .6rem .7rem; min-height: 56px; border: 1px solid var(--tx-border); border-radius: var(--tx-radius-lg, 10px); background: var(--tx-surface); color: var(--tx-text); text-decoration: none; transition: border-color .15s, background .15s; }
+.app { display: flex; gap: .7rem; align-items: center; padding: .6rem .7rem; min-height: 56px; height: 56px; box-sizing: border-box; border: 1px solid var(--tx-border); border-radius: var(--tx-radius-lg, 10px); background: var(--tx-surface); color: var(--tx-text); text-decoration: none; transition: border-color .15s, background .15s; }
 .app:hover { border-color: var(--tx-steel-500); background: var(--tx-surface-raised); color: var(--tx-text); }
 .app-ico { width: 1.6rem; height: 1.6rem; color: var(--tx-copper-400); flex: none; }
 [data-theme="light"] .app-ico { color: var(--tx-copper-700); }
 .app-text { display: grid; gap: 0; min-width: 0; }
 .app-name { font-weight: 600; font-family: var(--ui-font); font-size: var(--fs-2); }
-.app-desc { color: var(--tx-text-muted); font-size: var(--fs-0); }
+.app-desc { color: var(--tx-text-muted); font-size: var(--fs-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-short { display: none; }
 
 .counts { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: .5rem 0; }
@@ -65,7 +65,7 @@ label.check { font-weight: 400; display: flex; align-items: center; min-height: 
 .cands { list-style: none; padding: 0; margin: 0; } .cands li { border-top: 1px solid var(--tx-border); padding: .5rem 0; } .cands li p { margin: .2rem 0; }
 
 /* the footer's "new version" pill, and the documentation links. */
-.pill { display: inline-block; margin-left: .35rem; padding: 0 .5rem; border: 1px solid var(--tx-btn2-border); border-radius: 999px; color: var(--tx-link); font-weight: 600; text-decoration: none; }
+.pill { display: inline-block; margin-left: .35rem; padding: 0 .5rem; border: 1px solid var(--tx-btn2-border); border-radius: 999px; background: none; font: inherit; cursor: pointer; color: var(--tx-link); font-weight: 600; text-decoration: none; }
 .pill:hover, .pill:focus-visible { background: var(--tx-btn2-bg-hover); color: var(--tx-btn2-text); }
 .docs-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: 0; margin: 0; list-style: none; font-size: var(--fs-1); }
 .docs-links a { display: inline-flex; align-items: center; gap: .45rem; }
@@ -572,7 +572,7 @@ table.grouped td.num { white-space: nowrap; }
 
 /* Row actions as pills (the lab run, 2026-11-01: text links read as prose, not as things to press). */
 .row-acts { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.row-acts .pill { margin-left: 0; padding: .2rem .75rem; min-height: 32px; display: inline-flex; align-items: center; }
+.row-acts .pill { margin-left: 0; padding: .2rem .75rem; min-height: 32px; display: inline-flex; align-items: center; white-space: nowrap; }
 .row-acts .pill.danger { border-color: var(--st-critical); }
 /* The confirm panel's choices, its sign-in note and its buttons. */
 .confirm fieldset label.choice { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }

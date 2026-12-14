@@ -72,7 +72,6 @@
     {%- elif footer and footer.state == "floating" %}Tockmox <code title="{{ footer.ref }}">{{ footer.ref[:12] }}</code> <span class="muted">(not a release)</span>
     {%- elif footer and footer.state == "mixed" %}Tockmox (layers on mixed revisions)
     {%- else %}Tockmox{% endif %}
-    {%- if footer and footer.newer %} · <a class="pill" href="/platform/updates">{{ footer.newer }} is available</a>{% endif %}
     · Copyright &copy; 2026 Tockmox LLC</p>
 </footer>
 {% endblock %}
