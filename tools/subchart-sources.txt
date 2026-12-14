@@ -1,0 +1,15 @@
+# Upstream subchart archives that are fetched from an alternate source.
+#
+# One line per archive: NAME VERSION URL. tools/helm-deps.sh fetches the archive
+# from URL when `helm dependency build` leaves it missing or empty, and keeps it
+# only when its sha256 equals the line in subcharts.sha256. tools/render-diff.sh
+# reads this file to seed the previous tag's tree. The URL is never a way around
+# the byte lock: the hash decides.
+#
+# The upstream chart host answers an uncompressed index request with an empty
+# file since the open-webui 19.0.0 release, so the archive comes from the
+# project's published chart branch instead.
+open-webui 19.0.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pages/open-webui-19.0.0.tgz
+# The baseline tag's lock still names 18.4.0; tools/check-immutable-fields.sh fetches it the same
+# way, held to the line the baseline tag's own subcharts.sha256 carries.
+open-webui 18.4.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pages/open-webui-18.4.0.tgz
