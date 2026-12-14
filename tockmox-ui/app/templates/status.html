@@ -102,7 +102,7 @@
   <p class="small">{% for d in sel.deps %}{% set r = readings[d] %}{% if not loop.first %} · {% endif %}<strong>{{ r.source }}</strong> <span class="muted">answered {{ r.age_text() }}</span>{% else %}<span class="muted">None: nothing reports on this part.</span>{% endfor %}</p>
   {% if sel.part.alerts %}<p class="small muted">Watches alerts {% for a in sel.part.alerts %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if sel.part.namespaces %} and any alert in {% for n in sel.part.namespaces %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>{% endif %}
   {% if goto %}<h3>Go to</h3>
-  <p class="goto">{% for gt in goto %}<a class="btn-ghost" href="{{ gt.href }}" rel="noopener"{% if gt.ext %} target="_blank"{% endif %}>{{ gt.label }}{% if gt.ext %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% endfor %}</p>{% endif %}
+  <p class="goto">{% for gt in goto %}<a class="btn-ghost{% if gt.down %} not-responding{% endif %}" href="{{ gt.href }}" rel="noopener"{% if gt.down %} aria-disabled="true"{% endif %}{% if gt.ext %} target="_blank"{% endif %}>{{ gt.label }}{% if gt.down %} <span class="small">not responding</span>{% endif %}{% if gt.ext %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% endfor %}</p>{% endif %}
 </aside>
 {% endif %}
 </div>

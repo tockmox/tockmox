@@ -325,6 +325,59 @@ def test_go_to_argo_cd_names_the_failing_application(tmp_path, world):
     assert 'href="https://argocd.int.example.com/applications/argocd/forgejo-backup"' in t
 
 
+def _goto(t):
+    return t.split('<p class="goto">', 1)[1].split("</p>", 1)[0]
+
+
+def _probe(world, instance, value):
+    """Make the fake Prometheus answer the blackbox query with one probed console."""
+    import httpx
+    plain = world.handler
+
+    def handler(which):
+        inner = plain(which)
+
+        def h(req):
+            if which == "prometheus" and req.url.params.get("query") == "probe_success":
+                res = [{"metric": {"instance": instance, "job": "tockmox-blackbox"}, "value": [time.time(), str(value)]}]
+                return httpx.Response(200, json={"status": "success", "data": {"resultType": "vector", "result": res}})
+            return inner(req)
+        return h
+    world.handler = handler
+
+
+def test_go_to_lists_the_parts_own_interface_first_then_board_and_runbook(tmp_path, world):
+    g = _goto(adm(tmp_path, world).get("/status/storage").text)
+    assert g.index("https://longhorn.int.example.com") < g.index("Grafana board") < g.index("Runbook")
+    assert "not-responding" not in g and "not responding" not in g       # nothing probed: the link stays live
+
+
+def test_argo_cd_card_links_argo_cd_first_at_its_configured_address(tmp_path, world):
+    add = {"id": "argocd", "name": "Argo CD", "url": "https://cd.site.example", "icon": "sync", "groups": ["tockmox-admins"]}
+    g = _goto(adm(tmp_path, world, tweak=lambda d: d["apps"].append(add)).get("/status/argocd").text)
+    assert g.index('href="https://cd.site.example"') < g.index("Grafana board") < g.index("Runbook")
+
+
+def test_a_part_with_no_interface_of_its_own_shows_none(tmp_path, world):
+    g = _goto(adm(tmp_path, world).get("/status/identity-database").text)
+    assert "target=\"_blank\"" not in g and "Runbook" in g
+
+
+def test_a_part_with_a_problem_keeps_a_live_link_when_its_interface_answers(tmp_path, world):
+    world.alerts.append({"labels": {"alertname": "TockmoxLonghornVolumeDegraded", "severity": "warning"}, "annotations": {"summary": "x"}})
+    _probe(world, "https://longhorn.int.example.com/", 1)
+    t = adm(tmp_path, world).get("/status/storage").text
+    assert "st-warning" in t and "not responding" not in _goto(t)
+
+
+def test_an_interface_that_does_not_answer_stays_greyed_out_and_marked(tmp_path, world):
+    _probe(world, "https://longhorn.int.example.com/", 0)
+    g = _goto(adm(tmp_path, world).get("/status/storage").text)
+    assert 'not-responding' in g and 'aria-disabled="true"' in g and "not responding" in g
+    assert 'href="https://longhorn.int.example.com"' in g
+    assert g.index("not responding") < g.index("Grafana board")
+
+
 def test_the_pill_counts_parts_on_every_admin_page(tmp_path, world):
     world.alerts.append({"labels": {"alertname": "ForgejoBackupMissed", "severity": "warning", "namespace": "forgejo"},
                          "annotations": {"summary": "x"}})

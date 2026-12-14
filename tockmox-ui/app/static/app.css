@@ -476,6 +476,7 @@ table.gens .sub { display: block; margin-top: .15rem; color: var(--tx-text-muted
 .drawer .sigs li { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: .5rem; align-items: start; background: none; color: var(--tx-text); margin: 0 0 .5rem; }
 .drawer .sigs .d { display: block; }
 .drawer .goto { display: flex; flex-wrap: wrap; gap: .5rem; }
+.drawer .goto .not-responding { opacity: .6; border-style: dashed; }
 .parts-table td .badge { font-size: var(--fs-1); }
 @media (max-width: 860px) {
   .stack-wrap.with-drawer { grid-template-columns: minmax(0, 1fr); }
