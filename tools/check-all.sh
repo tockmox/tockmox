@@ -482,6 +482,11 @@ run_gate "every tool is executable" bash -c '
 run_gate "helm-deps goes offline only when every upstream subchart is vendored at its Chart.lock version" \
   bash tools/helm-deps.sh --selftest
 
+# The alternate archive source (open-webui 19.0.0): a fetched archive is kept only on its subcharts.sha256
+# hash, a wrong hash is refused by name, a zero-byte archive is named, and render-diff seeds the old tree.
+run_gate "helm-deps fetches a missing archive from its source line and refuses a wrong hash, an empty file and an unpinned seed" \
+  bash tools/test-helm-deps-source.sh
+
 # The archives the dependency step above vendored, against what the Chart.yaml files declare: the count
 # a disconnected Argo CD needs served, and every name at its version. Reads files only, no network.
 run_gate "the vendored subchart archives number the declared dependencies, each at its version" \
