@@ -23,7 +23,8 @@
 # capabilities page judges it (kind, name regex); while Argo CD cannot be read, the part shows.
 #
 # `trend` names the drawer's 7-day panel in panels.yaml; a part with namespaces and no `trend`
-# gets the alerts firing in them. `goto` adds the drawer's buttons; one whose console is not configured, or not visible to the
+# gets the alerts firing in them. `goto` adds the drawer's buttons, the part's own interface (`app`) first, greyed out and marked "not responding" when its
+# blackbox probe fails; a part with no interface of its own names none; one whose console is not configured, or not visible to the
 # viewer, is not shown. `runbook` is a docs page, relative to docs/.
 #
 # A site extends this with `stack:` in the UI's values (rendered into its config): parts added to a
@@ -38,7 +39,7 @@ side:
     apps: [site-apps, site-secrets, argocd*]
     namespaces: [argocd]
     alerts: ["TockmoxArgoCD*", "ArgoCD*"]
-    goto: {grafana: tockmox-argocd}
+    goto: {app: argocd, grafana: tockmox-argocd}
     runbook: administration/argocd.md
   # The built-in forge (site.forge: built-in), when the observability layer
   # renders its rules. Its alerts carry tockmox_component: site-repository; Silence on
