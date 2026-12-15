@@ -10,14 +10,13 @@
 </ul>
 {% if not probe_on %}<p class="muted">Probing is off, so nodes are added from the gateway's route list or by typing their endpoints. To let this page ask a node what it serves, set <code>inferenceNodes.probe.allowedCidrs</code> to the range your nodes live in.</p>{% endif %}
 
-{{ trend_row(trend_panels("ai-nodes"), "Inference nodes, last 24 hours") }}
 {% if rows %}
 <p>{{ source_line(reading) }}</p>
 <ul class="nodes">
 {% for row in rows %}{% set n = row.node %}{% set h = row.health %}
   <li class="node-card">
     <h2><a href="/nodes/{{ n.id }}">{{ n.name }}</a></h2>
-    <p>{{ badge(h.state if h else "unknown") }} <span class="muted">{{ catalog[n.type].name }}</span></p>
+    <p>{{ badge(h.state if h else "unknown") }}{% if row.fit.usable_gib and row.fit.placed_gib > row.fit.usable_gib %} {{ badge("warning", "Over memory") }}{% endif %} <span class="muted">{{ catalog[n.type].name }}</span></p>
     {% if h and h.why %}<p class="muted">{{ h.why }}</p>{% elif not h %}<p class="muted">{{ reading.reason or "no reading" }}</p>{% endif %}
     <dl class="facts">
       <div><dt>Memory</dt><dd>{% if h and h.memory %}{% if h.memory.used_gib is not none %}{{ h.memory.used_gib }} of {% endif %}{{ h.memory.total_gib }} GiB <span class="muted">(exporter)</span>{% elif n.memory_gib() %}{{ n.memory_gib()|round(1) }} GiB <span class="muted">({{ n.hardware.memory_gib.source }})</span>{% else %}<span class="muted">not recorded</span>{% endif %}</dd></div>
@@ -32,4 +31,6 @@
 {% else %}
 <p class="empty">No inference nodes are recorded yet. If your gateway already routes to machines outside the cluster, <a href="/nodes/import">import them</a>: that reads the gateway's route list and touches nothing on the network.</p>
 {% endif %}
+
+{{ trend_row(trend_panels("ai-nodes"), "Inference nodes, last 24 hours") }}
 {% endblock %}

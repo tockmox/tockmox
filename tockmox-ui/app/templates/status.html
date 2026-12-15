@@ -26,8 +26,6 @@
   {% if grafana %}<div class="page-actions"><a class="btn-ghost" href="{{ grafana.url }}/" rel="noopener" target="_blank">Open Grafana<span class="visually-hidden"> (opens in a new tab)</span></a></div>{% endif %}
 </div>
 
-{{ trend_row(status_trends, "The last 24 hours") }}
-
 <div class="stack-tools">
   <nav class="seg" aria-label="View">
     <a href="{{ here }}{% if only %}?only=problems{% endif %}"{% if view == "stack" %} aria-current="page"{% endif %}>Stack</a>
@@ -106,6 +104,7 @@
 </aside>
 {% endif %}
 </div>
+{{ trend_row(status_trends, "The last 24 hours") }}
 <section class="panel flush" aria-labelledby="healthy-h">
   <div class="panel-head"><h2 id="healthy-h">Sources, as read</h2><span class="muted small">what each source said, folded; open a row for every item</span></div>
 
