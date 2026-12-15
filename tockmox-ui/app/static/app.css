@@ -107,6 +107,10 @@ td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .facts-band .why { margin-top: .3rem; }
 /* a role's four blocks (platform_report.role_report) and the Overview's tiles: a source it could not read is a sentence */
 .role-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1rem; margin: 1rem 0 1.5rem; }
+.role-blocks.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1200px) { .role-blocks.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .role-blocks.four { grid-template-columns: minmax(0, 1fr); } }
+.tag-off { color: var(--tx-text-muted); border: 1px solid var(--tx-border); border-radius: 3px; padding: 0 .3rem; font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .04em; }
 .rblock { padding: .9rem 1.1rem; background: var(--tx-surface); border: 1px solid var(--tx-border); border-top: 3px solid var(--tx-trim); border-radius: var(--tx-radius-md); }
 .rblock h2 { margin: 0 0 .5rem; font-size: var(--fs-2, 1.1rem); }
 .rb-list li { padding: .3rem 0; border-bottom: 1px solid var(--tx-border); }
@@ -572,6 +576,8 @@ table.grouped td.num { white-space: nowrap; }
 /* Row actions as pills (the lab run, 2026-11-01: text links read as prose, not as things to press). */
 .row-acts { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .row-acts .pill { margin-left: 0; padding: .2rem .75rem; min-height: 32px; display: inline-flex; align-items: center; white-space: nowrap; }
+.pill.primary { background: var(--tx-btn-bg); border-color: transparent; color: var(--tx-btn-text); }
+.pill.primary:hover, .pill.primary:focus-visible { background: var(--tx-btn-bg-hover); color: var(--tx-btn-text); }
 .row-acts .pill.danger { border-color: var(--st-critical); }
 /* The confirm panel's choices, its sign-in note and its buttons. */
 .confirm fieldset label.choice { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
