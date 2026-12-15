@@ -313,5 +313,35 @@ else
   no "tamper after first use: rc=$rc, out: $(echo "$out" | tail -3 | tr '\n' ';')"
 fi
 
+# 13. an archive sourced from tools/subchart-sources.txt and checksum-matched: its
+#     layer never contacts the chart host (no repo add, no repo update, no build).
+fresh "$T/r13" new
+mkdir -p "$T/r13/charts/tockmox-w/charts" "$T/ow/src" "$T/ow/out"
+chart "$T/ow/src/open-webui" open-webui 1.0.0
+"$REAL_HELM" package "$T/ow/src/open-webui" -d "$T/ow/out" >/dev/null
+chart "$T/r13/charts/tockmox-w" tockmox-w 0.1.0
+cat >> "$T/r13/charts/tockmox-w/Chart.yaml" <<'Y'
+dependencies:
+  - name: open-webui
+    version: 1.0.0
+    repository: "https://helm.openwebui.com"
+Y
+cat > "$T/r13/charts/tockmox-w/Chart.lock" <<'Y'
+dependencies:
+- name: open-webui
+  repository: https://helm.openwebui.com
+  version: 1.0.0
+digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+generated: "2026-10-27T00:00:00Z"
+Y
+printf '%s  %s\n' "$(sha256_of "$T/ow/out/open-webui-1.0.0.tgz")" charts/tockmox-w/charts/open-webui-1.0.0.tgz >> "$T/r13/subcharts.sha256"
+printf 'open-webui 1.0.0 file://%s\n' "$T/ow/out/open-webui-1.0.0.tgz" > "$T/r13/tools/subchart-sources.txt"
+run "$T/r13"
+if [ "$rc" = 0 ] && ! grep -qE '^(repo|dependency) ' "$T/log" && [ -s "$T/r13/charts/tockmox-w/charts/open-webui-1.0.0.tgz" ]; then
+  ok "a sourced, checksum-matched archive reaches no chart host: no repo add, repo update or build"
+else
+  no "sourced archive: rc=$rc, helm calls: $(tr '\n' ';' < "$T/log") out: $(echo "$out" | tail -3 | tr '\n' ';')"
+fi
+
 [ "$fail" = 0 ] && echo "test-helm-deps: all passed" || echo "test-helm-deps: FAILED"
 exit "$fail"
