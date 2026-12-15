@@ -42,8 +42,8 @@ def test_a_failing_group_folds_as_its_healthy_part_with_a_pointer(tmp_path, worl
     t = admin(tmp_path, world).get("/status").text
     rest = _everything_else(t)
     n = len(world.apps)
-    assert f"{n - 1} of {n} applications · 1 shown in the stack above" in rest
-    assert "st-critical" not in rest.split("</summary>")[0], "a fold row wears a Problem badge"
+    assert f"{n - 1} of {n} healthy · 1 shown in the stack above" in rest
+    assert "st-critical" in rest.split("</summary>")[0], "a fold row with a failing count wears no Problem badge"
     assert '<span class="pn">Broken</span>' in t.split('id="healthy-h"', 1)[0], "the failing app is not on the stack above"
 
 
