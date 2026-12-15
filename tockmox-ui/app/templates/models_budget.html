@@ -5,9 +5,7 @@
 <p><a href="/models">Models</a></p>
 <div class="page-head">
   <div><h1>Budget</h1>
-  <p class="lede">Per alias, how many requests the gateway served{% if window %} in the last {{ window }}{% endif %}, what the hosted ones cost, and how much of the traffic stayed on your own nodes. A figure nothing measured reads <strong>Unknown</strong>, never 0: an alias with no series may have had no traffic or may not be counted at all, and this page cannot tell which.</p></div>
-  <div class="page-actions"><a class="btn-ghost" href="/models/inbox">Inbox</a></div>
-</div>
+  <p class="lede">Per alias, how many requests the gateway served{% if window %} in the last {{ window }}{% endif %}, what the hosted ones cost, and how much of the traffic stayed on your own nodes. A figure nothing measured reads <strong>Unknown</strong>, never 0: an alias with no series may have had no traffic or may not be counted at all, and this page cannot tell which.</p></div></div>
 
 {% for p in problems %}<p class="warnbox">{{ badge("warning", "Budget settings") }} {{ p }}.</p>{% endfor %}
 
