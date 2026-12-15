@@ -213,7 +213,8 @@ def preview_client(tmp_path, world, changelog, feats=None, tiles=None, apps_orig
 def test_preview_marks_an_unreleased_feature_on_an_untagged_build(tmp_path, world):
     t = preview_client(tmp_path, world, UNTAGGED).get("/f/delivery/flow").text
     assert re.search(r'Delivery<span class="fmark"[^>]*>Preview</span>', top(t))
-    assert re.search(r'Flow<span class="fmark"[^>]*>Preview</span>', rail(t))
+    assert re.search(r'<span class="rh">[^<]*<span class="fmark"[^>]*>Preview</span></span>', rail(t))   # once, on the group heading
+    assert 'class="fmark"' not in re.sub(r'<span class="rh">.*?</span></span>', "", rail(t), flags=re.S)
     assert re.search(r'<span class="fmark"[^>]*>Preview</span>', main_html(t))
 
 
@@ -266,7 +267,8 @@ def test_the_experimental_word_shows_on_the_features_own_pages(tmp_path, world):
     x.pop("origin")
     t = client(tmp_path, world, feats={"delivery": x}).get("/f/delivery/flow").text
     assert re.search(r'Delivery<span class="fmark"[^>]*>Experimental</span>', top(t))
-    assert re.search(r'Flow<span class="fmark"[^>]*>Experimental</span>', rail(t))
+    assert re.search(r'<span class="rh">[^<]*<span class="fmark"[^>]*>Experimental</span></span>', rail(t))   # once, on the group heading
+    assert rail(t).count("Experimental") == 1
 
 
 def test_a_stable_feature_carries_no_word(tmp_path, world):
