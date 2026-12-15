@@ -156,7 +156,7 @@ spec:
             seccompProfile: { type: RuntimeDefault }
           containers:
             - name: drill
-              image: {{ include "tockmox.image" (dict "ctx" $ "repo" ($drill.image | default "alpine/k8s:1.37.2")) }}
+              image: {{ include "tockmox.image" (dict "ctx" $ "repo" ($drill.image | default "alpine/k8s:1.37.3")) }}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
