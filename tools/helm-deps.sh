@@ -139,27 +139,39 @@ yaml_dep_names() {  # <chart dir> -> sorted dependency names in Chart.yaml
     d && /^[ ]*- name: / {sub(/^[ ]*- name: */, ""); gsub(/"/, ""); print}
   ' "$1/Chart.yaml" | sort
 }
-offline_ok() {
-  local c why=""
-  for c in charts/tockmox-*; do
-    [ "$c" = "charts/tockmox-common" ] && continue
-    [ -f "$c/Chart.yaml" ] || continue
-    grep -q '^dependencies:' "$c/Chart.yaml" || continue
-    if [ ! -f "$c/Chart.lock" ]; then why="$c has no Chart.lock"; break; fi
-    if [ "$(yaml_dep_names "$c")" != "$(lock_deps "$c" | cut -f1 | sort)" ]; then
-      why="$c: Chart.lock does not name the dependencies Chart.yaml does"; break
-    fi
+# The offline test is made per layer, so a layer whose archives are in the tree
+# never contacts its chart host because another layer needs the network.
+layer_offline_ok() {  # <chart dir>
+  local c="$1" why="" n r v
+  [ "$c" = "charts/tockmox-common" ] && return 0
+  [ -f "$c/Chart.yaml" ] || return 0
+  grep -q '^dependencies:' "$c/Chart.yaml" || return 0
+  if [ ! -f "$c/Chart.lock" ]; then why="$c has no Chart.lock"; fi
+  if [ -z "$why" ] && [ "$(yaml_dep_names "$c")" != "$(lock_deps "$c" | cut -f1 | sort)" ]; then
+    why="$c: Chart.lock does not name the dependencies Chart.yaml does"
+  fi
+  if [ -z "$why" ]; then
     while IFS="$(printf '\t')" read -r n r v; do
       case "$r" in file://*) continue ;; esac
       [ -f "$c/charts/$n-$v.tgz" ] || { why="$c/charts/$n-$v.tgz is not in the tree"; break; }
     done <<LOCK
 $(lock_deps "$c")
 LOCK
-    [ -z "$why" ] || break
-  done
+  fi
   [ -z "$why" ] && return 0
   echo "online: $why" >&2
   return 1
+}
+package_local_deps() {  # <chart dir>: rebuild its file:// dependencies from source
+  local c="$1" n r v
+  [ -f "$c/Chart.lock" ] || return 0
+  while IFS="$(printf '\t')" read -r n r v; do
+    case "$r" in file://*) ;; *) continue ;; esac
+    helm package "$c/${r#file://}" -d "$c/charts" >/dev/null \
+      || { echo "  $c: could not package its local dependency $n from ${r#file://}" >&2; exit 1; }
+  done <<LOCK
+$(lock_deps "$c")
+LOCK
 }
 # verify_sums: every upstream archive a Chart.lock pins, against subcharts.sha256.
 verify_sums() {
@@ -268,20 +280,32 @@ LOCK
   [ "$bad" = 0 ]
 }
 
-if [ "${HELM_DEPS_ONLINE:-0}" != 1 ] && offline_ok; then
+# Sourced archives first: a pinned archive that subchart-sources.txt names is
+# put in place (and checked against subcharts.sha256) before the offline test,
+# so its layer never needs the upstream chart host.
+fetch_sources || exit 1
+
+# Decide per layer. A layer that needs the network is listed in need_layers
+# (space separated; the layer names have no spaces).
+need_layers=""
+have_layers=""
+for c in charts/tockmox-*; do
+  [ "$c" = "charts/tockmox-common" ] && continue
+  if [ "${HELM_DEPS_ONLINE:-0}" != 1 ] && layer_offline_ok "$c"; then
+    have_layers="$have_layers $c"
+  else
+    need_layers="$need_layers $c"
+  fi
+done
+
+if [ -z "$need_layers" ]; then
   echo "offline: every upstream subchart is already in charts/*/charts (Chart.lock versions); no repository is contacted"
-  for c in charts/tockmox-*; do
-    [ -f "$c/Chart.lock" ] || continue
-    while IFS="$(printf '\t')" read -r n r v; do
-      case "$r" in file://*) ;; *) continue ;; esac
-      helm package "$c/${r#file://}" -d "$c/charts" >/dev/null \
-        || { echo "  $c: could not package its local dependency $n from ${r#file://}" >&2; exit 1; }
-    done <<LOCK
-$(lock_deps "$c")
-LOCK
-    printf '  %-34s %s\n' "$c" "ok (offline)"
-  done
-  fetch_sources || exit 1
+fi
+for c in $have_layers; do
+  package_local_deps "$c"
+  printf '  %-34s %s\n' "$c" "ok (offline)"
+done
+if [ -z "$need_layers" ]; then
   verify_sums || exit 1
   echo "done"
   exit 0
@@ -290,11 +314,12 @@ fi
 # bash 3.2 clean: `mapfile -t repos < <(...)` would be the modern spelling and
 # does not exist before bash 4.0. IFS/newline discipline here is what keeps a
 # URL containing spaces (there are none today) from splitting into two repos.
+# Only the layers that still need the network contribute a repository.
 repos=()
 while IFS= read -r _url; do
   [ -n "$_url" ] && repos+=("$_url")
 done <<EOF
-$(grep -h 'repository:' charts/*/Chart.yaml \
+$(for c in $need_layers; do grep -h 'repository:' "$c/Chart.yaml"; done \
     | sed -E 's/.*repository:[[:space:]]*"?([^"]+)"?.*/\1/' \
     | grep -E '^https?://' | sort -u)
 EOF
@@ -320,8 +345,7 @@ if [ -n "$_cache" ]; then
 fi
 
 echo "building dependencies"
-for c in charts/tockmox-*; do
-  [ "$c" = "charts/tockmox-common" ] && continue
+for c in $need_layers; do
   # `build` honours Chart.lock and is the reproducible path. It REFUSES a lock
   # that no longer matches Chart.yaml, which is exactly what happens after a
   # dependency is added, removed or renamed. Fall back to `update`, which
