@@ -165,6 +165,9 @@ LOCK
 package_local_deps() {  # <chart dir>: rebuild its file:// dependencies from source
   local c="$1" n r v
   [ -f "$c/Chart.lock" ] || return 0
+  # `helm package -d` refuses a directory that is not there, and a fresh clone
+  # has no charts/ in a layer that only depends on tockmox-common.
+  mkdir -p "$c/charts"
   while IFS="$(printf '\t')" read -r n r v; do
     case "$r" in file://*) ;; *) continue ;; esac
     helm package "$c/${r#file://}" -d "$c/charts" >/dev/null \
