@@ -54,7 +54,7 @@ def test_a_node_with_two_endpoints_and_a_candidate_renders_both_groups_the_rows_
     assert "example-org/Example-27B-4bit" in s and "example-org/Example-2-27B-4bit" in s
     live = re.search(r'<tr>\s*<th scope="row"><a href="/models/a/local-medium">.*?</tr>', s, re.S).group(0)
     cells = text_of(live)
-    assert "32K" in cells and "8K" in cells and "Off" in cells and "16.5" in cells and "Live" in cells
+    assert "32K" in cells and "8K" in cells and "Off" in cells and "16.5" in cells and "Routed" in cells
     assert "engine default, not reported" in cells                      # slots: Tockmox records none
     cand = re.search(r'<tr class="cand">.*?</tr>', s, re.S).group(0)
     assert "33.0" in text_of(cand) and "Candidate -next" in text_of(cand)
