@@ -278,10 +278,11 @@ def test_a_section_feature_adds_a_top_bar_section_with_its_rail_and_the_private_
     assert ">Private<" not in nav
     assert nav.index(">Platform<") < nav.index(">Delivery<")
     rl = rail(t)
-    assert '<a href="/f/delivery/flow" aria-current="page">Flow<span class="fmark">Private</span>' in rl
-    assert '<a href="/f/delivery/board">Board<span class="fmark">Private</span>' in rl
+    assert re.search(r'<span class="rh">[^<]*<span class="lock " title="[^"]*" role="img" aria-label="Private">', rl)   # once, on the heading
+    assert '<a href="/f/delivery/flow" aria-current="page">Flow</a>' in rl
+    assert '<a href="/f/delivery/board">Board</a>' in rl
     m = main_html(t)
-    assert "<h1>Delivery flow</h1>" in m and 'class="fmark"' in m
+    assert "<h1>Delivery flow</h1>" in m and 'aria-label="Private"' in m and 'class="fmark"' not in m
     assert "EX-1 &lt;b&gt;bold&lt;/b&gt;" in m and "<b>bold</b>" not in m           # escaped, never markup
     assert 'href="https://forge.example.com/x/1" rel="noopener"' in m
     assert "Closed: W43 10, W45 12" in m                                          # the alt text has every number

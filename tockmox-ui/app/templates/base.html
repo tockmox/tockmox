@@ -31,12 +31,12 @@
       <details class="menu-d">
         <summary aria-label="Help{% if shell.newer %}: Tockmox {{ shell.newer }} is available{% endif %}">?{% if shell.newer %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
         <div class="menu">
-          <a href="{{ shell.docs_home }}" rel="noopener">Documentation</a>
-          {% if shell.help_href %}<a href="{{ shell.help_href }}" rel="noopener">Help for this page</a>{% endif %}
+          <a href="{{ shell.docs_home }}" rel="noopener" target="_blank">Documentation<span class="visually-hidden"> (opens in a new tab)</span></a>
+          {% if shell.help_href %}<a href="{{ shell.help_href }}" rel="noopener" target="_blank">Help for this page<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
           <a href="/about#notes">What's in this build</a>
           <a href="/recovery">If something is down</a>
           {% if shell.test_alert %}<a href="/actions/confirm?kind=test-alert&amp;back={{ path | urlencode }}">Send a test alert to your phone</a>{% endif %}
-          <a href="{{ shell.report_href }}" rel="noopener">Report a problem</a>
+          <a href="{{ shell.report_href }}" rel="noopener" target="_blank">Report a problem<span class="visually-hidden"> (opens in a new tab)</span></a>
           <hr>
           {% if shell.newer and user.is_admin %}<a class="notice" href="/platform/updates">Tockmox {{ shell.newer }} is available</a>{% endif %}
           <a href="/about">About Tockmox{% if shell.version_short %}<span class="k">{{ shell.version_short }}</span>{% endif %}</a>
@@ -58,9 +58,12 @@
 {% block rail %}{% if user and shell.rail %}
 <nav class="rail" aria-label="{{ shell.section_item.label if shell.section_item else 'Section' }} pages">
   {% for g in shell.rail %}
-  <span class="rh">{{ g.heading }}</span>
+  {#- A group whose items all carry one marker shows it once on the heading; per-item markers stay in mixed groups. -#}
+  {% set marks = g.items | map(attribute="marker") | unique | list %}
+  {% set gm = marks[0] if marks | length == 1 and marks[0] else None %}
+  <span class="rh">{{ g.heading }}{% if gm == "Private" %}{{ lock() }}{% elif gm %}<span class="fmark">{{ gm }}</span>{% endif %}</span>
   {% for it in g.items %}
-  <a href="{{ it.href }}"{% if shell.rail_item and it.href == shell.rail_item.href %} aria-current="page"{% endif %}>{{ it.label }}{% if it.marker %}<span class="fmark">{{ it.marker }}</span>{% endif %}{% if it.count %}<span class="n">{{ it.count }}</span>{% endif %}{% if it.state %}<span class="rs st-{{ it.state }}">{{ state_icon(it.state) }}<span class="visually-hidden">: {% if it.label == "Capabilities" %}{{ "unknown, Argo CD did not answer" if it.state == "unknown" else "a configured capability is not what is deployed" }}{% else %}{{ it.state }}{% endif %}</span></span>{% endif %}</a>
+  <a href="{{ it.href }}"{% if shell.rail_item and it.href == shell.rail_item.href %} aria-current="page"{% endif %}>{{ it.label }}{% if it.marker and not gm %}{% if it.marker == "Private" %}{{ lock() }}{% else %}<span class="fmark">{{ it.marker }}</span>{% endif %}{% endif %}{% if it.count %}<span class="n">{{ it.count }}</span>{% endif %}{% if it.state %}<span class="rs st-{{ it.state }}">{{ state_icon(it.state) }}<span class="visually-hidden">: {% if it.label == "Capabilities" %}{{ "unknown, Argo CD did not answer" if it.state == "unknown" else "a configured capability is not what is deployed" }}{% else %}{{ it.state }}{% endif %}</span></span>{% endif %}</a>
   {% endfor %}
   {% endfor %}
 </nav>
