@@ -299,7 +299,35 @@ def test_snoozed_and_dismissed_are_hidden_from_the_default_view_and_the_models_p
     cards = t.split('id="cards-h"')[1]
     assert "To decide" in t and "(1)" in cards and REPO in cards and NEW_Q not in cards and SUCC not in cards
     m = text(c.get("/models"))
-    assert "2 candidate(s) are snoozed or dismissed" in m and "Inbox (1)" in m and NEW_Q not in m.split('id="next-h"')[0]
+    assert "2 candidate(s) are snoozed or dismissed" in m and NEW_Q not in m.split('id="next-h"')[0]
+    assert re.search(r'href="/models/inbox"[^>]*>.{0,80}?Inbox.{0,40}?<span class="n">1</span>', m, re.S)       # the count is the rail's
+
+
+def test_the_models_pages_have_no_header_buttons_that_repeat_the_rail(tmp_path):
+    c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"]])
+    for path in ("/models", "/models/inbox", "/models/budget"):
+        t = c.get(path).text
+        main = t.split("<main", 1)[1].split("</main>", 1)[0]
+        assert 'class="page-actions"' not in main, path
+        assert 'class="btn-ghost" href="/models/budget"' not in main and 'class="btn-ghost" href="/models/profiles"' not in main, path
+        assert 'class="btn-ghost" href="/models/inbox">Inbox' not in main and "Workload profiles" not in main, path
+        assert "Inbox (" not in main, path
+        assert 'href="/models/inbox"' in t and 'href="/models/budget"' in t         # still one click away, in the rail
+
+
+def test_the_rail_inbox_item_carries_the_count_on_every_models_page(tmp_path):
+    c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"], CANDIDATES["successor"]])
+    for path in ("/models", "/models/inbox", "/models/budget"):
+        t = c.get(path).text
+        assert re.search(r'href="/models/inbox"[^>]*>.{0,80}?Inbox.{0,40}?<span class="n">2</span>', t, re.S), path
+
+
+def test_an_unreported_tuning_reads_a_muted_default_and_the_legend_says_so_once(tmp_path):
+    c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"]])
+    t = c.get("/models").text
+    assert "engine default, not reported" not in t
+    assert '<span class="muted">default</span>' in t                      # slots: nothing records them
+    assert t.count("the route states no value and the engine's own default applies") == 1
 
 
 def test_a_snooze_that_has_run_out_offers_the_candidate_again(tmp_path):

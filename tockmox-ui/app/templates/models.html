@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, source_line, tune, unknown, mascot, trend_row %}
+{% from "macros.html" import badge, source_line, tune as tune_cell, unknown, mascot, trend_row %}
+{#- A tuning the route does not report reads a muted "default" here; the legend under Local models says so once. -#}
+{% macro tune(x) -%}
+{%- if x.source == "unknown" -%}<span class="muted">default</span>{%- else -%}{{ tune_cell(x) }}{%- endif -%}
+{%- endmacro %}
 {% block title %}Models{% endblock %}
 {#- revision 2: Needs you, Local models by inference node, Frontier models by provider and family; the catalog and the
     upstream sources fold to one line each. Build drift is on the node page. -#}
@@ -10,11 +14,6 @@
 {% block main %}
 <div class="page-head">
   <div class="titled">{% if not items %}{{ mascot("conjuring", 56) }}{% endif %}<div><h1>Models</h1><p class="lede">What the platform runs, on your nodes and from providers, and the few things that need a decision. <span class="help" title="A new model is admitted to the eval gateway as a -next route beside the live alias, where no agent can call it. After {{ lc.required_passes }} passing comparisons against the current model{% if lc.required_by_class %} (per class: {% for k, v in lc.required_by_class.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %} it is promoted and the alias moves on the production gateway. Each step is a change you commit.">How admission and promotion work</span></p></div></div>
-  <div class="page-actions">
-    <a class="btn-ghost" href="/models/inbox">Inbox{% if inbox_count %} ({{ inbox_count }}){% endif %}</a>
-    <a class="btn-ghost" href="/models/budget">Budget</a>
-    <a class="btn-ghost" href="/models/profiles">Workload profiles</a>
-  </div>
 </div>
 {{ trend_row(trend_panels("ai-models"), "The model gateway, last 7 days") }}
 {% if hidden_count %}<p class="muted">{{ hidden_count }} candidate(s) are snoozed or dismissed and not listed here: <a href="/models/inbox">the Inbox</a> shows them.</p>{% endif %}
@@ -44,7 +43,7 @@
 <section aria-labelledby="loc-h">
   <div class="grp-head"><h2 id="loc-h">Local models</h2>
     <span class="grp-count"><strong>{{ counts.deployments }}</strong> deployment{{ "s" if counts.deployments != 1 }} on {{ counts.nodes }} node{{ "s" if counts.nodes != 1 }} &middot; {{ counts.serving }} serving, {{ counts.candidates }} candidate{{ "s" if counts.candidates != 1 }}</span>
-    <span class="grp-note">Context, slots, max output and thinking are tunings per alias. <a href="{{ docs_repo_link }}/administration/model-lifecycle.md#tunings" rel="noopener">What these settings mean</a></span></div>
+    <span class="grp-note">Context, slots, max output and thinking are tunings per alias. A muted <span class="muted">default</span> means the route states no value and the engine's own default applies. <a href="{{ docs_repo_link }}/administration/model-lifecycle.md#tunings" rel="noopener">What these settings mean</a></span></div>
   <div class="stack-cards">
   {% for card in cards %}{% set n = card.node %}{% set bar = card.bar %}
     <section class="panel flush" aria-labelledby="node-{{ n.id }}-h">

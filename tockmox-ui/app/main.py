@@ -389,7 +389,18 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                 cap_state = "unknown"          # Argo CD did not answer: absence is not green
             else:
                 cap_state = "warning" if any(not x["agree"] for x in cap_rows) else None
-        groups = nav.rail(sec, u.is_admin, platform_on(), admin_tabs=tabs, capabilities_state=cap_state,
+        inbox_n = None
+        if u.is_admin and sec == "ai":
+            # the Inbox item carries the count of candidates still to decide (what the Models page's Needs you shows)
+            try:
+                import datetime as _dt
+                from . import inbox as _ib
+                rep = src_report.read()
+                inbox_n = len(_ib.split(rep.data.candidates if rep.data else [], _ib.parse((s.lifecycle.raw or {}).get("inbox")),
+                                        _dt.datetime.now(_dt.timezone.utc).date())[0]) or None
+            except Exception:  # noqa: BLE001 - a rail count never breaks a page
+                inbox_n = None
+        groups = nav.rail(sec, u.is_admin, platform_on(), admin_tabs=tabs, inbox_count=inbox_n, capabilities_state=cap_state,
                           activity=bool(s.actions and s.actions.any),
                           identity=bool(s.actions and s.actions.any and (s.actions.on("recovery-link") or s.actions.on("add-admin"))),
                           changes=bool(s.actions and s.actions.any and s.actions.on("approve-change")),
