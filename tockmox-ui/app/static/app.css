@@ -334,11 +334,10 @@ table.models-on tr.cand > th { border-left: 3px solid var(--tx-trim); }
 table.models-on tr.more td { padding-top: 0; }
 table.models-on .tag { font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .04em; border: 1px solid var(--tx-border); border-radius: 3px; padding: 0 .3rem; }
 table.models-on { table-layout: fixed; min-width: 1120px; }
-table.models-on .c-alias { width: 11.5rem; } table.models-on .c-model { width: auto; } table.models-on .c-build { width: 5.5rem; }
-table.models-on .c-tune { width: 7.5rem; } table.models-on .c-think { width: 7rem; } table.models-on .c-plan { width: 7.5rem; } table.models-on .c-state { width: 10.5rem; }
-table.models-on tbody th[scope="row"], table.models-on td code { overflow-wrap: anywhere; }
+table.models-on .c-alias { width: 11.5rem; } table.models-on .c-model { width: 20rem; }
+table.models-on .c-tune { width: 6.5rem; } table.models-on .c-think { width: 7rem; } table.models-on .c-plan { width: 7.5rem; } table.models-on .c-state { width: 10.5rem; }
+table.models-on tbody th[scope="row"] { overflow-wrap: anywhere; } table.models-on td code { overflow-wrap: break-word; }
 table.models-on tbody th[scope="row"] a { white-space: nowrap; }
-table.models-on td:nth-child(3) code { white-space: nowrap; }
 table.models-on td.num { white-space: normal; }
 
 /* models page revision 2 */
