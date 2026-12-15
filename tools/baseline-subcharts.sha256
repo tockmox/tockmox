@@ -1,0 +1,2 @@
+# Old baseline archives that no Chart.lock pins any more; read only by tools/check-immutable-fields.sh pinned().
+875a30fd1404bfd523a7f27c1d16b1ea8abae443626ac404ef883e1836a89835  charts/tockmox-ai/charts/open-webui-17.0.0.tgz

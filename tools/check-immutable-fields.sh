@@ -241,7 +241,8 @@ def fetch(n, v, repo):
     os.replace(got, final); shutil.rmtree(tmp, ignore_errors=True)
     return final, ""
 def pinned(want):
-    # The sha256 a lock line holds for this archive: the tree's subcharts.sha256 or the baseline ref's.
+    # The sha256 a lock line holds for this archive: the tree's subcharts.sha256 or the baseline ref's,
+    # then tools/baseline-subcharts.sha256 for an old baseline archive that neither of them carries.
     texts = []
     try: texts.append(open(root + "/subcharts.sha256").read())
     except OSError: pass
@@ -250,6 +251,8 @@ def pinned(want):
         r = subprocess.run(["git", "--no-optional-locks", "-C", os.environ.get("FD_REPO") or root, "show", base + ":subcharts.sha256"],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
         if r.returncode == 0: texts.append(r.stdout)
+    try: texts.append(open(root + "/tools/baseline-subcharts.sha256").read())
+    except OSError: pass
     for t in texts:
         for l in t.splitlines():
             p = l.split()

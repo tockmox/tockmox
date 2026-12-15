@@ -13,3 +13,6 @@ open-webui 19.0.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pa
 # The baseline tag's lock still names 18.4.0; tools/check-immutable-fields.sh fetches it the same
 # way, held to the line the baseline tag's own subcharts.sha256 carries.
 open-webui 18.4.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pages/open-webui-18.4.0.tgz
+# An older baseline tag's lock names 17.0.0 and that tag has no subcharts.sha256; the same fetch,
+# held to the line in tools/baseline-subcharts.sha256.
+open-webui 17.0.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pages/open-webui-17.0.0.tgz
