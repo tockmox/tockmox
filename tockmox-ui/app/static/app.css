@@ -35,7 +35,7 @@ table.problems tbody th a:hover { color: var(--tx-accent-text); text-decoration:
 .counts dt { color: var(--tx-text-muted); font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
 .counts dd { margin: 0; font: 600 var(--fs-5)/1.2 var(--ui-font); font-variant-numeric: tabular-nums; }
 .warnbox { border-left: 3px solid var(--st-warning); }
-.steps ol { padding-left: 1.3rem; display: grid; gap: 1rem; }
+.steps ol { padding-left: 0; list-style: none; display: grid; gap: 1rem; }
 .where { color: var(--tx-copper-400); font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .05em; margin: .1rem 0 .3rem; font-weight: 600; }
 [data-theme="light"] .where { color: var(--tx-copper-700); }
 .notes ul { padding-left: 1.2rem; display: grid; gap: .4rem; }
@@ -562,7 +562,7 @@ table.grouped td.num { white-space: nowrap; }
 .confirm { max-width: 44rem; }
 .confirm-facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 1rem 0; }
 .confirm-facts dt { font-weight: 600; }
-.confirm-facts dd { margin: 0; }
+.confirm-facts dd { margin: 0; overflow-wrap: anywhere; }
 .confirm fieldset { border: 0; padding: 0; margin: 0 0 .75rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .confirm legend { font-weight: 600; margin-bottom: .25rem; }
 .confirm textarea { width: 100%; }
