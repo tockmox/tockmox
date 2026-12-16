@@ -214,7 +214,7 @@ fill_deps() { # name: package tockmox-common from this side and vendor every dep
   local d="$work/$1" cache="${IMMUTABLE_DEPS_CACHE:-$HOME/.cache/tockmox/subcharts}"
   mkdir -p "$work/pkg-$1"
   helm package "$d/charts/tockmox-common" -d "$work/pkg-$1" >/dev/null 2>&1 || { echo "check-immutable-fields: cannot package tockmox-common for $1" >&2; return 2; }
-  python3 - "$d" "$work/pkg-$1" "$ROOT" "${IMMUTABLE_DEPS_DIR:-}" "$cache" "$1" <<'PY' || return 2
+  FD_BASE="${BASE:-}" FD_REPO="${REPO:-}" python3 - "$d" "$work/pkg-$1" "$ROOT" "${IMMUTABLE_DEPS_DIR:-}" "$cache" "$1" <<'PY' || return 2
 import sys, os, re, glob, shutil, subprocess, tempfile, yaml
 d, pkg, root, extra, cache, side = sys.argv[1:7]
 pool = glob.glob(root + "/charts/*/charts/*.tgz") + (glob.glob(extra + "/*.tgz") if extra else [])
@@ -240,6 +240,49 @@ def fetch(n, v, repo):
     final = os.path.join(cache, "%s-%s.tgz" % (n, v))
     os.replace(got, final); shutil.rmtree(tmp, ignore_errors=True)
     return final, ""
+def pinned(want):
+    # The sha256 a lock line holds for this archive: the tree's subcharts.sha256 or the baseline ref's,
+    # then tools/baseline-subcharts.sha256 for an old baseline archive that neither of them carries.
+    texts = []
+    try: texts.append(open(root + "/subcharts.sha256").read())
+    except OSError: pass
+    base = os.environ.get("FD_BASE", "")
+    if base:
+        r = subprocess.run(["git", "--no-optional-locks", "-C", os.environ.get("FD_REPO") or root, "show", base + ":subcharts.sha256"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True)
+        if r.returncode == 0: texts.append(r.stdout)
+    try: texts.append(open(root + "/tools/baseline-subcharts.sha256").read())
+    except OSError: pass
+    for t in texts:
+        for l in t.splitlines():
+            p = l.split()
+            if len(p) == 2 and os.path.basename(p[1]) == want: return p[0]
+    return None
+def alt_fetch(n, v):
+    # An archive tools/subchart-sources.txt names, for a host whose index is empty. Kept only when its
+    # sha256 equals the lock line; never falls back to the upstream host. (None, None) = no such source.
+    want = "%s-%s.tgz" % (n, v)
+    url = None
+    try:
+        for l in open(root + "/tools/subchart-sources.txt"):
+            p = l.split()
+            if len(p) == 3 and not l.lstrip().startswith("#") and p[0] == n and p[1] == v: url = p[2]
+    except OSError: pass
+    if not url: return None, None
+    sha = pinned(want)
+    if not sha: return None, "%s names a source but no subcharts.sha256 line pins %s" % ("tools/subchart-sources.txt", want)
+    import hashlib, urllib.request
+    try:
+        data = urllib.request.urlopen(url, timeout=60).read()
+    except Exception as e:
+        return None, "fetching %s failed: %s" % (url, e)
+    if hashlib.sha256(data).hexdigest() != sha:
+        return None, "%s from %s does not match the sha256 in subcharts.sha256; refused" % (want, url)
+    os.makedirs(cache, exist_ok=True)
+    final = os.path.join(cache, want)
+    tmp = final + ".part"
+    open(tmp, "wb").write(data); os.replace(tmp, final)
+    return final, ""
 bad = 0
 for ch in sorted(glob.glob(d + "/charts/tockmox-*")):
     if os.path.basename(ch) == "tockmox-common": continue
@@ -261,7 +304,9 @@ for ch in sorted(glob.glob(d + "/charts/tockmox-*")):
             elif not repo:
                 why = "the dependency names no repository to fetch from"
             else:
-                pick, why = fetch(n, v, repo)
+                pick, why = alt_fetch(n, v)
+                if pick is None and why is None:
+                    pick, why = fetch(n, v, repo)
                 if pick:
                     print("  note: fetched %s %s for %s (%s side) into %s" % (n, v, layer, side, cache), file=sys.stderr)
         if not pick:

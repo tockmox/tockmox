@@ -53,6 +53,45 @@ LAYERS=(crds policy platform observability exporters identity devops ai selfchec
 
 usage() { sed -n '3,15p' "$0" >&2; exit 2; }
 
+# seed_old_tree OLD_DIR HEAD_ROOT: put into an old ref's tree the upstream
+# archives its own helm-deps.sh would otherwise have to download, so that tree
+# takes its offline path. The old tree runs ITS OWN helm-deps.sh, so a fix only
+# in HEAD's script does not reach it. An archive is taken from HEAD's tree, or
+# fetched from a line in HEAD's tools/subchart-sources.txt, and is copied only
+# when its path AND sha256 appear in the OLD tree's subcharts.sha256: the old
+# tree's byte lock still decides what it renders from.
+seed_sha() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'; else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
+seed_old_tree() {
+  local old="$1" head="$2" want p base n v url tmp
+  [ -f "$old/subcharts.sha256" ] || return 0
+  while read -r want p; do
+    case "$p" in charts/*/charts/*.tgz) ;; *) continue ;; esac
+    [ -e "$old/$p" ] && continue
+    if [ -f "$head/$p" ] && [ "$(seed_sha "$head/$p")" = "$want" ]; then
+      mkdir -p "$old/$(dirname "$p")" && cp "$head/$p" "$old/$p"
+      continue
+    fi
+    [ -f "$head/tools/subchart-sources.txt" ] || continue
+    command -v curl >/dev/null 2>&1 || continue
+    base="$(basename "$p" .tgz)"
+    while read -r n v url; do
+      case "$n" in ''|'#'*) continue ;; esac
+      [ "$n-$v" = "$base" ] || continue
+      tmp="$(mktemp)"
+      if curl -fsSL --retry 2 -o "$tmp" "$url" && [ -s "$tmp" ] && [ "$(seed_sha "$tmp")" = "$want" ]; then
+        mkdir -p "$old/$(dirname "$p")" && cp "$tmp" "$old/$p"
+      fi
+      rm -f "$tmp"
+      break
+    done < "$head/tools/subchart-sources.txt"
+  done < "$old/subcharts.sha256"
+  return 0
+}
+# The selftest (tools/test-helm-deps-source.sh) sources this file for the above.
+[ "${RENDER_DIFF_LIB:-0}" = 1 ] && return 0
+
 while [ $# -gt 0 ]; do
   case "$1" in
     -f|--values)
@@ -140,7 +179,10 @@ materialise() {
     git --no-optional-locks archive "$ref" | tar -C "$dir" -xf -
   fi
   # Subcharts. helm-deps.sh is bash 3.2 clean and derives the repo list from
-  # the tree it runs in, so the ref's own Chart.yaml files decide.
+  # the tree it runs in, so the ref's own Chart.yaml files decide. A past ref
+  # runs its OWN helm-deps.sh, which may not know an alternate source, so it is
+  # seeded first.
+  [ "$ref" = "WORKTREE" ] || seed_old_tree "$dir" "$ROOT"
   if ! (cd "$dir" && ./tools/helm-deps.sh >"$dir/.helm-deps.log" 2>&1); then
     echo "render-diff: helm-deps.sh failed in the tree for $ref:" >&2
     tail -5 "$dir/.helm-deps.log" >&2
