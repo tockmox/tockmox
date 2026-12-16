@@ -214,6 +214,65 @@ LOCK
   return 0
 }
 
+# ALTERNATE SOURCES. The upstream chart host for open-webui answers an
+# uncompressed index request with an empty file since its 19.0.0 release, so
+# `helm dependency build` leaves no archive and verify_sums would refuse. A line
+# in tools/subchart-sources.txt (NAME VERSION URL) names where else the pinned
+# archive can be had. fetch_sources runs after the dependency step and before
+# verify_sums, for each Chart.lock dependency whose archive is missing or empty
+# and that the file names. It fetches to the exact path, and an archive whose
+# hash differs from its line in subcharts.sha256 is removed and refused by name.
+# The upstream host is never a fallback: a source that fails is a refusal.
+source_url() {  # <name> <version> -> the URL, or nothing
+  [ -f tools/subchart-sources.txt ] || return 0
+  awk -v n="$1" -v v="$2" '$1 !~ /^#/ && $1 == n && $2 == v {print $3; exit}' tools/subchart-sources.txt
+}
+fetch_sources() {
+  local c n r v p url want got bad=0
+  command -v curl >/dev/null 2>&1 || { echo "  note: curl is not on PATH, so subchart-sources.txt is not used" >&2; return 0; }
+  for c in charts/tockmox-*; do
+    [ -f "$c/Chart.lock" ] || continue
+    while IFS="$(printf '\t')" read -r n r v; do
+      [ -n "$n" ] || continue
+      case "$r" in file://*) continue ;; esac
+      p="$c/charts/$n-$v.tgz"
+      if [ -f "$p" ] && [ ! -s "$p" ]; then
+        echo "  FAULT: $p is zero bytes: the chart repository served an empty file. Removed." >&2
+        rm -f "$p"
+      fi
+      [ -e "$p" ] && continue
+      url="$(source_url "$n" "$v")"
+      [ -n "$url" ] || continue
+      want=""
+      [ -f "$SUMS" ] && want="$(awk -v p="$p" '$2 == p {print $1; exit}' "$SUMS")"
+      echo "  $p is missing; fetching it from $url"
+      mkdir -p "$c/charts"
+      if ! retry "fetch $p" curl -fsSL -o "$p.part" "$url"; then
+        echo "  REFUSED: $p could not be fetched from $url" >&2
+        rm -f "$p.part"; bad=1; continue
+      fi
+      if [ ! -s "$p.part" ]; then
+        echo "  REFUSED: $p fetched from $url is zero bytes" >&2
+        rm -f "$p.part"; bad=1; continue
+      fi
+      got="$(sha256_of "$p.part")"
+      if [ -n "$want" ] && [ "$want" != "$got" ]; then
+        echo "  REFUSED: $p does not match $SUMS: expected $want, found $got. The fetched file was removed." >&2
+        rm -f "$p.part"; bad=1; continue
+      fi
+      mv "$p.part" "$p"
+    done <<LOCK
+$(lock_deps "$c")
+LOCK
+  done
+  [ "$bad" = 0 ]
+}
+
+# Sourced archives first: a pinned archive that subchart-sources.txt names is
+# put in place (and checked against subcharts.sha256) before the offline test,
+# so a tree that has it never needs the upstream chart host.
+fetch_sources || exit 1
+
 if [ "${HELM_DEPS_ONLINE:-0}" != 1 ] && offline_ok; then
   echo "offline: every upstream subchart is already in charts/*/charts (Chart.lock versions); no repository is contacted"
   for c in charts/tockmox-*; do
@@ -283,5 +342,6 @@ for c in charts/tockmox-*; do
     exit 1
   fi
 done
+fetch_sources || exit 1
 verify_sums || exit 1
 echo "done"
