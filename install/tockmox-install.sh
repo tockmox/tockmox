@@ -503,7 +503,7 @@ RE_YAML_PLAIN='[A-Za-z0-9._/][A-Za-z0-9._/@:+-]*'
 
 yaml_word() {  # value ... true when bare YAML would read it as a bool or null
   local lc
-  lc=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+  lc=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
   case "$lc" in true|false|yes|no|on|off|y|n|null|'~') return 0 ;; esac
   return 1
 }
