@@ -8,6 +8,7 @@
   <p class="lede">Per alias, how many requests the gateway served{% if window %} in the last {{ window }}{% endif %}, what the hosted ones cost, and how much of the traffic stayed on your own nodes. A figure nothing measured reads <strong>Unknown</strong>, never 0: an alias with no series may have had no traffic or may not be counted at all, and this page cannot tell which.</p></div></div>
 
 {% for p in problems %}<p class="warnbox">{{ badge("warning", "Budget settings") }} {{ p }}.</p>{% endfor %}
+{% if b.source_down %}<p class="warnbox" role="alert">{{ badge("warning", "Metrics source") }} The metrics source did not answer{% if b.source_reason %}: {{ b.source_reason }}{% endif %}. Every request figure below is empty, not zero.</p>{% endif %}
 
 <section class="panel" aria-labelledby="share-h">
   <h2 id="share-h">Local share</h2>
@@ -22,23 +23,26 @@
   <div class="panel-head"><h2 id="rows-h">Per alias</h2>
     <span class="src muted">requests from <code>modelLifecycle.demandQuery</code>{% if spend_query %}; spend from <code>modelLifecycle.budget.spendQuery</code>{% endif %}</span></div>
   {% if b.rows %}
+  {% if b.shown_rows %}
   <div class="table-wrap" role="region" aria-labelledby="bud-cap" tabindex="0">
   <table>
     <caption id="bud-cap" class="visually-hidden">Requests, share and cost per alias</caption>
     <thead><tr><th scope="col">Alias</th><th scope="col">Where it runs</th><th scope="col">Requests</th><th scope="col">Share of traffic</th><th scope="col">Cost</th></tr></thead>
     <tbody>
-    {% for r in b.rows %}
+    {% for r in b.shown_rows %}
       <tr>
         <th scope="row"><a href="/models/a/{{ r.alias|urlencode }}"><code>{{ r.alias }}</code></a>{% if r.model %}<div class="muted small"><code>{{ r.model }}</code></div>{% endif %}</th>
         <td>{{ {"local": "Your nodes", "hosted": "Hosted provider", "other": "Not routed here"}[r.kind] }}</td>
-        <td class="num">{% if r.requests is not none %}{{ r.requests_text }}{% else %}{{ badge("unknown", "Unknown") }}<div class="muted small">{{ r.requests_why }}</div>{% endif %}</td>
-        <td class="num">{% if r.share is not none %}{{ (r.share * 100)|round(1) }}%{% elif r.kind == "other" %}<span class="muted">not counted</span>{% else %}{{ badge("unknown", "Unknown") }}{% endif %}</td>
+        <td class="num">{% if r.requests is not none %}{{ r.requests_text }}{% elif not b.source_down %}{{ badge("unknown", "Unknown") }}<div class="muted small">{{ r.requests_why }}</div>{% endif %}</td>
+        <td class="num">{% if r.share is not none %}{{ (r.share * 100)|round(1) }}%{% elif b.source_down %}{% elif r.kind == "other" %}<span class="muted">not counted</span>{% else %}{{ badge("unknown", "Unknown") }}{% endif %}</td>
         <td>{% if r.kind == "hosted" %}{% if r.cost.state == "unknown" %}{{ badge("unknown", "Unknown") }}<div class="muted small">{{ r.cost.how }}</div>{% else %}{{ r.cost.text }}<div class="muted small">{{ r.cost.how }}</div>{% endif %}{% elif r.kind == "local" %}<span class="muted">no per-request charge</span>{% else %}<span class="muted">not priced</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
+  {% endif %}
+  {% if b.folded_count %}<p class="muted">{{ b.folded_count }} alias{{ "es" if b.folded_count != 1 else "" }} with no traffic counted</p>{% endif %}
   <p class="muted small">Hosted total: {% if b.hosted_cost is not none %}<strong>{{ b.hosted_cost_text }}</strong>{% if b.hosted_cost_partial %} at least: {{ b.hosted_unknown|length }} hosted alias(es) are Unknown ({% for a in b.hosted_unknown %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}{% else %}Unknown{% endif %}. A local route costs the node, which this page does not price.</p>
   {% else %}<p class="empty">No alias is routed, so there is nothing to count.</p>{% endif %}
 </section>

@@ -108,6 +108,7 @@ def build(demand, spend, inv, gateway, settings: dict) -> dict:
     """demand / spend: a sources.Reading (or None when the source is not set up). Returns {rows, local_share, ...} for the template."""
     # a reading that is Unknown keeps its last good data for display elsewhere; here it would pass for today's figure, so it is not used
     req_known = demand is not None and demand.state != "unknown"
+    down = demand is not None and not req_known
     req = dict(demand.data or {}) if req_known else {}
     spent = dict(spend.data or {}) if spend is not None and spend.state != "unknown" and spend.data else {}
     live = [r for r in inv.routes if not r.alias.endswith(nm.NEXT)]
@@ -142,8 +143,15 @@ def build(demand, spend, inv, gateway, settings: dict) -> dict:
                 cost = {"state": "unknown", "usd": None, "text": "Unknown", "how": why}
         rows.append({"alias": alias, "kind": kind, "model": model, "requests": n,
                      "requests_text": f"{n:,.0f}" if n is not None else "Unknown",
-                     "requests_why": "" if n is not None else "no series for this alias in the window (never called, or not counted)",
+                     "requests_why": "" if n is not None or down else "no series for this alias in the window (never called, or not counted)",
                      "cost": cost})
+    # busiest first; an alias with no figure goes last, in inventory order (the sort is stable)
+    rows.sort(key=lambda r: (r["requests"] is None, -(r["requests"] or 0)))
+    # a row with no figure is folded into one line, unless it carries a cost of its own (measured, or an operator's price) to show;
+    # when the source is down every row is empty and the notice says why, so none is folded
+    folded = [r for r in rows if req_known and r["requests"] is None and r["kind"] in ("local", "hosted")
+              and r["cost"]["state"] not in ("measured", "estimate") and r["alias"] not in prices]
+    shown = [r for r in rows if r not in folded]
     counted = [r for r in rows if r["kind"] in ("local", "hosted") and r["requests"] is not None]
     unknown = [r for r in rows if r["kind"] in ("local", "hosted") and r["requests"] is None]
     total = sum(r["requests"] for r in counted)
@@ -153,6 +161,8 @@ def build(demand, spend, inv, gateway, settings: dict) -> dict:
         r["share"] = (r["requests"] / total) if (r["requests"] is not None and r["kind"] in ("local", "hosted") and total > 0) else None
     costs = [r["cost"]["usd"] for r in rows if r["kind"] == "hosted" and r["cost"]["usd"] is not None]
     unk_cost = [r for r in rows if r["kind"] == "hosted" and r["cost"]["state"] == "unknown"]
-    return {"rows": rows, "total_requests": total if counted else None, "local_requests": loc if counted else None, "local_share": share,
+    return {"rows": rows, "shown_rows": shown, "folded_count": len(folded),
+            "source_down": down, "source_reason": str(getattr(demand, "reason", "") or "") if down else "",
+            "total_requests": total if counted else None, "local_requests": loc if counted else None, "local_share": share,
             "unknown_aliases": [r["alias"] for r in unknown], "hosted_cost": sum(costs) if costs else None, "hosted_cost_text": money(sum(costs)) if costs else "Unknown",
             "hosted_cost_partial": bool(costs) and bool(unk_cost), "hosted_unknown": [r["alias"] for r in unk_cost]}
