@@ -264,7 +264,8 @@ def test_home_has_no_pill_line_no_strip_and_one_green_rule_in_every_state(tmp_pa
         assert 'class="badge' not in main.split("</section>", 1)[0]
         assert 'class="strip"' not in t and 'class="cell' not in t
         assert main.count('<hr class="home-rule">') == 1
-    assert 'class="part st-critical"' in t and 'data-pose="puzzled"' in t     # trouble stays in the chips and the pose
+    # TEST EDITED (maintainer review of the rc2 console Home): trouble stays in the headline and the pose, with no chips line under it
+    assert 'class="chips"' not in t and 'data-pose="puzzled"' in t
     assert 'class="hpill st-' in t
 
 
@@ -273,8 +274,10 @@ def test_home_names_the_part_and_points_at_its_status_page(tmp_path, world):
     world.apps.append(app_obj("forgejo"))
     t = adm(tmp_path, world).get("/").text
     h1 = t.split('<h1 id="verdict-h">', 1)[1].split("</h1>", 1)[0]
-    assert h1.startswith("Forgejo has a problem: forgejo-backup application") and "Everything else is running." in h1
-    assert '<a class="part st-critical" href="/status/site-forgejo">' in t
+    # TEST EDITED (maintainer review of the rc2 console Home): the headline reads the same once tags are stripped, the part name being the link
+    assert re.sub(r"<[^>]+>", "", h1).startswith("Forgejo has a problem: forgejo-backup application") and "Everything else is running." in h1
+    # TEST EDITED (maintainer review of the rc2 console Home): the part name in the headline links to its status page
+    assert h1.startswith('<a href="/status/site-forgejo">Forgejo</a> has a problem')
     assert 'data-pose="puzzled"' in t
     # the anchor exists on Status
     assert 'id="band-hosts"' in adm(tmp_path, world).get("/status").text
