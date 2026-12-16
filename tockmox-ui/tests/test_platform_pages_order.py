@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from tests.proto_support import world  # noqa: F401  (fixture)
+from tests.proto_support import _secret, world  # noqa: F401  (fixtures)
 from tests.test_feature_pages import client, feature
 from tests.test_platform import healthy_signals
 from tests.test_platform_role_report import live_client
