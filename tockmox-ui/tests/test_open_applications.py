@@ -198,7 +198,7 @@ def test_status_shows_the_warning_part_and_its_drawer_names_the_application(tmp_
     w = OpenWorld("unbound")
     c = client(tmp_path, w)
     page = c.get("/status").text
-    assert 'href="/status/open-applications"' in page and "Open applications" in page
+    assert 'href="/status/open-applications#drawer-h"' in page and "Open applications" in page
     drawer = c.get("/status/open-applications")
     assert drawer.status_code == 200
     assert "Argo CD is open to every signed-in user" in drawer.text

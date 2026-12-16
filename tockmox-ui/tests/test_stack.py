@@ -270,7 +270,7 @@ def test_status_draws_every_band_and_each_part_links_to_its_drawer(tmp_path, wor
     t = adm(tmp_path, world).get("/status").text
     for band in ("Site apps", "Services", "Identity", "Observability", "Platform", "Foundation", "Hosts"):
         assert f">{band}</h2>" in t, band
-    assert '<a class="part st-critical" href="/status/site-forgejo">' in t
+    assert '<a class="part st-critical" href="/status/site-forgejo#drawer-h">' in t
     assert 'data-roving' in t and 'class="side part' in t
     assert "1 part needs a look: 1 problem." in t
 
@@ -306,7 +306,7 @@ def test_only_problems_folds_ok_parts_to_a_count_per_band(tmp_path, world):
     assert "site-forgejo" in stack_html and "/status/storage" not in stack_html
     assert '<li class="folded muted small">' in stack_html and 'class="toggle on"' in t and "Only problems<span class=\"visually-hidden\">: on" in t
     # the drawer keeps the view and the filter
-    assert 'href="/status/site-forgejo?only=problems"' in t
+    assert 'href="/status/site-forgejo?only=problems#drawer-h"' in t
 
 
 def test_go_to_shows_only_what_the_viewer_can_open(tmp_path, world):
