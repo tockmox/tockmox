@@ -233,6 +233,14 @@ def _title(name: str) -> str:
     return name.replace("-", " ").replace("_", " ").strip().capitalize() or name
 
 
+_LAYER_NAMES = {"ai": "AI layer", "platform": "Platform layer"}
+
+
+def _layer_name(layer: str) -> str:
+    """The plain name of a layer no part claims, in place of its application name."""
+    return _LAYER_NAMES.get(layer) or f"{_title(layer)} layer"
+
+
 @dataclass
 class PartView:
     part: Part
@@ -323,7 +331,7 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         claimed = {p.layer for p in parts if p.layer}
         for lay in b.layers:
             if lay not in claimed and (lay in present_layers or not apps_known):
-                parts.append(Part(id=f"layer-{lay}", name=f"tockmox-{lay}", band=b.id, layer=lay, auto=True,
+                parts.append(Part(id=f"layer-{lay}", name=_layer_name(lay), band=b.id, layer=lay, auto=True,
                                   about=f"The {lay} layer as Argo CD reports it"))
         bands.append((b, parts))
     side = [p for p in stack.side if deployed(p.when)]     # `when` holds for the side too (site-repository)

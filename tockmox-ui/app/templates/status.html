@@ -13,7 +13,7 @@
 {%- set qs = ("?" ~ qbits|join("&")) if qbits else "" -%}
 {%- set here = "/status/" ~ sel.id if sel else "/status" -%}
 {%- macro chip(pv) -%}
-<a class="part st-{{ pv.state }}" href="/status/{{ pv.id }}{{ qs }}"{% if sel and sel.id == pv.id %} aria-current="true"{% endif %}>{{ state_icon(pv.state) }}<span class="pn">{{ pv.part.name }}</span>{% if pv.count %}<span class="n">{{ pv.count }}</span>{% endif %}<span class="visually-hidden">: {{ state_word(pv.state) }}</span></a>
+<a class="part st-{{ pv.state }}" href="/status/{{ pv.id }}{{ qs }}#drawer-h"{% if sel and sel.id == pv.id %} aria-current="true"{% endif %}>{{ state_icon(pv.state) }}<span class="pn">{{ pv.part.name }}</span>{% if pv.count %}<span class="n">{{ pv.count }}</span>{% endif %}<span class="visually-hidden">: {{ state_word(pv.state) }}</span></a>
 {%- endmacro -%}
 <div class="page-head">
   <div class="titled">
@@ -45,7 +45,7 @@
     <tbody>
     {% for pv in placed.ranked() if not only or pv.state != "ok" %}
       {% set w = pv.wrong %}
-      <tr><td>{{ badge(pv.state) }}</td><th scope="row"><a href="/status/{{ pv.id }}{{ qs }}">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
+      <tr><td>{{ badge(pv.state) }}</td><th scope="row"><a href="/status/{{ pv.id }}{{ qs }}#drawer-h">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
         <td>{{ pv.band_name }}</td>
         <td>{% if w %}{{ w[0].what }}{% if w|length > 1 %} <span class="muted small">and {{ w|length - 1 }} more</span>{% endif %}{% elif pv.state == "unknown" %}<span class="muted">{{ pv.reason }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
         <td class="num muted">{{ (w | map(attribute="since") | select | first) if (w | map(attribute="since") | select | list) else "–" }}</td></tr>
@@ -56,7 +56,7 @@
 {% else %}
   <div class="layer-stack">
     {% for sp in placed.side %}
-    <a class="side part st-{{ sp.state }}" href="/status/{{ sp.id }}{{ qs }}"{% if sel and sel.id == sp.id %} aria-current="true"{% endif %}><span class="side-in">{{ state_icon(sp.state) }}<span class="pn">{{ sp.part.name }}</span>{% if sp.count %}<span class="n">{{ sp.count }}</span>{% endif %}</span><span class="visually-hidden">: {{ state_word(sp.state) }}, beside every band</span></a>
+    <a class="side part st-{{ sp.state }}" href="/status/{{ sp.id }}{{ qs }}#drawer-h"{% if sel and sel.id == sp.id %} aria-current="true"{% endif %}><span class="side-in">{{ state_icon(sp.state) }}<span class="pn">{{ sp.part.name }}</span>{% if sp.count %}<span class="n">{{ sp.count }}</span>{% endif %}</span><span class="visually-hidden">: {{ state_word(sp.state) }}, beside every band</span></a>
     {% endfor %}
     <div class="bands">
     {% for bv in placed.bands %}
@@ -77,7 +77,7 @@
 {% endif %}
 </div>
 {% if sel %}
-<aside class="drawer panel" aria-labelledby="drawer-h">
+<aside class="drawer panel" aria-labelledby="drawer-h" tabindex="-1">
   <div class="drawer-top">{{ badge(sel.state) }}<a class="close" href="/status{{ qs }}">Close<span class="visually-hidden"> {{ sel.part.name }}</span></a></div>
   <h2 id="drawer-h">{{ sel.part.name }}</h2>
   {%- set meta = [sel.band_name] %}{% if sel.part.namespaces %}{% set _ = meta.append("namespace " ~ sel.part.namespaces|join(", ")) %}{% endif %}{% if sel.part.about %}{% set _ = meta.append(sel.part.about) %}{% endif %}
