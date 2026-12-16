@@ -27,12 +27,12 @@
           <span class="in-why"><span class="visually-hidden">Why: </span><span class="badge st-info">{{ k.reason }}</span></span>
           <span class="in-cand"><span class="in-chev" aria-hidden="true"></span><code>{{ c.model }}</code><span class="in-sentence">{{ c.detail }}</span>
             {% if k.retire %}<span class="in-retire">{{ badge(k.retire.badge, k.retire.text) }}</span>{% endif %}</span>
-          <span class="in-fit"><span class="visually-hidden">Best fit: </span>
+          <span class="in-fit" data-label="Best fit"><span class="visually-hidden">Best fit: </span>
             {%- if k.hosted %}<span class="muted">hosted, no node</span>
             {%- elif k.best %}{{ k.best.node.name }} <span class="m">· {{ k.best.fit }}{% if k.best.tps %} · ~{{ k.best.tps|round|int }} tok/s<span class="visually-hidden"> predicted</span>{% endif %}</span>
             {%- elif k.fits %}<span class="muted">not sized yet</span>
             {%- else %}<span class="muted">no inference nodes</span>{% endif %}</span>
-          <span class="in-size"><span class="visually-hidden">Size: </span>{% if c.size_gib is not none %}{{ "%.1f"|format(c.size_gib) }} GiB{% else %}<span class="muted">n/a</span>{% endif %}</span>
+          <span class="in-size" data-label="Size"><span class="visually-hidden">Size: </span>{% if c.size_gib is not none %}{{ "%.1f"|format(c.size_gib) }} GiB{% else %}<span class="muted">n/a</span>{% endif %}</span>
         </summary>
         <div class="in-detail">
           {% if not k.hosted %}
