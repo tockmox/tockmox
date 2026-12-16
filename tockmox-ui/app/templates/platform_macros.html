@@ -152,7 +152,18 @@
 {%- endmacro %}
 
 {% macro role_blocks(rp, v, tz, sched_words, type_words, state_words, ask_words, by_agent_role) -%}
-<div class="role-blocks">
+<div class="role-blocks four">
+<section class="rblock" aria-labelledby="rb-health">
+  <h2 id="rb-health">Its health</h2>
+  {% set h = rp.health %}
+  <dl class="rb-health">
+    <dt>Practice</dt><dd>{{ practice_badge(h.practice_state) }}<span class="why">{{ h.practice_reason | sentence }}</span></dd>
+    <dt>Agent</dt><dd>{{ badge(h.agent_state, h.agent_word) }}<span class="why">{{ h.agent_reason | sentence }}</span></dd>
+    <dt>Mode</dt><dd>{{ mode_tag(v.agent) }}<span class="why">{{ v.agent.mode_text }}</span></dd>
+  </dl>
+  {{ block_gaps(h.gaps) }}
+</section>
+
 <section class="rblock" aria-labelledby="rb-watches">
   <h2 id="rb-watches">What it watches</h2>
   {% set w = rp.watches %}
@@ -208,17 +219,6 @@
   <p class="quiet">No open item. Every source it reports through answered and holds none.</p>
   {% endif %}
   {{ block_gaps(op.gaps) }}
-</section>
-
-<section class="rblock" aria-labelledby="rb-health">
-  <h2 id="rb-health">Its health</h2>
-  {% set h = rp.health %}
-  <dl class="rb-health">
-    <dt>Practice</dt><dd>{{ practice_badge(h.practice_state) }}<span class="why">{{ h.practice_reason | sentence }}</span></dd>
-    <dt>Agent</dt><dd>{{ badge(h.agent_state, h.agent_word) }}<span class="why">{{ h.agent_reason | sentence }}</span></dd>
-    <dt>Mode</dt><dd>{{ mode_tag(v.agent) }}<span class="why">{{ v.agent.mode_text }}</span></dd>
-  </dl>
-  {{ block_gaps(h.gaps) }}
 </section>
 </div>
 {%- endmacro %}
