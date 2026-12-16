@@ -906,22 +906,6 @@ claim:  The Open WebUI version this release ships is `0.13.4`
 test:   grep -E '^\s+image: ghcr.io/open-webui/open-webui:' charts/tockmox-ai/values.yaml | head -1 | sed 's/.*://; s/^v//'
 expect: 0.13.4
 
-# THE MEASURED INSTALL TIME. A wall-clock time cannot be decided from
-# the tree, so this entry guards the two things that can rot: the profile the
-# measurement names must still exist, and the sentence must keep saying the run
-# was scripted. If the profile is renamed or the label is edited away, the
-# number is no longer what it says it is. Replace the figure only from a new
-# recorded run; the evidence for this one is the 2026-10-06 wave-080 lab log.
-page:   README.md
-claim:  reached its first chat reply 11m22s after starting from an empty cluster
-test:   test -f profiles/household-sso.yaml && echo present
-expect: present
-
-page:   README.md
-claim:  A scripted greenfield test on 2026-10-06
-test:   test -f profiles/household-sso.yaml && echo present
-expect: present
-
 # The sign-in alert's timing is arithmetic over three numbers in the chart: the
 # ServiceMonitor scrape interval, the rule group's evaluation interval and the
 # alert's `for:`. tockmox-ui.md states "about six minutes" and "never later than
