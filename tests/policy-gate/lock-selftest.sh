@@ -43,10 +43,10 @@ mk; run "the lock check is skipped when there is no lock" "$lockchk" 0 "SKIPPED:
 mk; lock "$GOODLOCK"
 run "a fully hashed lock at the chart's litellm version passes" "$lockchk" 0 "ok:"
 
-mk; lock $'litellm==1.2.3 \\\n    --hash=sha256:'$H$'\npyyaml==6.0.2'
+mk; lock $'litellm==1.2.3 \\\n    --hash=sha256:'"$H"$'\npyyaml==6.0.2'
 run "a requirement line with no hash is refused" "$lockchk" 1 "FAIL .*:3: .pyyaml==6.0.2. has no --hash"
 
-mk; lock $'litellm==9.9.9 \\\n    --hash=sha256:'$H$'\npyyaml==6.0.2 \\\n    --hash=sha256:'$H
+mk; lock $'litellm==9.9.9 \\\n    --hash=sha256:'"$H"$'\npyyaml==6.0.2 \\\n    --hash=sha256:'"$H"
 run "a litellm pin that differs from the chart is refused" "$lockchk" 1 "litellm is pinned to 9.9.9 but the chart vendors 1.2.3"
 
 echo "lock-selftest: ok"
