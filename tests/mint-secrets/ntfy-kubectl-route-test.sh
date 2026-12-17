@@ -137,7 +137,7 @@ else
   fail "could not name the token pod"
 fi
 # `user hash` waits on stdin, cannot exit before the attach, and keeps -i.
-grep -E ' run .* user hash' "$D1/state/calls.log" | grep -q ' -i ' \
+grep -E ' run .* user hash' "$D1/state/calls.log" | grep ' -i ' >/dev/null \
   && ok "the stdin-reading 'user hash' pod keeps -i" || fail "'user hash' lost its -i"
 
 # ---- 2. the same script with the 0.7.2 route: every pod attached
