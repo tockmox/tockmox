@@ -74,6 +74,30 @@ for f in files:
             elif not any(CHK.search(l) for l in lines[j + 1:j + 9]):
                 fail("P2: %s downloads a URL with no `sha256sum -c` in the next 8 lines" % where)
         i = j + 1
+# ---- P3: a pip install must be hashed (--require-hashes -r <file>). A hard FAIL
+# once tools/requirements-policy-gate.txt exists; until then it only prints WARN.
+lock_here = os.path.isfile(root + "/tools/requirements-policy-gate.txt")
+PIP = re.compile(r"\b(?:python3?\s+-m\s+pip|pip3?)\s+install\b")
+npip = 0
+for f in files:
+    lines = open(f, errors="replace").read().split("\n")
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        if raw.lstrip().startswith("#") or not PIP.search(raw):
+            i += 1; continue
+        j = i; stmt = raw
+        while stmt.rstrip().endswith("\\") and j + 1 < len(lines):
+            j += 1; stmt += "\n" + lines[j]
+        npip += 1
+        if not (re.search(r"--require-hashes\b", stmt) and re.search(r"(?:^|\s)-r\s*\S+", stmt)):
+            where = "%s:%d" % (os.path.relpath(f, root), i + 1)
+            msg = "P3: %s runs pip install without `--require-hashes -r <file>`, so PyPI can serve different bytes on any run. Install from a hashed lock file" % where
+            if lock_here:
+                fail(msg)
+            else:
+                print("WARN " + msg + " (warning only until tools/requirements-policy-gate.txt exists)")
+        i = j + 1
 if not bad:
     print("  ok: %d uses: lines are SHA-pinned with a tag comment; %d downloads are written to a file and followed by a sha256 check" % (npin, ndl))
 sys.exit(1 if bad else 0)
@@ -113,6 +137,19 @@ if [ "${1:-}" = "--selftest" ]; then
   mk; wf "$GOOD"; printf '# curl -fsSL https://example.com/x | sh\n' > "$tmp/t/tools/get.sh"; expect "a commented-out curl is ignored" ""
   mk; wf "$GOOD"; printf 'curl -fsS "$WEB/marker"\n' > "$tmp/t/tools/probe.sh"; expect "a curl of a variable URL (not a download) is ignored" ""
   mk; wf "  - uses: ./local-action";                                       expect "a local action is exempt" ""
+  HASHED='  - run: pip install --require-hashes -r tools/requirements-policy-gate.txt'
+  UNHASHED='  - run: pip install litellm==1.0.0'
+  lock() { printf 'pyyaml==6.0.2 \\\n    --hash=sha256:%064d\n' 0 > "$tmp/t/tools/requirements-policy-gate.txt"; }
+  mk; wf "$UNHASHED"; lock;                          expect "P3: an unhashed pip install is refused once the lock exists" "FAIL P3: .github/workflows/w.yaml:1"
+  mk; wf "$HASHED"; lock;                            expect "P3: a hashed pip install passes" ""
+  mk; wf "  - run: python3 -m pip install -r r.txt"; lock; expect "P3: --require-hashes is needed as well as -r" "FAIL P3: "
+  mk; wf "  - run: pip3 install --require-hashes litellm"; lock; expect "P3: -r <file> is needed as well as --require-hashes" "FAIL P3: "
+  mk; wf "$GOOD"; printf 'pip install foo\n' > "$tmp/t/install/setup"; lock; expect "P3: an unhashed install under install/ is refused" "FAIL P3: install/setup:1"
+  mk; wf "$GOOD"; printf 'pip install foo\n' > "$tmp/t/tools/check-x.sh"; lock; expect "P3: tools/check-*.sh are not scanned" ""
+  mk; wf "$UNHASHED"
+  out=$(bash "$self" --root "$tmp/t" 2>&1) || { echo "selftest FAIL: P3 warn mode exited non-zero: $out"; exit 1; }
+  printf '%s' "$out" | grep "WARN P3: .github/workflows/w.yaml:1" >/dev/null || { echo "selftest FAIL: P3 warn mode printed no WARN: $out"; exit 1; }
+  echo "selftest ok: P3: with no lock yet an unhashed install only warns"
   echo "check-action-pins selftest: ok"
   exit 0
 fi
