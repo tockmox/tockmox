@@ -344,7 +344,10 @@ of getting errors. What it does not: two different consumers can be pinned to
 different replicas and still disagree with each other; the pin moves when the
 replica restarts, and the new replica's `for:` clocks may differ; and a client
 behind NAT, a node or an ingress controller shares one source IP with everything
-else behind it. It also does nothing at one replica.
+else behind it. It also does nothing at one replica. The observability layer
+refuses to render with two or more replicas and no `sessionAffinity`, and prints
+the block above to paste; affinity keeps a consumer on one replica and does not
+make the replicas agree.
 
 **Point the consumer at one pod.** The operator creates a headless Service,
 `prometheus-operated`, and each pod resolves under it, so a consumer can use
