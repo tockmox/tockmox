@@ -333,19 +333,101 @@
       enabled: false,
     },
     {
-      // One PR for every patch and minor update instead of one each: a
-      // dozen PRs a week each needing a merge was the cost, and several
-      // touch the same Chart.lock, so merging them one at a time conflicts.
-      // LAST on purpose: packageRules apply in order, so this group name
-      // overrides the github-actions and exporter groups above for patch and
-      // minor updates. Majors and security updates still arrive alone.
-      // A chart bump in the group changes sbom.cdx.json and images.txt;
-      // renovate-regen.yaml regenerates and commits both on the branch.
+      // PATCH AND MINOR UPDATES ARE SPLIT INTO FOUR GROUPS (this rule and the
+      // three after it), then the risky packages each get a group of their
+      // own, so one red package holds back only its own kind, not every
+      // update at once. A single catch-all once held 29 updates behind one
+      // failure. Majors and security updates still arrive alone.
+      // LAST on purpose, as the single catch-all was: packageRules apply in
+      // order, so these group names override the github-actions and exporter
+      // groups above for patch and minor updates. Where two of the four
+      // could match one package, the later one wins.
+      // Helm subchart bumps (charts/*/Chart.yaml) share ONE group: the
+      // subcharts of one chart share a Chart.lock, so two PRs would conflict
+      // on it as soon as the first merged. A chart bump changes
+      // sbom.cdx.json and images.txt; renovate-regen.yaml regenerates and
+      // commits both on the branch.
+      matchManagers: ["helmv3"],
       matchUpdateTypes: ["minor", "patch"],
-      groupName: "non-major dependencies",
-      groupSlug: "non-major",
+      groupName: "helm subchart dependencies",
+      groupSlug: "helm-subcharts",
       // Stated, not inherited: these open as PRs without a dashboard tick.
       // Only majors wait for approval (the rule near the top).
+      dependencyDashboardApproval: false,
+    },
+    {
+      // Container images in chart templates and values.
+      matchManagers: ["helm-values", "kubernetes", "dockerfile"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "container images",
+      groupSlug: "container-images",
+      dependencyDashboardApproval: false,
+    },
+    {
+      // Python lockfiles (the pip-compile ones, and the plain docs pin list).
+      matchManagers: ["pip-compile", "pip_requirements"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "python lockfiles",
+      groupSlug: "python-locks",
+      dependencyDashboardApproval: false,
+    },
+    {
+      // Tool and action pins: workflow actions, the regex managers (mise.toml,
+      // the CI tool pins, the forge bootstrap pins, the alpine/k8s and busybox
+      // fallbacks), and the alpine/k8s and busybox keys that the image rule
+      // above would otherwise take. AFTER the image rule so these two images
+      // stay with the other tool pins, as the regex managers already put them.
+      matchManagers: ["github-actions", "custom.regex"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "tool and action pins",
+      groupSlug: "tool-pins",
+      dependencyDashboardApproval: false,
+    },
+    {
+      matchPackageNames: ["alpine/k8s", "busybox", "docker.io/library/busybox"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "tool and action pins",
+      groupSlug: "tool-pins",
+      dependencyDashboardApproval: false,
+    },
+    // THE RISKY MINORS, EACH ALONE: a PR of its own each, so a red one blocks
+    // nothing else. AFTER the four groups above so each wins for its package
+    // whichever manager found it (a chart, an image key or a regex pin). The
+    // patterns match the chart name and the image name with or without a
+    // registry or organisation prefix.
+    {
+      matchPackageNames: ["loki", "grafana/loki", "docker.io/grafana/loki"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "loki",
+      groupSlug: "loki",
+      dependencyDashboardApproval: false,
+    },
+    {
+      matchPackageNames: ["valkey", "valkey/valkey", "docker.io/valkey/valkey"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "valkey",
+      groupSlug: "valkey",
+      dependencyDashboardApproval: false,
+    },
+    {
+      matchPackageNames: ["garage", "dxflrs/garage", "docker.io/dxflrs/garage"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "garage",
+      groupSlug: "garage",
+      dependencyDashboardApproval: false,
+    },
+    {
+      matchPackageNames: ["prometheus-blackbox-exporter", "prom/blackbox-exporter", "quay.io/prometheus/blackbox-exporter"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "blackbox exporter",
+      groupSlug: "blackbox",
+      dependencyDashboardApproval: false,
+    },
+    {
+      matchPackageNames: ["aquasec/kube-bench", "docker.io/aquasec/kube-bench"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "kube-bench",
+      groupSlug: "kube-bench",
       dependencyDashboardApproval: false,
     },
     {
