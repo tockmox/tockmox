@@ -75,6 +75,9 @@ case "${rest[0]:-} ${rest[1]:-}" in
         exit 0
       fi
       if tmpl; then
+        # A test may ask for a link to appear at the backup path during the export,
+        # after the script checked that nothing was there ("plant-link": LINK TARGET).
+        if [ -e "$S/plant-link" ]; then read -r pl_link pl_to < "$S/plant-link"; ln -s "$pl_to" "$pl_link"; fi
         [ -d "$d" ] || exit 0
         for f in "$d"/*; do
           [ -e "$f" ] || continue
