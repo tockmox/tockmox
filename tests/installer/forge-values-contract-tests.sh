@@ -22,7 +22,7 @@ trap 'rm -rf "$WORK"' EXIT
 ROWS=(
   '| The in-cluster repository address |'
   '| The approvers mapping |'
-  '| The `Approved-by:` line |'
+  "| The \`Approved-by:\` line |"
   "| The off-site copy's format |"
 )
 
