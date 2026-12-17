@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The policy gate's direct dependencies. The lockfile beside this one
+# (requirements-policy-gate.txt) pins them and everything they pull in, with
+# hashes, and CI installs from that file with --require-hashes, never from this
+# one. litellm is pinned to the version the chart vendors (the litellm-helm
+# dependency in charts/tockmox-ai/Chart.yaml); tools/check-policy-gate-lock.sh
+# fails when the two differ. To change a pin, edit this file and regenerate the
+# lockfile (needs PyPI):
+#   uv pip compile --generate-hashes tools/requirements-policy-gate.in \
+#     -o tools/requirements-policy-gate.txt
+litellm==1.106.6
+pyyaml>=6.0
