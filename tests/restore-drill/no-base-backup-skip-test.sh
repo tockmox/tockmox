@@ -90,7 +90,7 @@ run() { # name backups.json: one drill run; sets D (its dir), RC and SECS
 rc=0
 run s1 '{"items":[]}'
 row=$(grep -m1 '^register: [0-9]' "$T/s1/out" || true)
-if [ "$RC" -eq 0 ] && [ "$SECS" -lt 60 ] && printf '%s' "$row" | grep -q ' SKIP .*base backup.* backup=none$'; then
+if [ "$RC" -eq 0 ] && [ "$SECS" -lt 60 ] && printf '%s' "$row" | grep ' SKIP .*base backup.* backup=none$' >/dev/null; then
   echo "  ok   S1 no base backup and failing recovery pods: a SKIP row naming the missing base backup, in ${SECS}s"
 else
   echo "  FAIL S1 want exit 0 inside a minute and a SKIP row naming the missing base backup; got exit $RC in ${SECS}s, row: ${row:-none}"
@@ -99,7 +99,7 @@ fi
 
 run s2 "$BACKUP"
 row=$(grep -m1 '^register: [0-9]' "$T/s2/out" || true)
-if [ "$RC" -ne 0 ] && printf '%s' "$row" | grep -q ' FAIL ' && ! printf '%s' "$row" | grep -q SKIP; then
+if [ "$RC" -ne 0 ] && printf '%s' "$row" | grep ' FAIL ' >/dev/null && ! printf '%s' "$row" | grep SKIP >/dev/null; then
   echo "  ok   S2 failing recovery pods with a completed backup on record stay a FAIL"
 else
   echo "  FAIL S2 want a FAIL row and a non-zero exit; got exit $RC, row: ${row:-none}"; rc=1
