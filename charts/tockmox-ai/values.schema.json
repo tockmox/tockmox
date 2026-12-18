@@ -222,6 +222,25 @@
               "type": "object",
               "description": "Requests and limits for the postgres container, rendered as the CNPG Cluster's spec.resources. Changing it restarts the database at instances: 1."
             },
+            "postgresql": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "parameters": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Postgres settings, rendered as the CNPG Cluster's spec.postgresql.parameters. Defaults set TCP keepalives; null renders no block.",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                }
+              }
+            },
             "backup": {
               "type": "object",
               "additionalProperties": true,

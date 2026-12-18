@@ -24,6 +24,7 @@ Also contains, OFF by default: the LiteLLM model gateway at
 It ships off because it needs two things only your site can supply ... a master
 key Secret you create and a model list naming hosts on your network. Turn it on
 with `apps.litellm.enabled`. Planned: a RAG index.
+The gateway database's Postgres settings are `modelGateway.database.postgresql.parameters`, defaulting to TCP keepalives (`tcp_keepalives_idle` "300", `tcp_keepalives_interval` "30", `tcp_keepalives_count` "3") so idle sessions are not reset.
 
 Deliberately thin and independently adoptable ... someone who wants a local AI
 plane and already has a platform should be able to take this layer alone. See
