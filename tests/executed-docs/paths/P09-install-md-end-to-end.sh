@@ -225,7 +225,8 @@ run_ws() {
   printf '%s\n' "$text" | sed 's/^/    /' | while IFS= read -r l; do _emit "$l"; done
   _emit "--- pasted into an interactive ${WS_SHELL} ------------------------------"
   if [ "$WS_SHELL" = "zsh" ]; then
-    ZSH_PASTE_ENVOUT="$envout" ZSH_PASTE_TIMEOUT="${ZSH_PASTE_TIMEOUT:-600}" \
+    mkdir -p "${STATE}/zdotdir"; : > "${STATE}/zdotdir/.zshrc"
+    ZSH_PASTE_ZDOTDIR="${STATE}/zdotdir" ZSH_PASTE_ENVOUT="$envout" ZSH_PASTE_TIMEOUT="${ZSH_PASTE_TIMEOUT:-600}" \
       python3 "$PASTE" "$bf" ${answers:+"$answers"} > "${STATE}/${name}.out" 2>&1; rc=$?
   else
     ( bash -c "$(cat "$bf")"$'\n''__rc=$?; export -p > "'"$envout"$'"; exit $__rc' ) > "${STATE}/${name}.out" 2>&1 </dev/null; rc=$?
