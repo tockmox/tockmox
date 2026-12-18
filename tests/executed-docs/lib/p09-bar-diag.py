@@ -12,6 +12,10 @@ pulled, a volume that never bound, a container that keeps exiting. Output only, 
                         Running and has no such container (Pending before any container exists, Evicted, ...) its own
                         reason and each condition that is not True:
                           pod NAME (Pending): PodScheduled False Unschedulable: MESSAGE
+                        A container that terminated or is in CrashLoopBackOff also gets up to 20 lines of its
+                        `kubectl logs --previous` (namespace from the pod, cluster from $KUBE_CONTEXT):
+                          pod NAME: container NAME previous log: LINE
+                        or one line saying the previous log is unreadable or empty.
                         A pod that Succeeded, an init container that Completed, and a container running and ready are
                         not listed. "none" when nothing is; "unreadable: WHY" when stdin is not a list of pods.
 
@@ -23,6 +27,7 @@ import argparse
 import importlib.util
 import json
 import os
+import subprocess
 import sys
 
 
@@ -61,6 +66,34 @@ def wanted(cs, init):
     return not (st.get("running") is not None and cs.get("ready"))
 
 
+def crashed(cs):
+    # a container that started and ended: terminated now, in CrashLoopBackOff, or restarted with a last exit on record
+    st = cs.get("state") or {}
+    if st.get("terminated") is not None or (st.get("waiting") or {}).get("reason") == "CrashLoopBackOff":
+        return True
+    return bool(cs.get("restartCount")) and (cs.get("lastState") or {}).get("terminated") is not None
+
+
+def previous_log(ns, pod, container):
+    # the last 20 lines of the container's previous log, read only and bounded at 20 seconds. A read that fails says
+    # so in one line and never stops the dump.
+    head = "pod %s: container %s previous log" % (pod, container)
+    cmd = ["kubectl"]
+    if os.environ.get("KUBE_CONTEXT"):
+        cmd += ["--context=" + os.environ["KUBE_CONTEXT"], "--request-timeout=20s"]
+    cmd += ["-n", ns, "logs", pod, "-c", container, "--previous", "--tail=20"]
+    try:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return ["%s unreadable" % head]
+    if r.returncode != 0:
+        return ["%s unreadable: %s" % (head, one(r.stderr)[:200] or "exit %s" % r.returncode)]
+    lines = [ln.rstrip() for ln in r.stdout.splitlines() if ln.strip()][-20:]
+    if not lines:
+        return ["%s is empty" % head]
+    return ["%s: %s" % (head, ln) for ln in lines]
+
+
 def pod_lines(pod):
     meta, st = pod.get("metadata") or {}, pod.get("status") or {}
     name, phase = meta.get("name") or "?", st.get("phase") or "?"
@@ -77,6 +110,8 @@ def pod_lines(pod):
             if last is not None:
                 line += "; last terminated %s, exit %s" % (last.get("reason") or "-", last.get("exitCode", "?"))
             out.append(line)
+            if not init and crashed(cs):
+                out.extend(previous_log(meta.get("namespace") or "default", name, cs.get("name") or "?"))
     if not out and phase != "Running":
         why = [one(st.get("reason")), one(st.get("message"))]
         head = "pod %s (%s)" % (name, phase)
