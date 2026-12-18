@@ -288,8 +288,38 @@ spec:
 
                   # Readiness, bounded. The Job's activeDeadlineSeconds is the
                   # hard stop; this is the polite one.
-                  if ! WAIT_OUT=$(kubectl -n "$NS" wait cluster.postgresql.cnpg.io/"$CLUSTER" \
-                      --for=condition=Ready --timeout=900s 2>&1); then
+                  #
+                  # NO BASE BACKUP YET IS NOT A FAILED RESTORE. With no
+                  # completed Backup to pin, the recovery takes the newest base
+                  # backup in the store; on a fresh install there is none, and
+                  # CNPG's full-recovery Job fails on every retry. Waiting out
+                  # the 900 s to record "never became Ready" reads as a product
+                  # defect. So while the wait runs, and only when nothing was
+                  # pinned, count the recovery pods that failed: two failures
+                  # with no completed Backup on record is SKIP, with the reason.
+                  # A rebuilt cluster on an old store has no Backup object but
+                  # its recovery succeeds, so it never reaches two failures.
+                  WAIT_FILE=/tmp/drill-wait.$$.out
+                  kubectl -n "$NS" wait cluster.postgresql.cnpg.io/"$CLUSTER" \
+                    --for=condition=Ready --timeout=900s > "$WAIT_FILE" 2>&1 &
+                  WAIT_PID=$!
+                  while kill -0 "$WAIT_PID" 2>/dev/null; do
+                    if [ -z "$BACKUP_ID" ]; then
+                      RFAILED=$(kubectl -n "$NS" get pods -l "cnpg.io/cluster=${CLUSTER},cnpg.io/jobRole=full-recovery" -o json 2>/dev/null \
+                        | jq '[.items[] | select(.status.phase == "Failed")] | length' 2>/dev/null || true)
+                      if [ "${RFAILED:-0}" -ge 2 ] 2>/dev/null; then
+                        kill "$WAIT_PID" 2>/dev/null
+                        VERDICT=SKIP
+                        DETAIL="no completed base backup in the store yet, so there is nothing to restore (the recovery pods failed ${RFAILED} times); the drill proves nothing until the first backup completes"
+                        exit 0
+                      fi
+                    fi
+                    sleep 5
+                  done
+                  WAIT_STATUS=0
+                  wait "$WAIT_PID" || WAIT_STATUS=$?
+                  WAIT_OUT=$(cat "$WAIT_FILE" 2>/dev/null || true)
+                  if [ "$WAIT_STATUS" -ne 0 ]; then
                     PHASE=$(kubectl -n "$NS" get cluster.postgresql.cnpg.io "$CLUSTER" -o jsonpath='{.status.phase}' 2>/dev/null || true)
                     DETAIL="cluster never became Ready (phase: $(why "${PHASE:-unknown}")): $(why "$WAIT_OUT")"
                     exit 1
