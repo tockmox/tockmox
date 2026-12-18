@@ -46,7 +46,7 @@ cat > "$T/partial/tests/three-node/PLAN.md" <<'EOF'
 | P19 | Longhorn RF=3 rebuild |
 EOF
 run s2 "$T/partial"
-if [ "$RC" -ne 0 ] && grep -q 'P20' "$T/s2.out" && ! grep -q 'P17\|P18\|P19' "$T/s2.out"; then
+if [ "$RC" -ne 0 ] && grep -q 'P20' "$T/s2.out" && ! grep -Eq 'P17|P18|P19' "$T/s2.out"; then
   echo "  ok   S2 plan without P20: red, naming only P20"
 else
   echo "  FAIL S2 want a non-zero exit naming only P20; got exit $RC"; tail -3 "$T/s2.out"; rc=1
