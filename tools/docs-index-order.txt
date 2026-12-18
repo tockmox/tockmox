@@ -76,6 +76,7 @@ backup-restore
 sealed-secrets-key-escrow
 second-site-dr
 kube-bench
+security-posture
 uninstall
 
 [usage]
