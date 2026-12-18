@@ -65,6 +65,19 @@ GATE_DECISIONS = _metric(
 AUDIT_EMIT_FAILURES = _metric(
     Counter, "tockmox_audit_emit_failures_total",
     "Audit lines that failed to emit (silent audit loss indicator)")
+SERVED = _metric(
+    Counter, "tockmox_gate_served_total",
+    "Requests the gate let through, by class, endpoint tier and outcome "
+    "(shadow and enforce alike; a refused request is not counted here)",
+    ["request_class", "endpoint_tier", "status"])
+if SERVED is not None:
+    # Pre-created at 0, so an increase() has a series to read before the first
+    # request. The counter resets on a proxy restart: read it with increase()
+    # or rate(), never the instant value.
+    for _cls in ("restricted", "internal", "open", "none"):
+        for _tier in ("local", "external"):
+            for _st in ("ok", "error"):
+                SERVED.labels(_cls, _tier, _st)
 
 _policy_cache = {"mtime": None, "policy": None}
 
@@ -277,6 +290,8 @@ class TockmoxPolicyGate(CustomLogger):
             # endpoint, which it reported as external.
             return
         tier, endpoint = _tier_for_served(kwargs)
+        _inc(SERVED, tock.get("class") if tock.get("class") in CLASS_RANK
+             else "none", tier, status)
         try:
             latency_ms = round(
                 (end_time - start_time).total_seconds() * 1000, 2)
