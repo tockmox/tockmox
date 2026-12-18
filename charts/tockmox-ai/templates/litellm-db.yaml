@@ -85,6 +85,17 @@ spec:
   resources:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- with (($db.postgresql | default dict).parameters) }}
+  # Postgres settings, passed through as CNPG's postgresql.parameters. The
+  # shipped keepalives probe an idle session well before a NAT or conntrack
+  # entry on the path can expire, so a pooled client does not find its
+  # connection reset on reuse.
+  postgresql:
+    parameters:
+      {{- range $k, $v := . }}
+      {{ $k }}: {{ $v | toString | quote }}
+      {{- end }}
+  {{- end }}
   monitoring:
     # THE BACKUP STORY HAD NO METRIC BEHIND IT. CNPG's instance pods export
     # `cnpg_collector_last_available_backup_timestamp` and friends on :9187,

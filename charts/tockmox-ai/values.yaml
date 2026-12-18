@@ -317,6 +317,16 @@ modelGateway:
     # does not work.
     monitoring:
       enablePodMonitor: true
+    # Postgres settings, rendered as the Cluster's spec.postgresql.parameters.
+    # The three keepalives make an idle session send probes after 300 s, well
+    # under the OS default of 7200 s, so a NAT or conntrack entry between the
+    # gateway and the database does not expire under it. Override one key and
+    # the others stay; set `parameters: null` to render no block at all.
+    postgresql:
+      parameters:
+        tcp_keepalives_idle: "300"
+        tcp_keepalives_interval: "30"
+        tcp_keepalives_count: "3"
     # DISASTER RECOVERY INTO THIS CLUSTER. Off: the cluster
     # bootstraps empty with `initdb`, as before. On: it bootstraps from a base
     # backup and WAL in an ObjectStore instead (`bootstrap.recovery`), so a lost
