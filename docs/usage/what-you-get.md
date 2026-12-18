@@ -87,12 +87,12 @@ a disconnected install.
 **Corrected 2026-09-03.** This list also carried the three Grafana boards that
 know Tockmox's own shapes ... the drill register, the storage contract, the
 alert-delivery path. All three shipped on 2026-08-19 and this page did not
-follow. **Eleven Tockmox-authored boards** ship: the Overview (health, capacity,
+follow. **Twelve Tockmox-authored boards** ship: the Overview (health, capacity,
 AI spend and local share on one page), Status (the Tockmox UI's trends), Traefik, cert-manager, MetalLB,
 Authentik and Admission & Policy, plus Drill Register, Storage Contract, Alert
-Delivery and Argo Workflows ... alongside upstream's kubernetes-mixin set, each
+Delivery, Argo Workflows and AI Gateway and Spend ... alongside upstream's kubernetes-mixin set, each
 set in its own Grafana folder. See [monitoring](../operations/monitoring.md),
-which has been right about this all along. A twelfth, ArgoCD's, ships with
+which has been right about this all along. A thirteenth, ArgoCD's, ships with
 `apps.argocdMonitoring` (on with observability), and reads "No data" on an ArgoCD
 installed without metrics.
 
