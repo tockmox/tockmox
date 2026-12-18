@@ -198,7 +198,7 @@ order and the procedures are in
 | The release notes for every version between here and there | Breaking changes are per-release and do not accumulate into the latest one | [CHANGELOG.md](../../CHANGELOG.md) opens |
 | The cluster's kubeconfig context, exported as `KUBE_CONTEXT` | Every success condition on this page reads cluster state, and every block names the cluster rather than trusting the current context | After the export below, the printed API server is the cluster you mean |
 
-**On the built-in forge** (the default), `main` takes no direct push, so every "commit and push" on this page means: start a branch, commit, push the branch, and open a pull request for an approver, as in [changing your site](../administration/site-forge.md#changing-your-site). `SITE_REPO` is then your clone from the forge. An upgrade is then one pull request, and a rollback another.
+**On the built-in forge** (the default), `main` takes no direct push, so every "commit and push" on this page means: start a branch, commit, push the branch, and open a pull request for an approver, as in [changing your site](../administration/site-forge.md#changing-your-site). `SITE_REPO` is then your clone from the forge. If you are the only admin, read [if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin) first: you cannot approve your own pull request. An upgrade is then one pull request, and a rollback another.
 
 **YOU SUPPLY:** four values, once, exported so that every block below is
 pasteable as printed. `KUBE_CONTEXT` is the kubeconfig context of the cluster
