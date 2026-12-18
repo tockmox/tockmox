@@ -421,8 +421,8 @@ objects. It is not rendered when no node is enrolled.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
-| `TockmoxAiNodeConvergeFailing` | the last converge exited non-zero for 30 minutes | critical |
-| `TockmoxAiNodeConvergeStale` | no success for three intervals, or an enrolled node has never reported | critical |
+| `TockmoxAiNodeConvergeFailing` | the last converge exited non-zero for 30 minutes | warning |
+| `TockmoxAiNodeConvergeStale` | no success for three intervals, or an enrolled node has never reported | warning |
 | `TockmoxAiNodeSignatureUnverified` | `signature_ok` is 0 for an hour | warning |
 | `TockmoxAiNodeEngineRestarting` | the node's engine watch restarted the same engine more than once in six hours | warning |
 
