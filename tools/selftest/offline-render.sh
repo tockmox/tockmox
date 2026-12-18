@@ -18,6 +18,11 @@ W="$(mktemp -d "${TMPDIR:-/tmp}/offline-render-selftest.XXXXXX")" || { echo "can
 # shellcheck disable=SC2064
 trap "rm -rf '$W'" EXIT
 T="$W/t"; FAILS=0; CASES=0
+# Helm keeps its config, cache and data under the caller's HOME and XDG paths. A CI runner may have none
+# writable, or a repository config from an earlier step, so the fixture runs with its own, empty and local.
+mkdir -p "$W/helm/config" "$W/helm/cache" "$W/helm/data"
+export HOME="$W/helm" HELM_CONFIG_HOME="$W/helm/config" HELM_CACHE_HOME="$W/helm/cache" HELM_DATA_HOME="$W/helm/data"
+unset HELM_REPOSITORY_CONFIG HELM_REPOSITORY_CACHE HELM_PLUGINS HELM_REGISTRY_CONFIG
 
 build() {
   rm -rf "$T"; mkdir -p "$T/charts/sub/templates" "$T/charts/layer/templates" "$T/charts/layer/charts"
