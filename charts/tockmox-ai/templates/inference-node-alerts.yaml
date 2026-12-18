@@ -43,13 +43,14 @@ spec:
         - alert: TockmoxAiNodeConvergeFailing
           # The last run exited non-zero, and has for 30 minutes: not one slow or interrupted run, but a node whose
           # configuration cannot be applied (a task failed, a fetch or decrypt failed, or an enforcing node refused an
-          # unsigned commit). `max by` so a node that reports twice is judged on the worse. Critical because the
-          # node's firewall, memory ceiling and engines are managed by this run: while it fails nothing is being kept.
+          # unsigned commit). `max by` so a node that reports twice is judged on the worse. A warning, not a
+          # page: the engines keep serving what they last loaded, and a critical here paged hourly for a condition
+          # that is not an outage.
           expr: >-
             max by (ai_node) (tockmox_ai_node_converge_last_exit_code{ {{- $sel -}} }) != 0
           for: 30m
           labels:
-            severity: critical
+            severity: warning
           annotations:
             summary: "{{ "{{ $labels.ai_node }}" }} has failed to converge for 30 minutes"
             description: >-
@@ -72,7 +73,7 @@ spec:
             {{- end }}
           for: 5m
           labels:
-            severity: critical
+            severity: warning
           annotations:
             summary: "{{ "{{ $labels.ai_node }}" }} has not converged successfully in three intervals"
             description: >-

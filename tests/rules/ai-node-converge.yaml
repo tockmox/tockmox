@@ -51,7 +51,7 @@ tests:
         alertname: TockmoxAiNodeConvergeFailing
         exp_alerts:
           - exp_labels:
-              severity: critical
+              severity: warning  # TEST EDITED for this severity ruling (warning)
               ai_node: enrolled-mac
             exp_annotations:
               summary: "enrolled-mac has failed to converge for 30 minutes"
@@ -87,7 +87,7 @@ tests:
         alertname: TockmoxAiNodeConvergeStale
         exp_alerts:
           - exp_labels:
-              severity: critical
+              severity: warning  # TEST EDITED for this severity ruling (warning)
               ai_node: enrolled-mac
             exp_annotations:
               summary: "enrolled-mac has not converged successfully in three intervals"
@@ -104,7 +104,7 @@ tests:
         alertname: TockmoxAiNodeConvergeStale
         exp_alerts:
           - exp_labels:
-              severity: critical
+              severity: warning  # TEST EDITED for this severity ruling (warning)
               ai_node: enrolled-mac
             exp_annotations:
               summary: "enrolled-mac has not converged successfully in three intervals"

@@ -195,6 +195,9 @@ check("> 2700" in st and 'absent(tockmox_ai_node_converge_last_success_timestamp
 check("> 900" in next((r["expr"] for g in (find(interval, "PrometheusRule", "tockmox-ai-nodes") or {"spec": {"groups": []}})["spec"]["groups"]
                        for r in g["rules"] if r["alert"] == "TockmoxAiNodeConvergeStale"), ""),
       "... and the threshold follows inferenceNodes.aiNodes.convergeIntervalSeconds (300 s gives 900 s)")
+check(all((alerts.get(a, {}).get("labels") or {}).get("severity") == "warning"
+          for a in ("TockmoxAiNodeConvergeFailing", "TockmoxAiNodeConvergeStale")),
+      "... Failing and Stale carry severity warning (a converge that is late or failing is not an outage, so it must not page hourly at critical)")
 check(find(unenrolled, "PrometheusRule", "tockmox-ai-nodes") is None, "no node enrolled renders no TockmoxAiNode* rule")
 check(find(monoff, "PrometheusRule", "tockmox-ai-nodes") is None, "monitoring off renders no TockmoxAiNode* rule (nothing would scrape the series)")
 check(find(unenrolled, "ScrapeConfig", "tockmox-inference-nodes") is not None and find(unenrolled, "Probe", "tockmox-inference-nodes") is not None,
