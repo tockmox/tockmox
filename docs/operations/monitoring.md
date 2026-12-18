@@ -319,8 +319,15 @@ reads `ALERTS` through it gets a coin flip: kured's reboot gate
 (`prometheusUrl`), a script, a Grafana panel. A gate that polls repeatedly
 against two backends that disagree proceeds as soon as either says clear.
 
+The chart will not render two Prometheus replicas with the Service left at
+`sessionAffinity: None`. `preflight.yaml` fails the render and prints the values
+block below to paste; at one replica nothing changes and nothing is asked.
+Affinity keeps a consumer on one replica, it does not make the replicas agree.
+
 Tockmox offers two mechanisms, both pass-throughs to values that already exist,
-and neither is on by default. Pick by what you need the guarantee to be.
+and neither is on by default. Pick by what you need the guarantee to be. The
+render check accepts any `sessionAffinity` value, so choosing the second
+mechanism means setting it anyway, or running one replica.
 
 **Session affinity on the Service.** Set it in your values:
 
