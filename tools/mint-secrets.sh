@@ -886,9 +886,19 @@ fi
 if $WITH_APPRISE; then
   # Keeping the ntfy:// line matters: adding email or Slack without it quietly
   # costs you the phone path.
+  #
+  # The shipped ntfy refuses an anonymous publish (403). When this run minted the
+  # ntfy bridge token, the URL carries it (Apprise's ntfy://TOKEN@host/topic form),
+  # so a stock install's notify route reaches ntfy. A token sealed by an earlier
+  # run cannot be read back, so then the URL stays bare and the summary says so.
+  APPRISE_AUTH=""
+  [ -n "${BRIDGE_TOKEN:-}" ] && APPRISE_AUTH="${BRIDGE_TOKEN}@"
+  if [ -z "$APPRISE_AUTH" ] && ! $DRY && [ ! -e "$OUT/apprise-config.sealed.yaml" ]; then
+    NOTMADE="${NOTMADE}tockmox-apprise-config ... minted with an ntfy URL that carries no credentials, because this run did not mint the ntfy token (ntfy-auth.sealed.yaml was skipped or already existed). ntfy refuses an anonymous publish, so add the alertbridge token to that URL (ntfy://TOKEN@tockmox-ntfy.tockmox-monitoring.svc/alerts) before relying on notifications.\n"
+  fi
   have apprise-config.sealed.yaml tockmox-apprise-config || \
   mk apprise-config.sealed.yaml tockmox-monitoring tockmox-apprise-config \
-    --from-literal=tockmox="tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts"
+    --from-literal=tockmox="tockmox=ntfy://${APPRISE_AUTH}tockmox-ntfy.tockmox-monitoring.svc/alerts"
 else
   [ -z "$ONLY" ] && { have apprise-config.sealed.yaml tockmox-apprise-config || \
   NOTMADE="${NOTMADE}tockmox-apprise-config ... not requested. Needed only with notifications.apprise.enabled; re-run with --with-apprise.\n"; }
