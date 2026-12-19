@@ -16,8 +16,8 @@ PK_MARKER="$(sed -n 's/^KIT_MARKER="\(.*\)"$/\1/p' "$BF")"
 PK_ITER="$(sed -n 's/^PBKDF2_ITER=\([0-9]*\)$/\1/p' "$BF")"
 
 # A throwaway passphrase, and a different one, each the first line of its own file.
-od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > "$PK/pass.txt"; printf '\n' >> "$PK/pass.txt"
-od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > "$PK/wrong.txt"; printf '\n' >> "$PK/wrong.txt"
+{ od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; printf '\n'; } > "$PK/pass.txt"
+{ od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; printf '\n'; } > "$PK/wrong.txt"
 
 printf '%s\n=== app.ini\n[server]\nDOMAIN = example.test\n=== end\n' "$PK_MARKER" > "$PK/plain.txt"
 openssl enc -aes-256-cbc -pbkdf2 -iter "$PK_ITER" -salt -pass "file:$PK/pass.txt" < "$PK/plain.txt" > "$PK/kit.enc"
