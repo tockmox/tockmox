@@ -40,7 +40,7 @@ out="$(STUB_PRESENT="$T/present.txt" STUB_LOG="$T/copy.log" PATH="$T/bin:$PATH" 
 fail=0
 check() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
 
-[ "$rc" -eq 0 ]; check $? "exit 0 (got $rc)"
+check "$rc" "exit 0 (got $rc)"
 [ "$(wc -l < "$T/copy.log")" -eq 1 ]; check $? "exactly one copy made"
 grep -qxF "quay.io/org/lack:2 reg.test/m/org/lack:2" "$T/copy.log"; check $? "the missing entry was copied"
 ! grep -q 'org/have' "$T/copy.log"; check $? "the present entry was not copied"
