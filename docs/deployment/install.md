@@ -1666,6 +1666,42 @@ under your domain; the full hostname table is
 
 <a id="mint-the-consoles-model-gateway-key"></a>
 
+### Two projects: new and existing installs
+
+**A new install gets two Argo CD projects and a user organisation.** The platform
+Applications run in `tockmox-platform`, which reads only the platform repository
+and the charts repository. User apps run in `tockmox-user`, which reads only the
+user organisation's `apps` repository, deploys only into user namespaces, and
+refuses cluster-scoped kinds, `Application`, `AppProject` and RBAC escalation.
+Users learn the rest from [the developer pages](../developers/README.md); the
+design is in [the built-in site forge](../administration/site-forge.md#two-organisations-two-projects).
+
+#### Move an existing site to the two projects
+
+**An upgraded site changes nothing by itself.** The new organisation, repository
+and projects are added, and every Application already on the site stays in the
+`default` project, with its apps where they are. Nothing is moved or pruned
+silently. Move when you are ready, one Application at a time:
+
+1. **Check what the move would change.** List the Applications and their
+   projects, and the kinds under `secrets/` (the platform project's secrets
+   Application admits `SealedSecret` only, so any other kind there is refused
+   after the move).
+2. **Keep the old source for existing apps.** Do not repoint `site-apps` at the
+   user repository while apps still sit in `apps/` of the platform repository:
+   the sync would prune them. Add a second Application for the user repository
+   in `tockmox-user`, and move each app's files across first.
+3. **Set `spec.project`** on an Application to `tockmox-platform` or
+   `tockmox-user` and merge that as a normal change, then read the Application in
+   Argo CD until it is Synced and Healthy.
+
+**Success condition:** `kubectl -n argocd get applications -o custom-columns=NAME:.metadata.name,PROJECT:.spec.project`
+names a Tockmox project, not `default`, for every Application you moved, and
+none reads OutOfSync.
+
+**To go back,** set `spec.project` to `default` again and merge it. Nothing was
+deleted by the move.
+
 ### Connect the built-in forge's sign-in
 
 **Only with `site.forge: built-in`, once `tockmox-identity` is `Synced` and
