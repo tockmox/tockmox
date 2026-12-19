@@ -213,9 +213,9 @@
     },
     {
       "name": "ghcr.io/open-webui/open-webui",
-      "purl": "pkg:oci/open-webui?repository_url=ghcr.io/open-webui/open-webui&tag=v0.14.1",
+      "purl": "pkg:oci/open-webui?repository_url=ghcr.io/open-webui/open-webui&tag=v0.14.3",
       "type": "container",
-      "version": "v0.14.1"
+      "version": "v0.14.3"
     },
     {
       "name": "nginxinc/nginx-unprivileged",
@@ -340,9 +340,9 @@
     {
       "description": "Helm chart dependency of tockmox-ai",
       "name": "open-webui",
-      "purl": "pkg:generic/helm/open-webui@19.0.0",
+      "purl": "pkg:generic/helm/open-webui@19.3.0",
       "type": "application",
-      "version": "19.0.0"
+      "version": "19.3.0"
     },
     {
       "description": "Helm chart dependency of tockmox-ai",
