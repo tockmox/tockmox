@@ -23,16 +23,17 @@
 #
 # HERMETIC. This gate reads files and nothing else: no helm, no network, no repository. Vendoring needs
 # the network on a fresh clone, so it is not done here; check-all.sh's dependency step does it (online,
-# or offline when the archives are already in place) and refuses to run any gate when it fails. Run
-# alone on a tree that was never vendored (no charts/*/charts/ directory at all), this skips, exit 2
+# or offline when the archives are already in place) and refuses to run any gate when it fails. A tree
+# that declares subcharts but has no charts/*/charts/ directory at all fails, naming each chart (NOT
+# VENDORED): a skip there hides the served-tree shape. Only a run with no helm on PATH skips, exit 2
 # with a SKIPPED: line, the way the other gates that need fetched dependencies do. A tree that was
-# vendored and lost archives is a failure, not a skip.
+# vendored and lost archives is a failure too.
 #
 #   tools/check-vendored-charts.sh [--tree DIR]   check the tree (default: this repository)
 #   tools/check-vendored-charts.sh --selftest     red on a missing, an extra and a mis-versioned archive, green on each revert
 #
-# Exit 0 the archives match the declarations; 1 a missing, unknown or uncounted archive; 2 skipped (not
-# vendored, with a SKIPPED: line) or bad input (no charts, a range with no lock entry, a Chart.yaml whose
+# Exit 0 the archives match the declarations; 1 a missing, unknown, uncounted or never-vendored archive; 2
+# skipped (no helm, with a SKIPPED: line) or bad input (no charts, a range with no lock entry, a Chart.yaml whose
 # dependencies cannot be read). Bash 3.2 and BSD tools: no associative arrays, no mapfile.
 set -uo pipefail
 
@@ -87,9 +88,19 @@ check() {  # TREE
   ls "$tree"/charts/*/Chart.yaml >/dev/null 2>&1 || die2 "no charts/*/Chart.yaml under $tree"
   for c in "$tree"/charts/*/charts; do [ -d "$c" ] && vendored=1; done
   if [ "$vendored" = 0 ]; then
-    echo "check-vendored-charts: no charts/*/charts/ directory under $tree, so no subchart was ever vendored here (bash tools/helm-deps.sh; check-all.sh runs it first)" >&2
-    echo "SKIPPED: chart dependencies are not fetched" >&2
-    exit 2
+    # A tree that declares subcharts and has no charts/*/charts/ directory is the served-tree shape this
+    # gate exists to catch: red, naming each chart. Only a run with no helm on PATH skips.
+    for c in "$tree"/charts/*/Chart.yaml; do
+      grep -Eq '^[[:space:]]*(-[[:space:]]+)?repository:' "$c" || continue
+      layer="$(basename "$(dirname "$c")")"
+      echo "NOT VENDORED charts/$layer declares subcharts in charts/$layer/Chart.yaml but has no charts/$layer/charts/ directory"
+      rc=1
+    done
+    if [ "$rc" = 1 ]; then
+      command -v helm >/dev/null 2>&1 || { echo "SKIPPED: helm is not installed" >&2; exit 2; }
+      echo "check-vendored-charts: no charts/*/charts/ directory under $tree, so no subchart was ever vendored here (bash tools/helm-deps.sh; check-all.sh runs it first)" >&2
+      return 1
+    fi
   fi
   w="$(mktemp -d "${TMPDIR:-/tmp}/check-vendored-charts.XXXXXX")" || die2 "cannot make a temporary directory"
   # shellcheck disable=SC2064  # expand now: w is local
@@ -146,7 +157,7 @@ check() {  # TREE
 }
 
 # ---- selftest: a fixture tree of two layers and a local library; no helm, no network ----
-ST=""; ST_FAILS=0; ST_CASES=0; ST_OUT=""; ST_RC=0
+ST=""; ST_PATH=""; ST_FAILS=0; ST_CASES=0; ST_OUT=""; ST_RC=0
 st_build() {
   local t="$ST/t"
   rm -rf "$t"; mkdir -p "$t/charts/lib" "$t/charts/one/charts" "$t/charts/two/charts"
@@ -168,7 +179,7 @@ st_build() {
 st_expect() {  # CODE LABEL [TEXT...]: run the checker on the fixture and want that exit and every TEXT in its output
   local want="$1" label="$2" p ok=1; shift 2
   ST_CASES=$((ST_CASES + 1))
-  ST_OUT="$(bash "$ST_ME" --tree "$ST/t" 2>&1)"; ST_RC=$?
+  ST_OUT="$(PATH="$ST_PATH" "$BASH" "$ST_ME" --tree "$ST/t" 2>&1)"; ST_RC=$?
   [ "$ST_RC" = "$want" ] || ok=0
   for p in "$@"; do case "$ST_OUT" in *"$p"*) ;; *) ok=0 ;; esac; done
   if [ "$ok" = 1 ]; then echo "ok    $label (exit $ST_RC)"
@@ -182,7 +193,14 @@ selftest() {
   # shellcheck disable=SC2064
   trap "rm -rf '$ST'" EXIT
   ST_ME="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-  local t="$ST/t"
+  local t="$ST/t" b
+  # fakebin: a helm that is only there to be found; nohelm: the tools the gate uses and no helm.
+  mkdir -p "$ST/fakebin" "$ST/nohelm"
+  printf '%s\n' '#!/bin/sh' 'exit 0' > "$ST/fakebin/helm"; chmod +x "$ST/fakebin/helm"
+  for b in ls awk grep sed cat sort comm wc tr basename dirname mktemp rm mkdir env; do
+    ln -s "$(command -v "$b")" "$ST/nohelm/$b" 2>/dev/null || true
+  done
+  ST_PATH="$PATH"
 
   st_build; st_expect 0 "the fixture is clean: a file:// library in two layers, OCI, a v-prefixed version, a range through Chart.lock, a comment" \
     "5 archives under charts/*/charts/, 5 repository: lines across 3 Chart.yaml files" "ok, every declared dependency"
@@ -207,8 +225,13 @@ selftest() {
 
   st_build; rm -f "$t"/charts/*/charts/*.tgz
   st_expect 1 "a vendored tree that lost every archive (the dropped-push case)" "COUNT 0 archives vendored for 5 declared" "MISSING charts/two/charts/ranged-3.4.5.tgz"
+  # A never-vendored tree is red (was: skip, exit 2); the helm on PATH is a stub, so the case holds with or without helm.
   st_build; rm -rf "$t"/charts/*/charts
-  st_expect 2 "a tree never vendored skips, and says so" "SKIPPED: chart dependencies are not fetched"
+  ST_PATH="$ST/fakebin:$PATH"
+  st_expect 1 "a tree never vendored fails, naming each chart (was a skip)" "NOT VENDORED charts/one" "NOT VENDORED charts/two"
+  ST_PATH="$ST/nohelm"
+  st_expect 2 "a tree never vendored still skips when helm is not on PATH" "SKIPPED: helm is not installed"
+  ST_PATH="$PATH"
   st_build; rm "$t/charts/two/Chart.lock"
   st_expect 2 "a range with no Chart.lock to resolve it" "is a range"
   st_build; sed 's/^    condition: up.enabled$/    import-values:\
