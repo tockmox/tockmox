@@ -25,17 +25,22 @@ namespace your administrator gave you.
 
 **WORKSTATION**
 
-```bash
-APPS_REPO_URL=YOUR_USER_REPOSITORY_URL
-APP_NAMESPACE=YOUR_USER_NAMESPACE
-git clone "$APPS_REPO_URL" "$HOME/tockmox-apps"
-mkdir -p "$HOME/tockmox-apps/hello"
-cat > "$HOME/tockmox-apps/hello/deployment.yaml" <<EOF
+Clone the repository, replacing the address with yours:
+
+```sh
+git clone YOUR_USER_REPOSITORY_URL tockmox-apps
+mkdir tockmox-apps/hello
+```
+
+Save this as `tockmox-apps/hello/deployment.yaml`, replacing the namespace and
+the image with yours:
+
+```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: hello
-  namespace: $APP_NAMESPACE
+  namespace: YOUR_USER_NAMESPACE
 spec:
   replicas: 1
   selector:
@@ -47,10 +52,14 @@ spec:
       containers:
         - name: hello
           image: YOUR_IMAGE
-EOF
-git -C "$HOME/tockmox-apps" add hello
-git -C "$HOME/tockmox-apps" commit -m "Add hello"
-git -C "$HOME/tockmox-apps" push
+```
+
+Commit and push:
+
+```sh
+git -C tockmox-apps add hello
+git -C tockmox-apps commit -m "Add hello"
+git -C tockmox-apps push
 ```
 
 **Success condition:** the push is accepted, and in Argo CD's page the
