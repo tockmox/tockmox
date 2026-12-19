@@ -10,10 +10,10 @@ dependencies:
   version: 0.16.2
 - name: traefik
   repository: https://traefik.github.io/charts
-  version: 42.4.0
+  version: 42.4.3
 - name: longhorn
   repository: https://charts.longhorn.io
-  version: 1.13.0
+  version: 1.13.1
 - name: cloudnative-pg
   repository: oci://ghcr.io/cloudnative-pg/charts
   version: 0.29.1
@@ -25,6 +25,6 @@ dependencies:
   version: 6.1.0
 - name: snapshot-controller
   repository: https://piraeus.io/helm-charts/
-  version: 5.4.0
-digest: sha256:b0d562e68b6c5e7f507a6fc7a1bf9122afbf3f0a68c5dfdf14f44a50e2269ea6
-generated: "2026-11-26T17:58:16.650056406Z"
+  version: 5.4.1
+digest: sha256:6b265c96bfca34fea16f42cf93275b3717a1957c38fd0434b08dc92d7801a1e1
+generated: "2026-12-19T01:20:51.309583152Z"
