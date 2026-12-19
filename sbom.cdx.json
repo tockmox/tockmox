@@ -368,9 +368,9 @@
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-blackbox-exporter",
-      "purl": "pkg:generic/helm/prometheus-blackbox-exporter@11.21.3",
+      "purl": "pkg:generic/helm/prometheus-blackbox-exporter@11.26.2",
       "type": "application",
-      "version": "11.21.3"
+      "version": "11.26.2"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",

@@ -2,7 +2,7 @@
 7fcd078bb6bd4259725f866b8c2adbea4c3b06b0ef23681313f111b5555027dc  charts/tockmox-ai/charts/open-webui-19.0.0.tgz
 deb80119aa72342845776db1ed004714ce87cbc807d9eecaa72f4837ee5f79f5  charts/tockmox-crds/charts/prometheus-operator-crds-33.0.2.tgz
 f8626de065fc597be16919b97f93226c23fea95a6c9f21d1f56951bb3259f24c  charts/tockmox-devops/charts/argo-workflows-2.0.18.tgz
-cfa0e007b6aa34ad9a4141fb6b85f7dd4d409b4a241dc842dda650d82fd1c8fa  charts/tockmox-exporters/charts/prometheus-blackbox-exporter-11.21.3.tgz
+6d8803478db1d50a870760bda7e4d035468ea1885d64a82829fbe819c783df6e  charts/tockmox-exporters/charts/prometheus-blackbox-exporter-11.26.2.tgz
 8ba6a1e9687330d371282afae7f3a498c80abdffbc9ca98ef0ee6501f7097261  charts/tockmox-exporters/charts/prometheus-snmp-exporter-9.21.1.tgz
 d00e8addefb2c758e071bd6eb8886f99be04eeba15c26ac869027c3d89d0a75e  charts/tockmox-identity/charts/authentik-2026.8.5.tgz
 efb95c875245af3c73a93b50331dfcece7cd573d5f788d934748a741c9c1747a  charts/tockmox-observability/charts/alloy-1.16.0.tgz
