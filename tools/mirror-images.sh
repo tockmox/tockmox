@@ -9,6 +9,7 @@
 #   ./tools/mirror-images.sh --registry ... --dry-run       # print, do nothing
 #   ./tools/mirror-images.sh --registry ... --images FILE   # not images.txt
 #   ./tools/mirror-images.sh --registry ... --verify        # assert every entry resolves, at its digest
+#   ./tools/mirror-images.sh --registry ... --missing-only  # copy only what the mirror lacks
 #   ./tools/mirror-images.sh --selftest                     # prove --verify can fail
 #
 # --verify IS THE SUCCESS CONDITION, and a catalogue count is not. On
@@ -54,6 +55,7 @@ REG=""
 IMAGES="images.txt"
 DRY=0
 VERIFY=0
+MISSING_ONLY=0
 SELFTEST=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -61,6 +63,7 @@ while [ $# -gt 0 ]; do
     --images)   IMAGES="$2"; shift 2 ;;
     --dry-run)  DRY=1; shift ;;
     --verify)   VERIFY=1; shift ;;
+    --missing-only) MISSING_ONLY=1; shift ;;
     --selftest) SELFTEST=1; shift ;;
     -h|--help)  grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown argument: $1 (try --help)" >&2; exit 2 ;;
@@ -323,7 +326,7 @@ manifest_digest() {
   [ -s "$MTMP" ] || return 0
   printf 'sha256:%s' "$(sha256_stdin < "$MTMP")"
 }
-if [ "$VERIFY" = 1 ]; then MTMP="$(mktemp)"; trap 'rm -f "$MTMP"' EXIT; fi
+if [ "$VERIFY" = 1 ] || [ "$MISSING_ONLY" = 1 ]; then MTMP="$(mktemp)"; trap 'rm -f "$MTMP"' EXIT; fi
 
 COPIED=0; SKIPPED=0; FAILED=0; FAILED_LIST=""
 PRESENT=0; MISSING=0; MISSING_LIST=""; ENTRIES=0; WRONG=0; WRONG_LIST=""
@@ -408,7 +411,20 @@ while IFS= read -r img; do
     continue
   fi
 
+  # --missing-only: ask the mirror alone first, and leave a destination that
+  # already holds the entry (at its recorded digest, if it records one) without
+  # reading the source. Off by default; a run without it is unchanged.
+  want=""
+  case "$img" in *@sha256:*) want="sha256:${img##*@sha256:}" ;; esac
   for d in $dests; do
+    if [ "$MISSING_ONLY" = 1 ]; then
+      got="$(manifest_digest "$d")"
+      if [ -n "$got" ] && { [ -z "$want" ] || [ "$got" = "$want" ]; }; then
+        echo "present     $d"
+        SKIPPED=$((SKIPPED + 1))
+        continue
+      fi
+    fi
     s=$(src_digest "$src"); t=$(dst_digest "$d")
     if [ -n "$s" ] && [ "$s" = "$t" ]; then
       echo "up to date  $d"
@@ -459,6 +475,7 @@ fi
 
 echo
 echo "mirror-images: ${COPIED} copied, ${SKIPPED} already current, ${FAILED} failed"
+[ "$MISSING_ONLY" = 1 ] && echo "mirror-images --missing-only: ${COPIED} copied of ${ENTRIES} entries"
 if [ "$FAILED" -gt 0 ]; then
   echo "failed:" >&2
   printf '%s' "$FAILED_LIST" >&2
