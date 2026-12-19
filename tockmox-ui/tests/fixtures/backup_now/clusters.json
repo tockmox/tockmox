@@ -1,0 +1,12 @@
+{
+  "items": [
+    {"metadata": {"name": "litellm-db", "namespace": "tockmox-ai", "labels": {"app.kubernetes.io/part-of": "litellm"}},
+     "spec": {"plugins": [{"name": "barman-cloud.cloudnative-pg.io", "isWALArchiver": true}]}},
+    {"metadata": {"name": "forgejo-db", "namespace": "forge", "labels": {"app.kubernetes.io/part-of": "forgejo"}},
+     "spec": {"plugins": [{"name": "barman-cloud.cloudnative-pg.io"}]}},
+    {"metadata": {"name": "scratch-db", "namespace": "forge", "labels": {"app.kubernetes.io/part-of": "forgejo"}},
+     "spec": {}},
+    {"metadata": {"name": "broken-db", "namespace": "identity"},
+     "spec": {"plugins": [{"name": "barman-cloud.cloudnative-pg.io"}]}}
+  ]
+}
