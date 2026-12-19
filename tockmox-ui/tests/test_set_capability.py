@@ -24,7 +24,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app import actions as act  # noqa: E402
 from tests import test_actions as base  # noqa: E402
 from tests import test_changes as tc  # noqa: E402
-from tests import test_open_change as oc  # noqa: E402
 
 GLOBAL = "site/values/global.yaml"
 GLOBAL_TEXT = """# Written by tockmox-install.sh; every layer reads this file.
@@ -43,9 +42,10 @@ def forge(**files):
     return fg
 
 
-def setcap(s, cap, enabled, **tok):
-    return oc.confirm_and_open(s, "set-capability", {"capability": cap, "enabled": enabled},
-                               preferred_username="jeff", **tok)
+def setcap(s, fg, cap, enabled):
+    """Save, as jeff: the forge sign-in comes back with the intent, and Save approves and merges the change."""
+    it = act.intent("set-capability", {"capability": cap, "enabled": enabled}, {}, "a")
+    return tc.go(s, fg, it)
 
 
 def written(fg):
@@ -58,7 +58,7 @@ def written(fg):
 
 def test_turning_one_on_edits_only_its_switch_in_global_yaml(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
-    code, out = setcap(s, "hardwareTelemetry", True)
+    code, out = setcap(s, fg, "hardwareTelemetry", True)
     assert code == 200 and out["result"] == "done", out
     who, b, f, text = written(fg)
     assert who == "tockmox-change-bot" and f["path"] == GLOBAL and b["new_branch"].startswith("tockmox/console-capability-hardwaretelemetry-")
@@ -68,12 +68,12 @@ def test_turning_one_on_edits_only_its_switch_in_global_yaml(tmp_path):
     assert yaml.safe_load(text)["global"] == yaml.safe_load(GLOBAL_TEXT)["global"]
     _, pr = fg.opened[-1]
     assert pr["title"] == "Turn Hardware telemetry on" and "Tockmox-Requested-By: jeff" in pr["body"]
-    assert fg.reviews == [] and fg.merges == []
+    assert [r[1] for r in fg.reviews] == ["jeff"] and [m["by"] for m in fg.merges] == ["jeff"], "Save is the approval"
 
 
 def test_turning_one_off_adds_its_switch_when_global_yaml_has_none(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
-    code, out = setcap(s, "dataProtection", False)
+    code, out = setcap(s, fg, "dataProtection", False)
     assert code == 200 and out["result"] == "done", out
     _, _, _, text = written(fg)
     doc = yaml.safe_load(text)
@@ -84,7 +84,7 @@ def test_turning_one_off_adds_its_switch_when_global_yaml_has_none(tmp_path):
 def test_a_layer_file_that_also_sets_it_is_refused_and_named(tmp_path):
     fg = forge(**{"site/values/platform.yaml": "capabilities:\n  dataProtection:\n    enabled: true\n"})
     s, fg, _ = tc.service(tmp_path, fg)
-    code, out = setcap(s, "dataProtection", False)
+    code, out = setcap(s, fg, "dataProtection", False)
     assert code == 403 and "site/values/platform.yaml" in out["reason"], out
     assert fg.contents_posts == [] and fg.opened == []
 
@@ -92,24 +92,24 @@ def test_a_layer_file_that_also_sets_it_is_refused_and_named(tmp_path):
 def test_a_layer_file_setting_another_capability_does_not_block_this_one(tmp_path):
     fg = forge(**{"site/values/platform.yaml": "capabilities:\n  observability:\n    enabled: true\n"})
     s, fg, _ = tc.service(tmp_path, fg)
-    code, out = setcap(s, "dataProtection", False)
+    code, out = setcap(s, fg, "dataProtection", False)
     assert code == 200 and out["result"] == "done", out
 
 
 def test_what_main_already_says_opens_nothing(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
-    code, out = setcap(s, "hardwareTelemetry", False)
+    code, out = setcap(s, fg, "hardwareTelemetry", False)
     assert code == 403 and "nothing to change" in out["reason"], out
     assert fg.opened == []
 
 
 def test_single_sign_on_is_never_turned_off_from_the_console(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
-    code, out = setcap(s, "identity", False)
+    code, out = setcap(s, fg, "identity", False)
     assert code == 403 and "lock out" in out["reason"], out
     assert fg.opened == []
     fg.files["main"][GLOBAL] = GLOBAL_TEXT + "  identity:\n    enabled: false\n"
-    code, out = setcap(s, "identity", True)
+    code, out = setcap(s, fg, "identity", True)
     assert code == 200 and out["result"] == "done", out
 
 
@@ -147,7 +147,7 @@ def test_the_page_offers_turn_on_and_turn_off_but_never_sso_off(tmp_path):
     assert "kind=set-capability&amp;capability=dataProtection&amp;enabled=false\">Turn off" in t
     assert "kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true\">Turn on" in t
     assert "capability=identity&amp;enabled=false" not in t
-    assert "waits on Platform › Changes" in t
+    assert "<strong>Save</strong> is your approval" in t
 
 
 def test_off_means_no_buttons(tmp_path):

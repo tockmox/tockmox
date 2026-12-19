@@ -79,9 +79,18 @@ The block is closed, so a typo is refused rather than ignored ... see
 
 Set it in your site values, in the file every layer reads. On a site whose
 forge is built in, **Platform › Capabilities** in the console opens this change
-for you (**Turn off** or **Turn on**), and it waits for an approval like any
-change ([site forge](site-forge.md#opening-a-change-from-a-page)); single sign-on
-is the one it will not turn off. By hand:
+for you (**Turn off** or **Turn on**); single sign-on is the one it will not turn
+off.
+
+**Save** is the approval. The confirm panel shows the exact edit; Save opens the
+change as the change bot, approves it as you (signed in to the site forge as
+yourself) and merges it, so the merge commit carries an `Approved-by` line naming
+you, and the row shows it applied once Argo CD has synced. The console holds no
+forge admin token, so you must be in the approvers team, and `selfApproval:
+never` still refuses a Save by the person who asked. An agent or a service token
+has no forge sign-in of its own and can only propose a change, never approve one.
+If the merge is refused, the change Save opened is closed rather than left
+waiting. By hand:
 
 ```yaml
 # site/values/global.yaml
