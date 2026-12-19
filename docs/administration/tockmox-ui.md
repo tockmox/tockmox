@@ -780,6 +780,16 @@ The page changes nothing: to turn a capability on or off, set
 all the time on purpose. The status page shows each as **Alive** and never as a
 row in "Alerts firing", and neither counts toward the verdict.
 
+## Backup now (internal, not yet wired)
+
+`tockmox-ui/app/backup_now.py` is an internal module for on-demand database
+backups: it lists every CloudNativePG Cluster the client can see, grouped by
+application (a Cluster with no barman-cloud plugin is listed as not backed up
+and cannot be selected), creates one Backup per selected Cluster in one call
+and names each one that failed, and reads each Backup's phase through
+`completed` or `failed`. It is not yet wired to any action kind or page, so
+nothing in the console or the actions service calls it.
+
 ## Platform Management
 
 An optional read-only page, `/platform`, that shows the platform's operations
