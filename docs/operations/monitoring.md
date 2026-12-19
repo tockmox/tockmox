@@ -48,14 +48,15 @@ part.
 
 Two sets. **Upstream's kubernetes-mixin boards** ... Alertmanager, CoreDNS,
 etcd, the Kubernetes compute/network/storage boards, Grafana's own overview
-... substantial and generic. And **eleven Tockmox-authored boards** ship under
-`apps.dashboards`, with a twelfth behind a switch. One is the overview (next
+... substantial and generic. And **twelve Tockmox-authored boards** ship under
+`apps.dashboards`, with a thirteenth behind a switch. One is the overview (next
 paragraph but two), and one is Status, the Tockmox UI's trends. Five are component boards
 (2026-08-19): Traefik, cert-manager, MetalLB, Authentik, and Admission &
 Policy, each hand-scoped to metrics the component actually emits. Argo
-Workflows joined them, and three know Tockmox's own shapes ... both sets are
+Workflows joined them, and four know Tockmox's own shapes (the AI Gateway and
+Spend board is the newest) ... both sets are
 below. All are grouped in the UI under a `Tockmox /` prefix and linked through
-a shared `tockmox` tag dropdown. The twelfth is ArgoCD's, and the switch is the
+a shared `tockmox` tag dropdown. The thirteenth is ArgoCD's, and the switch is the
 next paragraph.
 
 Which boards ship was decided on evidence, not inventory: each ported board
