@@ -540,7 +540,7 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 # install/kit: the launcher's runtime request and the entrypoint's hand-off.
 # shellcheck source=kit-tests.sh
 . "$HERE/kit-tests.sh"
-# shellcheck source=recovery-kit-passphrase-tests.sh
+# shellcheck disable=SC1091
 . "$HERE/recovery-kit-passphrase-tests.sh"
 
 assert_summary
