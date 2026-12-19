@@ -14,14 +14,15 @@
 #   (b) `helm template` renders the layer with the dependencies taken only from those archives: an empty
 #       repository config and cache, an unroutable proxy, and no `helm dependency` command of any kind.
 #
-# Run alone on a tree that was never vendored (no charts/*/charts/ directory at all), or with no helm, this
-# skips, exit 2 with a SKIPPED: line, as the other gates that need fetched dependencies do. check-all.sh runs
-# tools/helm-deps.sh first. A tree that was vendored and lost an archive is a failure, not a skip.
+# A tree that declares subcharts but has no charts/*/charts/ directory at all fails, naming each chart (NOT
+# VENDORED): a skip there hides the served-tree shape. With no helm on PATH this skips, exit 2 with a
+# SKIPPED: line, as the other gates that need fetched dependencies do. check-all.sh runs
+# tools/helm-deps.sh first. A tree that was vendored and lost an archive is a failure too.
 #
 #   tools/check-offline-render.sh [--tree DIR]   check the tree (default: this repository)
 #
-# The selftest is tools/selftest/offline-render.sh. Exit 0 every layer renders; 1 a missing or stale archive
-# or a render that failed; 2 skipped or bad input. Bash 3.2 and BSD tools: no associative arrays, no mapfile.
+# The selftest is tools/selftest/offline-render.sh. Exit 0 every layer renders; 1 a missing, stale or never-vendored
+# archive or a render that failed; 2 skipped (no helm) or bad input. Bash 3.2 and BSD tools: no associative arrays, no mapfile.
 set -uo pipefail
 
 die2() { echo "check-offline-render: $*" >&2; exit 2; }
@@ -43,12 +44,20 @@ check() {  # TREE
   tree="$(cd "$tree" && pwd)"
   ls "$tree"/charts/*/Chart.yaml >/dev/null 2>&1 || die2 "no charts/*/Chart.yaml under $tree"
   for c in "$tree"/charts/*/charts; do [ -d "$c" ] && vendored=1; done
-  if [ "$vendored" = 0 ]; then
-    echo "check-offline-render: no charts/*/charts/ directory under $tree, so no subchart was ever vendored here (bash tools/helm-deps.sh; check-all.sh runs it first)" >&2
-    echo "SKIPPED: chart dependencies are not fetched" >&2
-    exit 2
-  fi
   command -v helm >/dev/null 2>&1 || { echo "SKIPPED: helm is not installed" >&2; exit 2; }
+  if [ "$vendored" = 0 ]; then
+    # Subcharts declared and no charts/*/charts/ directory at all: the served-tree shape, red and not a skip.
+    for c in "$tree"/charts/*/Chart.yaml; do
+      grep -Eq '^type:[[:space:]]*"?library"?' "$c" && continue
+      grep -Eq '^[[:space:]]*(-[[:space:]]+)?repository:' "$c" || continue
+      layer="$(basename "$(dirname "$c")")"
+      echo "NOT VENDORED charts/$layer declares subcharts in charts/$layer/Chart.yaml but has no charts/$layer/charts/ directory"; rc=1
+    done
+    if [ "$rc" = 1 ]; then
+      echo "check-offline-render: no charts/*/charts/ directory under $tree (bash tools/helm-deps.sh; check-all.sh runs it first)" >&2
+      return 1
+    fi
+  fi
   w="$(mktemp -d "${TMPDIR:-/tmp}/check-offline-render.XXXXXX")" || die2 "cannot make a temporary directory"
   # shellcheck disable=SC2064  # expand now: w is local
   trap "rm -rf '$w'" EXIT

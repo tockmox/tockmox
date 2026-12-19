@@ -54,7 +54,7 @@ expect 1 "a corrupt archive" "RENDER FAILED"
 build; mv "$T/charts/layer/charts/sub-0.1.0.tgz" "$T/charts/layer/charts/sub-0.0.9.tgz"
 expect 1 "an archive stale against Chart.lock" "MISSING charts/layer/charts/sub-0.1.0.tgz"
 build; rm -rf "$T/charts/layer/charts"
-expect 2 "a tree never vendored skips, and says so" "SKIPPED: chart dependencies are not fetched"
+expect 1 "a tree never vendored fails, naming the chart (was a skip)" "NOT VENDORED charts/layer"
 build; expect 0 "the archive put back"  "ok, every layer renders with no network"
 
 if [ "${1:-}" = "--real" ]; then
