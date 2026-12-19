@@ -494,6 +494,13 @@ run_gate "the vendored subchart archives number the declared dependencies, each 
 run_gate "the vendored-charts gate goes red on a missing, an extra and a mis-versioned archive, and green on each revert" \
   bash tools/check-vendored-charts.sh --selftest
 
+# Every layer chart rendered with no network, its subcharts taken only from the vendored archives: a
+# missing archive, or one stale against Chart.lock, fails here and not at a disconnected sync.
+run_gate "every layer chart renders with no network from its vendored subchart archives" \
+  bash tools/check-offline-render.sh
+run_gate "the offline-render gate goes red on a missing, an emptied, a corrupt and a stale archive, and green on the revert" \
+  bash tools/selftest/offline-render.sh
+
 # The subchart byte lock: subcharts.sha256 names every upstream archive every Chart.lock pins, and the
 # vendored archives have the bytes it records (helm-deps.sh above refuses any that do not).
 run_gate "the subchart byte lock names every Chart.lock dependency, and the vendored archives match it" \
