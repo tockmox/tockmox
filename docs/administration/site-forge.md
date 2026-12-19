@@ -57,6 +57,38 @@ What gets installed:
 | The fence | A NetworkPolicy admitting ArgoCD's repo-server, the console's actions service, the model watcher and the forge's own copy jobs, and nothing else. A browser reaches the forge through Traefik at `forge.<your internal domain>`, unless it was installed with `--no-sign-in` |
 | Machine users | `tockmox-argocd` reads; `tockmox-changes` opens changes and cannot approve them; `tockmox-offsite` reads `main` for the off-site copy; `tockmox-approver-watch` reads the approvers team and the open pull requests, for [the approvers watcher](#the-approvers-watcher). Their tokens are minted in the cluster and live only in Secrets |
 
+## Two organisations, two projects
+
+**One forge holds two organisations, and Argo CD has two projects, so a user's
+apps and the platform's own repository are kept apart.** Users reach the user
+side only; [the developer pages](../developers/README.md) describe it for them,
+and this section is the operator's side.
+
+| | Platform | User |
+|---|---|---|
+| Forge organisation | `tockmox`, holding the private `site` repository | a second organisation (its name is a value), holding the private `apps` repository |
+| Who can reach it | Nobody but approvers and the forge's administrator. No user team exists, and signing in does not add anyone | The people you add |
+| Argo CD project | `tockmox-platform` | `tockmox-user` |
+| What the project allows | The platform repository and the charts repository; cluster-scoped kinds, because the layers need them | Only the user repository, only into user namespaces, with no cluster-scoped kind, no `Application` or `AppProject`, and no RBAC escalation |
+| Read credential | `tockmox-argocd` | a separate one, read-only on the user repository |
+
+- **The project is the cluster boundary,** and the forge's rules are the
+  repository boundary. Neither stands in for the other: keep both.
+- **Keep the user project's repository address a value,** not a literal host,
+  so a later separate user forge changes one line.
+- **Never put an `Application` in the Argo CD namespace for a user.** A user who
+  can create one is outside every project. Users reach Argo CD only through the
+  application the installer creates for the user project.
+- **No user org owner is a platform owner,** and the approver watcher is a member
+  of the platform organisation's owners only.
+- **Existing sites keep their Applications in the `default` project** until you
+  run the hand step in
+  [install § move an existing site to the two projects](../deployment/install.md#move-an-existing-site-to-the-two-projects).
+- **Hiding is not locking.** Leaving the forge out of user pages does not stop a
+  signed-in person from opening it. The lock is the organisation's visibility and
+  teams, and, if you want the page itself closed, an Authentik policy that limits
+  the forge application to a group.
+
 ## Who can approve a change
 
 **`main` takes no direct pushes, and nothing merges without one approval from the
@@ -578,9 +610,12 @@ again. The forge and its off-site copy job stay installed until you remove them.
   you give `bootstrap-forge` (the cluster's default otherwise, which on a stock
   k3s is a disk on one node). Losing that node is a forge repair from the copy, not
   a cluster rebuild.
-- **It is not a code-hosting product.** It holds the site repository and, on a
-  disconnected site, the charts repository. Your own applications' source code
-  belongs elsewhere.
+- **It is not a code-hosting product.** It holds the site repository, the user
+  organisation's `apps` repository of manifests and, on a disconnected site, the
+  charts repository. Your own applications' source code belongs elsewhere.
+- **A second organisation is not a second forge.** One administrator credential,
+  one database and one failure domain serve both. A tenant that must not share
+  those needs a forge of its own, which this design does not block.
 - **It has been run end to end on single-node k3s lab clusters only.** Nothing here
   has been run against a multi-node cluster.
 
