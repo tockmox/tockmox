@@ -1731,7 +1731,9 @@ that goes down is listed as it reads on this release.
 - New in this release: the CloudNativePG `postgresql` 18.6 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
 - New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn 1.13.0 chart already deploys (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
 - `nginx-unprivileged` 1.31-alpine is listed under `nginx/` rather than `nginxinc/` for one of its two entries; the tag did not change
-- GAP: Tockmox's own components (the Tockmox UI, the add-ons, the AI-node tooling) are not in this list; they are not computed in this change
+- Tockmox UI 0.8.7 -> 0.9.0 (it ships as source and is tagged with the Tockmox version it is built from)
+- AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
+- Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)
 
 ## [0.8.7] ... 2026-12-09
 
