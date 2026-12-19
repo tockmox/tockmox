@@ -59,6 +59,7 @@ check() {  # TREE
     chart="$(dirname "$c")"; layer="$(basename "$chart")"
     grep -Eq '^type:[[:space:]]*"?library"?' "$c" && continue
     while IFS="$(printf '\t')" read -r n v; do
+      [ -n "$n" ] || continue  # a chart with no Chart.lock (or no pins) feeds the loop one empty line
       a="$chart/charts/$n-$v.tgz"
       if [ ! -s "$a" ]; then
         echo "MISSING charts/$layer/charts/$n-$v.tgz (Chart.lock pins $n $v)"; rc=1
