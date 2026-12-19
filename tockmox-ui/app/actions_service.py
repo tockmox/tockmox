@@ -860,8 +860,16 @@ class Service:
     def do_add_admin(self, it, who, claims=None):
         return self._open(it, who, claims)
 
-    def do_set_capability(self, it, who, claims=None):
-        return self._open(it, who, claims)
+    def do_set_capability(self, it, who, claims=None, forge=None):
+        """Save: the change is opened as the bot and approved and merged as the person who signed in to the forge.
+        No person's forge sign-in (a service or bearer token) is refused here, before anything is opened."""
+        tok, me = self._person(it, claims or {}, forge)
+        pl = self.change_plan(it["kind"], it["target"])
+        try:
+            return self.forge.save_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"], tok, me,
+                                          requested=_username(claims))
+        except Paused as e:
+            raise act.Refused("the forge stopped answering; look at Platform > Changes before saving again") from e
 
     def do_bump_release(self, it, who, claims=None):
         return self._open(it, who, claims)
@@ -1063,6 +1071,8 @@ class Service:
                 res = fn(it, who, claims=claims, forge=forge)
             elif it["kind"] == "move-forge":
                 res = fn(it, who, claims=claims, move=move)
+            elif it["kind"] in act.FORGE_PERSON_KINDS:
+                res = fn(it, who, claims=claims, forge=forge)
             elif it["kind"] in OPENS:
                 res = fn(it, who, claims=claims)      # the change records who asked (Tockmox-Requested-By)
             else:
