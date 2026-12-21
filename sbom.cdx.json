@@ -218,6 +218,12 @@
       "version": "v0.13.4"
     },
     {
+      "name": "ghcr.io/tockmox/tockmox-ui",
+      "purl": "pkg:oci/tockmox-ui?repository_url=ghcr.io/tockmox/tockmox-ui&tag=0.9.0",
+      "type": "container",
+      "version": "0.9.0"
+    },
+    {
       "name": "nginxinc/nginx-unprivileged",
       "purl": "pkg:oci/nginx-unprivileged@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e?repository_url=nginxinc/nginx-unprivileged&tag=1.31-alpine",
       "type": "container",

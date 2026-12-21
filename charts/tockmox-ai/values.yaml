@@ -833,8 +833,8 @@ modelLifecycle:
     requiredPasses: 1
   # The model watcher (and, with pullRequests, its PR opener) as a CronJob of
   # its own: the one part of Tockmox that reaches the internet unprompted, so
-  # OFF by default. It runs in the Tockmox UI image, which ships as source
-  #: build it and name it in `image`. Its NetworkPolicy allows DNS
+  # OFF by default. It runs in the Tockmox UI image (empty `image`: the UI's,
+  # the published one unless you name your own). Its NetworkPolicy allows DNS
   # and HTTPS to the internet only (no cluster, LAN or metadata address);
   # add an in-cluster forge under egress.extra. docs/administration/model-lifecycle.md.
   # Every other key under watch (providers, quantAuthors, pullRequests ...)
@@ -945,8 +945,9 @@ modelLifecycle:
   # (run-status/1) on a small volume the Tockmox UI mounts read-only; the evidence the Job
   # writes (results, verdicts) lands beside it, and the UI reads verdicts and results from
   # there unless verdictsDir / resultsDir are set. Needs evalGateway.enabled.
-  # The runner is the Tockmox UI image, which ships as source: empty `image`
-  # means tockmoxUi.image, and the image MUST be built from the same commit as this chart.
+  # The runner is the Tockmox UI image: empty `image` means the UI's (the published
+  # one for this chart's version unless tockmoxUi.image names your own build, which
+  # MUST then be built from the same commit as this chart).
   # The Job pods carry tockmox.com/eval-client: "true": add a peer that selects it to
   # evalGateway.allowedClients, or the gateway admits nobody. templates/eval-runner.yaml;
   # docs/administration/model-lifecycle.md, "Running evaluations on a schedule".
@@ -1083,10 +1084,12 @@ contextAnalyzer:
       limits: { memory: 512Mi }
 
 # ---------------------------------------------------------------------------
-# THE TOCKMOX UI (experimental in 0.8.0; Jeff 2026-10-07). The admin console
-# for inference nodes and model lifecycle: it reads the cluster, Prometheus
-# and these blocks, and every change it makes ends in YAML an admin commits.
-# OFF by default. Ships as source: build the image and name it.
+# THE TOCKMOX UI. The admin console for inference nodes and model lifecycle:
+# it reads the cluster, Prometheus and these blocks, and every change it makes
+# ends in YAML an admin commits. ON by default since 0.9.0, on the image the
+# project publishes for this chart's version (imageRepository below, tagged
+# with the chart version). Set `image` to run your own build instead, or
+# `enabled: false` to turn the console off.
 #
 # Its NetworkPolicy is the whole of what it may reach: DNS, the Kubernetes
 # API, Prometheus and Alertmanager, Traefik (for the OIDC issuer), the
@@ -1102,8 +1105,12 @@ contextAnalyzer:
 # to match on one repository URL instead.
 # ---------------------------------------------------------------------------
 tockmoxUi:
-  enabled: false
+  enabled: true
+  # Empty: the published image, imageRepository at this chart's version (0.9.0 runs
+  # ghcr.io/tockmox/tockmox-ui:0.9.0), mirrored through global.imageRegistry. Set
+  # to a full reference to run your own build; it is used exactly as written.
   image: ""
+  imageRepository: ghcr.io/tockmox/tockmox-ui
   # The UI's own config. The chart's one default here is the release feed's two
   # public keys (SECURITY.md, "Release feed keys"): the current key first, then
   # its pre-committed successor. The update check stays off until

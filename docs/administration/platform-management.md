@@ -24,8 +24,8 @@ scheduled work it owns and the numbers it watches, live today) and how its
 **agent** is doing (from an agent ledger, if you run one). A role with no agent
 yet reads **Not started**; it never makes a practice look healthy or broken.
 
-> **Experimental, and off by default.** It needs the Tockmox UI turned on
-> (`tockmoxUi.enabled`) and then its own switch. The values keys may change
+> **Experimental, and off by default.** It needs the Tockmox UI, which is on
+> by default since 0.9.0 (`tockmoxUi.enabled`), and then its own switch. The values keys may change
 > before they are marked stable.
 
 The page runs nothing and changes nothing. It has no write routes and renders
@@ -242,7 +242,7 @@ Each specialist's tier, cell and recovery time are facts about your
 deployment, not about the specialist, so they live in your values and not in
 its spec: the same specialist can be on the write path in one cell and
 scheduled work in another. List them under `tockmoxUi.specialistPlacement`
-(experimental, as everything under `tockmoxUi`), one line per specialist:
+(experimental, as Platform Management is), one line per specialist:
 
 ```yaml
 tockmoxUi:

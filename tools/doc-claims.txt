@@ -169,38 +169,40 @@ states: [0-9]+ dependencies
 # 2026-11-21: 46 -> 56 (and 49 -> 59 lines), gen-images.sh derives the ten images
 # longhorn-manager starts itself (engine, instance manager, backing-image manager,
 # support-bundle-kit, six CSI sidecars) from the vendored Longhorn chart's values.
+# 2026-12-21: 56 -> 57 (and 59 -> 60 lines), the Tockmox UI's published image joined
+# the list when the UI turned on by default.
 # THE IMAGE COUNT, phrased the ways the `images` class cannot match. Added
 # 2026-10-04: the list went 45 -> 44 in 0.7.1, the four sentences that
 # say "44 images" were updated, and the four below, which say the same number
 # another way, stayed at 45 and passed every gate. An outside reader found them.
 page:   docs/deployment/airgap.md
-claim:  carries 56 non-comment lines
+claim:  carries 57 non-comment lines
 test:   grep -v '^#' images.txt | grep -c .
-expect: 56
+expect: 57
 states: [0-9]+ non-comment lines
 
 page:   docs/deployment/airgap.md
-claim:  second prints 56 image references
+claim:  second prints 57 image references
 test:   grep -v '^#' images.txt | grep -c .
-expect: 56
+expect: 57
 states: [0-9]+ image references
 
 page:   docs/deployment/airgap.md
-claim:  `56 entries, 56 present, 0 missing`
+claim:  `57 entries, 57 present, 0 missing`
 test:   grep -v '^#' images.txt | grep -c .
-expect: 56
+expect: 57
 states: [0-9]+ entries, [0-9]+ present
 
 page:   docs/deployment/airgap.md
-claim:  | Tockmox's own workload images | 56 |
+claim:  | Tockmox's own workload images | 57 |
 test:   grep -v '^#' images.txt | grep -c .
-expect: 56
+expect: 57
 states: [0-9]+ \| `images\.txt`
 
 page:   docs/deployment/airgap.md
-claim:  The first prints 59 lines
+claim:  The first prints 60 lines
 test:   wc -l < images.txt | tr -d ' '
-expect: 59
+expect: 60
 states: [0-9]+ lines: every image reference
 
 # THE GATE COUNT, added 2026-09-02. `testing-standard.md` opens by naming how
@@ -661,7 +663,7 @@ expect: 6
 class:  images (digits)
 match:  [0-9]+ (runtime )?images\b
 test:   grep -v '^#' images.txt | grep -c .
-expect: 56
+expect: 57
 
 # The PR template's "45 images" is an EXAMPLE of a phrase this class matches,
 # not a count of the tree. The template is human-maintained (an agent's change
@@ -833,13 +835,13 @@ states: [0-9]+ exemptions
 page:   docs/usage/what-you-get.md
 claim:  rendered resources
 test:   tools/render-counts.sh --read total
-expect: 625
+expect: 637
 states: [0-9]+ rendered resources
 
 page:   docs/architecture.md
 claim:  resources** render with the CI values
 test:   tools/render-counts.sh --read total
-expect: 625
+expect: 637
 states: [0-9]+ resources\*\* render
 
 page:   docs/usage/what-you-get.md
@@ -885,9 +887,9 @@ expect: 35
 states: [0-9]+ \| Argo Workflows \(client
 
 page:   docs/usage/what-you-get.md
-claim:  | ai | 36 | Open WebUI with
+claim:  | ai | 48 | Open WebUI with
 test:   tools/render-counts.sh --read ai
-expect: 36
+expect: 48
 states: [0-9]+ \| Open WebUI with
 
 page:   docs/usage/what-you-get.md

@@ -144,7 +144,9 @@ its private key encrypted, and seals every credential into your site repository.
                          default since 0.8.0; the gateway follows the aiPlane capability)
   --without-litellm      do not: for a site with apps.litellm.enabled false
   --with-apprise         also mint an empty Apprise config to edit
-  --with-tockmox-ui      also mint the Tockmox UI's session key and OIDC client secret
+  --with-tockmox-ui      mint the Tockmox UI's session key and OIDC client secret (the
+                         default since 0.9.0, when the UI is on by default)
+  --without-tockmox-ui   do not: for a site with tockmoxUi.enabled false
   --with-eval-gateway    also mint the eval gateway's master key
   --with-console-actions also mint the console's identity-actions token (both halves)
   --ntfy-password-file F read the ntfy password from the first line of F
@@ -160,7 +162,7 @@ CTRL_NS=""; CTRL_NAME=""; CHART_VERSION="$CHART_VERSION_DEFAULT"
 CHART_REPO="$CHART_REPO_DEFAULT"; CHART_REF=""; IMAGE_REGISTRY=""; WAIT_SECONDS=180
 BACKUP_OUT=""; AGE_RECIPIENT=""; PASSFILE=""; I_HAVE_BACKUP=false
 KEY_BACKUP=""; AGE_IDENTITY=""
-WITH_LITELLM=true; WITH_APPRISE=false; WITH_UI=false; WITH_EVAL=false; NTFY_PASSWORD_FILE=""; DRY_RUN=false; WITH_CA=false
+WITH_LITELLM=true; WITH_APPRISE=false; WITH_UI=true; WITH_EVAL=false; NTFY_PASSWORD_FILE=""; DRY_RUN=false; WITH_CA=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -188,6 +190,7 @@ while [[ $# -gt 0 ]]; do
     --without-litellm) WITH_LITELLM=false; shift ;;
     --with-apprise) WITH_APPRISE=true; shift ;;
     --with-tockmox-ui) WITH_UI=true; shift ;;
+    --without-tockmox-ui) WITH_UI=false; shift ;;
     --with-eval-gateway) WITH_EVAL=true; shift ;;
     --with-console-actions) WITH_CA=true; shift ;;
     --ntfy-password-file) NTFY_PASSWORD_FILE="${2:?--ntfy-password-file needs a file}"; shift 2 ;;
@@ -327,7 +330,7 @@ need openssl "generates every value, and encrypts the key backup when age is not
 MINT_ARGS=(--out "$SITE/secrets" --no-next)
 $WITH_LITELLM && MINT_ARGS+=(--with-litellm) || MINT_ARGS+=(--without-litellm)
 $WITH_APPRISE && MINT_ARGS+=(--with-apprise)
-$WITH_UI && MINT_ARGS+=(--with-tockmox-ui)
+$WITH_UI && MINT_ARGS+=(--with-tockmox-ui) || MINT_ARGS+=(--without-tockmox-ui)
 $WITH_EVAL && MINT_ARGS+=(--with-eval-gateway)
 $WITH_CA && MINT_ARGS+=(--with-console-actions)
 $NO_PROMPT && MINT_ARGS+=(--no-prompt)
