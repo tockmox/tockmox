@@ -100,7 +100,7 @@ refuse "default key models set twice (by hand and by key)" "keep one of them" \
 refuse "default key models without the chart rendering the config" "needs inferenceNodes.render.enabled" \
   --set 'modelLifecycle.productionKeys.defaultModels={local-chat}' --set 'inferenceNodes.render.enabled=false' || rc=1
 refuse "the watcher on with no image of its own and no UI image" "neither modelLifecycle.watch.image nor tockmoxUi.image is set" \
-  --set 'modelLifecycle.watch.image=' --set 'tockmoxUi.enabled=false' --set 'tockmoxUi.image=' || rc=1
+  --set 'modelLifecycle.watch.image=' --set 'tockmoxUi.enabled=false' --set 'tockmoxUi.image=' --set 'tockmoxUi.imageRepository=' || rc=1
 # An empty watch.image means the UI's image, so a pin bump that moves tockmoxUi.image moves the watcher too.
 ui_img=$(helm template t "$AI" -f "$BASE" -f "$FIX" --set 'modelLifecycle.watch.image=' 2>/dev/null | python3 -c '
 import sys, yaml
@@ -116,8 +116,8 @@ refuse "GitHub pull requests with no App and no token" "has no way to authentica
   --set 'modelLifecycle.watch.pullRequests.githubApp=null' || rc=1
 refuse "Forgejo pull requests with no token Secret" "needs the bot's token" \
   --set 'modelLifecycle.watch.pullRequests.forge=forgejo' || rc=1
-refuse "the UI on with no image" "tockmoxUi.image is empty" \
-  --set 'tockmoxUi.image=' || rc=1
+refuse "the UI on with no image (neither its own nor the published one)" "tockmoxUi.image and tockmoxUi.imageRepository are both empty" \
+  --set 'tockmoxUi.image=' --set 'tockmoxUi.imageRepository=' || rc=1
 refuse "the UI with no API server address" "name the Kubernetes API server address" \
   --set 'global.lanCIDR=' || rc=1
 refuse "monitoring on for a node with no address" "has no address" \
@@ -151,9 +151,12 @@ default, nodes, policy = docs(sys.argv[1]), docs(sys.argv[2]), docs(sys.argv[3])
 golden, fix = yaml.safe_load(open(sys.argv[4])), yaml.safe_load(open(sys.argv[5]))
 
 check(not any(d["metadata"]["name"].startswith(("tockmox-litellm-config", "tockmox-litellm-eval", "tockmox-inference-nodes",
-                                                  "tockmox-model-watch", "tockmox-ui", "tockmox-ai-nodes"))
+                                                  "tockmox-model-watch", "tockmox-ai-nodes"))
               for d in default),
       "the default render carries no node-route config, no eval gateway and no node monitoring")
+# The Tockmox UI is on by default since 0.9.0, so the default render carries it (and nothing of the nodes above).
+check(any(d["kind"] == "Deployment" and d["metadata"]["name"] == "tockmox-ui" for d in default),
+      "the default render carries the Tockmox UI (on by default)")
 
 # MONITORING (AC-47.7): the instance labels are the UI's contract (app/sources.py InferenceNodesSource)
 sc = find(nodes, "ScrapeConfig", "tockmox-inference-nodes")
@@ -404,7 +407,7 @@ refuse "a ReadWriteOncePod report volume" "has ReadWriteOncePod: the watcher wri
 # ---- THE EVAL RUNNER ON A SCHEDULE ------------------------------------------------------------
 # The fixture turns it on (ci/values-inference-nodes.yaml). Refusals first, each with its cause named; then the render.
 refuse "the runner on with no image (none of its own, none in the UI)" "modelLifecycle.runner.image is empty and tockmoxUi has no image" \
-  --set 'tockmoxUi.enabled=false' --set 'tockmoxUi.image=' || rc=1
+  --set 'tockmoxUi.enabled=false' --set 'tockmoxUi.image=' --set 'tockmoxUi.imageRepository=' || rc=1
 refuse "the runner on with the eval gateway off" "modelLifecycle.evalGateway.enabled is false" \
   --set 'modelLifecycle.evalGateway.enabled=false' || rc=1
 refuse "the runner on with nobody allowed to reach the eval gateway" "evalGateway.allowedClients is empty" \

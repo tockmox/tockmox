@@ -2,8 +2,8 @@
 okf_version: "0.2"
 type: HowTo
 title: "The Tockmox UI"
-description: "Run the Tockmox admin console in the AI layer: build its image from source, turn it on, know exactly what its network policy lets it reach, and read its provisional status API."
-tags: [tockmox-ui, ai-plane, inference, model-lifecycle, networkpolicy, status-api, experimental]
+description: "Run the Tockmox admin console in the AI layer: on by default on the published image, how to turn it off or run your own build, exactly what its network policy lets it reach, and its provisional status API."
+tags: [tockmox-ui, ai-plane, inference, model-lifecycle, networkpolicy, status-api]
 status: draft
 generated:
   by: hand
@@ -24,22 +24,43 @@ in a change opened for an administrator to approve; the few runtime actions (a
 silence, a job run now, a restart, a test alert) go to a separate service that
 holds the credentials ([Taking action](#taking-action)).
 
-> **Experimental in 0.8.0, and off by default.** The values keys may change
-> before they are marked stable.
+> **On by default since 0.9.0, and no longer experimental.** The `tockmoxUi`
+> values keys are provisional: they may still move, and a release that moves
+> one names it in its release notes. The parts this page marks experimental
+> (actions from the console, the identity actions, Platform Management, feature
+> pages) keep that label and their own defaults.
 
-## Build the image
+## The image
 
-The UI ships as source, not as a published image: for 0.8.0 your site builds it
-and pushes it to the registry your cluster pulls from, and the chart runs
-whatever `tockmoxUi.image` names. The source is the `tockmox-ui/` directory of
-this repository, at the same tag as the charts you deploy. The build runs from
-the repository root, because the image carries that tag's `CHANGELOG.md` as the
+A fresh install runs the image the project publishes for its release:
+`ghcr.io/tockmox/tockmox-ui:<version>`, the chart's version (0.9.0 runs
+`ghcr.io/tockmox/tockmox-ui:0.9.0`). It is built by the repository's own
+workflow from `tockmox-ui/Dockerfile` at the signed release tag, for
+`linux/amd64` and `linux/arm64`, with a signed build provenance beside it. To
+check it before you run it:
+
+```text
+gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:0.9.0 --repo tockmox/tockmox
+```
+
+With `global.imageRegistry` set, the chart pulls it through your mirror, like
+every other image it names (`<your-registry>/ghcr.io/tockmox/tockmox-ui:0.9.0`);
+mirror it there first ([airgap](../deployment/airgap.md)). A release candidate
+has its own image, `ghcr.io/tockmox/tockmox-ui:0.9.0-rcN`: name it in
+`tockmoxUi.image` when you install a candidate.
+
+### Run your own build instead
+
+`tockmoxUi.image`, when set, is used exactly as written, so a site that builds
+its own image names it there. The source is the `tockmox-ui/` directory of this
+repository, at the same tag as the charts you deploy. The build runs from the
+repository root, because the image carries that tag's `CHANGELOG.md` as the
 release notes it shows. From a checkout of the tag, with your registry in place
 of `registry.example.com`:
 
 ```text
-docker build -f tockmox-ui/Dockerfile -t registry.example.com/tockmox/tockmox-ui:0.8.0 .
-docker push registry.example.com/tockmox/tockmox-ui:0.8.0
+docker build -f tockmox-ui/Dockerfile -t registry.example.com/tockmox/tockmox-ui:0.9.0 .
+docker push registry.example.com/tockmox/tockmox-ui:0.9.0
 ```
 
 Tag the image with the Tockmox version it was built from, so the image and the
@@ -73,15 +94,27 @@ The model watcher runs in this same image: name it in
 `modelLifecycle.watch.image` too when you turn the watcher on, and move both
 together on upgrade.
 
-A Tockmox-published, signed image is planned for a later release; until then
-the image is yours, and so is scanning it.
+Scan what you run, published or built: the findings move with the base image
+and the day it was built.
 
-## Turn it on
+## Turn it off, or set it up by hand
+
+The UI is on by default. To turn it off, set this in the AI layer's values
+(`site/values/ai.yaml`), and turn off `sso.apps.tockmoxUi` in the identity
+layer's values if the installer turned it on:
 
 ```yaml
 tockmoxUi:
-  enabled: true
-  image: registry.example.com/tockmox/tockmox-ui:0.8.0
+  enabled: false
+```
+
+A site made by `tockmox-install.sh` 0.9.0 or later has the rest already: the
+installer writes the UI's sign-in (`config.oidc`, below) into `ai.yaml`, turns
+on its registration in `identity.yaml`, and `bootstrap-secrets` mints its two
+Secrets. A site made before 0.9.0, or by hand, sets it like this:
+
+```yaml
+tockmoxUi:
   config:
     site: {name: My Tockmox, domain: int.example.com}
     oidc:
@@ -128,7 +161,7 @@ site that mirrors the product tree ([airgap](../deployment/airgap.md), section
 repository URL instead; with it set, a layer served from anywhere else reads
 "Version unknown" and the reason names the URL it was looking for.
 
-Create two Secrets in the AI namespace first:
+The UI needs two Secrets in the AI namespace:
 
 | Secret | Key | What |
 |---|---|---|
@@ -137,14 +170,16 @@ Create two Secrets in the AI namespace first:
 
 The names can be changed under `tockmoxUi.secrets`. Mint both from your site
 repository, sealed, with
-`tools/mint-secrets.sh --context <yours> --only tockmoxui` (or add
-`--with-tockmox-ui` to a full run). It writes `secrets/tockmox-ui-session.sealed.yaml`
+`tools/mint-secrets.sh --context <yours> --only tockmoxui` (a full run mints
+them by default since 0.9.0, as `--with-tockmox-ui` did before it;
+`--without-tockmox-ui` skips them). It writes `secrets/tockmox-ui-session.sealed.yaml`
 and `secrets/sso-tockmox-ui.sealed.yaml`; commit them with the values change.
 
 ### Register the UI with Authentik
 
-Since 0.9.0 the identity layer can register the UI itself. It is **off by
-default**, because its blueprint reads the client secret from a Secret an
+Since 0.9.0 the identity layer can register the UI itself, and a site the
+0.9.0 installer made has it on. In the chart it stays **off by default**,
+because its blueprint reads the client secret from a Secret an
 install minted before 0.9.0 does not have, and a blueprint that cannot resolve
 its secret stops discovery for every other blueprint too
 ([identity, the greenfield rule](identity.md#the-greenfield-rule-for-blueprints)).
@@ -152,7 +187,7 @@ Turn it on in two steps, in this order:
 
 1. The identity layer needs the client secret in its own namespace, as
    `TOCKMOX_UI_CLIENT_SECRET` in a Secret named `tockmox-sso-tockmox-ui` in the
-   Authentik namespace. A fresh `tools/mint-secrets.sh --with-tockmox-ui` writes
+   Authentik namespace. A fresh `tools/mint-secrets.sh` run writes
    it (`secrets/sso-tockmox-ui-authentik.sealed.yaml`) with the same value as
    the UI's own. If you minted the UI's Secret before 0.9.0, the script refuses
    to mint one half of the pair; seal the Authentik half from the value you
@@ -749,7 +784,7 @@ the console trusts; use this where issuing that certificate is not an option.
 service's log, which Loki keeps:
 
 ```text
-{"action":"silence","detail":"until 2026-10-31T21:42:00.000Z","event":"tockmox.action","key":"…","ref":["…"],"result":"done","sub":"…","target":{…},"who":"Jeff"}
+{"action":"silence","detail":"until 2026-10-31T21:42:00.000Z","event":"tockmox.action","key":"…","ref":["…"],"result":"done","sub":"…","target":{…},"who":"admin"}
 ```
 
 Find them in Grafana's Explore with
@@ -856,9 +891,9 @@ single-node install answers, cut down:
  "sources": {"apps": {"name": "Argo CD applications", "state": "ok", "reason": "4 synced and healthy",
                       "fetchedAt": "2026-10-08T21:14:03Z", "lastOkAt": "2026-10-08T21:14:03Z"}, ...},
  "applications": [{"name": "tockmox-ai", "tockmoxLayer": true, "repo": "https://github.com/tockmox/tockmox",
-                   "revision": "v0.8.0", "sync": "Synced", "health": "Healthy",
+                   "revision": "v0.9.0", "sync": "Synced", "health": "Healthy",
                    "reconciledAt": "2026-10-08T21:13:41Z", "state": "ok", "reason": ""}, ...],
- "version": {"state": "single", "version": "v0.8.0"},
+ "version": {"state": "single", "version": "v0.9.0"},
  "nodes": [{"name": "node-1", "ready": "Ready", "version": "v1.36.5+k3s1"}],
  "alerts": [{"name": "Watchdog", "severity": "none", "namespace": "", "summary": "", "startsAt": "..."}],
  "inferenceNodes": null}

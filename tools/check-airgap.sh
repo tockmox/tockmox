@@ -64,7 +64,7 @@ LAYERS=(crds platform policy identity observability exporters ai devops selfchec
 # ONE ENTRY IS NOT AN UPSTREAM IMAGE. registry.example/tockmox/tockmox-ui is
 # the CI stand-in (ci/values-all-on.yaml) for the Tockmox UI's image, which
 # the site builds and names IN FULL in tockmoxUi.image, already in its own
-# registry (tockmox-ui.md, "Build the image"). Redirecting a reference the site
+# registry (tockmox-ui.md, "Run your own build instead"). Redirecting a reference the site
 # wrote would be wrong, so the chart does not; the gate first saw the UI when
 # the all-on overlay turned it on.
 #

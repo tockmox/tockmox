@@ -589,6 +589,41 @@ diff ~/"tockmox-pvc-before-$CURRENT_REVISION.txt" \
 **If a StatefulSet pod is stuck on the old revision**, that is a known shape with
 a known fix: [when a broken pod blocks its own fix](#when-a-broken-pod-blocks-its-own-fix).
 
+### The Tockmox UI turns on, on upgrade to 0.9.0
+
+**Read this before you move the revision.** The AI layer's chart turns the
+Tockmox UI on by default from 0.9.0, on the image the project publishes
+(`ghcr.io/tockmox/tockmox-ui:0.9.0`). What that does to your site depends on
+what your `site/values/ai.yaml` says today:
+
+| Your `tockmoxUi.enabled` | After the upgrade |
+|---|---|
+| `false` | Unchanged: the UI stays off. |
+| `true`, with `image` set | Unchanged: your image, as written. Move its tag to 0.9.0 as before, or delete `image` to run the published one. |
+| not set (the 0.8 default) | **The UI turns on.** |
+
+If it is not set, choose one before you move the revision:
+
+- **Keep it off.** Add `tockmoxUi: {enabled: false}` to `site/values/ai.yaml`
+  (merge it into a `tockmoxUi:` block if you have one) and commit it with the
+  revision change. Nothing else to do.
+- **Take it.** The pod needs its two Secrets in the AI namespace, or it waits
+  in `ContainerCreating` (no other workload is affected). Mint them from your
+  site repository with
+  `tools/mint-secrets.sh --context "$KUBE_CONTEXT" --only tockmoxui`, commit
+  the sealed files with the revision change, then set up its sign-in:
+  [the Tockmox UI § Turn it off, or set it up by hand](../administration/tockmox-ui.md#turn-it-off-or-set-it-up-by-hand)
+  and [§ Register the UI with Authentik](../administration/tockmox-ui.md#register-the-ui-with-authentik),
+  in that page's order. Until the sign-in is set, the UI starts but nobody
+  can sign in to it.
+
+**On a disconnected site,** mirror `ghcr.io/tockmox/tockmox-ui:0.9.0` first,
+the same way as the other images ([airgap](airgap.md)): with
+`global.imageRegistry` set the chart pulls it through your mirror.
+
+**Success condition:** `kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get deploy tockmox-ui`
+prints nothing (kept off) or shows `1/1` ready (taken).
+
 ### Move Authentik's database to CloudNativePG
 
 **NOT YET PROVEN.** This procedure is written from the chart, from

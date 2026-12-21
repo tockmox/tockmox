@@ -921,9 +921,13 @@ EOF
 # The built-in site forge's sign-in (site.forge: built-in). Members of the
 # admin group become the forge's approvers when they sign in. Its client
 # secret (tockmox-sso-forge) is written by tockmox-install.sh bootstrap-forge.
+# The Tockmox UI's sign-in (on by default). Its client secret
+# (tockmox-sso-tockmox-ui) is minted by bootstrap-secrets.
 sso:
   apps:
     forge:
+      enabled: true
+    tockmoxUi:
       enabled: true
 # Feature switches. To enable something, replace the empty map on the last line
 # of this block with your entries, indented under the key.
@@ -944,6 +948,29 @@ sso:
 #     capability tier and quietly undoes any component you turned off (until
 #     0.8.0 that switched on the model gateway, which then shipped off, with
 #     no NetworkPolicy over its database). Measured 2026-09-11.
+#
+# Both are checked by: ./install/tockmox-install.sh --lint <site path>
+apps: {}
+EOF
+    elif [[ "$l" == "identity" ]]; then
+      wr "$SITE_PATH/site/values/${l}.yaml" <<EOF
+# Overrides for tockmox-${l}. Globals are inherited from global.yaml.
+# Anything you set here wins.
+# The Tockmox UI's sign-in (on by default). Its client secret
+# (tockmox-sso-tockmox-ui) is minted by bootstrap-secrets; turn this off with
+# the UI (tockmoxUi.enabled: false in ai.yaml) if you minted without it.
+sso:
+  apps:
+    tockmoxUi:
+      enabled: true
+# Feature switches. To enable something, replace the empty map on the last line
+# of this block with your entries, indented under the key.
+#
+# Two ways to get this wrong, and neither reports an error:
+#   - appending a SECOND "apps:" block lower down. YAML keeps only the LAST
+#     occurrence of a top-level key and silently discards this one.
+#   - leaving "apps:" with nothing under it. That is null, which DELETES this
+#     layer's switch map rather than leaving it at defaults.
 #
 # Both are checked by: ./install/tockmox-install.sh --lint <site path>
 apps: {}
@@ -1027,6 +1054,24 @@ apps: {}
 EOF
     fi
   done
+  # The Tockmox UI is on by default (the AI layer's chart). Its sign-in is
+  # derived here, like Argo Workflows' above, because the identity layer
+  # registers it at auth.<internalDomain> and the AI layer cannot see that.
+  if [[ " ${LAYERS_ON[*]} " == *" ai "* && " ${LAYERS_ON[*]} " == *" identity "* ]]; then
+    SCHEME="http"; [[ -n "${G_ISSUER// }" ]] && SCHEME="https"
+    cat >> "$SITE_PATH/site/values/ai.yaml" <<EOF
+
+# The Tockmox UI (the console) is on by default. To turn it off, add
+# "enabled: false" under tockmoxUi here and turn off sso.apps.tockmoxUi in
+# identity.yaml. Its sign-in, derived from your internalDomain:
+tockmoxUi:
+  config:
+    oidc:
+      issuer: ${SCHEME}://auth.${G_INT}/application/o/tockmox-ui
+      clientId: tockmox-ui
+      redirectUrl: ${SCHEME}://tockmox.${G_INT}/auth/callback
+EOF
+  fi
   # The built-in forge's alerts live in the observability layer: the
   # off-site copy falling behind, and no off-site copy at all.
   if [[ "$SITE_FORGE" == built-in && " ${LAYERS_ON[*]} " == *" observability "* ]]; then

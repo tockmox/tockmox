@@ -62,7 +62,7 @@ set -euo pipefail
 # walkthrough, 2026-08-25.
 OUT=secrets
 ONLY=""
-CERT=""; CONTEXT=""; DRY=false; WITH_LITELLM=true; WITH_APPRISE=false; WITH_UI=false; WITH_EVAL=false; WITH_CA=false; YES=false
+CERT=""; CONTEXT=""; DRY=false; WITH_LITELLM=true; WITH_APPRISE=false; WITH_UI=true; WITH_EVAL=false; WITH_CA=false; YES=false
 # kubeseal's OWN default is a Service named `sealed-secrets-controller`, and it
 # is wrong for every install this repository documents: fresh-install.md #7
 # names the Helm release `sealed-secrets`, and the chart names the Service after
@@ -238,8 +238,13 @@ usage: tools/mint-secrets.sh [options]
   --without-litellm  do not mint them: for a site that set
                      apps.litellm.enabled: false, or already owns both files
   --with-apprise     also mint an empty Apprise config to edit
-  --with-tockmox-ui  also mint the Tockmox UI's session key and OIDC client
-                     secret (tockmox-ui-session, tockmox-sso-tockmox-ui)
+  --with-tockmox-ui  mint the Tockmox UI's session key and OIDC client secret
+                     (tockmox-ui-session, tockmox-sso-tockmox-ui): the default
+                     since 0.9.0, when the UI is on by default. Kept as a flag
+                     so older runbooks still work.
+  --without-tockmox-ui
+                     do not mint them: for a site that set tockmoxUi.enabled:
+                     false, or already owns all three files
   --with-eval-gateway
                      also mint the eval gateway's master key (tockmox-litellm-eval)
   --with-console-actions
@@ -284,6 +289,7 @@ while [ $# -gt 0 ]; do
     --without-litellm) WITH_LITELLM=false; shift ;;
     --with-apprise) WITH_APPRISE=true; shift ;;
     --with-tockmox-ui) WITH_UI=true; shift ;;
+    --without-tockmox-ui) WITH_UI=false; shift ;;
     --with-eval-gateway) WITH_EVAL=true; shift ;;
     --with-console-actions) WITH_CA=true; shift ;;
     --out) OUT="$2"; shift 2 ;;
@@ -928,7 +934,7 @@ else
   have tockmox-ui-session.sealed.yaml tockmox-ui-session && _u1=true
   have sso-tockmox-ui.sealed.yaml tockmox-sso-tockmox-ui && _u2=true
   if [ -z "$ONLY" ] && { ! $_u1 || ! $_u2; }; then
-    NOTMADE="${NOTMADE}tockmox-ui-session and tockmox-sso-tockmox-ui ... not requested. Needed only with tockmoxUi.enabled; re-run with --with-tockmox-ui.\n"
+    NOTMADE="${NOTMADE}tockmox-ui-session and tockmox-sso-tockmox-ui ... not requested. Needed while tockmoxUi.enabled (the default); re-run without --without-tockmox-ui.\n"
   fi
 fi
 
