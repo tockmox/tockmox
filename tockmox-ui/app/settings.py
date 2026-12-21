@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Platform > Settings: the settings catalog, and the rows the page draws from it.
+
+The catalog (settings_catalog.yaml, beside this file) is every key the console may change. It is a file in the image,
+so only a release widens it; an agent cannot. A Save of a key outside it, or of a value in its `never`, is refused
+before anything is written (saveable), in the actions service as well as on the page.
+
+Where a value comes from is the actions service's to read (it holds the change bot's token; this UI holds no forge
+credential): the file every layer reads on the site's main, a layer's own file that also sets the key (Managed in
+git: that layer reads its own file last, so the console does not save it), the open changes that touch the key, and
+the last change applied to it. On a site whose forge is not the built-in one the change kinds are off, and the page is
+drawn read-only from what the AI layer resolved (config capabilities)."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from . import actions as act
+
+CATALOG_FILE = Path(__file__).with_name("settings_catalog.yaml")
+REQUIRED = ("key", "file", "layers", "page", "section", "label", "says", "effect", "risk", "since")
+OPTIONAL = ("never", "needs")
+KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*){1,7}")
+RISKS = ("low", "medium")
+PAGES = {"capabilities": "/capabilities"}       # where a key is shown in place
+RELEASE = re.compile(r"\d+\.\d+\.\d+")
+
+
+@dataclass(frozen=True)
+class Entry:
+    key: str
+    file: str
+    layers: tuple
+    page: str
+    section: str
+    label: str
+    says: str
+    effect: str
+    risk: str
+    since: str
+    never: tuple = ()
+    needs: tuple = ()
+
+    @property
+    def path(self) -> list[str]:
+        return self.key.split(".")
+
+    @property
+    def capability(self) -> str:
+        """The capability a capabilities.<name>.enabled key switches, or ""."""
+        p = self.path
+        return p[1] if len(p) == 3 and p[0] == "capabilities" and p[2] == "enabled" else ""
+
+
+def load(path=CATALOG_FILE) -> tuple[Entry, ...]:
+    """The catalog, validated: a malformed file stops the process with the reason, like every config block."""
+    raw = yaml.safe_load(Path(path).read_text())
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{path}: the settings catalog is a list of entries")
+    out, seen = [], set()
+    for i, e in enumerate(raw):
+        where = f"{path}: entry {i + 1}"
+        if not isinstance(e, dict):
+            raise ValueError(f"{where} is not a mapping")
+        missing = [k for k in REQUIRED if k not in e]
+        if missing:
+            raise ValueError(f"{where} is missing {', '.join(missing)}")
+        unknown = sorted(set(e) - set(REQUIRED) - set(OPTIONAL))
+        if unknown:
+            raise ValueError(f"{where} has unknown field(s) {', '.join(unknown)}")
+        key = e["key"]
+        if not isinstance(key, str) or not KEY.fullmatch(key):
+            raise ValueError(f"{where}: key {key!r} is not a dotted path of plain names")
+        if key in seen:
+            raise ValueError(f"{where}: {key} is in the catalog twice")
+        seen.add(key)
+        if e["file"] not in act.VALUES_FILES:
+            raise ValueError(f"{where}: file {e['file']!r} is not one of {sorted(act.VALUES_FILES)}")
+        if e["risk"] not in RISKS:
+            raise ValueError(f"{where}: risk {e['risk']!r} is not one of {RISKS}")
+        if e["page"] not in PAGES:
+            raise ValueError(f"{where}: page {e['page']!r} is not one of {sorted(PAGES)}")
+        if not RELEASE.fullmatch(str(e["since"])):
+            raise ValueError(f"{where}: since {e['since']!r} is not a release")
+        for f in ("section", "label", "says", "effect"):
+            if not isinstance(e[f], str) or not e[f].strip() or len(e[f]) > 300 or "\n" in e[f].strip():
+                raise ValueError(f"{where}: {f} is one line of at most 300 characters")
+        layers, never, needs = e["layers"], e.get("never") or [], e.get("needs") or []
+        if not isinstance(layers, list) or not layers or not all(isinstance(x, str) for x in layers):
+            raise ValueError(f"{where}: layers is a list of layer names, or [all]")
+        if not isinstance(never, list) or not isinstance(needs, list) or not all(isinstance(x, str) for x in needs):
+            raise ValueError(f"{where}: never is a list of values and needs a list of keys")
+        out.append(Entry(key=key, file=e["file"], layers=tuple(layers), page=e["page"], section=e["section"],
+                         label=e["label"], says=e["says"], effect=e["effect"], risk=e["risk"], since=str(e["since"]),
+                         never=tuple(never), needs=tuple(needs)))
+    return tuple(out)
+
+
+CATALOG = load()
+
+
+def entry(key: str) -> Entry | None:
+    return next((e for e in CATALOG if e.key == key), None)
+
+
+def saveable(key: str, value) -> Entry:
+    """The catalog entry, or Refused: a key outside the catalog, a value in its never, or (in this release) anything
+    but true or false. Checks 2 and 3 of the spec, before anything is written."""
+    e = entry(key)
+    if e is None:
+        raise act.Refused(f"{key} is not one the console changes; change it in the site repository")
+    if not isinstance(value, bool):
+        raise act.Refused(f"{key} is set to true or false from the console")
+    if value in e.never:
+        raise act.Refused(f"{key} is never set to {str(value).lower()} from the console")
+    return e
+
+
+def rows(state: dict | None, configured: dict, can_save: bool) -> list[dict]:
+    """One section per catalog section, in catalog order: [{"name", "rows": [...]}]. state: the service's
+    /v1/changes/settings rows (None on a site where the change kinds are off, or when it did not answer): each row's
+    value and where it was set. configured: what the AI layer resolved for the capabilities, used when state is None.
+    A row has a switch only when Save is possible here, the key is not managed in a layer's own file, no open change
+    touches it, and the switch's value is not in its never."""
+    out: dict[str, list] = {}
+    for e in CATALOG:
+        s = (state or {}).get(e.key) if state is not None else None
+        if s is not None:
+            value, where, file = s.get("value"), s.get("where", "default"), s.get("file", "")
+            managed, proposals, saved = list(s.get("managed") or []), list(s.get("proposals") or []), s.get("saved")
+        else:
+            value = configured.get(e.capability) if e.capability else None
+            where, file, managed, proposals, saved = "resolved", "", [], [], None
+        nxt = (not value) if isinstance(value, bool) else True
+        switch = (can_save and where != "managed" and not proposals and nxt not in e.never and bool(e.capability))
+        out.setdefault(e.section, []).append({
+            "key": e.key, "label": e.label, "says": e.says, "effect": e.effect, "page": PAGES[e.page],
+            "capability": e.capability, "value": value, "where": where, "file": file, "managed": managed,
+            "proposals": proposals, "saved": saved, "next": nxt, "switch": switch})
+    return [{"name": k, "rows": v} for k, v in out.items()]

@@ -243,10 +243,10 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             if job not in pl["unowned"]():
                 raise act.Refused(f"{job} is not listed as scheduled work with no owner now; see Platform > Overview")
             return {"job": job, "role": role}, "/platform", ""
-        if kind == "set-capability":
+        if kind == "set-capability":                        # from Platform > Capabilities or Platform > Settings
             en = str(q.get("enabled", ""))
             return {"capability": str(q.get("capability", "")), "enabled": en == "true" if en in ("true", "false") else en}, \
-                "/capabilities", ""
+                _back(q.get("back", ""), "/capabilities"), ""
         if kind in act.IDENTITY_KINDS:
             uid = str(q.get("user", ""))
             return {"user": int(uid) if uid.isdigit() else 0, "username": str(q.get("username", ""))}, "/platform/identity", ""
@@ -627,6 +627,27 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         return render(request, "platform_changes.html", u, paused=paused, err=err, opened=opened,
                       applied=j.get("applied") or [], repo=j.get("repo", ""), base=j.get("base", ""),
                       person_ok=bool(isinstance(j.get("sign_in"), dict) and j["sign_in"].get("client_id") and forge_redirect))
+
+    @app.get("/platform/settings")
+    def platform_settings(request: Request):
+        """The settings catalog: every key the console may change, its value and where it was set. Save from here is
+        the same action as on Platform > Capabilities. Read-only where the change kinds are off (another forge)."""
+        from . import settings as stmod
+        u, deny = admin(request)
+        if deny:
+            return deny
+        can_save = bool(cfg.any and cfg.on("set-capability"))
+        state, err, paused, mode = None, "", False, "save"
+        if can_save:
+            code, j = service_get("/v1/changes/settings")
+            if code == 200 and isinstance(j.get("rows"), dict):
+                state, mode = j["rows"], str(j.get("save") or "save")
+            else:
+                paused = bool(j.get("paused"))
+                err = "" if paused else str(j.get("error") or f"the actions service answered {code}")
+        sections = stmod.rows(state, dict(s.capabilities), can_save and state is not None)
+        return render(request, "platform_settings.html", u, sections=sections, can_save=can_save, err=err,
+                      paused=paused, propose=mode == "propose", read=state is not None)
 
     @app.get("/platform/history")
     def history(request: Request):
