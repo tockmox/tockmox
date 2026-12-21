@@ -252,6 +252,18 @@
       depNameTemplate: "alpine/k8s",
       datasourceTemplate: "docker",
     },
+    // THE ntfy PIN IN THE SECRET MINT. tools/mint-secrets.sh runs the same ntfy image as the chart
+    // (an air-gapped mirror holds only the images.txt set), but no other manager reads a shell
+    // variable, so a chart bump left it behind and tools/check-script-images.sh went red. The rule
+    // after the tool-pins group puts it in the same PR as the chart's image.
+    {
+      customType: "regex",
+      description: "ntfy image pin in tools/mint-secrets.sh (kept equal to the chart's)",
+      managerFilePatterns: ["/^tools/mint-secrets\\.sh$/"],
+      matchStrings: ["\\nNTFY_IMAGE=\"binwiederhier/ntfy:(?<currentValue>[^\"@\\s]+)\""],
+      depNameTemplate: "binwiederhier/ntfy",
+      datasourceTemplate: "docker",
+    },
     {
       customType: "regex",
       description: "busybox wait-for-ca init container (registry threaded through tpl)",
@@ -388,6 +400,16 @@
       matchUpdateTypes: ["minor", "patch"],
       groupName: "tool and action pins",
       groupSlug: "tool-pins",
+      dependencyDashboardApproval: false,
+    },
+    {
+      // ntfy: the chart's image key and the secret mint's script pin are one package, so they
+      // land in one PR. AFTER the tool-pins rules, which would otherwise take the script pin
+      // (a custom.regex dep) away from the container-images group the chart key is in.
+      matchPackageNames: ["binwiederhier/ntfy", "docker.io/binwiederhier/ntfy"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "container images",
+      groupSlug: "container-images",
       dependencyDashboardApproval: false,
     },
     // THE RISKY MINORS, EACH ALONE: a PR of its own each, so a red one blocks
