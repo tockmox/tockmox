@@ -329,9 +329,11 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
                     raise act.Refused(str(preview.get("error") or "the change could not be previewed"))
         except act.Refused as e:
             return nope(request, u, f"This action cannot be offered: {e.reason}.", 409)
-        d = act.describe(it, fmt_time=site_time, choosing=True)
+        # set-capability: the service says whether this site's Save is the approval or a Propose that waits
+        propose = kind == "set-capability" and (preview or {}).get("save") == "propose"
+        d = act.describe(it, fmt_time=site_time, choosing=True, propose=propose)
         return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
-                      preview=preview,
+                      preview=preview, propose=propose,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,
                       choices=SILENCE_CHOICES, recovery_choices=RECOVERY_CHOICES, target=target)
 
@@ -489,6 +491,8 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             return done("action_result.html", 502, ok=False, d=d,
                         reason=f"the actions service did not answer ({type(e).__name__}); nothing is known to have been done")
         ok = out.get("result") == "done"
+        if out.get("mode") == "propose":
+            d = act.describe(it, fmt_time=site_time, propose=True)
         if ok and it.get("kind") == "move-forge" and act.MOVE_JOB.fullmatch(str(out.get("job", ""))):
             r = RedirectResponse(f"/platform/move-forge/{out['job']}", status_code=303)
             r.delete_cookie(cookie, path="/", secure=s.secure_cookies, httponly=True)

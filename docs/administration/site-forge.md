@@ -357,6 +357,37 @@ The approval round trip through the forge's sign-in is tested against a stand-in
 forge that models what was measured on Forgejo 15.0.11; it has not yet been run
 end to end on a lab site.
 
+### Changing a setting from the console
+
+**On a site whose forge is built in, choosing a setting and clicking Save is the
+approval.** Platform › Capabilities shows each capability's switch; **Turn on**
+or **Turn off** opens the Save panel. Save checks the value, opens the change in
+the site repository as the change bot, approves it as you and merges it, and
+Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
+pull request.
+
+- **Only a person can Save.** You must be in the admin group and have signed in
+  within the last five minutes; the console asks you to sign in again if not.
+  A token, a bot or an agent can only propose a change, which waits on
+  Platform › Changes for an approver.
+- **Checked before anything is written.** A setting the console does not offer,
+  a value it refuses (single sign-on off), a setting a layer's own values file
+  also sets, or a file that changed since it was applied is refused, and nothing
+  is changed.
+- **Recorded in git.** Each Save is a merge commit naming you (`Requested-by:`,
+  `Approved-by:`, and `Approved-via: console save`, which tells a Save apart from
+  an approval on Platform › Changes and from a sole approver's self-approval), in
+  the history and in every off-site copy, and a line in Platform › Activity.
+- **Undo.** Save the old value, or revert the change in Platform › Changes.
+- **Settings changed by hand** in the site repository show their new value after
+  the next sync.
+- **Two people for every change.** Set
+  `tockmoxUi.actions.changes.selfApproval: never` in the AI layer's values. Save
+  then reads **Propose** before you click, and the change waits for another
+  approver; nothing is opened only to be refused.
+- **On your own forge**, the change kinds are off, so the console changes no
+  setting; make the change in your repository.
+
 ## Where its settings live
 
 **The installer owns the forge's settings: the branch rule, the teams and the

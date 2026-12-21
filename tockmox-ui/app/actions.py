@@ -59,7 +59,7 @@ KINDS = {
     "revert-change": ("changes", "medium", True, "Opened a revert of"),
     "open-change": ("changes", "low", False, "Opened a change"),
     "add-admin": ("changes", "medium", True, "Opened a change adding an administrator"),
-    "set-capability": ("changes", "low", False, "Applied a change setting"),
+    "set-capability": ("changes", "low", True, "Applied a change setting"),
     "bump-release": ("changes", "medium", True, "Opened a change upgrading Tockmox"),
     "set-feature": ("changes", "low", False, "Opened a change setting"),
     "assign-job": ("changes", "low", False, "Opened a change giving"),
@@ -72,7 +72,8 @@ CHANGE_KINDS = ("approve-change", "decline-change", "revert-change")
 # identity provider's, and the service exchanges the code for that person's token. Revert opens a change as the bot,
 # and that change waits for an approval like any other. set-capability is Save: it opens the change as the bot, then
 # approves and merges it as the person, so the person's Save is the approval (a service or bearer token has no forge
-# sign-in and can still only propose).
+# sign-in and can still only propose). Save is step-up: the approval needs a sign-in from the last few minutes, as
+# Approve and apply does. On a site with changes.selfApproval: never, Save is Propose: the change opens and waits.
 FORGE_PERSON_KINDS = ("approve-change", "decline-change", "set-capability")
 # The kinds that OPEN a change as the change bot from a page that renders one; it waits for an approval like any other.
 # open-change carries a draft the page staged with the service (its digest); add-admin is computed by the service from
@@ -486,7 +487,14 @@ def human_span(minutes: float) -> str:
     return ", ".join(parts) or "0 minutes"
 
 
-def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime(ts)), choosing: bool = False) -> dict:
+def proposes(cfg: Config) -> bool:
+    """A site that wants two people for every change (changes.selfApproval: never): Save reads Propose there, and the
+    change opens and waits for another approver. Known before the click, so nothing is opened only to be refused."""
+    return cfg.changes_self_approval == "never"
+
+
+def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime(ts)), choosing: bool = False,
+             propose: bool = False) -> dict:
     """Target, effect and undo in words, for the confirm panel and the Activity row. choosing: the confirm panel, where
     the admin still picks how long (a silence, a recovery link), so the words name no length (the lab run, 2026-11-01:
     "good for 24 hours" over radio buttons offering 1 hour and 3 days)."""
@@ -592,12 +600,20 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         c = next((x for x in CATALOG if x.key == cap), None)
         name, comps = (c.name, c.components) if c else (cap, "its components")
         word = "on" if en else "off"
+        key = f"capabilities.{cap}.enabled"
+        if propose:
+            return {"title": f"Propose turning {name} {word}?", "summary": f"Opened a change turning {name} {word}",
+                    "target": f"{key}: {str(en).lower()} in the site values every layer reads",
+                    "effect": f"This site wants two people for every change, so Propose opens a change setting only "
+                              f"{key} to {str(en).lower()} in site/values/global.yaml, as the change bot, and it waits "
+                              "on Platform > Changes for another approver. Nothing is applied until they approve it.",
+                    "undo": "Decline it on Platform > Changes."}
         return {"title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
-                "target": f"capabilities.{cap}.enabled: {str(en).lower()} in the site values every layer reads",
-                "effect": f"Save opens a change setting only capabilities.{cap}.enabled to {str(en).lower()} in "
-                          f"site/values/global.yaml, as the change bot, then approves it as you and merges it, with an "
-                          f"Approved-by line naming you in the history. Argo CD {'adds' if en else 'removes'} what "
-                          f"{name} owns within minutes, across every layer: {comps}.",
+                "target": f"{key}: {str(en).lower()} in the site values every layer reads",
+                "effect": f"Save opens a change setting only {key} to {str(en).lower()} in "
+                          f"site/values/global.yaml, as the change bot, then approves it as you and merges it, with "
+                          f"Approved-by and Approved-via: console save lines naming you in the history. Argo CD "
+                          f"{'adds' if en else 'removes'} what {name} owns within minutes, across every layer: {comps}.",
                 "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Capabilities, or revert the change "
                         "from Platform > Changes."}
     if k == "set-feature":
