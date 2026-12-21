@@ -244,7 +244,7 @@ costs you, with the reasoning in the documentation rather than here.
   (on with the change kinds; `enabled: false` turns it off).
   [Site forge](docs/administration/site-forge.md#move-to-my-own-forge).
 
-- **Opening a capability switch and a release upgrade as changes from the
+- **Switching a capability and opening a release upgrade from the
   console.** With `changes` on, **Platform › Capabilities** offers **Turn on**
   and **Turn off** for each capability: one change setting only
   `capabilities.<name>.enabled` in `site/values/global.yaml`, refused (naming
@@ -257,9 +257,15 @@ costs you, with the reasoning in the documentation rather than here.
   alone, refused when a layer is on a third release. Its description carries
   the preflight and lists what only a person can check (the release notes, the
   built-in forge upgraded first, and the guide's backup steps for the kind of
-  bump). Both open as the change bot and wait on Platform › Changes for an
-  approval; both need a fresh sign-in
-  (docs/administration/site-forge.md, "Opening a change from a page";
+  bump). Both open as the change bot and need a fresh sign-in. For a
+  capability, **Save** is the approval: the console approves and merges the
+  change as the person who saved it (the forge's branch rule still decides who
+  may), and the merge commit ends in `Approved-via: console save`. With
+  `tockmoxUi.actions.changes.selfApproval: never` the button reads **Propose**
+  and the change waits on Platform › Changes for another approver. The upgrade
+  waits there for an approval
+  (docs/administration/site-forge.md, "Changing a setting from the console" and
+  "Opening a change from a page";
   docs/deployment/upgrade.md, step 5).
 
 - **Platform Management's switch and "Give to a role" from the console.** With

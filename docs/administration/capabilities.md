@@ -85,12 +85,17 @@ off.
 **Save** is the approval. The confirm panel shows the exact edit; Save opens the
 change as the change bot, approves it as you (signed in to the site forge as
 yourself) and merges it, so the merge commit carries an `Approved-by` line naming
-you, and the row shows it applied once Argo CD has synced. The console holds no
-forge admin token, so you must be in the approvers team, and `selfApproval:
-never` still refuses a Save by the person who asked. An agent or a service token
-has no forge sign-in of its own and can only propose a change, never approve one.
-If the merge is refused, the change Save opened is closed rather than left
-waiting. By hand:
+you and an `Approved-via: console save` line, and the row shows it applied once
+Argo CD has synced. Save needs a sign-in from the last five minutes; if yours is
+older, the console asks for it again. The console holds no forge admin token, so
+you must be in the approvers team. An agent or a service token has no forge
+sign-in of its own and can only propose a change, never approve one. If the merge
+is refused, the change Save opened is closed rather than left waiting. On a site
+with `tockmoxUi.actions.changes.selfApproval: never`, the button reads
+**Propose** instead: the change opens and waits on Platform › Changes for
+another approver. See
+[Changing a setting from the console](site-forge.md#changing-a-setting-from-the-console).
+By hand:
 
 ```yaml
 # site/values/global.yaml
