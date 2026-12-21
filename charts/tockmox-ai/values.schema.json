@@ -1706,18 +1706,23 @@
       }
     },
     "tockmoxUi": {
-      "x-tockmox-stability": "experimental",
-      "x-tockmox-stability-ruled": "2026-11-22",
+      "x-tockmox-stability": "provisional",
+      "x-tockmox-stability-ruled": "2026-12-12",
       "x-tockmox-stability-rerule": "0.10.0",
       "type": "object",
       "additionalProperties": false,
-      "description": "The Tockmox UI (experimental): opt-in Deployment with its own NetworkPolicy; site-built image. Held below stable at 0.9.0, re-ruled at 0.10.0, with everything beneath it: config.features.platform.* (including ledgerUrl), platformCatalog and specialistPlacement. See docs/administration/tockmox-ui.md.",
+      "description": "The Tockmox UI: on by default since 0.9.0, with its own NetworkPolicy, on the published image for this chart's version unless image names your own build. No longer experimental; provisional, so its keys may still move, named in the release notes. Experimental beneath it, each with its own default and ruled again at 0.10.0: config.features.platform.* (including ledgerUrl), platformCatalog, specialistPlacement and actions. See docs/administration/tockmox-ui.md.",
       "properties": {
         "enabled": {
           "type": "boolean"
         },
         "image": {
-          "type": "string"
+          "type": "string",
+          "description": "Your own build of the UI, used exactly as written. Empty: imageRepository at this chart's version, mirrored through global.imageRegistry."
+        },
+        "imageRepository": {
+          "type": "string",
+          "description": "The published UI image's repository, tagged with this chart's version when image is empty. Empty with image empty: no image, and turning the UI on fails the render."
         },
         "config": {
           "type": "object",
@@ -1847,6 +1852,9 @@
           }
         },
         "platformCatalog": {
+          "x-tockmox-stability": "experimental",
+          "x-tockmox-stability-ruled": "2026-11-22",
+          "x-tockmox-stability-rerule": "0.10.0",
           "type": "object",
           "additionalProperties": false,
           "description": "Platform Management's catalog from a ConfigMap (key catalog.yaml) instead of the product default; used only when config.features.platform.enabled. See docs/administration/platform-management.md.",
@@ -1857,8 +1865,11 @@
           }
         },
         "specialistPlacement": {
+          "x-tockmox-stability": "experimental",
+          "x-tockmox-stability-ruled": "2026-11-22",
+          "x-tockmox-stability-rerule": "0.10.0",
           "type": "array",
-          "description": "Experimental, as everything under tockmoxUi. The site's values list of its specialists, one line each: id, cell, tier (t0 write path, t1 on call, t2 scheduled or idle), recovery time (a duration such as 5m) and an optional pool. Rendered as written into the UI config at features.platform.specialistPlacement for the specialist pages and filters; used only when config.features.platform.enabled. See docs/administration/platform-management.md.",
+          "description": "Experimental, as Platform Management is. The site's values list of its specialists, one line each: id, cell, tier (t0 write path, t1 on call, t2 scheduled or idle), recovery time (a duration such as 5m) and an optional pool. Rendered as written into the UI config at features.platform.specialistPlacement for the specialist pages and filters; used only when config.features.platform.enabled. See docs/administration/platform-management.md.",
           "items": {
             "type": "object",
             "additionalProperties": false,

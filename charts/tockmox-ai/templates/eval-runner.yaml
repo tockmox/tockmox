@@ -149,9 +149,9 @@ spec:
 {{- $r := $lc.runner | default dict -}}
 {{- if $r.enabled -}}
 {{- $ui := .Values.tockmoxUi | default dict -}}
-{{- $image := $r.image | default (ternary ($ui.image | default "") "" (default false $ui.enabled)) -}}
+{{- $image := $r.image | default (ternary (include "tockmox-ai.uiImage" .) "" (default false $ui.enabled)) -}}
 {{- if not $image -}}
-{{- fail "modelLifecycle.runner.enabled is true but modelLifecycle.runner.image is empty and tockmoxUi has no image to fall back to (tockmoxUi.enabled with tockmoxUi.image): the runner runs in the Tockmox UI image, which ships as source. Build it from the same commit as this chart, push it to your registry, and name it in tockmoxUi.image or modelLifecycle.runner.image." -}}
+{{- fail "modelLifecycle.runner.enabled is true but modelLifecycle.runner.image is empty and tockmoxUi has no image to fall back to (tockmoxUi.enabled with tockmoxUi.image): the runner runs in the Tockmox UI image. Turn the UI on (the published image for this chart's version is used by default), or name one in tockmoxUi.image or modelLifecycle.runner.image." -}}
 {{- end -}}
 {{- $eg := $lc.evalGateway | default dict -}}
 {{- if not $eg.enabled -}}

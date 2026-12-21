@@ -31,7 +31,9 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 fail=0
 ok()  { printf '  ok   %s\n' "$1"; }
 bad() { printf '  FAIL %s\n' "$1"; fail=1; }
-ai()  { helm template t charts/tockmox-ai -f ci/values.yaml "$@" > "$tmp/ai.yaml" 2> "$tmp/err"; }
+# The Tockmox UI (on by default) brings a metrics Service and a ServiceMonitor of its own; this file is about the
+# gateway's, so the UI is off in every AI render here.
+ai()  { helm template t charts/tockmox-ai -f ci/values.yaml --set tockmoxUi.enabled=false "$@" > "$tmp/ai.yaml" 2> "$tmp/err"; }
 pol() { helm template t charts/tockmox-policy -f ci/values.yaml "$@" > "$tmp/pol.yaml" 2> "$tmp/err"; }
 why() { grep -oE 'execution error.*|Error:.*' "$tmp/err" | head -c 240; }
 

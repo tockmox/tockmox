@@ -41,6 +41,7 @@ credentials (the remote, and the copy's read of the forge), and nothing else of 
 Off means absent: with no kind on, none of this renders, and the UI shows no buttons.
 */ -}}
 {{- $ui := .Values.tockmoxUi | default dict -}}
+{{- $uiImage := include "tockmox-ai.uiImage" . -}}
 {{- if and $ui.enabled (ne (include "tockmox.actionsOn" .) "") -}}
 {{- $act := include "tockmox.actions" . | fromYaml -}}
 {{- /* its own objects live beside the UI, in the release namespace; the allowlists name their own namespaces */ -}}
@@ -573,7 +574,7 @@ spec:
         # The same trust bundle as the UI (templates/tockmox-ui.yaml): the issuer is reached over HTTPS, and its
         # signing keys are what every intent is checked against.
         - name: tockmox-trust-bundle
-          image: {{ $ui.image | quote }}
+          image: {{ $uiImage | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - { name: TOCKMOX_EXPECT_CA, value: {{ ternary "true" "false" $expectCa | quote }} }
@@ -607,7 +608,7 @@ spec:
             - { name: tockmox-ca, mountPath: /tockmox-ca, readOnly: true }
       containers:
         - name: actions
-          image: {{ $ui.image | quote }}
+          image: {{ $uiImage | quote }}
           imagePullPolicy: IfNotPresent
           command: ["python", "-m", "app.actions_service"]
           env:

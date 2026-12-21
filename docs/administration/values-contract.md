@@ -62,7 +62,7 @@ jq '.properties | length' charts/*/values.schema.json | sort | uniq -c
 seven layers and `48` for two: `tockmox-identity` also carries `databaseBackup`
 and `tockmox-observability` also carries `argocd`. The union across all nine is
 **49**. It read `42`, `43` and `44` on 2026-09-29, and the AI plane's
-experimental `inferenceNodes`, `modelLifecycle` and `tockmoxUi` are the last
+`inferenceNodes`, `modelLifecycle` and `tockmoxUi` (experimental when added) are the last
 three added (every layer but `tockmox-ai` declares them as not its key). The count is deliberately not uniform, and a page that quotes a single
 number for it is wrong the moment a layer gains a key ... which is why the
 command is here and the number is dated.
