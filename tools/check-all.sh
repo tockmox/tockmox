@@ -607,6 +607,10 @@ run_gate "the overview board is what its generator writes" python3 tools/gen-das
 run_gate "the status board is what its generator writes from the UI's panels" python3 tools/gen-dashboard-status.py --check
 run_gate "the UI holds no write credential, and tockmox-actions is narrow, bounded by admission policy and reachable from the UI only" python3 tools/check-actions.py
 run_gate "the actions gate goes red on every planted grant, gap and leak" python3 tools/check-actions.py --selftest
+# The console's settings catalog (Platform > Settings, where Save is the approval) lists only stable or provisional
+# keys with a value the console can validate and no credential in the name.
+run_gate "the console's settings catalog lists only stable, plainly typed keys with no credential" python3 tools/check-settings-catalog.py
+run_gate "the settings catalog gate goes red on every planted key, then green" python3 tools/check-settings-catalog.py --selftest
 run_gate "the Platform Management page lists the catalog the UI ships" python3 tools/gen-platform-catalog-doc.py --check
 run_gate "every OIDC console gets a trust bundle" bash tools/check-trust-wiring.sh
 run_gate "a product bump of Open WebUI or LiteLLM reaches a site with no site edit" bash tools/check-site-follows-product.sh

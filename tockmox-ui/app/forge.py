@@ -195,6 +195,47 @@ class Forge:
             applied.sort(key=lambda x: x["merged_at"], reverse=True)
         return {"open": opened, "applied": applied[:10]}
 
+    def touching(self, path: str, keys: list[list[str]]) -> dict[str, list[dict]]:
+        """The open changes to the base branch that set any of `keys` in `path` to something other than main does:
+        {"a.b.c": [{"number", "title", "by", "branch", "value"}], ...}. A change whose diff does not name the file is
+        skipped without reading it; one whose head file is read sets the key to what it says there (absent: None).
+        Fail closed: a change whose diff or file cannot be read is refused, so a Save never merges over a proposal
+        the console could not see."""
+        out = {".".join(k): [] for k in keys}
+        with self._bot() as c:
+            bot = self.bot_login(c)
+            r = self._get(c, f"/repos/{self.repo}/pulls", state="open", limit=LIST_MAX)
+            if r.status_code >= 300:
+                raise self._refuse(r, "the list of changes")
+            main = self._doc(c, path, self.base)
+            for pr in r.json() or []:
+                if (pr.get("base") or {}).get("ref") != self.base:
+                    continue
+                n = int(pr.get("number", 0))
+                d = self._get(c, f"/repos/{self.repo}/pulls/{n}.diff")
+                if d.status_code >= 300:
+                    raise act.Refused(f"the diff of the open change #{n} could not be read, so whether it touches "
+                                      f"{path} cannot be told")
+                if f"a/{path}" not in d.text and f"b/{path}" not in d.text:
+                    continue
+                head = self._doc(c, path, str((pr.get("head") or {}).get("sha", "")))
+                for k in keys:
+                    v = ve.get_path(head, list(k))
+                    if v != ve.get_path(main, list(k)):
+                        out[".".join(k)].append({"number": n, "title": str(pr.get("title", ""))[:200],
+                                                 "by": origin_of(pr, bot),
+                                                 "branch": str((pr.get("head") or {}).get("ref", "")), "value": v})
+        return out
+
+    def _doc(self, c, path: str, ref: str) -> dict:
+        import yaml
+        text = self._text(c, path, ref)
+        try:
+            doc = yaml.safe_load(text) if text.strip() else {}
+        except yaml.YAMLError as e:
+            raise act.Refused(f"{path} is not valid YAML at {ref[:12]}") from e
+        return doc if isinstance(doc, dict) else {}
+
     def main_state(self) -> dict:
         """The base branch's head: its commit, when it was made, and its first line. Paused when the forge is down."""
         with self._bot() as c:

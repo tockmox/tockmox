@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# THE SETTINGS CATALOG: every key the console may change, and nothing else. Platform > Settings lists it, and a Save
+# of a key not in it is refused before anything is written. A key is here only if all of these hold
+# (docs/administration/site-forge.md, "Changing a setting from the console"):
+#   1. its top-level key is x-tockmox-stability stable or provisional in its layer's values.schema.json;
+#   2. its schema is a boolean, an enum, a bounded integer or a short bounded string;
+#   3. it holds no secret and names no Secret;
+#   4. no other console page owns it (the release pin, administrators and identity keep their own flow);
+#   5. changing it cannot lock out the person who would revert it.
+# tools/check-settings-catalog.py fails the build when an entry breaks 1, 2 or 3. The schema is not copied here: the
+# console validates against the layer's own schema at the release the site runs.
+#
+# Fields: key (the dotted path in the values file), file (a VALUES_FILES name: global is site/values/global.yaml),
+# layers (the layers that read it; all for every layer), page (where it is shown in place), section (its section on
+# Platform > Settings), label, says (one line under the label), effect (what a Save does), risk (low or medium),
+# never (values the console refuses; optional), needs (keys that must be on first; optional, not yet checked),
+# since (the release that added it).
+
+- key: capabilities.identity.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Single sign-on
+  says: One sign-in across every console (Authentik).
+  effect: Adds Authentik, its database and backup. The console signs in through it, so it is never turned off here.
+  risk: low
+  never: [false]
+  since: 0.9.0
+- key: capabilities.observability.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Metrics, logs and alerts
+  says: What the platform is doing right now.
+  effect: Adds or removes Prometheus, Alertmanager, Grafana, Loki and Alloy across every layer.
+  risk: low
+  since: 0.9.0
+- key: capabilities.notifications.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Alerts that reach a person
+  says: The phone path for alerts, and its heartbeat.
+  effect: Adds or removes ntfy (or Apprise) and the alert bridge.
+  risk: low
+  since: 0.9.0
+- key: capabilities.aiPlane.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Private AI
+  says: A chat console and the model gateway in front of it.
+  effect: Adds or removes Open WebUI and LiteLLM.
+  risk: low
+  since: 0.9.0
+- key: capabilities.dataProtection.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Backups and restores
+  says: Backups that go somewhere, and restores that are exercised.
+  effect: Adds or removes Garage, the CNPG backup plugin and the snapshot controller. Turned off, backups stop.
+  risk: low
+  since: 0.9.0
+- key: capabilities.hardwareTelemetry.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Hardware telemetry
+  says: Disk SMART and SNMP from physical hardware.
+  effect: Adds or removes the smartctl and SNMP exporters.
+  risk: low
+  since: 0.9.0
+- key: capabilities.workflowAutomation.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Workflow automation
+  says: Jobs on a schedule or an event, with a console.
+  effect: Adds or removes Argo Workflows.
+  risk: low
+  since: 0.9.0
+- key: capabilities.networkPolicy.enabled
+  file: global
+  layers: [all]
+  page: capabilities
+  section: Capabilities
+  label: Network isolation
+  says: Default-deny between namespaces.
+  effect: Adds or removes the policy layer's NetworkPolicies.
+  risk: low
+  since: 0.9.0

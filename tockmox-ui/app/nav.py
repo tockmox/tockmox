@@ -129,6 +129,7 @@ def rail(section: str | None, is_admin: bool, platform_on: bool, admin_tabs=(), 
             conf.append(Item("Changes", "/platform/changes"))
             conf.append(Item("Site history", "/platform/history"))
         conf.append(Item("Capabilities", "/capabilities", state=capabilities_state))
+        conf.append(Item("Settings", "/platform/settings"))     # the settings catalog, on every install
         conf += [Item(t.name, f"/tabs/{t.id}", marker=(tab_markers or {}).get(t.id)) for t in admin_tabs]
         conf.append(Item("Updates", "/platform/updates", ("/upgrade", "/version")))
         if identity:                    # recovery links and user-group membership
