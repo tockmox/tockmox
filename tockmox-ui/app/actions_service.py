@@ -837,7 +837,10 @@ class Service:
             raise act.Refused("the site forge is not answering, so nothing can be opened now") from e
         diff = "".join(difflib.unified_diff(plan["before"].splitlines(True), plan["after"].splitlines(True),
                                             f"a/{plan['path']}", f"b/{plan['path']}", n=3))
-        return {"path": plan["path"], "title": pl["title"], "diff": diff[:200_000], "cut": len(diff) > 200_000}
+        out = {"path": plan["path"], "title": pl["title"], "diff": diff[:200_000], "cut": len(diff) > 200_000}
+        if kind == "set-capability":             # the panel's button, known before the click: Save, or Propose
+            out["save"] = "propose" if act.proposes(self.cfg) else "save"
+        return out
 
     def _open(self, it, who, claims=None):
         if it["kind"] == "bump-release":
@@ -862,12 +865,22 @@ class Service:
 
     def do_set_capability(self, it, who, claims=None, forge=None):
         """Save: the change is opened as the bot and approved and merged as the person who signed in to the forge.
-        No person's forge sign-in (a service or bearer token) is refused here, before anything is opened."""
+        No person's forge sign-in (a service or bearer token) is refused here, before anything is opened. On a site
+        with selfApproval: never, Save is Propose: the same person opens the change as the bot and it waits for
+        another approver; nothing is approved."""
         tok, me = self._person(it, claims or {}, forge)
         pl = self.change_plan(it["kind"], it["target"])
         try:
-            return self.forge.save_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"], tok, me,
-                                          requested=_username(claims))
+            if act.proposes(self.cfg):
+                with self.forge._bot() as c:
+                    bot = self.forge.bot_login(c)
+                if not me.get("login") or me["login"].lower() == bot.lower():
+                    raise act.Refused("only a signed-in person can propose a change from a page")
+                res = self.forge.open_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"],
+                                             pl["applied"], requested=_username(claims))
+                return dict(res, mode="propose")
+            return dict(self.forge.save_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"],
+                                               tok, me, requested=_username(claims)), mode="save")
         except Paused as e:
             raise act.Refused("the forge stopped answering; look at Platform > Changes before saving again") from e
 
@@ -1056,7 +1069,7 @@ class Service:
                 raise act.Refused("this action is already running; its result will be in Activity")
             self.audit(it, sub, who, "repeat", prior.get("ref") or [], "already " + str(prior.get("result")))
             return 200, dict(prior, repeat=True)
-        d = act.describe(it, fmt_time=_iso)
+        d = act.describe(it, fmt_time=_iso, propose=it["kind"] == "set-capability" and act.proposes(self.cfg))
         row = {"key": it["key"], "nonce": nonce, "at": now, "sub": sub, "who": who, "kind": it["kind"],
                "target": it["target"], "summary": d["summary"], "result": "running", "detail": "", "ref": [],
                "until": None}
@@ -1082,6 +1095,8 @@ class Service:
             self._finish(dict(row, result="failed", detail=reason[:300]))
             raise
         row = dict(row, result="done", detail=res.get("detail", ""), ref=res.get("ref") or [], until=res.get("until"))
+        if res.get("mode"):                      # set-capability: save (merged as the person) or propose (it waits)
+            row["mode"] = res["mode"]
         self.audit(it, sub, who, "done", row["ref"], row["detail"])
         self._finish(row)
         if res.get("secret"):                    # to the person who asked, once: never the record, the log or a replay

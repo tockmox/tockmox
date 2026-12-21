@@ -346,7 +346,8 @@ class Forge:
         """One review (APPROVED, of exactly `head`) and one merge commit carrying Approved-by, both as the person.
         The forge's branch rule decides: a person outside the approvers team is refused there, whatever this says.
         saving: the change was just opened by this person's own Save, so their Save is the approval and the asker may
-        approve it; selfApproval: never still refuses."""
+        approve it; selfApproval: never still refuses. The merge then ends Approved-via: console save, so an audit tells a
+        Save apart from a sole approver's self-approval and from an approval on Platform > Changes."""
         line = f"Approved-by: {person['name']} <{person['email']}>" if person.get("email") else f"Approved-by: {person['name']}"
         with self._c(token) as c:
             pr = self._fresh(c, number, head)
@@ -362,6 +363,8 @@ class Forge:
                 line = f"Requested-by: {asked}\n{line}"
             if alone:
                 line += "\nSelf-approved: sole approver"
+            if saving:
+                line += "\nApproved-via: console save"
             try:
                 r = c.post(f"/repos/{self.repo}/pulls/{number}/reviews",
                            json={"event": "APPROVED", "commit_id": head,
