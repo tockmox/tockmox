@@ -593,7 +593,7 @@ S=S09b-node-sources
 if ! done_step "$S"; then budget_left || yield "S09b+"
   step_begin "$S" '--print-netpol-node-sources' || block_gone "$S"
   execute_begin "install.md 1f node gateway addresses"; run_ws "$S" "$(block '--print-netpol-node-sources')"; execute_end $?
-  run_ws "${S}-success" "$(block "grep -A8 '^platformNetpol:'")"
+  run_ws "${S}-success" "$(block "grep -A1000 '^platformNetpol:'")"
   record "$S" "1f success: one /31 per node" "${nodes:-$(cat "${STATE}/node-count" 2>/dev/null || echo '?')}" "$(out_of "${S}-success" | grep -Ex '\s*[0-9]+\s*' | tr -d ' ' | tail -1)"
   mark_done "$S"
 fi

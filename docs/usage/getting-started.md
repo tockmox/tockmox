@@ -39,6 +39,10 @@ federates to it.
 | Your `global.internalDomain` | Every URL below is `<something>.<internalDomain>` | `export SITE_REPO=YOUR_SITE_REPO_PATH`, then `grep internalDomain "$SITE_REPO/site/values/global.yaml"` |
 | A password manager | Step 2 creates the account that can lock you out of everything else | You have one open |
 
+**On the built-in forge with one admin, settle this before you publish or change
+your site.** You cannot approve a pull request you pushed yourself. See
+[if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin).
+
 **Estimate, not a measurement: 30 to 60 minutes**, most of it waiting for
 Authentik's first sync and reading screens you have not seen before.
 
