@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# No workflow may publish a container image or any other OCI artifact.
-# ADR-0036.
+# No workflow may publish a container image or any other OCI artifact, except
+# the one the project publishes: the Tockmox UI image, from
+# .github/workflows/ui-image.yaml. ADR-0036 and its amendment for that image.
 #
 #   ./tools/check-no-published-images.sh              scan the workflows
 #   ./tools/check-no-published-images.sh --selftest   prove the scan goes red
@@ -20,6 +21,14 @@
 # WHAT IT SCANS. Every .github/workflows/*.yaml and *.yml, and every composite
 # action under .github/actions/. It does NOT scan .github/workflows-disabled/,
 # which GitHub Actions never runs.
+#
+# THE ONE ALLOWED FILE. .github/workflows/ui-image.yaml publishes the Tockmox
+# UI image (docs/development/releasing-background.md, "The one published
+# image"). It is allowed by its path in the scanned workflows directory, never
+# by its name alone (a file of that name anywhere else is scanned like any
+# other), and only while every registry reference in it is the one image,
+# ghcr.io/${{ github.repository_owner }}/tockmox-ui. Naming any other image,
+# or a registry other than ghcr.io, puts it back under the full scan.
 #
 # WHAT IT FLAGS, per step, after full-line comments are dropped:
 #   - a `uses:` of docker/build-push-action whose `push` input is anything but a
@@ -60,11 +69,12 @@ command -v python3 >/dev/null 2>&1 || { echo "check-no-published-images: python3
 python3 -c 'import yaml' 2>/dev/null || { echo "check-no-published-images: python3 PyYAML missing" >&2; echo "SKIPPED: python3 has no PyYAML" >&2; exit 2; }
 
 scan() {
-  # $1 = workflows dir; $2 = composite actions dir (may be absent)
-  python3 - "$1" "${2:-}" <<'PY'
+  # $1 = workflows dir; $2 = composite actions dir (may be absent); $3 = allow (1: the one allowed file is allowed)
+  python3 - "$1" "${2:-}" "${3:-0}" <<'PY'
 import glob, os, re, sys, yaml
 
-wfdir, actdir = sys.argv[1], sys.argv[2]
+wfdir, actdir, allow = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+ALLOWED = {"ui-image.yaml": "ghcr.io/${{ github.repository_owner }}/tockmox-ui"}
 files = sorted(glob.glob(os.path.join(wfdir, "*.yaml")) + glob.glob(os.path.join(wfdir, "*.yml")))
 if actdir and os.path.isdir(actdir):
     files += sorted(glob.glob(os.path.join(actdir, "**", "action.y*ml"), recursive=True))
@@ -113,7 +123,21 @@ def strip_comments(script):
         out.append(re.sub(r"\s#\s.*$", "", ln))
     return "\n".join(out)
 
+allowed_seen = []
 for f in files:
+    base = os.path.basename(f)
+    if allow and os.path.dirname(f) == wfdir and base in ALLOWED:
+        # full-line comments dropped, then every use of the one image taken out: what is left must name no registry
+        text = "\n".join(l for l in open(f).read().splitlines() if not l.lstrip().startswith("#"))
+        want = ALLOWED[base]
+        named = want in text
+        rest = text.replace(want, "")
+        others = sorted(set(re.findall(r"\b(?:ghcr\.io|docker\.io|quay\.io|gcr\.io|registry-1\.docker\.io|[a-z0-9.-]+\.azurecr\.io|[a-z0-9.-]+\.amazonaws\.com|[a-z0-9-]+\.pkg\.dev)/[^\s\"'@]*", rest)) - {"docker.io/moby/buildkit"})
+        # the build's own BuildKit image (docker.io/moby/buildkit, by digest) is pulled, never pushed; it is the one other name allowed
+        if named and not others:
+            allowed_seen.append(f); continue
+        findings.append((f, "the allowed file names an image or registry other than %s: %s" % (want, others or "it never names that image")))
+        continue
     try:
         doc = yaml.safe_load(open(f))
     except Exception as e:
@@ -158,13 +182,16 @@ for where, why in findings:
 if findings:
     print("check-no-published-images: FAILED (%d finding(s)). ADR-0036: Tockmox publishes no container images." % len(findings))
     sys.exit(1)
-print("  scanned %d workflow/action file(s), %d step(s)" % (len(files), steps_seen))
-print("check-no-published-images: ok, no workflow publishes an image")
+for f in allowed_seen:
+    print("  allowed %s: publishes %s and nothing else" % (f, ALLOWED[os.path.basename(f)]))
+print("  scanned %d workflow/action file(s), %d step(s)" % (len(files) - len(allowed_seen), steps_seen))
+print("check-no-published-images: ok, no workflow publishes an image but the allowed one")
 PY
 }
 
 if [ "$MODE" = scan ]; then
-  scan "$DIR" ".github/actions"
+  allow=0; [ "$DIR" = ".github/workflows" ] && allow=1
+  scan "$DIR" ".github/actions" "$allow"
   exit $?
 fi
 
@@ -323,6 +350,47 @@ jobs:
           tags: ghcr.io/example/docs:latest
 YAML
 expect_red real "packages: write"
+# The allowed file is allowed only where it lives: the same file in any other
+# directory goes red, and in place it goes red the moment it names another image.
+# A fixture shaped like the allowed file (the real one need not exist for the selftest to mean something).
+mkdir -p "$tmp/allowedcopy"
+cat > "$tmp/allowedcopy/ui-image.yaml" <<'YAML'
+name: ui-image
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/tockmox-ui
+      BUILDKIT_IMAGE: docker.io/moby/buildkit@sha256:0000000000000000000000000000000000000000000000000000000000000000
+    steps:
+      - run: |
+          docker buildx build -t "$IMAGE:1" --push .
+YAML
+expect_red allowedcopy "packages: write"
+mkdir -p "$tmp/allowedother"
+sed 's#/tockmox-ui#/tockmox-other#' "$tmp/allowedcopy/ui-image.yaml" > "$tmp/allowedother/ui-image.yaml"
+rc=0; out=$(scan "$tmp/allowedother" "" 1 2>&1) || rc=$?
+if [ "$rc" -ne 1 ] || ! printf '%s' "$out" | grep -- "names an image or registry other than" >/dev/null; then
+  echo "selftest FAIL: the allowed file naming another image did not go red (exit $rc): $out"; exit 1
+fi
+echo "selftest ok: the allowed file naming another image goes red"
+mkdir -p "$tmp/allowedquay"
+sed 's#^      IMAGE: .*#&\n      EXTRA: quay.io/example/x#' "$tmp/allowedcopy/ui-image.yaml" > "$tmp/allowedquay/ui-image.yaml"
+rc=0; out=$(scan "$tmp/allowedquay" "" 1 2>&1) || rc=$?
+if [ "$rc" -ne 1 ] || ! printf '%s' "$out" | grep -- "quay.io" >/dev/null; then
+  echo "selftest FAIL: the allowed file naming another registry did not go red (exit $rc): $out"; exit 1
+fi
+echo "selftest ok: the allowed file naming another registry goes red"
+rc=0; out=$(scan "$tmp/allowedcopy" "" 1 2>&1) || rc=$?
+[ "$rc" -eq 0 ] || { echo "selftest FAIL: the allowed file, in place, went red (exit $rc): $out"; exit 1; }
+echo "selftest ok: the allowed file, unchanged and in place, is allowed"
 mkdir -p "$tmp/empty"; rc=0; scan "$tmp/empty" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] || { echo "selftest FAIL: an empty directory exited $rc, want 2 (skipped, never a pass)"; exit 1; }
 echo "selftest ok: a directory with no workflow files is exit 2, not a pass"
