@@ -108,7 +108,7 @@ turn the model gateway off:**
   lab upgrade that dropped the line. A site that set the literal itself is
   unaffected.
 - **The model gateway is on by default from 0.8.0, and the console goes
-  through it** (REQ-0004 AC-4.1). `apps.litellm` follows
+  through it**. `apps.litellm` follows
   `capabilities.aiPlane` where it shipped `false`, and `open-webui` ships
   pointed at `http://<release>-litellm:4000/v1` on the key in
   `tockmox-openwebui-gateway`, which the AI layer's console-key Job now mints.
@@ -117,7 +117,7 @@ turn the model gateway off:**
   | Your 0.7.x site | Before the bump |
   |---|---|
   | Runs the gateway, console pointed at it (install.md's "Mint the console's model-gateway key" done) | Nothing. `tockmox-litellm`, `tockmox-litellm-db` and `tockmox-openwebui-gateway` exist; the Job finds the console's Secret, confirms the gateway still accepts its key, and exits (a key the gateway rejects is replaced and the console restarted on it). Keep `apps.litellm.enabled: true` in `global.yaml` (below) or drop it; both render the same |
-  | Gateway off, console pointed at a model host directly in `ai.yaml` | Seal `tockmox-litellm` and `tockmox-litellm-db` (`mint-secrets.sh` mints both by default now) and commit them, or `tockmox-ai` goes Degraded on the sync with the proxy in `CreateContainerConfigError`. Your `openaiBaseApiUrl` wins, so the console keeps talking to the host directly, and the gateway runs beside it with an empty model list. **That re-opens AC-4.1 on your site**; move the host into `litellm.proxy_config.model_list` (plus `aiEgress.litellm.extraEgress` for a LAN host) and delete the console's `openaiBaseApiUrl` when you are ready, and the console-key Job mints the key on the next sync |
+  | Gateway off, console pointed at a model host directly in `ai.yaml` | Seal `tockmox-litellm` and `tockmox-litellm-db` (`mint-secrets.sh` mints both by default now) and commit them, or `tockmox-ai` goes Degraded on the sync with the proxy in `CreateContainerConfigError`. Your `openaiBaseApiUrl` wins, so the console keeps talking to the host directly, and the gateway runs beside it with an empty model list. **On your site the console then bypasses the gateway**; move the host into `litellm.proxy_config.model_list` (plus `aiEgress.litellm.extraEgress` for a LAN host) and delete the console's `openaiBaseApiUrl` when you are ready, and the console-key Job mints the key on the next sync |
   | Gateway off, console at nothing | Same two Secrets, or turn the gateway off deliberately: `apps.litellm.enabled: false` in `site/values/global.yaml` (every layer reads it, so the exporters layer stops probing it) and `open-webui.enableOpenaiApi: false` in `ai.yaml`. The render refuses the first without the second, naming both |
 
   Nothing is minted for you on a cluster: the two Secrets are sealed files in
@@ -196,13 +196,15 @@ order and the procedures are in
 | The revision you are on now, written down | This is the rollback target. Reading it off a broken cluster later is harder than writing it down now | [Step 0](#0-write-down-what-you-are-on-now) below prints it |
 | A database backup you have restored at least once | An upgrade that deletes a PVC is recoverable only from a backup that works. An untested backup is not a backup | [backup and restore](../operations/backup-restore.md) has the drill |
 | The release notes for every version between here and there | Breaking changes are per-release and do not accumulate into the latest one | [CHANGELOG.md](../../CHANGELOG.md) opens |
+| A Tockmox clone on this machine, exported as `TOCKMOX` | Step 1 verifies the release tag in it, and later steps run its installer | After the export below, the block prints its path |
 | The cluster's kubeconfig context, exported as `KUBE_CONTEXT` | Every success condition on this page reads cluster state, and every block names the cluster rather than trusting the current context | After the export below, the printed API server is the cluster you mean |
 
 **On the built-in forge** (the default), `main` takes no direct push, so every "commit and push" on this page means: start a branch, commit, push the branch, and open a pull request for an approver, as in [changing your site](../administration/site-forge.md#changing-your-site). `SITE_REPO` is then your clone from the forge. If you are the only admin, read [if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin) first: you cannot approve your own pull request. An upgrade is then one pull request, and a rollback another.
 
-**YOU SUPPLY:** four values, once, exported so that every block below is
+**YOU SUPPLY:** five values, once, exported so that every block below is
 pasteable as printed. `KUBE_CONTEXT` is the kubeconfig context of the cluster
 you are upgrading. `SITE_REPO` is the clone **on this machine**, not the URL.
+`TOCKMOX` is the path of your Tockmox clone.
 `TARGET_REVISION` is the tag you are moving to and `CURRENT_REVISION` is the tag
 you are on now. Tags come from the project's releases page, or from
 `git ls-remote --tags` against the Tockmox repository. Neither revision is a
@@ -215,10 +217,12 @@ you do not already know it.
 ```bash
 export KUBE_CONTEXT=YOUR_KUBE_CONTEXT
 export SITE_REPO=YOUR_SITE_REPO_PATH
+export TOCKMOX=YOUR_TOCKMOX_CLONE_PATH
 export CURRENT_REVISION=YOUR_CURRENT_REVISION
 export TARGET_REVISION=YOUR_TARGET_REVISION
 kubectl config view --minify --context="$KUBE_CONTEXT" -o jsonpath='{.clusters[0].cluster.server}{"\n"}'
 test -f "$SITE_REPO/bootstrap/root.yaml" && echo "SITE_REPO: $SITE_REPO"
+test -f "$TOCKMOX/install/tockmox-install.sh" && echo "TOCKMOX: $TOCKMOX"
 echo "moving from $CURRENT_REVISION to $TARGET_REVISION"
 ```
 
