@@ -277,17 +277,56 @@ version-shaped). For such a commit:
 Signed (`-s`), because `docs/deployment/verify.md` tells users to check the
 signature and a doc that overpromises is a bug.
 
-## No image is published (and where the documentation comes from)
+## One image is published (and where the documentation comes from)
 
-**A release publishes no container image.** ADR-0036 says the repository
-distributes source, never compiled artifacts or container images, and that holds
-for the documentation too. There is nothing to build and push at the tag.
+**A release publishes one container image, the Tockmox UI's, and no other.**
+ADR-0036 says the repository distributes source, never compiled artifacts or
+container images, and that holds for the documentation too. Its amendment for
+0.9.0 makes one exception: the UI is on by default, and a fresh install cannot
+start it without an image to pull.
+
+### The one published image
+
+`.github/workflows/ui-image.yaml` runs on every `v*` tag (or by hand, with the
+tag as input). It refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-rcN`, a tag that
+does not verify against `.gitsigners`, a tag whose AI chart would not pull this
+image by default at that version, and a version already published. It builds
+`tockmox-ui/Dockerfile` at the tag for `linux/amd64` and `linux/arm64`, checks
+that the app imports as the user it runs as, pushes
+`ghcr.io/tockmox/tockmox-ui:<version>` and pushes a signed build provenance
+beside it, then verifies that provenance. The token is the run's own
+(`packages: write` on this job only); no stored credential is involved.
+
+The chart's default is `tockmoxUi.imageRepository` at the chart's own version,
+so the version bump moves it with no edit of its own. A release candidate's
+image is `X.Y.Z-rcN` and is named in `tockmoxUi.image` by whoever installs the
+candidate; only the final tag publishes the version the chart defaults to.
+
+What the release owes for it:
+
+- the run for the final tag is green, and
+  `gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:X.Y.Z --repo tockmox/tockmox`
+  passes from a workstation, before the release is announced;
+- the package is public (a new package starts private: an owner of the
+  organization sets it public once, in the package settings);
+- the copyleft question ADR-0036 retired re-arms for this image's layers:
+  the Alpine base carries GPL-licensed packages, so the source offer for them
+  goes with the image (the base's own source packages, named by the pinned
+  digest in the Dockerfile).
+
+`tools/check-no-published-images.sh` allows that one file, in place, and only
+while every registry reference in it is that one image; every other workflow is
+scanned as before.
+
+### Nothing else
+
+There is nothing else to build and push at the tag.
 
 The workflow that did, `docs-image.yaml`, was on main from 2026-09-30 and was
 deleted with `images/tockmox-docs/`. Do not bring either back. A `v*`
-tag must not start a build that pushes to a registry, and
+tag must not start any other build that pushes to a registry, and
 `tools/check-no-published-images.sh` (in `tools/check-all.sh` and in CI) fails
-the build if any workflow under `.github/workflows/` does. It looks for registry
+the build if any workflow under `.github/workflows/` but the one above does. It looks for registry
 pushes, a `packages: write` permission and registry logins; read its header for
 the exact list, and note that it reads workflow text only, so it cannot see a
 push made by a script a workflow calls.
