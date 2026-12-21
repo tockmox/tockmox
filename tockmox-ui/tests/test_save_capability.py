@@ -13,6 +13,7 @@ Run from tockmox-ui/: python -m pytest tests/test_save_capability.py
 """
 import base64
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -93,11 +94,67 @@ def test_a_merge_the_forge_refuses_closes_the_change_save_opened(tmp_path):
     assert s.activity.find(it["key"])["result"] == "failed"
 
 
-def test_selfapproval_never_still_refuses_and_closes(tmp_path):
+def test_selfapproval_never_turns_save_into_propose_and_the_change_waits(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge(), selfApproval="never")
     it, (code, out) = save(s, fg)
-    assert code == 403 and "selfApproval: never" in out["reason"], out
-    assert fg.merges == [] and fg.pulls[max(fg.pulls)]["state"] == "closed"
+    assert code == 200 and out["result"] == "done", out
+    assert out.get("mode") == "propose", out
+    assert [who for who, _ in fg.opened] == ["tockmox-change-bot"]
+    assert fg.reviews == [] and fg.merges == [], "nobody approved it: it waits for someone else"
+    n = max(fg.pulls)
+    assert fg.pulls[n]["state"] == "open" and not fg.pulls[n]["merged"]
+    row = s.activity.find(it["key"])
+    assert row["result"] == "done" and "Opened a change" in row["summary"], row
+
+
+def test_the_merge_says_it_was_a_console_save(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge())
+    it, (code, out) = save(s, fg)
+    assert code == 200, out
+    msg = fg.merges[0]["message"]
+    assert "Approved-via: console save" in msg and "Self-approved" not in msg
+    assert msg.rstrip().endswith("Approved-via: console save")
+
+
+def test_an_approval_on_the_changes_page_does_not_say_console_save(tmp_path):
+    s, fg, _ = tc.service(tmp_path)
+    code, out = tc.go(s, fg, tc.approve())
+    assert code == 200, out
+    assert "Approved-via" not in fg.merges[0]["message"]
+
+
+def test_save_needs_a_sign_in_from_the_last_five_minutes(tmp_path, capsys):
+    assert act.step_up("set-capability")
+    s, fg, _ = tc.service(tmp_path, forge())
+    it, (code, out) = save(s, fg, auth_time=time.time() - 3600)
+    assert code == 403 and "sign-in from the last" in out["reason"], out
+    assert fg.opened == [] and fg.contents_posts == [] and fg.reviews == [] and fg.merges == []
+    assert '"result":"refused"' in capsys.readouterr().out, "the refusal is in the audit log"
+
+
+# ---------------------------------------------------------------- the panel
+
+def panel(tmp_path, **over):
+    fg = forge()
+    c, csrf, idp, am, kube, sent = base.console(tmp_path, actions=tc.actions_on(tmp_path, **over), forge=fg.handler,
+                                                extra={"capabilities": {"identity": True, "hardwareTelemetry": False}})
+    r = c.get("/actions/confirm?kind=set-capability&capability=hardwareTelemetry&enabled=true")
+    assert r.status_code == 200, r.text[:500]
+    return r.text, fg
+
+
+def test_the_panel_says_save_is_the_approval_and_nobody_else_is_asked(tmp_path):
+    t, fg = panel(tmp_path)
+    assert ">Save</button>" in t and "Nobody else is asked" in t
+    assert "sign-in from the last 5 minutes" in t
+    assert fg.opened == []
+
+
+def test_the_panel_reads_propose_before_the_click_when_selfapproval_is_never(tmp_path):
+    t, fg = panel(tmp_path, selfApproval="never")
+    assert ">Propose</button>" in t and ">Save</button>" not in t
+    assert "another approver" in t and "Nobody else is asked" not in t
+    assert fg.opened == [], "the page knows before the click; nothing is opened to be refused"
 
 
 @pytest.mark.parametrize("target", [

@@ -124,9 +124,9 @@ def test_check_refuses_anything_but_one_of_the_eight_and_true_or_false(tmp_path,
         act.check(act.parse(tc.actions_on(tmp_path)), act.intent("set-capability", target, {}, "a"))
 
 
-def test_it_is_a_change_kind_and_no_step_up(tmp_path):
+def test_it_is_a_change_kind_and_save_needs_a_fresh_sign_in(tmp_path):
     on = act.parse(tc.actions_on(tmp_path))
-    assert on.on("set-capability") and not act.step_up("set-capability")
+    assert on.on("set-capability") and act.step_up("set-capability")
     assert not act.parse(dict(base.ACTIONS, url="http://a.test")).on("set-capability")
 
 
