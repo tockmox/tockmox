@@ -80,13 +80,12 @@ the chart, not from its own database (`ENABLE_PERSISTENT_CONFIG=False` in
 
 ### 3. The licence is not open source
 
-The Open WebUI version this release ships is `0.14.1`
-(`ghcr.io/open-webui/open-webui:v0.14.1`, `charts/tockmox-ai/values.yaml`). Its
-`LICENSE` has not yet been re-read at the `v0.14.1` tag; the last reading was at
-`v0.13.4`. That reading: its
+The Open WebUI version this release ships is `0.14.3`
+(`ghcr.io/open-webui/open-webui:v0.14.3`, `charts/tockmox-ai/values.yaml`). Its
 `LICENSE` at the
-[`v0.13.4` tag](https://github.com/open-webui/open-webui/blob/v0.13.4/LICENSE),
-checked 2026-11-18 (byte-identical to `v0.13.3`, checked 2026-11-09, to
+[`v0.14.3` tag](https://github.com/open-webui/open-webui/blob/v0.14.3/LICENSE),
+re-read 2026-12-21 (unchanged from `v0.13.4`, checked 2026-11-18, and
+byte-identical to `v0.13.3`, checked 2026-11-09, to
 `v0.13.0`, checked 2026-11-03, to
 `v0.12.5`, checked 2026-10-29, to
 `v0.12.4`, checked 2026-10-28, to
