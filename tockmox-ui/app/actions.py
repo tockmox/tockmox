@@ -59,7 +59,7 @@ KINDS = {
     "revert-change": ("changes", "medium", True, "Opened a revert of"),
     "open-change": ("changes", "low", False, "Opened a change"),
     "add-admin": ("changes", "medium", True, "Opened a change adding an administrator"),
-    "set-capability": ("changes", "low", False, "Opened a change setting"),
+    "set-capability": ("changes", "low", False, "Applied a change setting"),
     "bump-release": ("changes", "medium", True, "Opened a change upgrading Tockmox"),
     "set-feature": ("changes", "low", False, "Opened a change setting"),
     "assign-job": ("changes", "low", False, "Opened a change giving"),
@@ -70,8 +70,10 @@ IDENTITY_KINDS = ("recovery-link", "add-member", "remove-member")
 CHANGE_KINDS = ("approve-change", "decline-change", "revert-change")
 # The kinds that act as the person in the forge: the UI takes the browser to the forge's own sign-in after the
 # identity provider's, and the service exchanges the code for that person's token. Revert opens a change as the bot,
-# and that change waits for an approval like any other.
-FORGE_PERSON_KINDS = ("approve-change", "decline-change")
+# and that change waits for an approval like any other. set-capability is Save: it opens the change as the bot, then
+# approves and merges it as the person, so the person's Save is the approval (a service or bearer token has no forge
+# sign-in and can still only propose).
+FORGE_PERSON_KINDS = ("approve-change", "decline-change", "set-capability")
 # The kinds that OPEN a change as the change bot from a page that renders one; it waits for an approval like any other.
 # open-change carries a draft the page staged with the service (its digest); add-admin is computed by the service from
 # what main says now.
@@ -590,14 +592,14 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         c = next((x for x in CATALOG if x.key == cap), None)
         name, comps = (c.name, c.components) if c else (cap, "its components")
         word = "on" if en else "off"
-        return {"title": f"Turn {name} {word}?", "summary": f"Opened a change turning {name} {word}",
+        return {"title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
                 "target": f"capabilities.{cap}.enabled: {str(en).lower()} in the site values every layer reads",
-                "effect": f"Opens a change setting only capabilities.{cap}.enabled to {str(en).lower()} in "
-                          f"site/values/global.yaml, as the change bot. Nothing changes until an administrator "
-                          f"approves it; then Argo CD {'adds' if en else 'removes'} what {name} owns, across every "
-                          f"layer: {comps}.",
-                "undo": f"Decline the change. Once applied, turn {name} {'off' if en else 'on'} again from Platform > "
-                        "Capabilities, which opens the opposite change."}
+                "effect": f"Save opens a change setting only capabilities.{cap}.enabled to {str(en).lower()} in "
+                          f"site/values/global.yaml, as the change bot, then approves it as you and merges it, with an "
+                          f"Approved-by line naming you in the history. Argo CD {'adds' if en else 'removes'} what "
+                          f"{name} owns within minutes, across every layer: {comps}.",
+                "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Capabilities, or revert the change "
+                        "from Platform > Changes."}
     if k == "set-feature":
         f, en = t.get("feature", ""), bool(t.get("enabled"))
         name = FEATURES.get(f, (f,))[0]
