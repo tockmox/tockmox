@@ -401,7 +401,7 @@ notifications:
     enabled: true
     # Standard library only, so this runs unchanged on a mirrored image in an
     # airgapped cluster. No pip install at container start.
-    image: python:3.15-slim@sha256:63bb298d2b7b88f176f51b5189f54ce6535c997682ea70885d2132f5d473a8a5
+    image: python:3.15-slim@sha256:edf7a1601bb0a16398470e692a3461bd80d83507b1ca2b7a2715382d867478b4
     replicas: 2
     # "ntfy" or "apprise". Set to apprise (and enable it) to fan out; put an
     # ntfy:// URL in your Apprise config to keep the phone path as well.
