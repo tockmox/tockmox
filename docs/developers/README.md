@@ -4,7 +4,7 @@ type: Reference
 title: "Developers: run your own apps on a Tockmox site"
 description: "Where an application developer pushes an app that a Tockmox site then runs, and what the platform does and does not let that app do"
 tags: [developers, apps, argocd, appproject, user-org]
-status: stable
+status: draft
 generated:
   by: hand
   at: 2026-12-19

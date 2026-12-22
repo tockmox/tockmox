@@ -710,12 +710,15 @@ again. The forge and its off-site copy job stay installed until you remove them.
   you give `bootstrap-forge` (the cluster's default otherwise, which on a stock
   k3s is a disk on one node). Losing that node is a forge repair from the copy, not
   a cluster rebuild.
-- **It is not a code-hosting product.** It holds the site repository, the user
-  organisation's `apps` repository of manifests and, on a disconnected site, the
-  charts repository. Your own applications' source code belongs elsewhere.
-- **A second organisation is not a second forge.** One administrator credential,
-  one database and one failure domain serve both. A tenant that must not share
-  those needs a forge of its own, which this design does not block.
+- **It is not a code-hosting product.** It holds the site repository and, on a
+  disconnected site, the charts repository. Your own applications' source code
+  belongs elsewhere. **Keep no other repository here:** only `tockmox/site` is
+  copied off-site, so any other is lost with the forge's volume, and
+  [a forge repair](site-forge-recovery.md#repair-only-the-forge) deletes it.
+- **The second organisation, when it arrives in 0.10.0, will not be a second
+  forge.** One administrator credential, one database and one failure domain will
+  serve both. A tenant that must not share those needs a forge of its own, which
+  this design does not block.
 - **It has been run end to end on single-node k3s lab clusters only.** Nothing here
   has been run against a multi-node cluster.
 
