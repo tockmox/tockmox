@@ -31,8 +31,9 @@
 # (its SHA-256, `git bundle verify`, the commit the bucket's pointer names, that the
 # tree is a built-in-forge site) and the kit is opened and checked (its marker, its
 # end line, its sealing key backup) on this workstation first. A wrong passphrase, a
-# corrupt or tampered bundle, a checksum that does not match, or a site generated for
-# another forge stops the run with nothing installed. The copy's age is always named
+# corrupt bundle, a checksum that does not match, or a site generated for another
+# forge stops the run with nothing installed. The checksum is kept beside the copy, so
+# it shows damage, not who wrote it. The copy's age is always named
 # (the commit time of its main): nothing here can know how far the copy is behind the
 # forge that is gone, so the age is the honest number, and a copy older than
 # --max-age-hours is called out.
@@ -134,7 +135,7 @@ Writes to a CLUSTER, after it has checked everything it can without one.
   --storage-class SC --wait-seconds N --no-sign-in                 passed to bootstrap-forge
   --controller-namespace NS --controller-name NAME                 (rebuild) passed to bootstrap-secrets
   --config FILE             read argocd.namespace from the installer's config
-  --force                   (repair) reinstall a forge that answers and holds the copy's commit
+  --force                   (repair) reinstall a forge that still answers, whatever its main holds
   --delete-other-repos      (repair) go on although the forge's volume holds repositories other than
                             ${ORG}/${REPO}, or could not be asked. The repair deletes them, and the
                             off-site copy does not have them
@@ -881,6 +882,13 @@ if [[ "$ACTION" == repair ]]; then
         die "the forge answers and holds main at ${HELD:0:12}$( [[ "$HELD" == "$MAIN" ]] && echo ", the copy's commit" || echo ", which the copy does not have or is behind").
        There is nothing to repair, and a reinstall would lose whatever the copy lacks. If you mean it, --force."
       fi
+      # Behind the copy: commits were lost here, but the volume still holds what no copy has.
+      die "STOPPED: the forge answers, and its main (${HELD:0:12}) is older than the copy's (${MAIN:0:12}).
+       Nothing has been changed yet. A repair replaces the forge's whole volume. ${ORG}/${REPO} comes back from the copy;
+       pull requests and reviews made after the last nightly dump do not.
+
+       If you accept that, this repairs it:
+            $(again --force)"
     fi
     # The volume goes whole, and only $ORG/$REPO comes back: the copy holds nothing else. So any
     # other repository on it stops the repair, and so does a volume that cannot be listed.

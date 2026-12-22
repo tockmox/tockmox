@@ -308,10 +308,17 @@ rs_case r21h; rs_forge Lost; rs_repair
 assert_artifact "R21 a volume that is already lost needs neither flag" "rs_done" "$RS_REPAIRED"
 rs_case r21i; rs_forge error; rs_repair --force
 assert_artifact "R21 a volume whose state cannot be read is not taken for one that is gone" "rs_done" "$RS_KEPT"
-# Behind the copy: the one case a repair goes on without --force while the forge answers.
-rs_case r21j; rs_forge Bound tockmox/site ana/notes
-PATH="$RS_PATH" git -C "$D/site" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m newer
-PATH="$RS_PATH" git -C "$D/site" bundle create "$D/media/site.bundle" HEAD refs/heads/main >/dev/null 2>&1
-printf '%s  site.bundle\n' "$(rs_sha "$D/media/site.bundle")" > "$D/media/site.bundle.sha256"
-rs_repair
-assert_artifact "R21 a forge behind the copy, repaired without --force, keeps its other repositories too" "rs_done" "$RS_KEPT"
+# Behind the copy: the forge still answers, so a repair without --force stops here as well.
+rs_behind() {  # REPOSITORY...: a forge that answers, and a copy one commit ahead of it
+  rs_forge Bound "$@"
+  PATH="$RS_PATH" git -C "$D/site" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m newer
+  PATH="$RS_PATH" git -C "$D/site" bundle create "$D/media/site.bundle" HEAD refs/heads/main >/dev/null 2>&1
+  printf '%s  site.bundle\n' "$(rs_sha "$D/media/site.bundle")" > "$D/media/site.bundle.sha256"
+}
+rs_case r21j; rs_behind tockmox/site; rs_repair
+assert_artifact "R21 a forge behind the copy is not replaced without --force, and the refusal says what a repair would lose" \
+  "rs_done; rs_err | grep -c 'is older than the copy'; rs_err | grep -c 'Nothing has been changed yet'; rs_err | grep -cE -- ' --force\$'" "$(printf '%s\n1\n1\n1' "$RS_KEPT")"
+rs_case r21k; rs_behind tockmox/site; rs_repair --force
+assert_artifact "R21 ... and with --force it is repaired" "rs_done" "$RS_REPAIRED"
+rs_case r21l; rs_behind tockmox/site ana/notes; rs_repair --force
+assert_artifact "R21 ... and --force there still does not take another repository with it" "rs_done" "$RS_KEPT"
