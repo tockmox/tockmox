@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import badge %}
+{% block title %}Settings{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+{% if can_save %}
+<p class="lede">The settings this console can change, by section. {% if propose %}This site wants two people for every change, so <strong>Turn on</strong> and <strong>Turn off</strong> open the Propose panel: the change waits on <a href="/platform/changes">Platform &gt; Changes</a> for another approver.{% else %}<strong>Turn on</strong> and <strong>Turn off</strong> open the Save panel: <strong>Save</strong> is your approval. It checks the value, opens the change in the site repository, approves it as you and merges it, and Argo CD applies it within minutes.{% endif %} Everything else is changed in the site repository.</p>
+{% if paused %}<p>{{ badge("warning", "Changes paused") }} The site forge is not answering, so this page shows what the AI layer resolved and changes nothing until it answers.</p>
+{% elif err %}<p>{{ badge("warning", "Not read") }} {{ err }}. This page shows what the AI layer resolved and changes nothing.</p>{% endif %}
+{% else %}
+<p class="lede">The settings the console can change on a site whose forge is built in. This site's repository is on your own forge, so this page is read-only: make the change there, or move the site to the built-in forge.</p>
+{% endif %}
+{% for sec in sections %}
+<div class="table-wrap" role="region" aria-labelledby="set-{{ loop.index }}" tabindex="0">
+<table>
+  <caption id="set-{{ loop.index }}">{{ sec.name }}</caption>
+  <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Set in</th><th scope="col">What it does</th>{% if can_save %}<th scope="col"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for r in sec.rows %}
+    <tr>
+      <th scope="row"><a href="{{ r.page }}">{{ r.label }}</a><br><code class="muted">{{ r.key }}</code></th>
+      <td>{% if r.value is sameas true %}{{ badge("ok", "On") }}{% elif r.value is sameas false %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
+      <td>{% if r.where == "managed" %}{{ badge("warning", "Managed in git") }}<br><span class="muted">{% for f in r.managed %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %} also sets it, and that layer reads its own file last: change it there.</span>
+        {%- elif r.where == "file" %}<code>{{ r.file }}</code>
+        {%- elif r.where == "default" %}Default
+        {%- else %}<span class="muted">As the AI layer resolved it</span>{% endif %}
+        {%- if r.saved %}<br><span class="muted">Last changed in the console by {{ r.saved.by or "an approver" }}{% if r.saved.at %}, {{ r.saved.at }}{% endif %} (#{{ r.saved.number }})</span>{% endif %}
+        {%- for p in r.proposals %}<br>{{ badge("unknown", "Proposed") }} <a href="/platform/changes">#{{ p.number }} {{ p.title }}</a>{% if p.by %} <span class="muted">({{ p.by }})</span>{% endif %}{% endfor %}</td>
+      <td>{{ r.says }}<br><span class="muted">{{ r.effect }}</span></td>
+      {%- if can_save %}
+      <td>{% if r.switch %}<a class="pill" href="/actions/confirm?kind=set-capability&amp;capability={{ r.capability | urlencode }}&amp;enabled={{ 'true' if r.next else 'false' }}&amp;back=/platform/settings">{{ "Turn on" if r.next else "Turn off" }}</a>{% elif r.proposals %}<span class="muted small">Waits on the open change</span>{% endif %}</td>
+      {%- endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endfor %}
+<p class="muted">A setting is listed here only if the console may change it: a stable or provisional key with a plain value, no secret, and no other page that owns it. Single sign-on is never turned off from here, because the console signs in through it. Every change is a commit in the site repository; undo one by saving the old value, or revert it on Platform &gt; Changes.</p>
+{% endblock %}
