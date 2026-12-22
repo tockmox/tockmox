@@ -58,6 +58,7 @@ form.stack .btn, form.stack .btn-ghost { margin-top: .75rem; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .4rem 1rem; margin: .6rem 0 0; }
 .facts div { min-width: 0; } .facts dt { color: var(--tx-text-muted); font-size: var(--fs-0); text-transform: uppercase; letter-spacing: .05em; } .facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .result { margin-top: 1rem; border-top: 1px solid var(--tx-border); padding-top: .75rem; }
+.set-act .pill { white-space: nowrap; }        /* Platform > Settings: the switch keeps to one line */
 td input[type=text] { width: 100%; min-width: 10rem; box-sizing: border-box; }
 details { margin-top: .75rem; } summary { cursor: pointer; font-weight: 600; min-height: 24px; padding: .35rem 0; }
 fieldset.plainset { border: 0; padding: 0; margin: .75rem 0; } fieldset.plainset legend { font-weight: 600; padding: 0; }

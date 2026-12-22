@@ -247,6 +247,10 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             en = str(q.get("enabled", ""))
             return {"capability": str(q.get("capability", "")), "enabled": en == "true" if en in ("true", "false") else en}, \
                 _back(q.get("back", ""), "/capabilities"), ""
+        if kind == "save-setting":                          # from Platform > Settings
+            from . import settings as stmod
+            key = str(q.get("key", ""))
+            return {"key": key, "value": stmod.read_value(key, str(q.get("value", "")))}, "/platform/settings", ""
         if kind in act.IDENTITY_KINDS:
             uid = str(q.get("user", ""))
             return {"user": int(uid) if uid.isdigit() else 0, "username": str(q.get("username", ""))}, "/platform/identity", ""
@@ -329,11 +333,11 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
                     raise act.Refused(str(preview.get("error") or "the change could not be previewed"))
         except act.Refused as e:
             return nope(request, u, f"This action cannot be offered: {e.reason}.", 409)
-        # set-capability: the service says whether this site's Save is the approval or a Propose that waits
-        propose = kind == "set-capability" and (preview or {}).get("save") == "propose"
+        # a Save: the service says whether this site's Save is the approval or a Propose that waits
+        propose = kind in act.SAVE_KINDS and (preview or {}).get("save") == "propose"
         d = act.describe(it, fmt_time=site_time, choosing=True, propose=propose)
         return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
-                      preview=preview, propose=propose,
+                      preview=preview, propose=propose, saving=kind in act.SAVE_KINDS,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,
                       choices=SILENCE_CHOICES, recovery_choices=RECOVERY_CHOICES, target=target)
 

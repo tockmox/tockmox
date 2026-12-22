@@ -1,0 +1,60 @@
+{
+  "capabilities.identity.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "capabilities.observability.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "capabilities.notifications.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "capabilities.aiPlane.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "capabilities.dataProtection.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "capabilities.hardwareTelemetry.enabled": {
+    "type": "boolean",
+    "default": false
+  },
+  "capabilities.workflowAutomation.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "capabilities.networkPolicy.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "probes.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "probes.alerts.enabled": {
+    "type": "boolean",
+    "default": true
+  },
+  "podSecurity.warn": {
+    "type": "enum",
+    "enum": [
+      "privileged",
+      "baseline",
+      "restricted"
+    ],
+    "default": "restricted"
+  },
+  "podSecurity.audit": {
+    "type": "enum",
+    "enum": [
+      "privileged",
+      "baseline",
+      "restricted"
+    ],
+    "default": "restricted"
+  }
+}

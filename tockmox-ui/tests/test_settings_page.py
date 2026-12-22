@@ -58,13 +58,14 @@ def proposal(fg, n=9, text=GLOBAL_TEXT.replace("hardwareTelemetry:\n    enabled:
 
 # ---------------------------------------------------------------- catalog
 
-def test_the_catalog_is_the_eight_capability_switches_in_the_file_every_layer_reads():
-    keys = [e.key for e in st.CATALOG]
+def test_the_catalog_holds_the_eight_capability_switches_in_the_file_every_layer_reads():
+    caps = [e for e in st.CATALOG if e.key.startswith("capabilities.")]
+    keys = [e.key for e in caps]
     assert keys == [f"capabilities.{c}.enabled" for c in act.CAPABILITIES]
-    assert all(e.file == "global" and e.page == "capabilities" and e.section == "Capabilities" for e in st.CATALOG)
-    assert all(e.since == "0.9.0" and e.risk in ("low", "medium") for e in st.CATALOG)
+    assert all(e.file == "global" and e.page == "capabilities" and e.section == "Capabilities" for e in caps)
+    assert all(e.since == "0.9.0" and e.risk in ("low", "medium") for e in caps)
     names = {c.key: c.name for c in capmod.CATALOG}
-    assert {e.key.split(".")[1]: e.label for e in st.CATALOG} == names, "one name per capability, on every page"
+    assert {e.key.split(".")[1]: e.label for e in caps} == names, "one name per capability, on every page"
 
 
 def test_the_catalogs_never_is_the_console_never_turning_single_sign_on_off():

@@ -4,7 +4,7 @@
 {% block main %}
 <h1>Settings</h1>
 {% if can_save %}
-<p class="lede">The settings this console can change, by section. {% if propose %}This site wants two people for every change, so <strong>Turn on</strong> and <strong>Turn off</strong> open the Propose panel: the change waits on <a href="/platform/changes">Platform &gt; Changes</a> for another approver.{% else %}<strong>Turn on</strong> and <strong>Turn off</strong> open the Save panel: <strong>Save</strong> is your approval. It checks the value, opens the change in the site repository, approves it as you and merges it, and Argo CD applies it within minutes.{% endif %} Everything else is changed in the site repository.</p>
+<p class="lede">The settings this console can change, by section. {% if propose %}This site wants two people for every change, so <strong>Turn on</strong>, <strong>Turn off</strong> and <strong>Change</strong> open the Propose panel: the change waits on <a href="/platform/changes">Platform &gt; Changes</a> for another approver.{% else %}<strong>Turn on</strong>, <strong>Turn off</strong> and <strong>Change</strong> open the Save panel: <strong>Save</strong> is your approval. It checks the value, opens the change in the site repository, approves it as you and merges it, and Argo CD applies it within minutes.{% endif %} Everything else is changed in the site repository.</p>
 {% if paused %}<p>{{ badge("warning", "Changes paused") }} The site forge is not answering, so this page shows what the AI layer resolved and changes nothing until it answers.</p>
 {% elif err %}<p>{{ badge("warning", "Not read") }} {{ err }}. This page shows what the AI layer resolved and changes nothing.</p>{% endif %}
 {% else %}
@@ -12,23 +12,29 @@
 {% endif %}
 {% for sec in sections %}
 <div class="table-wrap" role="region" aria-labelledby="set-{{ loop.index }}" tabindex="0">
-<table>
+<table class="id-table" role="table">
   <caption id="set-{{ loop.index }}">{{ sec.name }}</caption>
-  <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Set in</th><th scope="col">What it does</th>{% if can_save %}<th scope="col"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
-  <tbody>
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Setting</th><th scope="col" role="columnheader">Value</th><th scope="col" role="columnheader">Set in</th><th scope="col" role="columnheader">What it does</th>{% if can_save %}<th scope="col" role="columnheader"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+  <tbody role="rowgroup">
   {% for r in sec.rows %}
-    <tr>
-      <th scope="row"><a href="{{ r.page }}">{{ r.label }}</a><br><code class="muted">{{ r.key }}</code></th>
-      <td>{% if r.value is sameas true %}{{ badge("ok", "On") }}{% elif r.value is sameas false %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
-      <td>{% if r.where == "managed" %}{{ badge("warning", "Managed in git") }}<br><span class="muted">{% for f in r.managed %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %} also sets it, and that layer reads its own file last: change it there.</span>
+    <tr role="row">
+      <th scope="row" role="rowheader">{% if r.page %}<a href="{{ r.page }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}<br><code class="muted">{{ r.key }}</code></th>
+      <td role="cell" data-label="Value">{% if r.value is sameas true %}{{ badge("ok", "On") }}{% elif r.value is sameas false %}<span class="tag-off">Off</span>{% elif r.value is not none %}{{ r.value if r.value != "" else "Empty" }}{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
+      <td role="cell" data-label="Set in">{% if r.where == "managed" %}{{ badge("warning", "Managed in git") }}<br><span class="muted">{% for f in r.managed %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %} also sets it, and that layer reads its own file last: change it there.</span>
         {%- elif r.where == "file" %}<code>{{ r.file }}</code>
         {%- elif r.where == "default" %}Default
+        {%- elif r.where == "absent" %}<span class="muted">The site has no <code>{{ r.file }}</code>: its layer is not installed</span>
         {%- else %}<span class="muted">As the AI layer resolved it</span>{% endif %}
         {%- if r.saved %}<br><span class="muted">Last changed in the console by {{ r.saved.by or "an approver" }}{% if r.saved.at %}, {{ r.saved.at }}{% endif %} (#{{ r.saved.number }})</span>{% endif %}
         {%- for p in r.proposals %}<br>{{ badge("unknown", "Proposed") }} <a href="/platform/changes">#{{ p.number }} {{ p.title }}</a>{% if p.by %} <span class="muted">({{ p.by }})</span>{% endif %}{% endfor %}</td>
-      <td>{{ r.says }}<br><span class="muted">{{ r.effect }}</span></td>
+      <td role="cell" data-label="What it does">{{ r.says }}<br><span class="muted">{{ r.effect }}</span></td>
       {%- if can_save %}
-      <td>{% if r.switch %}<a class="pill" href="/actions/confirm?kind=set-capability&amp;capability={{ r.capability | urlencode }}&amp;enabled={{ 'true' if r.next else 'false' }}&amp;back=/platform/settings">{{ "Turn on" if r.next else "Turn off" }}</a>{% elif r.proposals %}<span class="muted small">Waits on the open change</span>{% endif %}</td>
+      <td class="set-act" role="cell" data-label="Actions">{% if r.switch %}<a class="pill" aria-label="{{ "Turn on" if r.next else "Turn off" }}: {{ r.label }}" href="/actions/confirm?{% if r.capability %}kind=set-capability&amp;capability={{ r.capability | urlencode }}&amp;enabled={{ 'true' if r.next else 'false' }}&amp;back=/platform/settings{% else %}kind=save-setting&amp;key={{ r.key | urlencode }}&amp;value={{ 'true' if r.next else 'false' }}{% endif %}">{{ "Turn on" if r.next else "Turn off" }}</a>{% elif r.choose %}<form method="get" action="/actions/confirm" class="set-value">
+        <input type="hidden" name="kind" value="save-setting"><input type="hidden" name="key" value="{{ r.key }}">
+        {% if r.schema.type == "enum" %}<select name="value" aria-label="{{ r.label }}">{% for o in r.schema.enum %}<option value="{{ o }}"{% if o == r.value %} selected{% endif %}>{{ o if o != "" else "Empty" }}</option>{% endfor %}</select>
+        {% elif r.schema.type == "integer" %}<input type="number" name="value" aria-label="{{ r.label }}" min="{{ r.schema.minimum }}" max="{{ r.schema.maximum }}" step="1" required value="{{ r.value if r.value is not none else "" }}">
+        {% else %}<input type="text" name="value" aria-label="{{ r.label }}" maxlength="{{ r.schema.maxLength }}" value="{{ r.value if r.value is not none else "" }}">{% endif %}
+        <button class="pill" type="submit" aria-label="Change {{ r.label }}">Change</button></form>{% elif r.proposals %}<span class="muted small">Waits on the open change</span>{% elif r.needs %}<span class="muted small">Needs {{ r.needs | join(" and ") }} on first</span>{% endif %}</td>
       {%- endif %}
     </tr>
   {% endfor %}

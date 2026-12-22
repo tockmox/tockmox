@@ -746,6 +746,8 @@ class Service:
                     "slug": "admin", "applied": ""}
         if kind == "set-capability":
             return self._capability_plan(str(t.get("capability", "")), bool(t.get("enabled")))
+        if kind == "save-setting":
+            return self._setting_plan(str(t.get("key", "")), t.get("value"))
         if kind == "set-feature":
             f, en = str(t.get("feature", "")), bool(t.get("enabled"))
             name, keys = act.FEATURES[f]
@@ -798,6 +800,49 @@ class Service:
                            f"layer ({c.components if c else 'its components'}).",
                 "slug": f"capability-{cap.lower()}", "applied": ""}
 
+    def _setting_docs(self, entries) -> tuple[dict, set]:
+        """({path: its data on main}, the paths main does not have) for the files these keys are read from."""
+        base, shared = self.cfg.changes_base, self.cfg.values_file("global")
+        docs, absent = {}, set()
+        with self.forge._bot() as c:
+            for path in dict.fromkeys([shared] + [self.cfg.values_file(e.file) for e in entries]):
+                docs[path] = self.forge._doc(c, path, base)
+                if not docs[path] and not self.forge._blob(c, path, base):
+                    absent.add(path)
+        return docs, absent
+
+    def _unmet(self, e, docs: dict) -> list[str]:
+        """The labels of the settings that must be on before e does anything, and are not."""
+        from . import settings as st
+        out, shared, own = [], self.cfg.values_file("global"), self.cfg.values_file(e.file)
+        for k in e.needs:
+            n = st.entry(k)
+            path = own if n.file == "global" else self.cfg.values_file(n.file)     # as e's own layer reads it
+            if st.effective(n, docs, path, shared)[0] is not True:
+                out.append(n.label)
+        return out
+
+    def _setting_plan(self, key: str, value) -> dict:
+        """One key of the settings catalog, in its layer's own values file, which that layer reads last. Refused when
+        the site has no such file (the layer is not installed, so the change would do nothing) and when a setting
+        this one needs is off."""
+        from . import settings as st
+        e = st.saveable(key, value)
+        path = self.cfg.values_file(e.file)
+        try:
+            docs, absent = self._setting_docs([e] + [st.entry(k) for k in e.needs])
+        except Paused as x:
+            raise act.Refused("the site forge is not answering, so nothing can be saved now") from x
+        if path in absent:
+            raise act.Refused(f"the site has no {path}, so the layer that reads {key} is not installed here")
+        unmet = self._unmet(e, docs)
+        if unmet:
+            raise act.Refused(f"{e.label} does nothing while {' and '.join(unmet)} is off; turn that on first")
+        shown = str(value).lower() if isinstance(value, bool) else value
+        return {"path": path, "edits": [(e.path, value)], "title": st.phrase(e.label, value)[0],
+                "summary": f"Sets {key} to {shown} in {path}. {e.effect}",
+                "slug": "setting-" + key.lower().replace(".", "-"), "applied": ""}
+
     def _bump(self, t: dict) -> dict:
         """bump-release: every layer's Application moved from one release to the next (forge.bump_plan), with the
         preflight the Upgrade page drew as the change's description."""
@@ -838,7 +883,7 @@ class Service:
         diff = "".join(difflib.unified_diff(plan["before"].splitlines(True), plan["after"].splitlines(True),
                                             f"a/{plan['path']}", f"b/{plan['path']}", n=3))
         out = {"path": plan["path"], "title": pl["title"], "diff": diff[:200_000], "cut": len(diff) > 200_000}
-        if kind == "set-capability":             # the panel's button, known before the click: Save, or Propose
+        if kind in act.SAVE_KINDS:               # the panel's button, known before the click: Save, or Propose
             out["save"] = "propose" if act.proposes(self.cfg) else "save"
         return out
 
@@ -893,13 +938,23 @@ class Service:
             for e in st.CATALOG:
                 path = self.cfg.values_file(e.file)
                 files_by[e.key] = path
+                if not e.capability:                      # its layer's own file, read below: nothing overrides it
+                    continue
                 folder = path.rsplit("/", 1)[0] if "/" in path else ""
                 for f in [path] + [x for x in self.forge.yaml_files(c, folder, base) if x != path]:
                     if f not in docs:
                         docs[f] = self.forge._doc(c, f, base)
+        own, absent = self._setting_docs([e for e in st.CATALOG if not e.capability])
+        docs.update(own)
         rows = {}
         for e in st.CATALOG:
             path, kp = files_by[e.key], e.path
+            if not e.capability:
+                value, at = st.effective(e, docs, path, self.cfg.values_file("global"))
+                rows[e.key] = {"value": value, "file": at or path, "managed": [], "proposals": [], "saved": None,
+                               "where": "absent" if path in absent else "file" if at else "default",
+                               "needs": self._unmet(e, docs)}
+                continue
             value = ve.get_path(docs.get(path) or {}, kp)
             folder = path.rsplit("/", 1)[0] if "/" in path else ""
             managed = sorted(f for f, d in docs.items() if f != path and (f.rsplit("/", 1)[0] if "/" in f else "")
@@ -915,8 +970,7 @@ class Service:
                 rows[k]["proposals"] = [{x: p[x] for x in ("number", "title", "by")} for p in ps]
         applied = self.forge.changes().get("applied") or []
         for e in st.CATALOG:
-            titles = {f"Turn {e.label} on", f"Turn {e.label} off"}
-            last = next((a for a in applied if a.get("title") in titles), None)   # newest first
+            last = next((a for a in applied if st.titled(e.label, str(a.get("title", "")))), None)   # newest first
             if last:
                 rows[e.key]["saved"] = {"number": last.get("number"), "at": last.get("merged_at", ""),
                                         "by": last.get("merged_by", ""), "title": last.get("title", "")}
@@ -930,7 +984,9 @@ class Service:
         tok, me = self._person(it, claims or {}, forge)
         pl = self.change_plan(it["kind"], it["target"])
         t = it["target"]
-        self._settings_checks(f"capabilities.{t.get('capability', '')}.enabled", t.get("enabled"), pl)
+        key, value = (t["key"], t["value"]) if it["kind"] == "save-setting" else \
+            (f"capabilities.{t.get('capability', '')}.enabled", t.get("enabled"))
+        self._settings_checks(key, value, pl)
         try:
             if act.proposes(self.cfg):
                 with self.forge._bot() as c:
@@ -944,6 +1000,10 @@ class Service:
                                                tok, me, requested=_username(claims)), mode="save")
         except Paused as e:
             raise act.Refused("the forge stopped answering; look at Platform > Changes before saving again") from e
+
+    def do_save_setting(self, it, who, claims=None, forge=None):
+        """The same Save, for any other key of the settings catalog."""
+        return self.do_set_capability(it, who, claims, forge)
 
     def do_bump_release(self, it, who, claims=None):
         return self._open(it, who, claims)
@@ -1130,7 +1190,7 @@ class Service:
                 raise act.Refused("this action is already running; its result will be in Activity")
             self.audit(it, sub, who, "repeat", prior.get("ref") or [], "already " + str(prior.get("result")))
             return 200, dict(prior, repeat=True)
-        d = act.describe(it, fmt_time=_iso, propose=it["kind"] == "set-capability" and act.proposes(self.cfg))
+        d = act.describe(it, fmt_time=_iso, propose=it["kind"] in act.SAVE_KINDS and act.proposes(self.cfg))
         row = {"key": it["key"], "nonce": nonce, "at": now, "sub": sub, "who": who, "kind": it["kind"],
                "target": it["target"], "summary": d["summary"], "result": "running", "detail": "", "ref": [],
                "until": None}
@@ -1156,7 +1216,7 @@ class Service:
             self._finish(dict(row, result="failed", detail=reason[:300]))
             raise
         row = dict(row, result="done", detail=res.get("detail", ""), ref=res.get("ref") or [], until=res.get("until"))
-        if res.get("mode"):                      # set-capability: save (merged as the person) or propose (it waits)
+        if res.get("mode"):                      # a Save: save (merged as the person) or propose (it waits)
             row["mode"] = res["mode"]
         self.audit(it, sub, who, "done", row["ref"], row["detail"])
         self._finish(row)
