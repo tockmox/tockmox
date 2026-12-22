@@ -7,6 +7,8 @@
   refuse   a service token, a bearer token with no forge sign-in, or the change bot's own token is not a person and
            can only propose: it is refused, nothing is opened, and Activity shows the refusal
   close    a merge the forge refuses closes the change Save opened, so nothing is left waiting
+  own      Save approves only the commit it made itself: a change already open is not approved, and neither is one
+           whose head moved after Save opened it
   closed   a value outside the eight, or anything but true or false, is refused with nothing written
 
 Run from tockmox-ui/: python -m pytest tests/test_save_capability.py
@@ -92,6 +94,48 @@ def test_a_merge_the_forge_refuses_closes_the_change_save_opened(tmp_path):
     n = max(fg.pulls)
     assert fg.pulls[n]["state"] == "closed" and not fg.pulls[n]["merged"], "nothing is left waiting"
     assert s.activity.find(it["key"])["result"] == "failed"
+
+
+def planned_branch(s, fg):
+    """The branch name a Save of this change gives, read from a Save on another copy of the same site."""
+    save(s, fg)
+    return fg.contents_posts[0][1]["new_branch"]
+
+
+@pytest.mark.parametrize("diff", ["", f"diff --git a/{GLOBAL} b/{GLOBAL}\n+    enabled: true\n"])
+def test_a_change_already_open_on_that_branch_is_not_approved_by_save(tmp_path, diff):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    s0, fg0, _ = tc.service(tmp_path / "a", forge())
+    branch = planned_branch(s0, fg0)
+    s, fg, _ = tc.service(tmp_path / "b", forge())
+    other = "e" * 40
+    fg.files[other] = {**fg.files["main"], GLOBAL: GLOBAL_TEXT.replace("false", "true"), "README.md": "# more\n"}
+    fg.pulls[8] = {"number": 8, "title": "Turn on", "body": "", "state": "open", "merged": False,
+                   "user": {"login": "tockmox-change-bot"}, "head": {"sha": other, "ref": branch},
+                   "base": {"ref": "main"}, "diff": diff}
+    it, (code, out) = save(s, fg)
+    assert code == 403 and "#8" in out["reason"] and "Platform > Changes" in out["reason"], out
+    assert fg.reviews == [] and fg.merges == [] and fg.contents_posts == []
+    assert fg.pulls[8]["state"] == "open", "somebody else's change is left as it was"
+    assert s.activity.find(it["key"])["result"] == "failed"
+
+
+def test_a_head_that_moved_after_save_opened_the_change_is_not_approved(tmp_path):
+    fg = forge()
+    inner = fg.handler
+
+    def moved(req):
+        r = inner(req)
+        if req.method == "POST" and req.url.path.endswith("/pulls"):
+            fg.pulls[max(fg.pulls)]["head"]["sha"] = "d" * 40
+        return r
+    fg.handler = moved
+    s, fg, _ = tc.service(tmp_path, fg)
+    it, (code, out) = save(s, fg)
+    assert code == 403 and "changed since" in out["reason"], out
+    assert fg.reviews == [] and fg.merges == []
+    assert fg.pulls[max(fg.pulls)]["state"] == "closed"
 
 
 def test_selfapproval_never_turns_save_into_propose_and_the_change_waits(tmp_path):
