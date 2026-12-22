@@ -52,8 +52,27 @@ case "${rest[0]:-} ${rest[1]:-}" in
   "annotate application.argoproj.io")
       [ -e "$S/apps-mode" ] || exit 1   # the repair asks Argo CD to compare again; nothing to keep
       exit 0 ;;
+  "get pvc")
+      # The forge's volume claim, for the repair's guard (forge-restore-tests.sh R21): its phase is
+      # what $FAKE_STATE/forge-pvc holds. "error": the API does not answer. No such file: no claim.
+      [ -e "$S/forge-pvc" ] || { has --ignore-not-found; exit $?; }
+      [ "$(cat "$S/forge-pvc")" != error ] || { echo "fake kubectl: the server is not answering" >&2; exit 1; }
+      cat "$S/forge-pvc"; exit 0 ;;
+  "delete pvc") [ -e "$S/forge-pvc" ] || exit 1; exit 0 ;;
+  "exec deploy/tockmox-forge")
+      # What the forge's pod answers: main's commit (forge-main), and the repositories on its
+      # volume (forge-repos, one path a line). A missing file is a forge that cannot be asked.
+      case " ${rest[*]} " in
+        *" rev-parse "*) f="$S/forge-main" ;;
+        *" find "*)      f="$S/forge-repos" ;;
+        *) echo "fake kubectl: unhandled: $*" >&2; exit 1 ;;
+      esac
+      [ -e "$f" ] || exit 1
+      cat "$f"; exit 0 ;;
   "get crd")  [ -n "$ctrl_name" ]; exit $? ;;
   "get deploy")
+      # The forge's own Deployment (R21): ready replicas, from $FAKE_STATE/forge-ready.
+      if [ "${rest[2]:-}" = tockmox-forge ]; then [ -e "$S/forge-ready" ] && cat "$S/forge-ready"; exit $?; fi
       if has -A; then
         # By label (the chart labels it; ctrl_flag "unlabeled" models the
         # upstream release YAML, which does not) or, without -l, listing every
