@@ -667,6 +667,83 @@ cluster has none of its own yet.
 schema and the values render on 0.8.7 and 0.9.0. The restore, the stop before
 the migrations and the change of database have not been exercised.
 
+### Restore the console's database
+
+**Conditional. Do this if** you are going back to an older Open WebUI after a
+newer one has started. The newer version changes the database when it starts, and
+the older one stops at a schema it does not know. A restore loses everything
+written since the copy: chats, accounts and settings.
+
+By default Open WebUI keeps its database in a SQLite file on its own volume. From
+0.9.0 the AI layer copies that file before it applies a new Open WebUI version,
+and refuses the upgrade if it cannot make a copy that reads back
+([upgrade](../deployment/upgrade.md#the-litellm-migrations-job-becomes-an-argo-cd-hook-and-a-backup-runs-first-on-upgrade-to-090)).
+The copies are in `pre-upgrade/` on the same volume, so they undo an upgrade and
+**do not survive losing the volume**: for that, take a `VolumeSnapshot`
+([below](#every-volume-the-database-backups-do-not-cover)).
+
+**If your console's database is on CloudNativePG**, use
+[restore to before an upgrade](#restore-to-before-an-upgrade) instead, with your
+Cluster's name, database, owner, Secret and object store in place of the
+gateway's. In step 3 compare `SELECT version_num FROM alembic_version;`, which
+must differ. In step 4 point the console's `DATABASE_URL` at the restored
+Cluster and name it in `modelGateway.upgradeBackup.openWebuiClusterName`.
+
+**1. Find the copy.**
+
+**WORKSTATION**
+
+```bash
+kubectl -n tockmox-ai logs job/tockmox-pre-upgrade-backup \
+  | grep 'is complete and readable'
+```
+
+**Success condition:** one line names a file such as
+`console-v0.13.4-0123456789ab-20261222031500.db`; the first part is the version
+you are going back to. No line means a later sync has replaced that log. Go on
+with any name in step 2: the restore refuses it, touches nothing, and step 3's log
+lists the copies it found.
+
+**2. Restore it in the same commit that moves the revision back.** The console's
+own init container does it, before the older version starts, so there is nothing
+to stop or scale by hand. **YOU SUPPLY:** the file name.
+
+```yaml
+# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
+open-webui:
+  copyAppData:
+    command: ["python3", "/tmp/app-data/pre-upgrade/console_db.py"]
+    args: ["restore", "YOUR_COPY"]
+```
+
+If the older revision is 0.9.0 or later and the console does not start, add
+`modelGateway.upgradeBackup.openWebuiFile.enabled: false` to that commit: the
+hook cannot ask a console that is down for a copy, and would refuse this change
+too. A StatefulSet also keeps a pod that never became ready, so after the sync
+delete it once: `kubectl -n tockmox-ai delete pod tockmox-ai-open-webui-0`.
+
+**3. Check it.**
+
+**WORKSTATION**
+
+```bash
+kubectl -n tockmox-ai logs tockmox-ai-open-webui-0 -c copy-app-data
+```
+
+**Success condition:** the log reads `restored` with your file's name (`was
+already restored` after a restart of the pod), the console runs the older
+version, and a chat from before the upgrade opens. Files uploaded since the copy
+stay on the volume, but the console no longer lists them.
+
+**4. Take the `copyAppData` block out again** in a later commit, with
+`openWebuiFile.enabled: false` if you set it. The database that was replaced is
+kept whole in `pre-upgrade/replaced-<time>/`; delete it once you are sure, because
+it takes as much room as the live one.
+
+**Not yet run on a cluster.** The copy and the restore are run against a real
+SQLite file on every change to the chart, and these values render on 0.8.7 and
+0.9.0. An older console starting on a restored file has not been exercised.
+
 ### A drill that actually destroyed something
 
 Restoring beside a healthy original proves the mechanism but leaves one
@@ -865,7 +942,7 @@ Longhorn's.
 
 | Claim | When it exists | What it holds | Backup path | Proved by, or lost without it |
 |---|---|---|---|---|
-| Open WebUI's data volume (upstream chart) | `aiPlane` on | The console's own database (the chart sets no `DATABASE_URL`, so the upstream default holds it on this volume): accounts, chats, uploads | `VolumeSnapshot` through `longhorn-backup`, taken by you | **Restored** 2026-10-01 in the production migration, with its restore drill passing afterwards ([below](#what-is-not-certified-here)). No scheduled backup or drill |
+| Open WebUI's data volume (upstream chart) | `aiPlane` on | The console's own database (the chart sets no `DATABASE_URL`, so the upstream default holds it on this volume): accounts, chats, uploads | `VolumeSnapshot` through `longhorn-backup`, taken by you. The copy an upgrade takes is on this same volume and [only undoes the upgrade](#restore-the-consoles-database) | **Restored** 2026-10-01 in the production migration, with its restore drill passing afterwards ([below](#what-is-not-certified-here)). No scheduled backup or drill |
 | Garage `meta` and `data` (`tockmox-platform`) | `dataProtection` on | Every object in the shipped store: database archives sent to it, Longhorn backups sent to it, the drill register | `VolumeSnapshot` through `longhorn-backup` to an off-cluster BackupTarget, never into Garage itself ([circular](#longhorn-backups-into-the-shipped-garage-are-circular)) | **Restored**, the metadata volume, 2026-10-01, with its restore drill passing afterwards. Without a copy off the cluster, losing the cluster loses every backup held only here and the register's history |
 | Grafana's volume (upstream chart) | observability on, `grafanaDatabase.enabled` off (the default) | Grafana's own database: preferences, annotations, local accounts, anything built in the UI | `VolumeSnapshot` through `longhorn-backup`, or move Grafana onto its CNPG database ([monitoring](monitoring.md)) | **Lost without it:** everything not in git. Dashboards come back from their ConfigMaps, SSO users on their next sign-in, the admin from its Secret |
 | Alertmanager's volume (upstream chart) | observability on | Silences and the notification log | `VolumeSnapshot` through `longhorn-backup` | **Lost without it:** every silence, so each deliberately quieted alert fires again; the notification log rebuilds within one repeat interval |

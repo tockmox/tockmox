@@ -288,10 +288,11 @@ expect: 40
 # 2026-11-14: 492 -> 494, airgap.md's "Make every node trust your registry's CA": the CA placement and the TLS round trip.
 # 2026-11-17: 494 -> 496 and 46 -> 47 pages, the new administration/context-analyzer.md: the helm --set-file that hands the add-on its source, and the token Secret.
 # 2026-12-21: 500 -> 502, operations/backup-restore.md's "Restore to before an upgrade": the read of the pre-upgrade Backup's ID, and the migration count compared between the live and the restored database.
+# 2026-12-21: 502 -> 504, operations/backup-restore.md's "Restore the console's database": the read of the copy's name, and of the restore's log.
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 502
+expect: 504
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
@@ -833,16 +834,17 @@ states: [0-9]+ exemptions
 # a skipped render fails these with a reason. The live-cluster pod counts
 # (airgap.md's "59 of 59", what-you-get.md's "47 healthy") are dated
 # measurements of one install and are deliberately NOT pinned to a render.
+# 2026-12-21: 626 -> 627 (ai 36 -> 37), the ConfigMap with the script that copies the console's database before an upgrade.
 page:   docs/usage/what-you-get.md
 claim:  rendered resources
 test:   tools/render-counts.sh --read total
-expect: 626
+expect: 627
 states: [0-9]+ rendered resources
 
 page:   docs/architecture.md
 claim:  resources** render with the CI values
 test:   tools/render-counts.sh --read total
-expect: 626
+expect: 627
 states: [0-9]+ resources\*\* render
 
 page:   docs/usage/what-you-get.md
@@ -888,9 +890,9 @@ expect: 35
 states: [0-9]+ \| Argo Workflows \(client
 
 page:   docs/usage/what-you-get.md
-claim:  | ai | 36 | Open WebUI with
+claim:  | ai | 37 | Open WebUI with
 test:   tools/render-counts.sh --read ai
-expect: 36
+expect: 37
 states: [0-9]+ \| Open WebUI with
 
 page:   docs/usage/what-you-get.md

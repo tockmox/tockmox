@@ -1168,8 +1168,9 @@ costs you, with the reasoning in the documentation rather than here.
   names a CNPG Cluster) with the version being applied; if it differs it creates a
   CloudNativePG `Backup`, waits for `completed`, and fails the sync with nothing of
   the new version applied if it does not. A first install and an unchanged version
-  do nothing. Open WebUI's default SQLite database is not covered by this hook;
-  its volume backup is. `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
+  do nothing. Open WebUI's default SQLite database is covered too: see "An Open WebUI
+  version change copies its database first" below.
+  `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
   none with Argo CD, which prunes the old hash-named Job; with a sync that does not
   prune, delete it (`docs/deployment/upgrade.md`, "The LiteLLM migrations Job
   becomes an Argo CD hook"). A plain `helm upgrade` has no hook machinery: the Job
@@ -1302,6 +1303,28 @@ costs you, with the reasoning in the documentation rather than here.
   byte-identical to `v0.13.0` (sha256 `5f1bd74c48bf13ab0f82e177ad9e637313b92533d20ead2593d49347a47fc232`, checked 2026-11-09), so the licence terms
   in `docs/frontend-posture.md` stand. The chart runs Open WebUI as a single-replica StatefulSet, so two
   versions never run at once; a site that raised its replica count scales to one before the upgrade.
+- **An Open WebUI version change copies its database first, and is refused without a
+  good copy.** Open WebUI's default database is a SQLite file on its volume, which the
+  pre-upgrade backup hook could not back up. The hook now copies it inside the console's
+  running pod with SQLite's online backup, opens the copy, checks it, and fails the sync
+  with nothing of the new version applied if any of that fails. It runs with data
+  protection declined too, because it needs no object store. The copies stay on the
+  console's volume, two by default (`modelGateway.upgradeBackup.openWebuiFile.keep`): they
+  undo an upgrade and do not survive losing the volume. A console on CloudNativePG keeps
+  the CNPG step, and one that moved there without naming its Cluster is refused. The
+  hook's Role may now run a command in the console's one pod. **Action:** leave room on the
+  console's volume for one more copy of its database; a site that runs the console as a
+  Deployment sets `modelGateway.upgradeBackup.openWebuiFile.enabled: false` and backs it up
+  itself. Restore: `docs/operations/backup-restore.md`, "Restore the console's database".
+  Not yet run on a cluster.
+- **Open WebUI 0.14.3: one way, and everyone signs in again.** Upstream marks 0.14.2 and
+  0.14.3 as carrying security fixes; update promptly. The database changes when 0.14 first
+  starts and an older version does not start on it, so going back is a restore, not an
+  image swap. Browser sessions end once. "Open WebUI Access" is now off for connected
+  machines with no saved choice, so commands and coding agents there stop acting as the
+  user's account until an admin turns it on. The `LICENSE` at `v0.14.3` is byte-identical
+  to `v0.13.4`, so the licence terms in `docs/frontend-posture.md` stand. **Action:** read
+  "Open WebUI 0.14 does not go back without a restore" in `docs/deployment/upgrade.md`.
 - **Open WebUI 0.13.4, chart 18.4.0.** No new database revision: `v0.13.4` carries the same
   72 Alembic revisions as `v0.13.3`. On first start it turns the image generation settings
   into image connections and, with persistent config on, stops reading the image variables;
