@@ -80,6 +80,7 @@ def main() -> int:
     chunks = []
     deadline = time.time() + args.timeout
     timed_out = False
+    status = None
     while True:
         remaining = deadline - time.time()
         if remaining <= 0:
@@ -87,10 +88,15 @@ def main() -> int:
             break
         ready, _, _ = select.select([fd], [], [], min(remaining, 0.5))
         if not ready:
-            # No output ready. Reap if the child is gone; otherwise keep waiting.
-            wpid, _ = os.waitpid(pid, os.WNOHANG)
-            if wpid == pid:
+            # No output ready. If the child is gone, keep its exit status and go round
+            # once more: what it wrote between the select above and this check is still
+            # in the pty. Stopping here lost its last lines on a busy runner, and
+            # reported a refusal's exit status as 0.
+            if status is not None:
                 break
+            wpid, wstatus = os.waitpid(pid, os.WNOHANG)
+            if wpid == pid:
+                status = wstatus
             continue
         try:
             data = os.read(fd, 65536)
@@ -108,18 +114,17 @@ def main() -> int:
     sys.stdout.flush()
 
     if timed_out:
-        try:
-            os.kill(pid, 9)
-            os.waitpid(pid, 0)
-        except OSError:
-            pass
+        if status is None:
+            try:
+                os.kill(pid, 9)
+                os.waitpid(pid, 0)
+            except OSError:
+                pass
         sys.stderr.write("pty-drive.py: timed out after %.0fs\n" % args.timeout)
         return 124
 
-    try:
+    if status is None:
         _, status = os.waitpid(pid, 0)
-    except ChildProcessError:
-        return 0
     if os.WIFEXITED(status):
         return os.WEXITSTATUS(status)
     if os.WIFSIGNALED(status):
