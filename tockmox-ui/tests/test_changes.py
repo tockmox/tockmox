@@ -192,7 +192,7 @@ class Forge:
         if p == base_ + "/contents" and m == "POST":
             b = json.loads(req.content)
             self.contents_posts.append((me["login"], b))
-            return httpx.Response(201, json={})
+            return httpx.Response(201, json={"commit": {"sha": "f" * 40}})
         return httpx.Response(404, json={"message": f"no {m} {p}"})
 
 
