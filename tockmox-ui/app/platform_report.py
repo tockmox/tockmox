@@ -266,4 +266,26 @@ def overview_tiles(views, unowned, readings: dict, desk, rows: list, *, cases_on
                            "kube-state-metrics and Argo",
                            note=f"of {len(rows_live)} deployed" + (": " + ", ".join(x["name"] for x in bad[:3])
                                                                    + (" and more" if len(bad) > 3 else "") if bad else "")))
+
+    # 5. restore drills: how many newest runs succeeded, and which drills did not, named by what they protect
+    if not sched_down:
+        drills = [x for x in [x for v in views for x in v.schedules if x.get("source") == "cluster"] + list(unowned)
+                  if x.get("kind") == "CronWorkflow" and "drill" in x["name"].lower()]
+        if drills:
+            ok = [x for x in drills if x.get("run_phase") == "Succeeded"]
+            failed = [x for x in drills if x.get("run_phase") in ("Failed", "Error")]
+            unknown = [x for x in drills if not x.get("run_phase")]
+            running = len(drills) - len(ok) - len(failed) - len(unknown)
+            # the label the Schedule rows show: what the drill protects, else its job name
+            label = lambda x: x.get("protects") or x["name"]
+            notes = []
+            if failed:
+                notes.append("Failed: " + ", ".join(label(x) for x in failed))
+            if unknown:
+                notes.append("Unknown: " + ", ".join(label(x) for x in unknown))
+            if running:
+                notes.append(f"{running} running")
+            tiles.append(_tile("drills", "Restore drills", f"{len(ok)} of {len(drills)} succeeded",
+                               CRIT if failed else UNKNOWN if unknown else OK, "Argo, each drill's newest run",
+                               note="; ".join(notes)))
     return tiles

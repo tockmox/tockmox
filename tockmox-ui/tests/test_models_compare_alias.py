@@ -158,3 +158,15 @@ def test_existing_pages_link_to_the_new_ones(tmp_path):
     c, u = client(tmp_path, lifecycle=lcd, inventory=invd)
     assert 'href="/models/a/local-medium"' in c.get("/models").text
     assert 'href="/models/v/p0"' in c.get("/models/m/example-30b").text
+
+
+def test_an_inconclusive_verdict_shows_the_state_and_names_no_winner(tmp_path):
+    ex = {**FULL, "label": "inconclusive", "discordant": {"b": 3, "c": 3}, "interval": [-0.2, 0.2]}
+    c, u = client(tmp_path, rec(verdict="inconclusive", extras=ex))
+    r = c.get("/models/v/r1")
+    t = html.unescape(r.text)
+    assert r.status_code == 200
+    assert "Inconclusive" in t and "Not counted" in t
+    assert "neither counts nor resets" in t
+    for winner in ("Better", "Worse", "Same", "winner", "Counted</span>"):
+        assert winner not in t, winner

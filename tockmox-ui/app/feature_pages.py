@@ -81,6 +81,7 @@ class Contribution:
     stack: StackPart | None = None      # a part on Status, which feeds the health pill and Home's verdict
     help: str | None = None             # a docs page, relative to docs/, for Help on the feature's pages
     retire_tile: str | None = None      # the Home tile (an app id) the feature replaces while it is on
+    home: str | None = None             # one of its own pages (an id), drawn in an area at the top of Home
 
 
 def parse_contributes(fid: str, raw, admin_only: bool = True) -> Contribution:
@@ -97,7 +98,7 @@ def parse_contributes(fid: str, raw, admin_only: bool = True) -> Contribution:
     stack, help_doc, retire = _other_kinds(where, raw)
     if not any(k in raw for k in ("section", "rail", "pages")):
         return Contribution(section=False, rail_section=None, rail_group=None, pages=(),
-                            stack=stack, help=help_doc, retire_tile=retire)
+                            stack=stack, help=help_doc, retire_tile=retire, home=_home(where, raw, ()))
     section = raw.get("section", False)
     if not isinstance(section, bool):
         raise ValueError(f"{where}.section must be true or false")
@@ -135,10 +136,23 @@ def parse_contributes(fid: str, raw, admin_only: bool = True) -> Contribution:
         refs.append(PageRef(pid, title.strip()))
     return Contribution(section=section, rail_section=rail_section,
                         rail_group=rail_group.strip() if rail_group else None, pages=tuple(refs),
-                        stack=stack, help=help_doc, retire_tile=retire)
+                        stack=stack, help=help_doc, retire_tile=retire, home=_home(where, raw, tuple(refs)))
 
 
-CONTRIBUTION_KEYS = ("section", "rail", "pages", "stack", "health", "help", "retireTile")
+CONTRIBUTION_KEYS = ("section", "rail", "pages", "stack", "health", "help", "retireTile", "home")
+
+
+def _home(where, raw, pages) -> str | None:
+    """contributes.home: {page: <id>}, a page in the feature's own list; Home draws it above the verdict."""
+    h = raw.get("home")
+    if h is None:
+        return None
+    if not isinstance(h, dict) or set(h) != {"page"}:
+        raise ValueError(f"{where}.home takes page only")
+    pid = h["page"]
+    if not isinstance(pid, str) or pid not in {p.id for p in pages}:
+        raise ValueError(f"{where}.home.page must name a page in {where}.pages")
+    return pid
 _GLOB_RE = re.compile(r"[A-Za-z0-9_*?:.-]{1,80}")
 _HELP_RE = re.compile(r"docs/[A-Za-z0-9_./-]+\.md")
 
@@ -647,6 +661,11 @@ def retired_tiles(features, reg: dict) -> set:
             if f.enabled and f.id in reg and reg[f.id].retire_tile}
 
 
+def home_pages(features, reg: dict) -> list:
+    """[(feature, page id)] for each enabled feature whose `home` names a page, in values order."""
+    return [(f, reg[f.id].home) for f in features if f.enabled and f.id in reg and reg[f.id].home]
+
+
 def help_pages(features, reg: dict) -> dict:
     """{"/f/<id>/": docs page} for each enabled feature that names its own help page."""
     return {f"/f/{f.id}/": reg[f.id].help for f in features if f.enabled and f.id in reg and reg[f.id].help}
@@ -664,5 +683,5 @@ def age_words(sec: float) -> str:
 
 
 __all__ = ["FORMAT", "PageError", "Contribution", "PageRef", "StackPart", "parse_contributes", "validate", "PageSource",
-           "PageReading", "registry", "sources_for", "stack_additions", "retired_tiles", "help_pages", "CONTRIBUTION_KEYS", "safe_href", "chart_geometry", "age_words", "fmt_num",
+           "PageReading", "registry", "sources_for", "stack_additions", "retired_tiles", "home_pages", "help_pages", "CONTRIBUTION_KEYS", "safe_href", "chart_geometry", "age_words", "fmt_num",
            "MAX_SECTIONS"]

@@ -13,7 +13,7 @@
   {% for r in rows %}
     <tr>
       <th scope="row">{{ r.name }}<br><code class="muted">{{ r.key }}</code></th>
-      <td>{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}{{ badge("unknown", "Off") }}{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
+      <td>{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
       <td>{% if r.deployed == "on" %}{{ badge("ok", "Running") }}{% elif r.deployed == "off" %}{{ badge("unknown", "Not deployed") }}{% else %}{{ badge("unknown", "Unknown") }}{% endif %}
         {% if not r.agree %}<br>{{ badge("warning", "Disagrees") }}{% endif %}
         <br><span class="muted">{{ r.evidence }}</span></td>
@@ -32,7 +32,7 @@
 {% macro feature_row(f, mark=false) -%}
     <tr>
       <th scope="row">{{ f.name }}{% if mark %}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span>{% endif %}<br><code class="muted">{{ f.key }}</code></th>
-      <td>{% if f.on %}{{ badge("ok", "On") }}{% else %}{{ badge("unknown", "Off") }}{% endif %}</td>
+      <td>{% if f.on %}{{ badge("ok", "On") }}{% else %}<span class="tag-off">Off</span>{% endif %}</td>
       <td>{{ f.what }}</td>
       {%- if feature_change_on %}
       <td>{% if f.switchable %}<a class="pill" href="/actions/confirm?kind=set-feature&amp;feature={{ f.id | urlencode }}&amp;enabled={{ 'false' if f.on else 'true' }}">{{ "Turn off" if f.on else "Turn on" }}</a>{% endif %}</td>
@@ -50,7 +50,7 @@
   {% for r in x_rows %}
     <tr>
       <th scope="row">{{ r.name }}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span><br><code class="muted">{{ r.key }}</code></th>
-      <td>{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}{{ badge("unknown", "Off") }}{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
+      <td>{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}</td>
       <td>{{ r.what }}<br><span class="muted">{{ r.components }}</span></td>
       {%- if change_on or feature_change_on %}
       <td>{% if change_on %}

@@ -278,10 +278,11 @@ def test_a_section_feature_adds_a_top_bar_section_with_its_rail_and_the_private_
     assert ">Private<" not in nav
     assert nav.index(">Platform<") < nav.index(">Delivery<")
     rl = rail(t)
-    assert '<a href="/f/delivery/flow" aria-current="page">Flow<span class="fmark">Private</span>' in rl
-    assert '<a href="/f/delivery/board">Board<span class="fmark">Private</span>' in rl
+    assert re.search(r'<span class="rh">[^<]*<span class="lock " title="[^"]*" role="img" aria-label="Private">', rl)   # once, on the heading
+    assert '<a href="/f/delivery/flow" aria-current="page">Flow</a>' in rl
+    assert '<a href="/f/delivery/board">Board</a>' in rl
     m = main_html(t)
-    assert "<h1>Delivery flow</h1>" in m and 'class="fmark"' in m
+    assert "<h1>Delivery flow</h1>" in m and 'aria-label="Private"' in m and 'class="fmark"' not in m
     assert "EX-1 &lt;b&gt;bold&lt;/b&gt;" in m and "<b>bold</b>" not in m           # escaped, never markup
     assert 'href="https://forge.example.com/x/1" rel="noopener"' in m
     assert "Closed: W43 10, W45 12" in m                                          # the alt text has every number
@@ -451,3 +452,54 @@ def test_the_docs_example_is_a_page_the_console_draws():
     block = doc.split("### A complete minimal example", 1)[1].split("```json", 1)[1].split("```", 1)[0]
     pg = fp.validate(json.loads(block), now=fp.validate(json.loads(block))["generated_at"])
     assert [b["type"] for b in pg["blocks"]] == ["stats", "chart", "table", "lanes", "note"]
+
+
+# ---------------------------------------------------------------- an area on Home (contributes.home)
+
+def home_feature(**over):
+    c = {"section": True, "pages": [{"id": "flow", "title": "Flow"}, {"id": "board", "title": "Board"}],
+         "home": {"page": "board"}}
+    return feature(contributes=dict(c, **over))
+
+
+def test_home_area_draws_the_contributed_page(tmp_path, world):
+    api = Api()
+    t = client(tmp_path, world, api=api, feats={"delivery": home_feature()}).get("/").text
+    m = main_html(t)
+    assert 'class="home-area"' in m and "The weekly figure is partial." in m
+    assert m.index("The weekly figure is partial.") < m.index('id="verdict-h"')         # above the verdict row
+    assert [p for p, _ in api.calls] == ["/s/example/pages/board"]
+    assert '<a href="/f/delivery/board">Board' in rail(client(tmp_path, world, feats={"delivery": home_feature()})
+                                                       .get("/f/delivery/flow").text)   # the page keeps its rail entry
+
+
+def test_home_area_is_admin_scoped(tmp_path, world):
+    api = Api()
+    c = client(tmp_path, world, api=api, groups=("tockmox-users",), feats={"delivery": home_feature()})
+    t = c.get("/").text
+    assert "home-area" not in t and "The weekly figure is partial." not in t
+    assert api.calls == []
+    c = client(tmp_path, world, groups=("tockmox-users",), feats={"delivery": home_feature(**{}) | {"adminOnly": False}})
+    assert "The weekly figure is partial." in c.get("/").text
+
+
+@pytest.mark.parametrize("home", [{"page": "nope"}, {"page": 3}, {}, {"page": "flow", "x": 1}, "flow"])
+def test_home_must_name_a_listed_page(home):
+    with pytest.raises(ValueError, match="home"):
+        fp.parse_contributes("x", {"section": True, "pages": [{"id": "flow", "title": "Flow"}], "home": home})
+    with pytest.raises(ValueError, match="home.page"):
+        fp.parse_contributes("x", {"help": "docs/a.md", "home": {"page": "flow"}})
+
+
+def test_home_naming_an_unlisted_page_fails_start_up(tmp_path, world):
+    with pytest.raises(cfgmod.ConfigError, match="home.page"):
+        client(tmp_path, world, feats={"delivery": home_feature(home={"page": "nope"})})
+
+
+def test_unset_home_draws_no_area(tmp_path, world):
+    api = Api()
+    c = client(tmp_path, world, api=api)
+    t = c.get("/").text
+    assert "home-area" not in t and "fp-block" not in t
+    assert api.calls == []
+    assert fp.parse_contributes("x", {"section": True, "pages": [{"id": "flow", "title": "Flow"}]}).home is None

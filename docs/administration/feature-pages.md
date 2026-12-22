@@ -57,6 +57,7 @@ features:
 | `contributes.health` | no | `{alerts}`: alert names or globs that also count toward the feature's part, and so toward the health pill and Home's verdict. Needs `stack`. |
 | `contributes.help` | no | A `docs/*.md` page. "Help for this page" on the feature's pages links to it instead of this document. |
 | `contributes.retireTile` | no | The id of an app in `apps:` whose Home tile the feature replaces. The tile is hidden while the feature is on. |
+| `contributes.home` | no | `{page}`: the id of one of the feature's own `pages`. Home draws that page in an area above the verdict, for admins (or for members when the feature has `adminOnly: false`). The page keeps its section and rail entry. With none set, Home is unchanged. |
 | `stability` | no | `experimental`, `provisional` or `stable`. An experimental feature is listed under Experimental on Platform › Capabilities and its pages carry the word Experimental. First-party features take theirs from the console's registry. |
 
 Turning the feature off (`enabled: false`) removes everything it contributes. Its pages return 404 and are absent from navigation, its Status part is gone (and with it its say in the health pill), its help page is no longer named, and the Home tile it retired comes back. Nothing is shown as locked.
@@ -74,6 +75,7 @@ The UI refuses to start if the config is wrong, so a typo fails the deploy and n
 - an unknown key under `contributes`, or a `contributes` that names nothing
 - `health` without `stack`, a `stack` part with no alerts and no namespaces, a `help` that is not a `docs/*.md` page, or a `retireTile` that is not an app id
 - a `stability` other than `experimental`, `provisional` or `stable`, or an app `origin` other than `private`
+- a `home` that is not `{page: <id>}`, or whose page is not in the feature's own `pages` list
 - both `section` and `rail`, or neither
 - a `rail.section` other than `ai` or `platform`, or a `rail` on a feature with `adminOnly: false`
 - a third feature with `section: true`

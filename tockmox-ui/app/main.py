@@ -60,7 +60,7 @@ from .config import Settings, load
 from .notes import ReleaseNotes
 from .probe import Prober
 from .sources import (CRIT, OK, UNKNOWN, WARN, AlertmanagerSource, ApplicationsSource,
-                      DemandSource, InferenceNodesSource, KubeClient, ModelReportSource, NodesSource, PostureSource, PrometheusSource,
+                      DemandSource, InferenceNodesSource, KubeClient, ModelReportSource, NodesSource, PostureSource, PrometheusSource, ConsoleReachSource,
                       OpenApplicationsSource, VerdictSource)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -220,6 +220,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                 timeout=s.source_timeout_s, transport=tp.oidc, scopes=s.oidc_scopes)
     kube = KubeClient(s.kube_url, s.kube_token_file, s.kube_ca_file, s.source_timeout_s, tp.kube)
     src_apps = ApplicationsSource(kube, s.argocd_namespace, s.tockmox_repo, stale_after_s=s.argocd_stale_s)
+    src_reach = ConsoleReachSource(s.prometheus_url, s.source_timeout_s, tp.prometheus)
     src_nodes = NodesSource(kube)
     src_prom = PrometheusSource(s.prometheus_url, s.source_timeout_s, tp.prometheus)
     src_am = AlertmanagerSource(s.alertmanager_url, s.source_timeout_s, tp.alertmanager,
@@ -295,6 +296,21 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     def paged_for(u: User):
         """The enabled features with pages this user may open, in values order."""
         return [f for f in s.features if f.id in page_sources and (u.is_admin or not f.admin_only)]
+
+    home_pages = fpages.home_pages(s.features, contribs)
+
+    def home_area_for(u: User):
+        """The pages features put at the top of Home, for this viewer only; None when none is contributed."""
+        may = {f.id for f in paged_for(u)}
+        out = []
+        for f, pid in home_pages:
+            if f.id not in may:
+                continue
+            rd = page_sources[f.id].read(pid)
+            pg = dict(rd.page, **fpages.freshness(rd.page)) if rd.page else None
+            out.append({"feature": f, "reading": rd, "pg": pg,
+                        "age": fpages.age_words(pg["age_s"]) if pg else None})
+        return out or None
 
     def feature_nav(u: User):
         """-> (where each feature's pages sit, the top-bar sections features add, the rail groups by section)."""
@@ -373,7 +389,18 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                 cap_state = "unknown"          # Argo CD did not answer: absence is not green
             else:
                 cap_state = "warning" if any(not x["agree"] for x in cap_rows) else None
-        groups = nav.rail(sec, u.is_admin, platform_on(), admin_tabs=tabs, capabilities_state=cap_state,
+        inbox_n = None
+        if u.is_admin and sec == "ai":
+            # the Inbox item carries the count of candidates still to decide (what the Models page's Needs you shows)
+            try:
+                import datetime as _dt
+                from . import inbox as _ib
+                rep = src_report.read()
+                inbox_n = len(_ib.split(rep.data.candidates if rep.data else [], _ib.parse((s.lifecycle.raw or {}).get("inbox")),
+                                        _dt.datetime.now(_dt.timezone.utc).date())[0]) or None
+            except Exception:  # noqa: BLE001 - a rail count never breaks a page
+                inbox_n = None
+        groups = nav.rail(sec, u.is_admin, platform_on(), admin_tabs=tabs, inbox_count=inbox_n, capabilities_state=cap_state,
                           activity=bool(s.actions and s.actions.any),
                           identity=bool(s.actions and s.actions.any and (s.actions.on("recovery-link") or s.actions.on("add-admin"))),
                           changes=bool(s.actions and s.actions.any and s.actions.on("approve-change")),
@@ -602,26 +629,30 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
             checker.check()
             pl = placed(r)                  # Home reads the same part states as Status
         return render(request, "home.html", u, verdict=v, readings=r, apps=apps, version=ver,
+                      home_area=home_area_for(u),
                       tile_markers={a.id: tile_marker(a) for a in apps},
                       target=_latest_target(ver.get("version")) if ver else None,
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),
                       placed=pl, home=stack_mod.home(pl) if pl is not None else None)
 
     def goto_for(u: User, pv) -> list[dict]:
-        """The drawer's "Go to" buttons: only what the part declares and the viewer can open."""
+        """The drawer's "Go to" buttons: only what the part declares and the viewer can open. The part's own
+        interface (its `app`, at the address configured for it) comes first; it stays when the part shows a problem
+        and is greyed out, marked not responding, only when the console's own probe says it does not answer."""
         groups = set(u.groups)
         out = []
+        for kind, val in pv.part.goto:
+            if kind == "app":
+                a = s.app(val)
+                if a and a.visible_to(groups):
+                    out.append({"label": a.name, "href": a.url, "ext": True, "down": not src_reach.answering(a.url)})
         argo = s.app("argocd")
         apps = [x["what"].removesuffix(" application") for x in pv.signals if x["source"] == "apps"]
         if argo and argo.visible_to(groups) and apps and pv.part.source != "apps":
             first = next((x["what"].removesuffix(" application") for x in pv.wrong if x["source"] == "apps"), apps[0])
             out.append({"label": "Argo CD app", "href": f"{argo.url.rstrip('/')}/applications/{s.argocd_namespace}/{quote(first)}", "ext": True})
         for kind, val in pv.part.goto:
-            if kind == "app":
-                a = s.app(val)
-                if a and a.visible_to(groups):
-                    out.append({"label": a.name, "href": a.url, "ext": True})
-            elif kind == "grafana":
+            if kind == "grafana":
                 g = s.app("grafana")
                 if g and g.visible_to(groups):
                     out.append({"label": "Grafana board", "href": f"{g.url.rstrip('/')}/d/{quote(val)}", "ext": True})

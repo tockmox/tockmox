@@ -2,7 +2,7 @@
 """Inbox revision 2, with the retirement countdown: the watcher's candidates as one scannable
 row each (reason, model and one sentence, best fit, size, one primary action, a menu) with the per-node fit, licence, labelled hints
 and admit PR open under the row; filters split local and frontier and show snoozed and dismissed; source health is one line at the
-foot. Evaluate, Snooze and Dismiss each render a change and write nothing; a snoozed or dismissed candidate is hidden from the
+foot. Admit for evaluation, Snooze and Dismiss each render a change and write nothing; a snoozed or dismissed candidate is hidden from the
 default view, the Models page, the watcher's report and the PR opener's plan."""
 import datetime
 import html
@@ -218,9 +218,9 @@ def test_an_open_admit_pr_replaces_evaluate_with_review_pr_and_a_non_https_link_
     t = text(c.get("/models/inbox"))
     ra, rb = row_of(t, NEW_Q), row_of(t, SUCC)
     assert 'href="https://forge.example/o/r/pull/7"' in acts_of(ra) and "Review PR #7" in acts_of(ra)
-    assert "Evaluate" not in acts_of(ra).split('class="in-menu"')[0] and "/models/propose" not in ra       # the PR is the one primary action
+    assert "Admit for evaluation" not in acts_of(ra).split('class="in-menu"')[0] and "/models/propose" not in ra       # the PR is the one primary action
     assert "Admit PR" in detail_of(ra) and "Open" in detail_of(ra) and "#7" in detail_of(ra) and "waiting for your review" in detail_of(ra)
-    assert "Evaluate" in rb and "/models/propose" in rb and "Review PR" not in rb                            # a bad link is dropped, Evaluate stays
+    assert "Admit for evaluation" in rb and "/models/propose" in rb and "Review PR" not in rb                # a bad link is dropped, Admit for evaluation stays
     assert "javascript:" not in t and t.count("pull/7") == 2                                                 # the button and the detail line
 
 
@@ -230,7 +230,7 @@ def test_each_row_has_one_primary_action_and_a_menu_with_snooze_dismiss_and_the_
     t = text(c.get("/models/inbox"))
     acts = acts_of(row_of(t, NEW_Q))
     primary, menu = acts.split('<details class="in-menu">')
-    assert primary.count("<button") == 1 and "Evaluate" in primary and 'action="/models/propose"' in primary
+    assert primary.count("<button") == 1 and "Admit for evaluation" in primary and 'action="/models/propose"' in primary
     assert 'aria-label="More actions for ' + NEW_Q in menu and "Snooze 30 days" in menu and "Dismiss" in menu
     assert 'action="/models/inbox/snooze"' in menu and 'action="/models/inbox/dismiss"' in menu and menu.count(f'name="csrf" value="{u.csrf}"') == 2
     assert 'href="https://huggingface.co/example-org/Example-27B-8bit"' in menu and "Upstream page" in menu
@@ -274,7 +274,7 @@ def test_the_snoozed_filter_lists_what_is_snoozed_with_its_date_and_no_actions(t
     assert models_in(t) == [NEW_Q] and filter_counts(t)[1] == ["Snoozed"]
     row = row_of(t, NEW_Q)
     assert f"Snoozed, back on {day(10)}" in acts_of(row) and "Fit: Alpha" in detail_of(row)           # still expandable
-    assert "/models/propose" not in row and "/models/inbox/snooze" not in row and "Evaluate" not in row
+    assert "/models/propose" not in row and "/models/inbox/snooze" not in row and "Admit for evaluation" not in row
     assert "To bring one back, delete its line from modelLifecycle.inbox" in plain(c.get("/models/inbox?show=snoozed"))
 
 
@@ -299,7 +299,35 @@ def test_snoozed_and_dismissed_are_hidden_from_the_default_view_and_the_models_p
     cards = t.split('id="cards-h"')[1]
     assert "To decide" in t and "(1)" in cards and REPO in cards and NEW_Q not in cards and SUCC not in cards
     m = text(c.get("/models"))
-    assert "2 candidate(s) are snoozed or dismissed" in m and "Inbox (1)" in m and NEW_Q not in m.split('id="next-h"')[0]
+    assert "2 candidate(s) are snoozed or dismissed" in m and NEW_Q not in m.split('id="next-h"')[0]
+    assert re.search(r'href="/models/inbox"[^>]*>.{0,80}?Inbox.{0,40}?<span class="n">1</span>', m, re.S)       # the count is the rail's
+
+
+def test_the_models_pages_have_no_header_buttons_that_repeat_the_rail(tmp_path):
+    c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"]])
+    for path in ("/models", "/models/inbox", "/models/budget"):
+        t = c.get(path).text
+        main = t.split("<main", 1)[1].split("</main>", 1)[0]
+        assert 'class="page-actions"' not in main, path
+        assert 'class="btn-ghost" href="/models/budget"' not in main and 'class="btn-ghost" href="/models/profiles"' not in main, path
+        assert 'class="btn-ghost" href="/models/inbox">Inbox' not in main and "Workload profiles" not in main, path
+        assert "Inbox (" not in main, path
+        assert 'href="/models/inbox"' in t and 'href="/models/budget"' in t         # still one click away, in the rail
+
+
+def test_the_rail_inbox_item_carries_the_count_on_every_models_page(tmp_path):
+    c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"], CANDIDATES["successor"]])
+    for path in ("/models", "/models/inbox", "/models/budget"):
+        t = c.get(path).text
+        assert re.search(r'href="/models/inbox"[^>]*>.{0,80}?Inbox.{0,40}?<span class="n">2</span>', t, re.S), path
+
+
+def test_an_unreported_tuning_reads_a_muted_default_and_the_legend_says_so_once(tmp_path):
+    c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"]])
+    t = c.get("/models").text
+    assert "engine default, not reported" not in t
+    assert '<span class="muted">default</span>' in t                      # slots: nothing records them
+    assert t.count("the route states no value and the engine's own default applies") == 1
 
 
 def test_a_snooze_that_has_run_out_offers_the_candidate_again(tmp_path):
@@ -312,7 +340,7 @@ def test_a_snooze_that_has_run_out_offers_the_candidate_again(tmp_path):
 def test_a_malformed_inbox_is_shown_and_refuses_snooze_and_dismiss(tmp_path):
     c, u = page_client(tmp_path, candidates=[CANDIDATES["quant"]], inbox={"snoozed": [{"id": "x", "until": "soon"}]})
     t = text(c.get("/models/inbox"))
-    assert "modelLifecycle.inbox.snoozed[0].until must be a date" in t and "Snooze 30 days" not in t and "Evaluate" in t
+    assert "modelLifecycle.inbox.snoozed[0].until must be a date" in t and "Snooze 30 days" not in t and "Admit for evaluation" in t
     assert "Dismiss<" not in t.split('id="cards-h"')[1]
     r = c.post("/models/inbox/snooze", data={"csrf": u.csrf, "cid": CANDIDATES["quant"]["id"]})
     assert r.status_code == 400 and "cannot be extended" in r.text

@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import badge, source_line, release_notes %}
+{# A release is written in its tag form, v0.8.0, everywhere on this page. #}
+{% macro tag(x) %}{% if x and x[0] in "0123456789" %}v{% endif %}{{ x }}{% endmacro %}
 {% block title %}Updates{% endblock %}
 {% block main %}
 {# One answer, then evidence: what runs, what is newest, when it was checked, as a band of
@@ -10,7 +12,7 @@
     {% if feed.enabled %}
     <form method="post" action="/check-updates"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="btn-ghost" type="submit">Check now</button></form>
     {% endif %}
-    {% if target %}<a class="btn" href="/upgrade?to={{ target.version|urlencode }}">Upgrade to {{ target.version }}</a>{% endif %}
+    {% if target %}<a class="btn" href="/upgrade?to={{ target.version|urlencode }}">Upgrade to {{ tag(target.version) }}</a>{% endif %}
   </div>
 </div>
 
@@ -18,7 +20,7 @@
   <div class="stat">
     <div class="label">Running</div>
     {% if ver.state == "single" %}
-    <div class="value">{{ ver.version }}</div><div class="sub">Tockmox on {{ ver.layers|length }} layer{{ "" if ver.layers|length == 1 else "s" }}</div>
+    <div class="value">{{ tag(ver.version) }}</div><div class="sub">Tockmox on {{ ver.layers|length }} layer{{ "" if ver.layers|length == 1 else "s" }}</div>
     {% elif ver.state == "floating" %}
     <div class="value"><code title="{{ ver.ref }}">{{ ver.ref[:7] }}</code></div><div class="sub">Not a release: the layers track a commit, so there is no version to compare or upgrade from.</div>
     {% elif ver.state == "mixed" %}
@@ -35,11 +37,11 @@
     <div class="value">{{ badge("critical", "Not verified") }}</div><div class="sub">{{ feed.error|capitalize }}. Nothing from it is shown.</div>
     {% elif feed.verified and not ver.version %}
     {% set newest = feed.latest() %}
-    <div class="value">{% if newest %}{{ newest.version }}{% else %}–{% endif %}</div><div class="sub">{{ badge("ok", "Feed verified") }} {% if newest %}The newest release in it is Tockmox <strong>{{ newest.version }}</strong>{% if newest.date %}, released {{ newest.date }}{% endif %}.{% else %}It lists no stable release yet.{% endif %} No single release tag names what is running here, so the UI has nothing to compare it with.</div>
+    <div class="value">{% if newest %}{{ tag(newest.version) }}{% else %}–{% endif %}</div><div class="sub">{{ badge("ok", "Feed verified") }} {% if newest %}The newest release in it is Tockmox <strong>{{ tag(newest.version) }}</strong>{% if newest.date %}, released {{ newest.date }}{% endif %}.{% else %}It lists no stable release yet.{% endif %} No single release tag names what is running here, so the UI has nothing to compare it with.</div>
     {% elif target %}
-    <div class="value">{{ target.version }}</div><div class="sub">{{ badge("warning", "Update available") }} Tockmox <strong>{{ target.version }}</strong>{% if target.date %}, released {{ target.date }}{% endif %}.{% if target.security %} <strong>Includes security fixes.</strong>{% endif %}{% if target.notes %} {{ target.notes }}{% endif %} The Upgrade button shows the steps and checks your platform first; it changes nothing.</div>
+    <div class="value">{{ tag(target.version) }}</div><div class="sub">{{ badge("warning", "Update available") }} Tockmox <strong>{{ tag(target.version) }}</strong>{% if target.date %}, released {{ target.date }}{% endif %}.{% if target.security %} <strong>Includes security fixes.</strong>{% endif %}{% if target.notes %} {{ target.notes }}{% endif %} The Upgrade button shows the steps and checks your platform first; it changes nothing.</div>
     {% elif feed.verified %}
-    <div class="value">{{ ver.version }}</div><div class="sub">{{ badge("ok", "Up to date") }} No newer stable release in the verified feed.</div>
+    <div class="value">{{ tag(ver.version) }}</div><div class="sub">{{ badge("ok", "Up to date") }} No newer stable release in the verified feed.</div>
     {% else %}
     <div class="value">{{ badge("unknown", "Not checked yet") }}</div><div class="sub">&nbsp;</div>
     {% endif %}
@@ -52,7 +54,7 @@
 </section>
 
 <section class="panel notes" aria-labelledby="notes-h">
-  <h2 id="notes-h">{% if notes and notes_of_build %}Release notes this build carries{% if notes.version != "Unreleased" %} ({{ notes.version }}){% endif %}{% else %}Release notes{% if notes %} for {{ notes.version }}{% if notes.date %} ({{ notes.date }}){% endif %}{% endif %}{% endif %}</h2>
+  <h2 id="notes-h">{% if notes and notes_of_build %}Release notes this build carries{% if notes.version != "Unreleased" %} ({{ tag(notes.version) }}){% endif %}{% else %}Release notes{% if notes %} for {{ tag(notes.version) }}{% if notes.date %} ({{ notes.date }}){% endif %}{% endif %}{% endif %}</h2>
   {% if notes and notes_of_build %}<p class="muted small">No single release tag names what is running, so these are the notes bundled with this build{% if notes.version == "Unreleased" %}, for a release that has not been tagged yet{% endif %}.</p>{% endif %}
   {{ release_notes(notes, "No notes bundled for this version.") }}
 </section>

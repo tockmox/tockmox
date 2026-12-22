@@ -422,6 +422,29 @@ class PrometheusSource(_HttpSource):
         return OK, f"{len(targets)} targets up"
 
 
+class ConsoleReachSource(_HttpSource):
+    """Which consoles answer, as the blackbox probes (tockmox-consoles) measured them: probe_success per URL.
+
+    Not a verdict input: it only decides whether a part's "Go to" link to its own interface is greyed out.
+    A console nothing probes, or a Prometheus that did not answer, is not "not responding": the link stays
+    live (see answering). The data is {probed URL: success}."""
+    name = "Console reach"
+
+    def fetch(self):
+        doc = self._get("/api/v1/query", {"query": "probe_success"})
+        if doc.get("status") != "success":
+            raise ValueError("query failed")
+        return {r["metric"].get("instance", ""): r["value"][1] == "1" for r in doc["data"]["result"]}
+
+    def answering(self, url: str) -> bool:
+        """False only when a probe of this console exists and failed."""
+        base = url.rstrip("/") + "/"
+        r = self.read()
+        data = (r.data or {}) if r.state != UNKNOWN else {}     # a failed read keeps old data for display, never as proof
+        seen = [ok for inst, ok in data.items() if (inst.rstrip("/") + "/").startswith(base)]
+        return any(seen) or not seen
+
+
 # Alerts that fire ALWAYS, on purpose, to prove a path works: never a problem, never a row in
 # "Alerts firing". Watchdog is kube-prometheus-stack's (Prometheus to Alertmanager);
 # TockmoxHeartbeat is tockmox-selfcheck's (the cluster to the off-cluster dead-man's switch);

@@ -200,11 +200,11 @@ def test_an_unstated_setting_shows_the_engine_default_labelled_as_one(tmp_path):
     # llama-server's own context default is known and is shown with what it is; the thinking switch is the template's; slots are not recorded
     assert "engine default" in plain(cells[4]) and "model&#39;s full trained context (-c 0)" in cells[4]
     assert 'class="muted"' in cells[4] and "engine default" in plain(cells[7]) and "template" in cells[7]
-    assert plain(cells[5]) == "engine default, not reported"
+    assert plain(cells[5]) == "default" and 'class="muted"' in cells[5]
     # a value the route states is plain, never labelled default
     live = [x for x in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row(a, "local-medium"), re.S)]
     assert "default" not in live[4] and "default" not in live[6] and "default" not in live[7]
-    assert "engine default, not reported" in live[5]                       # slots: Tockmox records none, whoever the route is
+    assert plain(live[5]) == "default"                      # slots: Tockmox records none, whoever the route is
 
 
 def test_a_next_candidate_row_is_marked_and_links_to_the_candidate_page(tmp_path):

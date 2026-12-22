@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% from "macros.html" import badge %}
+{# The checks are worded by the server with the bare version; show them in the tag form the page uses. #}
+{% macro rev(text) %}{% set t = text %}{% if cur and cur_rev %}{% set t = t|replace("v" ~ cur.lstrip("v"), cur.lstrip("v"))|replace(cur.lstrip("v"), cur_rev) %}{% endif %}{% if tgt and tgt_rev %}{% set t = t|replace("v" ~ tgt.lstrip("v"), tgt.lstrip("v"))|replace(tgt.lstrip("v"), tgt_rev) %}{% endif %}{{ t }}{% endmacro %}
 {% block title %}Upgrade{% endblock %}
 {% block main %}
 <h1>Upgrade{% if tgt %} to {{ tgt_rev }}{% endif %}</h1>
@@ -24,7 +26,7 @@
   <p>{% if ready %}{{ badge("ok", "Ready") }} The checks this page can run all pass.{% else %}{{ badge("critical", "Not ready") }} Upgrading a cluster that is already unhealthy means you cannot tell the release from the fault. Fix these first.{% endif %}</p>
   <ul class="checks">
   {% for c in checks %}
-    <li>{{ badge(c.state) }} <span>{{ c.label }}</span>{% if c.detail %}<span class="muted">: {{ c.detail }}</span>{% endif %}</li>
+    <li>{{ badge(c.state) }} <span>{{ rev(c.label) }}</span>{% if c.detail %}<span class="muted">: {{ rev(c.detail) }}</span>{% endif %}</li>
   {% endfor %}
   </ul>
 </section>
@@ -59,12 +61,12 @@
 export CURRENT_REVISION={{ cur_rev or "YOUR_CURRENT_REVISION" }}
 export TARGET_REVISION={{ tgt_rev or "YOUR_TARGET_REVISION" }}
 test -f "$SITE_REPO/bootstrap/root.yaml" &amp;&amp; echo "SITE_REPO: $SITE_REPO"</code></pre></li>
-    <li><h3>Write down what you are on now (step 0)</h3>
+    <li><h3>0. Write down what you are on now</h3>
 <pre tabindex="0"><code>kubectl -n {{ argocd_ns }} get applications -o \
   custom-columns='LAYER:.metadata.name,REVISION:.spec.sources[0].targetRevision,SYNC:.status.sync.status,HEALTH:.status.health.status'</code></pre></li>
-    <li><h3>Read the release notes (step 1)</h3><p>Every version between {{ cur or "yours" }} and {{ tgt or "the target" }}. Breaking entries list the values you must add.</p></li>
-    {% if 2 in steps %}<li><h3>Back up, check customisations, diff the render (steps 2 to 4)</h3><p>The guide's steps 2, 3 and 4. A backup you have restored at least once is the only way back from a prune.</p></li>{% endif %}
-    <li><h3>Move the revision (step 5)</h3>
+    <li><h3>1. Read the release notes</h3><p>Every version between {{ cur_rev or "yours" }} and {{ tgt_rev or "the target" }}. Breaking entries list the values you must add.</p></li>
+    {% if 2 in steps %}<li><h3>2 to 4. Back up, check customisations, diff the render</h3><p>The guide's steps 2, 3 and 4. A backup you have restored at least once is the only way back from a prune.</p></li>{% endif %}
+    <li><h3>5. Move the revision</h3>
       <p class="where">In your site repository clone</p>
 <pre tabindex="0"><code>cd "$SITE_REPO"
 sed -i.bak "s|targetRevision: $CURRENT_REVISION|targetRevision: $TARGET_REVISION|" \
@@ -74,7 +76,7 @@ git diff --stat
 git commit -am "upgrade Tockmox to $TARGET_REVISION"
 git push</code></pre>
       <p>Leave lines reading <code>targetRevision: main</code> alone. Those track your own repository.</p></li>
-    <li><h3>Watch it land (steps 6 and 7)</h3><p><a href="/status">The status page</a> shows each layer's revision, sync and health as Argo CD reconciles. Every layer should reach {{ tgt or "the new revision" }}, Synced and Healthy. Then open the consoles you use and sign in: that is the only check that proves sign-in still works.</p></li>
+    <li><h3>6 and 7. Watch it land</h3><p><a href="/status">The status page</a> shows each layer's revision, sync and health as Argo CD reconciles. Every layer should reach {{ tgt_rev or "the new revision" }}, Synced and Healthy. Then open the consoles you use and sign in: that is the only check that proves sign-in still works.</p></li>
   </ol>
 </section>
 {% endblock %}

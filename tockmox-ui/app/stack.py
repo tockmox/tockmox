@@ -215,6 +215,14 @@ def layer_of(app: dict) -> str | None:
     return m.group(1) if m and m.group(1) in LAYERS else None
 
 
+# The plain name of an automatic layer part; any other layer reads "<Layer> layer".
+_LAYER_NAMES = {"ai": "AI layer", "platform": "Platform layer"}
+
+
+def layer_name(lay: str) -> str:
+    return _LAYER_NAMES.get(lay) or f"{lay.capitalize()} layer"
+
+
 def site_groups(names) -> dict:
     """Site application name -> the part it belongs to: an app whose name extends another app's name
     with a dash joins it (forgejo-backup under forgejo); everything else is its own part."""
@@ -323,7 +331,7 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         claimed = {p.layer for p in parts if p.layer}
         for lay in b.layers:
             if lay not in claimed and (lay in present_layers or not apps_known):
-                parts.append(Part(id=f"layer-{lay}", name=f"tockmox-{lay}", band=b.id, layer=lay, auto=True,
+                parts.append(Part(id=f"layer-{lay}", name=layer_name(lay), band=b.id, layer=lay, auto=True,
                                   about=f"The {lay} layer as Argo CD reports it"))
         bands.append((b, parts))
     side = [p for p in stack.side if deployed(p.when)]     # `when` holds for the side too (site-repository)

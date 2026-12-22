@@ -17,6 +17,7 @@ Run from tockmox-ui/: python -m pytest tests
 """
 import copy
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -197,7 +198,7 @@ def test_status_shows_the_warning_part_and_its_drawer_names_the_application(tmp_
     w = OpenWorld("unbound")
     c = client(tmp_path, w)
     page = c.get("/status").text
-    assert 'href="/status/open-applications"' in page and "Open applications" in page
+    assert 'href="/status/open-applications#drawer-h"' in page and "Open applications" in page
     drawer = c.get("/status/open-applications")
     assert drawer.status_code == 200
     assert "Argo CD is open to every signed-in user" in drawer.text
@@ -208,7 +209,8 @@ def test_status_shows_the_warning_part_and_its_drawer_names_the_application(tmp_
 def test_home_leads_with_it_for_an_administrator_and_counts_it_for_everyone_else(tmp_path):
     w = OpenWorld("unbound")
     c = client(tmp_path, w)
-    assert "Open applications needs a look: Argo CD is open to every signed-in user" in c.get("/").text
+    # TEST EDITED (maintainer review of the rc2 console Home): the headline text is checked with tags stripped, the part name being a link
+    assert "Open applications needs a look: Argo CD is open to every signed-in user" in re.sub(r"<[^>]+>", "", c.get("/").text)
     u = make_client(tmp_path, w, groups=["tockmox-users"], tweak=_on)
     u.app.state.sources["open_applications"].clock = lambda: written_at(w.cm) + 60
     home = u.get("/").text
