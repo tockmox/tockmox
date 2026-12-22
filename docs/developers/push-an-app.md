@@ -4,7 +4,7 @@ type: HowTo
 title: "Push an app"
 description: "Put plain manifests in the user repository, push, and watch Argo CD run them in a user namespace"
 tags: [developers, apps, git, argocd, howto]
-status: stable
+status: draft
 generated:
   by: hand
   at: 2026-12-19
@@ -14,6 +14,10 @@ tockmox:
 ---
 
 # Push an app
+
+> **This arrives in 0.10.0. It is not built yet.** On 0.9.0 there is no user
+> repository, so these steps do not work. A site administrator adds applications,
+> as [adding an application](../administration/adding-an-application.md) says.
 
 **Put plain Kubernetes manifests in the `apps` repository and push.** Argo CD
 reads the repository within minutes and applies what it finds through the
