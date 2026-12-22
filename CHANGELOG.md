@@ -1395,6 +1395,11 @@ costs you, with the reasoning in the documentation rather than here.
   `--delete-other-repos` goes on. **Changed for a forge that is down with its
   volume still there:** `--force` alone no longer goes on; give both options
   (docs/administration/site-forge-recovery.md, "Repair only the forge").
+- **`platformNetpol.nodeAddresses` is still optional.** The 0.8.6 notes planned to
+  require it from 0.9.0; it stays a value you set yourself. **Action, if yours is
+  empty:** set it ([upgrade](docs/deployment/upgrade.md)), or your whole LAN stays
+  admitted to the platform namespace.
+
 - **The air-gap image list holds the images an operator starts by itself.** Five
   joined `images.txt`: the Barman Cloud plugin's sidecar, without which every
   database pod with backups stayed in `ImagePullBackOff` on a site that pulls
