@@ -45,7 +45,10 @@
 #       namespace. Traefik answers such a route 404 and logs one line (the maintainers' lab,
 #       2026-10-28, the dashboard). Ingress ANNOTATIONS are not covered, because
 #       they may carry `@kubernetescrd` names: the rule is the CRD provider's.
-#   FA_ONLY=fa|crossns restricts a run to F1-F6 or to F7 (the selftest uses it
+#   F8  a route's own annotations and the layer's ingress.annotations come out as
+#       one map: with a middleware in both, the route carries both, its own first,
+#       and no Ingress in the render writes one annotation key twice.
+#   FA_ONLY=fa|crossns restricts a run to F1-F6 and F8, or to F7 (the selftest uses it
 #   so each mutation is caught by the assertion it is about).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -349,6 +352,30 @@ PY
   render observability tockmox-monitoring "$t/ob5" "${ALL_OBS[@]}" --set ingress.apps.prometheus.host=metrics.example.org
   assert_py override "$t/id5" "$t/ob5" "$t/pl1" || return 1
 
+  local MW='ingress.annotations.traefik\.ingress\.kubernetes\.io/router\.middlewares=tockmox-platform-secure-headers@kubernetescrd'
+  render observability tockmox-monitoring "$t/ob8" "${ALL_OBS[@]}" --set-string "$MW"
+  render platform tockmox-platform "$t/pl8" "${ALL_PLAT[@]}" --set-string "$MW"
+  python3 - "$t/ob8" "$t/pl8" <<'PY' || return 1
+import re, sys, yaml
+KEY = "traefik.ingress.kubernetes.io/router.middlewares"
+SITE = "tockmox-platform-secure-headers@kubernetescrd"
+WANT = "tockmox-authentik-tockmox-forward-auth@kubernetescrd," + SITE
+seen = {}
+for path in sys.argv[1:]:
+    for chunk in re.split(r"(?m)^---\s*$", open(path).read()):
+        if not re.search(r"(?m)^kind: Ingress\s*$", chunk): continue
+        d = yaml.safe_load(chunk)
+        name = d["metadata"]["name"]
+        keys = re.findall(r"(?m)^    ([\w./-]+):", chunk.split("\nspec:")[0].split("annotations:")[-1])
+        twice = sorted({k for k in keys if keys.count(k) > 1})
+        if twice: print("FAIL  F8 Ingress %s writes %s twice" % (name, ", ".join(twice))); sys.exit(1)
+        seen[name] = (d["metadata"].get("annotations") or {}).get(KEY)
+for c in ("prometheus", "alertmanager", "longhorn"):
+    if seen.get(c) != WANT: print("FAIL  F8 the %s route carries %r beside a site middleware, not %r" % (c, seen.get(c), WANT)); sys.exit(1)
+if seen.get("grafana") != SITE: print("FAIL  F8 grafana, which has no middleware of its own, carries %r, not the site's %r" % (seen.get("grafana"), SITE)); sys.exit(1)
+print("ok    F8 a middleware in ingress.annotations is added after the route's own")
+PY
+
   [ "${FA_ONLY:-}" = fa ] || crossns_checks "$t"
 }
 
@@ -384,6 +411,8 @@ selftest() {
   mutate "the console route names a Middleware nobody renders" tockmox-common/templates/_helpers.tpl 's/tockmox-authentik-tockmox-forward-auth@kubernetescrd/tockmox-platform-forward-auth@kubernetescrd/'
   mutate "the outpost entry is dropped" tockmox-identity/templates/sso-blueprints.yaml 's/model: authentik_outposts.outpost/model: authentik_outposts.outpostx/'
   mutate "the identity refusal is removed" tockmox-common/templates/_helpers.tpl 's/{{- if not (include "tockmox.capabilityEnabled" (dict "ctx" .ctx "capability" "identity")) -}}/{{- if false -}}/'
+  # shellcheck disable=SC2016  # the $ is Helm template text the mutation must match literally, not a shell variable
+  mutate "the layer's middleware alone is written" tockmox-common/templates/_helpers.tpl 's/{{- $_ := set $extra $k (printf "%s,%s" $v (get $extra $k)) }}/{{- $_ := set $extra $k (get $extra $k) }}/' fa
   # shellcheck disable=SC2016  # the $ is Helm template text the mutation must match literally, not a shell variable
   mutate "disabled consoles left present" tockmox-identity/templates/sso-blueprints.yaml 's/state: {{ ternary "present" "absent" $on }}/state: present/'
   # shellcheck disable=SC2016  # the $ is Helm template text the mutation must match literally, not a shell variable
