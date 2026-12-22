@@ -328,8 +328,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-TMPD=""; PF_PID=""
+TMPD=""; PF_PID=""; MAIN_OPEN=false
 cleanup() {
+  # The rule on main comes off for the installer's own push. A run that stops before it is back puts it back here,
+  # while the port-forward and the credential still work, and says so if it cannot.
+  if $MAIN_OPEN; then
+    if put_main_rule || { api GET "/repos/$ORG/$REPO/branch_protections/main" >/dev/null; [[ "$(status)" == 200 ]]; }; then
+      warn "this run stopped early; the rule on main of $ORG/$REPO is in place"
+    else
+      warn "this run stopped early and main of $ORG/$REPO has NO rule: until it does, a token with write can push to it
+       without an approval. Run the same command again; a run that ends with 'Done' puts the rule back."
+    fi
+  fi
   [[ -z "$PF_PID" ]] || kill "$PF_PID" 2>/dev/null || true
   [[ -z "$TMPD" ]] || rm -rf "$TMPD"
 }
@@ -1100,6 +1110,20 @@ expect() {  # what, allowed codes...
   die "$what failed (HTTP $got): $(head -c 400 "$TMPD/resp")"
 }
 json_field() { sed -n "s/.*\"$1\":\"\\([^\"]*\\)\".*/\\1/p" | head -1; }
+# The one rule on main: no direct pushes, one approval from the approvers team. Off only between the two.
+lift_main_rule() { MAIN_OPEN=true; api DELETE "/repos/$ORG/$REPO/branch_protections/main" >/dev/null || true; }
+put_main_rule() {  # 0 when the forge took it; the caller decides what a refusal means
+  api POST "/repos/$ORG/$REPO/branch_protections" "{
+  \"rule_name\":\"main\",
+  \"enable_push\":false,
+  \"required_approvals\":1,
+  \"enable_approvals_whitelist\":true,
+  \"approvals_whitelist_teams\":[\"$APPROVERS_TEAM\"],
+  \"block_on_rejected_reviews\":true,
+  \"dismiss_stale_approvals\":true
+}" >/dev/null
+  [[ "$(status)" == 201 ]]
+}
 
 # ---------------------------------------------------------------- repository
 say "The site repository"
@@ -1283,7 +1307,7 @@ if [[ -n "$REMOTE_HEAD" && "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
 fi
 if [[ "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
   # Protection may already be on from an earlier run; lift it for the installer's own push.
-  api DELETE "/repos/$ORG/$REPO/branch_protections/main" >/dev/null || true
+  lift_main_rule
   gita -C "$SITE" push -q "$PUSH_URL" main:main \
     || die "pushing the site to the forge failed"
   ok "site pushed as main ($(git -C "$SITE" rev-parse --short HEAD))"
@@ -1297,17 +1321,9 @@ REMOTE_HEAD="$(gita ls-remote "$PUSH_URL" refs/heads/main | cut -f1)"
 say "Protecting main"
 APPROVERS_ID="$(api GET "/orgs/$ORG/teams/search?q=$APPROVERS_TEAM" | sed -n "s/.*\"id\":\([0-9]*\),\"name\":\"$APPROVERS_TEAM\".*/\1/p" | head -1)"
 [[ -n "$APPROVERS_ID" ]] || die "cannot find team $APPROVERS_TEAM"
-api DELETE "/repos/$ORG/$REPO/branch_protections/main" >/dev/null || true
-api POST "/repos/$ORG/$REPO/branch_protections" "{
-  \"rule_name\":\"main\",
-  \"enable_push\":false,
-  \"required_approvals\":1,
-  \"enable_approvals_whitelist\":true,
-  \"approvals_whitelist_teams\":[\"$APPROVERS_TEAM\"],
-  \"block_on_rejected_reviews\":true,
-  \"dismiss_stale_approvals\":true
-}" >/dev/null
-expect "protecting main" 201
+lift_main_rule
+put_main_rule || expect "protecting main" 201
+MAIN_OPEN=false
 # Assert on the artifact, not the exit code: read the rule back.
 RULE="$(api GET "/repos/$ORG/$REPO/branch_protections/main")"
 expect "reading the rule on main" 200

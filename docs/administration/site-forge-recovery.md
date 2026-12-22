@@ -122,8 +122,13 @@ and touches no cluster.
 **Success condition:** it reports the copy's `main` (commit, subject, age and
 commit count) and `kit opened`, and changes nothing. A copy older than
 `--max-age-hours` (default 24) is called out by its age. **Every refusal comes
-here, before any cluster is touched:** a wrong passphrase, a corrupt or tampered
-bundle, a checksum that does not match, or a site generated for another forge.
+here, before any cluster is touched:** a wrong passphrase, a corrupt bundle, a
+checksum that does not match, or a site generated for another forge.
+
+**The checksum proves the copy arrived whole, not who wrote it.** It is kept
+beside the copy, so anyone who can write to the off-site destination can replace
+both. Give that destination credentials of its own, turn on versioning, and before
+you rebuild, check that the `main` commit it reports is one you know.
 
 ## Rebuild a lost cluster
 
@@ -208,9 +213,10 @@ backup to fold in.
 <commit> (<age>)`, after checking that every Application reads the same revision
 and health against the new forge as before. An Application that reads differently
 is read again 10 seconds later, and only one that differs on both reads is
-reported: one caught mid-sync (`Progressing`) that settles is not a change. **It refuses a forge that answers and
-already holds the copy's commit** (there is nothing to repair; `--force` overrides
-that), and it refuses when the forge is down but its volume is intact, which is a
+reported: one caught mid-sync (`Progressing`) that settles is not a change. **It refuses a forge that answers**,
+whether its `main` holds the copy's commit (there is nothing to repair) or is
+older than it (a repair would still lose pull requests and reviews newer than the
+last nightly dump); `--force` overrides that. It also refuses when the forge is down but its volume is intact, which is a
 restart, not a repair.
 
 **A repair deletes every other repository in the forge.** It replaces the forge's
