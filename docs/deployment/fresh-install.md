@@ -1337,7 +1337,8 @@ Two of these have a requirement that is easy to miss, and the DNS zone has a def
 
 **The fourth is a three-way choice and "nothing" is a valid answer:** point the
 AI plane at an inference host you already run, let Tockmox run models
-in-cluster, or leave it unset and evaluate everything else first.
+in-cluster, or leave it unset and evaluate everything else first. Chat has no
+models until you choose one of the first two.
 
 **Success condition:** you can write all four down. That is the whole test.
 
