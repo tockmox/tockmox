@@ -146,6 +146,34 @@ spec:
   pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
 ```
 
+**Let the namespace reach the backup store.** The shipped object store refuses a
+namespace it was not told about. The database then runs and reads healthy while
+nothing is backed up. Name yours in both files:
+
+**SITE REPO**
+
+```yaml
+# site/values/platform.yaml ... copies the store's credentials to your namespace
+garage:
+  credentialsNamespaces: [tockmox-ai, tockmox-authentik, news]
+```
+
+```yaml
+# site/values/policy.yaml ... lets your namespace connect to the store
+platformNetpol:
+  extraS3ClientNamespaces: [news]
+```
+
+- A list here replaces the shipped one, so keep the entries that are already there.
+- The namespace must exist before the platform layer syncs the first list. On a
+  new install, use `garage.createCredentialsNamespaces` as well; the comment on it
+  in the platform chart's values says how.
+- If you sealed a key of your own instead of using the shipped credentials, skip
+  the first list. **You still need the second.**
+
+**Success condition.** The `ContinuousArchiving` condition on the `Cluster` reads
+`True`, and an on-demand `Backup` completes. A healthy `Cluster` proves neither.
+
 CNPG mints `miniflux-db-app` with a ready-made connection `uri` key ... your
 app never sees a hand-managed database password.
 
@@ -426,7 +454,7 @@ provider-less Application is a menu entry, not a lock.
 |---|---|---|
 | Namespace + netpol | your manifests, deny-by-default recipe | app reachable ONLY via Traefik |
 | Database | CNPG `Cluster` CR | `miniflux-db-app` secret; cluster `healthy` |
-| Backups | `ObjectStore` + `plugins:` + `ScheduledBackup` | on-demand `Backup` completes; objects in the bucket |
+| Backups | `ObjectStore` + `plugins:` + `ScheduledBackup`, and the namespace in both lists of section 2 | `ContinuousArchiving` is `True`; on-demand `Backup` completes; objects in the bucket |
 | Ingress | plain Ingress, default class | hostname serves through Traefik |
 | SSO | Authentik provider + app (UI or blueprint) | group member signs in, account auto-created |
 | Metrics | ServiceMonitor | target `up` in Prometheus |
