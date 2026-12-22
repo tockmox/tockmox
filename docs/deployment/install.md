@@ -2046,6 +2046,7 @@ than a procedure:
 |---|---|
 | `namespaces "x" not found` ... a wave ran before the one that creates it | [namespaces not found](../operations/troubleshooting.md#namespaces-tockmox-x-not-found) |
 | `ComparisonError` naming `source 1 of 2` with `authentication required: Repository not found`, on every layer | The Tockmox repository is not readable from the cluster at that revision. [Phase 1 precondition](#precondition-the-cluster-must-be-able-to-read-the-tockmox-repository); not a credential problem |
+| `ComparisonError` on one layer, naming `source 1 of 2` and a chart URL that `could not download` or `is not a valid chart repository or cannot be reached` | An upstream chart host failed, not your site: [the failure is cached](../operations/troubleshooting.md#an-upstream-chart-download-failed-once-and-the-failure-is-cached) |
 | `ComparisonError` on the site repo ... ArgoCD cannot reach or authenticate to it | [Application stuck OutOfSync](../operations/troubleshooting.md#application-stuck-outofsync) |
 | Volumes `Pending` ... no default StorageClass, or two | [PersistentVolumeClaims stay Pending](../operations/troubleshooting.md#persistentvolumeclaims-stay-pending) |
 | `cannot list resource "secrets"` ... a ClusterRoleBinding denied by the RBAC guardrail, three layers from its cause | [cannot list resource secrets is forbidden](../operations/troubleshooting.md#cannot-list-resource-secrets-is-forbidden) |

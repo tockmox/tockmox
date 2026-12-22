@@ -25,6 +25,6 @@ dependencies:
   version: 6.1.0
 - name: snapshot-controller
   repository: https://piraeus.io/helm-charts/
-  version: 5.4.0
-digest: sha256:b0d562e68b6c5e7f507a6fc7a1bf9122afbf3f0a68c5dfdf14f44a50e2269ea6
-generated: "2026-11-26T17:58:16.650056406Z"
+  version: 5.4.1
+digest: sha256:69c300874c8157c20ec5396e19e08ce7d1ade5c1e035c61451b927bdfbd5a04e
+generated: "2026-12-22T01:42:29.903717612-06:00"

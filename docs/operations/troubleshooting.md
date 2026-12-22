@@ -32,7 +32,7 @@ worked**. If your symptom is not listed,
 | An RBAC error about listing secrets, from a ServiceAccount you did not create | An admission policy denied a `cluster-admin` binding, three layers back | [cannot list resource "secrets" is forbidden](#cannot-list-resource-secrets-is-forbidden) |
 | Your own break-glass `cluster-admin` binding is refused | The same guardrail, which is cluster-scoped and outlives its layer | [It also refuses your break-glass ClusterRoleBinding](#it-also-refuses-your-break-glass-clusterrolebinding-including-mid-uninstall) |
 | An Application sits `OutOfSync` and does not move | Repository access, a schema failure, or a missing namespace | [Application stuck OutOfSync](#application-stuck-outofsync) |
-| A layer's `ComparisonError` names a chart archive it `could not download`, then says `(cached)` | One transient upstream fetch failure, cached, and a revision automated sync will not retry | [An upstream chart download failed once, and the failure is cached](#an-upstream-chart-download-failed-once-and-the-failure-is-cached) |
+| A layer's `ComparisonError` names a chart archive it `could not download`, or a chart repository that `is not a valid chart repository or cannot be reached`, then says `(cached)` | One transient upstream fetch failure, cached, and a revision automated sync will not retry | [An upstream chart download failed once, and the failure is cached](#an-upstream-chart-download-failed-once-and-the-failure-is-cached) |
 | You fixed what a sync failed on, everything else converged, and one Application still reads `Failed last sync attempt to [...]` | Automated sync will not retry a revision whose sync failed | [A failed sync stays pinned to its revision](#a-failed-sync-stays-pinned-to-its-revision) |
 | A greenfield install stalls with Certificates that never issue | A resource was applied in the same sync as the webhook that validates it | [The first platform sync wedges](#the-first-platform-sync-wedges) |
 | The first platform sync retries, and the controller log says `CRD is not established` | A known race on six snapshot CRDs. The assertion is false and it clears itself | [The first platform sync reports CRDs that are established](#the-first-platform-sync-reports-crds-that-are-established) |
@@ -229,7 +229,7 @@ diagnosis here.
 
 | Message contains | Meaning | Where the fix is |
 |---|---|---|
-| `ComparisonError` naming `source 1 of 2` and `helm dependency build` or `could not download https://...` | An upstream chart fetch failed **once** while the repo-server built the layer's dependencies, and ArgoCD is now serving the cached failure | [An upstream chart download failed once, and the failure is cached](#an-upstream-chart-download-failed-once-and-the-failure-is-cached) |
+| `ComparisonError` naming `source 1 of 2` and `helm dependency build`, `could not download https://...` or `is not a valid chart repository or cannot be reached` | An upstream chart fetch failed **once** while the repo-server built the layer's dependencies, and ArgoCD is now serving the cached failure | [An upstream chart download failed once, and the failure is cached](#an-upstream-chart-download-failed-once-and-the-failure-is-cached) |
 | `ComparisonError` naming `authentication required` or `repository not found` | ArgoCD cannot reach or authenticate to a repository | [ArgoCD § a missing repository credential names nothing useful](../administration/argocd.md#a-missing-repository-credential-names-nothing-useful) |
 | `rpc error ... repository not found` | Site repository URL wrong, or still `PLACEHOLDER_SITE_REPO_URL` | The `repoURL` in your Applications, and the page above |
 | `ComparisonError` on every layer naming `tockmox-forge-http` | The built-in forge is not answering (its pod, its volume or its node). Running apps keep running; nothing new is applied | `kubectl -n tockmox-forge get pods`, then [repair only the forge](../administration/site-forge-recovery.md#repair-only-the-forge) |
@@ -260,8 +260,13 @@ can apply cleanly and still hold a workload that never becomes ready.
 names `source 1 of 2`, `helm dependency build` and a URL it `could not
 download` ... an upstream chart archive on GitHub releases or a chart
 repository ... and, after the retries run out, the same message with
-`Manifest generation error (cached)` in front of it. Health can still read
-`Healthy` for a layer that was already running.
+`Manifest generation error (cached)` in front of it. A chart repository that
+answers with an empty or broken index reads differently and is the same case:
+`error building helm chart dependencies`, then `looks like "https://..." is not a
+valid chart repository or cannot be reached`, sometimes ending `empty index.yaml
+file`. On a first install that layer reads `Unknown` and `Healthy` with no pods,
+while the others converge. Health can still read `Healthy` for a layer that was
+already running.
 
 ```bash
 : "${LAYER:?export LAYER first, see Before you begin}"
@@ -283,7 +288,10 @@ whatever it failed on.
 Nothing about the site or the charts is wrong, and the credential page the
 generic `ComparisonError` row points at does not apply: the message names
 `source 1 of 2`, which is the Tockmox repository, and the URL it names is a
-chart archive, not a git remote.
+chart archive or a chart repository, not a git remote.
+
+**If you wait instead,** ArgoCD fetches again by itself 60 minutes after the first
+failure, its default. The fix below does it now.
 
 **Fix.** Two steps, in this order. First clear the cached error with a hard
 refresh, which makes the repo-server fetch again:

@@ -219,9 +219,9 @@
     },
     {
       "name": "ghcr.io/open-webui/open-webui",
-      "purl": "pkg:oci/open-webui?repository_url=ghcr.io/open-webui/open-webui&tag=v0.13.4",
+      "purl": "pkg:oci/open-webui?repository_url=ghcr.io/open-webui/open-webui&tag=v0.14.3",
       "type": "container",
-      "version": "v0.13.4"
+      "version": "v0.14.3"
     },
     {
       "name": "ghcr.io/tockmox/tockmox-ui",
@@ -243,21 +243,21 @@
     },
     {
       "name": "quay.io/argoproj/argocli",
-      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.6",
+      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/argoproj/argoexec",
-      "purl": "pkg:oci/argoexec?repository_url=quay.io/argoproj/argoexec&tag=v4.1.6",
+      "purl": "pkg:oci/argoexec?repository_url=quay.io/argoproj/argoexec&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/argoproj/workflow-controller",
-      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.6",
+      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.7",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.7"
     },
     {
       "name": "quay.io/jetstack/cert-manager-acmesolver",
@@ -363,9 +363,9 @@
     },
     {
       "name": "registry.k8s.io/sig-storage/snapshot-controller",
-      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.0",
+      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.1",
       "type": "container",
-      "version": "v8.7.0"
+      "version": "v8.7.1"
     },
     {
       "name": "valkey/valkey",
@@ -397,9 +397,9 @@
     {
       "description": "Helm chart dependency of tockmox-devops",
       "name": "argo-workflows",
-      "purl": "pkg:generic/helm/argo-workflows@2.0.18",
+      "purl": "pkg:generic/helm/argo-workflows@2.0.19",
       "type": "application",
-      "version": "2.0.18"
+      "version": "2.0.19"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
@@ -495,9 +495,9 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "snapshot-controller",
-      "purl": "pkg:generic/helm/snapshot-controller@5.4.0",
+      "purl": "pkg:generic/helm/snapshot-controller@5.4.1",
       "type": "application",
-      "version": "5.4.0"
+      "version": "5.4.1"
     },
     {
       "description": "Helm chart of the built-in site forge (installed by tockmox-install.sh bootstrap-forge)",

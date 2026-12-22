@@ -336,7 +336,7 @@ are why this step exists:
 | **A deleted PersistentVolumeClaim** | ArgoCD's `prune: true` deletes a PVC the new release stops declaring. Putting the declaration back creates an empty volume | Prove a database backup, and record the PVC list below |
 | **A CRD schema change** | Removing a field from a CRD removes the data in it. Restoring the CRD does not restore the data | The release notes name these. Treat one as a major bump regardless of the version number |
 | **A namespace rename** | Deleting a namespace deletes everything inside it. Tockmox never does this automatically, for exactly that reason | Nothing automatic. Follow the migration notes by hand |
-| **A bundled application that migrates its own database schema** | Tockmox does not run these migrations, the applications do: LiteLLM in its migrations Job (see [below](#the-litellm-migrations-job-gets-a-new-name-on-upgrade-to-080)), and, on the upstream applications' own behaviour, Authentik, Open WebUI and Grafana (when it runs on its Postgres database) when a newer version starts. Pointing the revision back runs the older application against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup you took before upgrading, then move the revision back. Read the release notes for any bump that moves one of these applications' versions, and do not expect the rollback alone to be enough |
+| **A bundled application that migrates its own database schema** | Tockmox does not run these migrations, the applications do: LiteLLM in its migrations Job (see [below](#the-litellm-migrations-job-gets-a-new-name-on-upgrade-to-080)), and, on the upstream applications' own behaviour, Authentik, Open WebUI and Grafana (when it runs on its Postgres database) when a newer version starts. Pointing the revision back runs the older application against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup you took before upgrading, then move the revision back. For the model gateway, the restore must [stop before the upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade), or it replays the migrations too. Read the release notes for any bump that moves one of these applications' versions, and do not expect the rollback alone to be enough |
 
 **WORKSTATION** ... record what exists now, so you can diff it afterwards
 
@@ -851,16 +851,53 @@ kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get backups.postgresql.cnpg.io \
   -l tockmox.com/pre-upgrade-backup=true
 ```
 
+To go back to this backup, follow
+[restore to before an upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade).
+A restore with no recovery target replays the archive to its end, this release's
+migrations included.
+
 **Success condition.** One `Backup` per upgraded database, `completed`. The hook
 Job's own log (`kubectl -n tockmox-ai logs job/tockmox-pre-upgrade-backup` while it
 runs) ends `pre-upgrade backup: done.`
 
-Open WebUI's shipped database is SQLite on its volume, which a CNPG `Backup`
-cannot capture; its own volume backup covers it (`docs/operations/backup-restore.md`,
-section 6). A site that moved Open WebUI's database to CNPG names the Cluster in
-`modelGateway.upgradeBackup.openWebuiClusterName` and gets the same step. To
-upgrade without the hook, for a database covered some other way or while the
-object store is down, set `modelGateway.upgradeBackup.enabled: false`.
+Open WebUI's shipped database is a SQLite file on its volume, which a CNPG
+`Backup` cannot capture. When Open WebUI's version differs, the same Job copies
+that file inside the console's running pod, opens the copy, checks every page of
+it, and refuses the upgrade if any of that fails. The console keeps working while
+it runs. The copy stays on the console's volume, in `pre-upgrade/`, so the volume
+needs free space for one more copy of the database; the Job says so when there is
+not enough. Two copies are kept (`modelGateway.upgradeBackup.openWebuiFile.keep`).
+Going back to one:
+[restore the console's database](../operations/backup-restore.md#restore-the-consoles-database).
+
+A site that moved Open WebUI's database to CNPG names the Cluster in
+`modelGateway.upgradeBackup.openWebuiClusterName` and gets the CNPG step. If you
+moved it and name nothing, the Job refuses the upgrade and says so.
+
+To upgrade without the hook, for databases covered some other way or while the
+object store is down, set `modelGateway.upgradeBackup.enabled: false`. To upgrade
+without the console's copy only, for a console that no longer starts, set
+`modelGateway.upgradeBackup.openWebuiFile.enabled: false`, after backing up its
+volume.
+
+### Open WebUI 0.14 does not go back without a restore (0.9.0)
+
+Three things change for you and the people who use the console:
+
+- **It is one way.** 0.14 changes the database when it first starts, and an older
+  Open WebUI does not start on the result. Pointing the revision back is not
+  enough: [restore the console's database](../operations/backup-restore.md#restore-the-consoles-database)
+  in the same commit. The copy is taken for you, as above. Take a
+  `VolumeSnapshot` of the console's volume as well if you have a place to keep one:
+  the copy does not survive losing the volume.
+- **Everyone signs in again.** Browser sessions from before the upgrade end. A
+  script that used a token copied from a browser session needs an API key instead.
+- **"Open WebUI Access" is off for connected machines that never saved a choice.**
+  With it off, commands and coding agents on that machine cannot act as your Open
+  WebUI account. An admin turns it on per machine connection.
+
+If you run more than one replica of the console, scale it to one before the
+upgrade: two versions must not run on one database.
 
 ### The restore-drill register moved out of the ConfigMap (0.9.0)
 
@@ -1350,7 +1387,7 @@ swap:
 | What the upgrade did | Is swapping the revisions enough | What to do |
 |---|---|---|
 | Moved charts, values and images, and none of the cases below | Yes | Swap the revisions, below |
-| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik, or Grafana on its Postgres database | No. The older application starts against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup from [step 2](#2-back-up-what-a-rollback-will-not-bring-back) first, then swap the revisions. What was written since the upgrade is lost with the restore |
+| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik, or Grafana on its Postgres database | No. The older application starts against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup from [step 2](#2-back-up-what-a-rollback-will-not-bring-back) first, then swap the revisions. What was written since the upgrade is lost with the restore. The model gateway's database needs [a restore that stops before the upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade): a plain restore replays the migrations. Open WebUI's default database comes back [from the copy the upgrade took](../operations/backup-restore.md#restore-the-consoles-database) |
 | Pruned a PersistentVolumeClaim, narrowed a CRD, or renamed a namespace | No. Putting the declaration back does not bring the contents back | A restore from [backup and restore](../operations/backup-restore.md), a separate procedure |
 | Moved Authentik's database to CloudNativePG, and you have not yet done step 6 of that move | The move has its own way back | [Rolling back, before step 6](#move-authentiks-database-to-cloudnativepg) |
 
