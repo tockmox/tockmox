@@ -58,6 +58,8 @@ tools/check-harness-context.sh --selftest	2
 tools/check-health-watch.sh	4
 tools/check-identity-seams.sh	10
 tools/check-identity-seams.sh --selftest	20
+tools/check-image-closure.sh	37
+tools/check-image-closure.sh --selftest	1
 tools/check-immutable-fields.sh	49
 tools/check-immutable-fields.sh --perturb-images	7
 tools/check-immutable-fields.sh --selftest	23
