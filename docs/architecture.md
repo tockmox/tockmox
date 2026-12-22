@@ -87,11 +87,13 @@ The product and your configuration live in **different repositories**, and
 ArgoCD composes them at sync time via a multi-source Application. The product
 repository supplies the chart; yours supplies the values file it reads.
 
-There are two ways to start your site repo, same result either way: run
+There are two ways to start your site repo: run
 [`tockmox-install.sh`](../install/tockmox-install.sh), which generates it from
 your answers, or click **Use this template** on
 [`tockmox-site-template`](https://github.com/tockmox/tockmox-site-template)
-and fill in the values by hand.
+and fill in the values by hand. The template is for a repository on your own
+forge. The installer keeps your site in the built-in forge unless you set
+`site.forge: external`, and with that setting the two give the same result.
 
 **This is the decision that makes an upgrade safe.** Because your files are not in our
 repository, an upgrade cannot overwrite them. Not "should not" ... cannot. It is
