@@ -449,8 +449,9 @@ source 1 of 2: rpc error: code = Unknown desc = failed to list refs: unexpected 
 
 That error names neither git nor the protocol, so anyone debugging it goes
 looking at the network or at the repository contents. **Serve the smart
-protocol.** `git daemon` over `git://` is the smallest thing that works;
-`git-http-backend` behind any web server also works. A `file://` path to a bare
+protocol.** `git-http-backend` behind a web server works. `git daemon` over
+`git://` does too for ArgoCD, but the installer refuses a `git://` address for the
+charts repository. A `file://` path to a bare
 repository is also accepted and resolves normally.
 
 Two notes if you are building the git server inside the cluster:

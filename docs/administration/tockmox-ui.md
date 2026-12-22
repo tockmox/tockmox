@@ -41,8 +41,13 @@ published, with a signed build provenance beside it. To check it before you run
 it:
 
 ```text
-gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:0.9.0 --repo tockmox/tockmox
+gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:0.9.0 --repo tockmox/tockmox \
+  --signer-workflow tockmox/tockmox/.github/workflows/ui-image.yaml
 ```
+
+It checks the image the tag names at that moment. The chart pulls by tag, so to
+run exactly what you checked, set `tockmoxUi.image` to the same image by digest:
+`ghcr.io/tockmox/tockmox-ui@sha256:...`.
 
 **Where its source is.** Some packages in the image are under the GPL, the LGPL
 or the MPL. Their full source, and the Python interpreter's, is on the same
