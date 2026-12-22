@@ -26,8 +26,19 @@ route level for both IPv4 and IPv6, and a greenfield install from a freshly
 generated site repository: all nine layers Synced and Healthy, 59 of 59 pods
 Running, zero image pull failures, with `github.com`, `quay.io`, `ghcr.io` and
 `registry-1.docker.io` unreachable throughout. That is one build on one date.
-Two paths on this page have **not** been run disconnected: updating to a new
-release (step 8) and the built-in forge. See
+
+**Run again on 2026-11-25, on the built-in forge, from the mirror alone.** The
+air-gap lane took [installation](install.md) end to end on a single-node k3s
+virtual machine on a network segment with no route out, at a pre-0.9.0 commit
+of `main`: 55 checks, 52 passed, none failed, and three expected failures that
+are the lab's own DNS rows. The segment's firewall counted what tried to leave
+during the install, and nothing counted but time sync. k3s was installed before
+the uplink was cut, and three images had been added to the mirror by hand;
+`images.txt` and
+`tools/mirror-images.sh` cover them now.
+
+**Updating to a new release (step 8) has not been run disconnected**, and no
+disconnected install has been watched for longer than the install itself. See
 [what is not certified here](#what-is-not-certified-here).
 
 Tockmox distributes **source, never binaries**. There is no single-artifact
@@ -41,7 +52,7 @@ what it buys you, is in
 |---|---|---|
 | A **connected host** with `skopeo` (or `crane`), `helm` and `git` | Steps 2, 3 and 4 all run there. `skopeo` is multi-arch correct with no daemon; `docker` copies only the running machine's architecture | `command -v skopeo helm git` prints three paths |
 | A **transfer path** from that host into the boundary | Every artifact below crosses it. A one-way diode is fine | You have moved a 1 GB file across it once, end to end |
-| A **registry inside the boundary**, with push access | 57 images land in it and the cluster pulls from it | `curl -fsS https://REGISTRY_HOST/v2/ -o /dev/null && echo reachable`, run from a node |
+| A **registry inside the boundary**, with push access | 62 images land in it and the cluster pulls from it | `curl -fsS https://REGISTRY_HOST/v2/ -o /dev/null && echo reachable`, run from a node |
 | A **git server inside the boundary** speaking git's **smart** protocol | ArgoCD reads two repositories on every reconcile, not just at install | See the smart-protocol test below. A static file server passes `git clone` and fails ArgoCD |
 | A **LAN time source** ([choosing one](time-sync.md#1-choose-the-time-source--required)) | Nothing on a disconnected network reaches `pool.ntp.org`, and clock drift breaks TLS and SSO with errors that name neither | `chronyd -Q -t 5 'server TIME_SOURCE_IP iburst'` reports an offset, or `ntpdate -q TIME_SOURCE_IP` answers |
 | An **internal CA**, and the key material for it | Public ACME issuance needs internet. Renewal has to work offline forever | You can name the `ClusterIssuer` you will create and you hold its key. See [TLS and trust](../administration/tls-and-trust.md) |
@@ -65,7 +76,7 @@ raw file bytes. Why the failure is worth catching now:
 [ArgoCD § a static file server fools the git CLI and not the repo-server](../administration/argocd.md#a-static-file-server-fools-the-git-cli-and-not-the-repo-server).
 
 **Estimate, not a measurement: half a day**, most of it the image copy and the
-transfer. The copy is 57 images; the chart archives are about 4 MB.
+transfer. The copy is 62 images; the chart archives are about 4 MB.
 
 ## The registry prerequisite
 
@@ -127,9 +138,9 @@ has a tool shipped with it.
 <!-- tockmox:airgap-surfaces:begin -->
 | # | Dependency | Size | What Tockmox ships for it | Step |
 |---|---|---|---|---|
-| 1 | Tockmox's own workload images | 57 | `images.txt` and `tools/mirror-images.sh` | [2](#2-mirror-the-images--required) |
+| 1 | Tockmox's own workload images | 62 | `images.txt` and `tools/mirror-images.sh` | [2](#2-mirror-the-images--required) |
 | 2 | Upstream Helm subcharts | 18 dependencies across 14 repositories | `tools/helm-deps.sh` | [3](#3-vendor-the-upstream-helm-subcharts--required) |
-| 3 | Prerequisites: ArgoCD, sealed-secrets, `kubeseal` | 2 charts and 1 binary | nothing | [4](#4-carry-in-the-three-prerequisites--required) |
+| 3 | Prerequisites: k3s, ArgoCD, sealed-secrets, `kubeseal` | 2 binaries and 2 charts | `tests/executed-docs/lib/closed-set.sh` lists their images; the charts and binaries are yours to fetch | [4](#4-carry-in-the-prerequisites--required) |
 | 4 | The Tockmox charts git repository | 1 repository | `tockmox.repoURL` points at your copy; `bootstrap-forge --charts-repo` can serve it | [5](#5-serve-both-git-repositories-inside-the-boundary--required) |
 | 5 | Your site git repository | 1 repository | [install](install.md) states the requirement | [5](#5-serve-both-git-repositories-inside-the-boundary--required) |
 <!-- tockmox:airgap-surfaces:end -->
@@ -142,15 +153,15 @@ a tool that does not exist, a step heading that moved, a prerequisite its step
 never mentions. It reads the repository only; it does not look at your site, and
 it is a list, not an offline bundle.
 
-Counts re-read on 2026-11-03: `images.txt` carries 57 non-comment lines (its
+Counts re-read on 2026-12-21: `images.txt` carries 62 non-comment lines (its
 header names the day `tools/gen-images.sh` generated it); the `Chart.yaml` files carry 19
 non-local dependencies across 14 distinct upstream repositories. These move
 with the tree.
 
-**Row 3 is the one that stops you before you start.** Mirror all 57 images,
+**Row 3 is the one that stops you before you start.** Mirror all 62 images,
 vendor every chart, host both git repositories internally, and you still cannot
-begin, because the three things that must exist before Tockmox installs appear
-in no mirroring artefact Tockmox ships. That is why it is step 4 here and last
+begin, because the things that must exist before Tockmox installs, k3s first
+among them, are not in `images.txt`. That is why it is step 4 here and last
 in the table: the table is a dependency inventory, the steps are the order you
 do them in.
 
@@ -162,11 +173,12 @@ connected install and this one.
 | Point in the normal flow | What a disconnected site does differently | Step |
 |---|---|---|
 | Before you touch a node | Stand up a LAN time source and point every node at it | [1](#1-point-every-node-at-a-lan-time-source--required) |
-| Any time before the install, on a connected host | Mirror 57 images; vendor 19 chart archives; pull the two prerequisite charts and `kubeseal` | [2](#2-mirror-the-images--required), [3](#3-vendor-the-upstream-helm-subcharts--required), [4](#4-carry-in-the-three-prerequisites--required) |
-| [fresh-install § 6 install ArgoCD](fresh-install.md#6-install-argocd) and [§ 7 sealed-secrets](fresh-install.md#7-install-sealed-secrets-with-your-own-key) | `helm install` from the carried-in archives instead of from a repository URL | [4](#4-carry-in-the-three-prerequisites--required) |
+| [fresh-install § 4](fresh-install.md#set-these-on-each-node-before-you-start), every node | Put the k3s binary and its install script on the node yourself, and write `registries.yaml` **before** k3s first starts, because k3s pulls its own images too | [4](#k3s-itself-on-every-node) |
+| Any time before the install, on a connected host | Mirror 62 images; vendor 19 chart archives; fetch k3s, the two prerequisite charts and `kubeseal`, and mirror their images | [2](#2-mirror-the-images--required), [3](#3-vendor-the-upstream-helm-subcharts--required), [4](#4-carry-in-the-prerequisites--required) |
+| [fresh-install § 6 install ArgoCD](fresh-install.md#6-install-argocd) and [§ 7 sealed-secrets](fresh-install.md#7-install-sealed-secrets-with-your-own-key) | `helm install` from the carried-in archives instead of from a repository URL | [4](#4-carry-in-the-prerequisites--required) |
 | [install § Phase 1 generate](install.md#phase-1--generate-your-site-repository) | Set `tockmox.repoURL` at your internal charts clone, and `tockmox.revision` at the tag that carries the archives | [5](#5-serve-both-git-repositories-inside-the-boundary--required) |
 | [install § Phase 2 publish it](install.md#phase-2--publish-it) | Push to your internal git server, not to GitHub. It must speak the smart protocol | [5](#5-serve-both-git-repositories-inside-the-boundary--required) |
-| [install § Phase 2.5 mint your credentials](install.md#phase-25--mint-your-credentials) | `mint-secrets.sh --cert FILE`, sealing against a fetched certificate rather than a live controller | [4](#4-carry-in-the-three-prerequisites--required) |
+| [install § Phase 2.5 mint your credentials](install.md#phase-25--mint-your-credentials) | `mint-secrets.sh --cert FILE`, sealing against a fetched certificate rather than a live controller | [4](#4-carry-in-the-prerequisites--required) |
 | Every node, before Phase 3 | Point containerd at your mirror in `/etc/rancher/k3s/registries.yaml`, put your registry's CA where its `ca_file` points and check one TLS round trip, then restart k3s. This is the primary mechanism | [2](#2-mirror-the-images--required) |
 | Your site values, before Phase 3 | Set `global.airGapped: true` and `global.certIssuer`. Set `global.imageRegistry` only on the fallback path, where you cannot configure the nodes | [2](#2-mirror-the-images--required), [6](#6-switch-the-certificate-issuer-to-your-internal-ca--required) |
 | [install § Phase 3 apply](install.md#phase-3--apply) | Nothing. This step is unchanged | ... |
@@ -227,6 +239,12 @@ Runs on the **CONNECTED** host, then crosses the boundary.
 
 `images.txt` ships with every release, generated from the charts themselves
 rather than hand-maintained, so it cannot drift from what actually deploys. It
+holds three kinds of image: the ones the charts deploy, the ones an operator
+starts by itself (Longhorn's engine and CSI images, the sidecar the Barman Cloud
+plugin adds to a database pod, the Argo Workflows executor, cert-manager's
+HTTP-01 solver), and the SNMP and SMART exporters, which run only when you turn
+on `capabilities.hardwareTelemetry`. `tools/check-image-closure.sh` fails the
+build when a chart names an image, in any field, that the list lacks. It
 is at the root of the source tree you already cloned:
 
 **CONNECTED** ... outside the boundary, never a cluster NODE
@@ -236,8 +254,8 @@ wc -l < images.txt
 grep -vcE '^[[:punct:]]|^$' images.txt
 ```
 
-The first prints 60 lines: every image reference, plus a three-line header. The
-second prints 57 image references, the number to mirror ... it drops the blank
+The first prints 65 lines: every image reference, plus a three-line header. The
+second prints 62 image references, the number to mirror ... it drops the blank
 lines and the header, whose lines open with a comment marker rather than with a
 registry path.
 
@@ -280,7 +298,7 @@ It also encodes the path handling that bites anyone rolling their own, because
 ./tools/mirror-images.sh --registry REGISTRY_HOST/mirror --verify
 ```
 
-It prints `57 entries, 57 present, 0 missing` and exits 0. **Every entry, not a
+It prints `62 entries, 62 present, 0 missing` and exits 0. **Every entry, not a
 catalogue count**: on 2026-08-24 a registry catalogue held 41 entries while 3
 of the 44 then in the list were unresolvable, because a repository appears in the catalogue
 as soon as one architecture variant lands. `--verify` asks for each entry's
@@ -453,6 +471,11 @@ stays, because a site on this path needs to know exactly which images to wire
 by hand: for each one, override that chart's own registry key in your site
 values. Which key, per chart, is
 [registry § how `global.imageRegistry` rewrites an image reference](registry.md#how-globalimageregistry-rewrites-an-image-reference).
+Three more images are handed to an operator in an argument or a ConfigMap, so
+that gate does not list them and the key does not reach them either. Set
+`plugin-barman-cloud.sidecarImage.registry` and
+`cert-manager.acmesolver.image.repository` in the platform layer, and
+`argo-workflows.executor.image.registry` in the devops layer.
 A site with the node-side mirror in place needs none of this and can leave the
 key empty.
 
@@ -627,21 +650,106 @@ Mirroring the 14 repositories into a chart repository you host and pointing
 Carrying the archives is the smaller job and is what the 2026-08-25 exercise
 did.
 
-## 4. Carry in the three prerequisites ... Required
+## 4. Carry in the prerequisites ... Required
 
 Runs on the **CONNECTED** host, then the **WORKSTATION**.
 
 [fresh-install](fresh-install.md) requires all of these **before Tockmox
 installs at all**, and none of them appears in `images.txt`, because every entry
-in that file is a Tockmox workload.
+in that file is a Tockmox workload or the built-in forge.
 
 | Prerequisite | Normally fetched from | What has to cross the boundary |
 |---|---|---|
+| k3s | `get.k3s.io` and GitHub Releases | the `k3s` binary, its install script, and the images k3s itself runs (CoreDNS, metrics-server, the local-path provisioner, the pause image) |
 | ArgoCD | the `argo/argo-cd` chart | the chart archive plus its images, which at chart 10.17.1 come from three registries: `quay.io`, `ghcr.io` (dex) and `ecr-public.aws.com` (redis) |
 | sealed-secrets | `oci://registry-1.docker.io/bitnamicharts/sealed-secrets` | the chart archive plus its image |
 | `kubeseal` CLI | GitHub Releases | one binary, onto your workstation |
 
-**Pull the two charts as archives.**
+### Mirror the prerequisites' images
+
+**One script lists them all.** `tests/executed-docs/lib/closed-set.sh` prints
+every image a node with no way out needs: `images.txt`, then k3s's own images
+for the version [fresh-install](fresh-install.md#set-these-on-each-node-before-you-start)
+pins, then what the ArgoCD and sealed-secrets charts render. It is the list the
+air-gap lane mirrors before a run. It ends with two small images only that lane
+uses. It refuses to print a list that names a registry the node-side mirror of
+[step 2](#2-mirror-the-images--required) does not cover.
+
+**YOU SUPPLY:** the two chart versions you will install, the same ones as in the
+`helm pull` commands below, and your registry. Left out, the script uses the
+versions it pins, which may not be the ones you pull.
+
+**CONNECTED** ... outside the boundary, never a cluster NODE
+
+```bash
+export TOCKMOX_ARGOCD_CHART_VERSION=YOUR_ARGOCD_CHART_VERSION
+export TOCKMOX_SEALED_SECRETS_CHART_VERSION=YOUR_SEALED_SECRETS_CHART_VERSION
+bash tests/executed-docs/lib/closed-set.sh > closed-set.txt
+grep -vc '^[[:punct:]]' closed-set.txt
+./tools/mirror-images.sh --registry REGISTRY_HOST/mirror --images closed-set.txt
+```
+
+**Success condition**, from inside the boundary: the same command with
+`--verify` added ends in `0 missing`.
+
+### k3s itself, on every node
+
+**The k3s install line in
+[fresh-install § 4](fresh-install.md#set-these-on-each-node-before-you-start)
+downloads twice**, the script from `get.k3s.io` and the binary from GitHub.
+Carry both across instead, and check the binary against the checksum k3s
+publishes beside it.
+
+**CONNECTED** ... outside the boundary, never a cluster NODE. **YOU SUPPLY:**
+the `K3S_VERSION` fresh-install pins. For arm64 nodes the binary is `k3s-arm64`
+and the checksum file `sha256sum-arm64.txt`.
+
+```bash
+export K3S_VERSION=YOUR_K3S_VERSION
+export K3S_RELEASE="https://github.com/k3s-io/k3s/releases/download/$(echo "$K3S_VERSION" | sed 's/+/%2B/')"
+curl -fsSL -o k3s "$K3S_RELEASE/k3s"
+curl -fsSL -o k3s-sha256sum.txt "$K3S_RELEASE/sha256sum-amd64.txt"
+curl -fsSL -o k3s-install.sh https://get.k3s.io
+grep ' k3s$' k3s-sha256sum.txt | sha256sum -c -
+```
+
+**Success condition:** the last command prints `k3s: OK`.
+
+On each node, in this order: write `/etc/rancher/k3s/registries.yaml` and the
+registry's CA as
+[step 2](#then-point-the-nodes-at-your-mirror--the-primary-mechanism) shows,
+because k3s pulls its own images the first time it starts and has nowhere else
+to get them; then put the binary in place.
+
+**NODE** ... every one of them, with `k3s` and `k3s-install.sh` in the current
+directory
+
+```bash
+sudo install -m 0755 k3s /usr/local/bin/k3s
+/usr/local/bin/k3s --version
+```
+
+Then run the fresh-install § 4 block for your shape with two changes, and
+nothing else: `INSTALL_K3S_SKIP_DOWNLOAD=true` joins the variables in front of
+it, and the script comes from the file, so `curl -sfL https://get.k3s.io |` goes
+and `sh -` at the end becomes `sh ./k3s-install.sh`. The same two changes apply
+to the block each further server joins with.
+
+**On Rocky or RHEL, carry the `k3s-selinux` RPM across too** and install it
+first: `INSTALL_K3S_SKIP_DOWNLOAD=true` skips that package as well as the
+binary. On openSUSE MicroOS the fresh-install page already sets the context by
+hand, and that step does not change.
+
+**Success condition:** the one fresh-install § 4 gives, `Ready`, and
+`sudo /usr/local/bin/k3s kubectl -n kube-system get pods` shows CoreDNS
+`Running`: its image came from your mirror.
+
+**Not run as written.** The air-gap lane installs k3s before it cuts the uplink.
+The harness can install it from a carried-in binary the same way
+(`TOCKMOX_K3S_ARTIFACTS_URL` in `tests/executed-docs/provision/throwaway-cluster.sh`),
+and no lane run on record used it.
+
+### The two charts, as archives
 
 **CONNECTED** ... outside the boundary, never a cluster NODE
 
@@ -655,12 +763,9 @@ helm pull oci://registry-1.docker.io/bitnamicharts/sealed-secrets \
 **YOU SUPPLY:** both chart versions.
 [fresh-install § 6](fresh-install.md#6-install-argocd) and
 [§ 7](fresh-install.md#7-install-sealed-secrets-with-your-own-key) tell you how
-to read them, and which floors apply. Mirror each chart's images the same way
-you mirrored the rest, then install from the local archives instead of a
-repository name. The image list for a chart you carried in is whatever
-`helm template` of that archive renders for the values you will install with;
-that has not been run here for these two charts, so check the result against
-what the pods ask for rather than trusting a list:
+to read them, and which floors apply. Their images are in the list the script
+above printed for those versions. Install from the local archives instead of a
+repository name, and check what the pods ask for rather than trusting a list:
 
 **WORKSTATION**
 
@@ -676,8 +781,9 @@ sealed-secrets by hand, it takes the archive and a mirror for the image:
 `--chart ./sealed-secrets-2.20.0.tgz --image-registry YOUR_REGISTRY`. Pull chart
 2.20.0 from `https://bitnami.github.io/sealed-secrets` (controller 0.40.0, image
 `docker.io/bitnami/sealed-secrets-controller`), and mirror that one image the way
-you mirrored the rest. Like ArgoCD's, it is not in `images.txt`. This path has
-not been run in an air-gapped environment.
+you mirrored the rest. It is not in `images.txt`, and the script above does not
+print it: that script lists the newer chart fresh-install installs by hand. This
+path has not been run in an air-gapped environment.
 
 **If you use the built-in forge** (`site.forge: built-in`, the default), it is
 one more prerequisite of the same kind: `bootstrap-forge` installs it beside
@@ -692,8 +798,8 @@ from what the installer pulls), which means step 2 already mirrored it, to
 give both to the command: `--chart ./forgejo-17.3.2.tgz --image-registry
 YOUR_REGISTRY`. The off-site copy job runs in that same image, so it needs
 nothing more. The forge then serves your site repository inside the boundary,
-which is step 5's second repository. This path has not been run in an
-air-gapped environment.
+which is step 5's second repository. The forge ran this way under a cut uplink
+on 2026-11-25, its image from the mirror.
 
 **Success condition:** the same ones
 [fresh-install](fresh-install.md#6-install-argocd) gives for a connected
@@ -815,8 +921,9 @@ repository, if the forge already has either tag at a different commit (a tag
 the Applications trust is never moved), or if the forge's `main` holds history
 your checkout lacks. Re-running it with the same inputs changes nothing, and
 vendoring the archives again does not move the tag. Rebuild and repair of the
-forge do not reseed this repository yet. This path has not been run in an
-air-gapped environment.
+forge do not reseed this repository yet. Serving the charts from the forge has
+not been run in an air-gapped environment; the lane serves the same
+`-vendored` tag from a git server of its own.
 
 **Success condition**, run from inside the boundary, both repositories:
 
@@ -1166,13 +1273,22 @@ rather than the Tockmox one. The order it insists on (everything inside before t
 revision moves) and the failures it names for the wrong order are reasoned from
 how ArgoCD resolves a revision and how a node pulls an image, not observed.
 
-**The vendored tag of step 3 has not yet served a disconnected install.**
-`install/charts-vendored-tag.sh` is tested hermetically against a scratch
-charts repository (`tests/executed-docs/charts-vendored-test.sh`: a missing
-archive refused, a vendored tag that lacks one refused, the same commit made in
-any clone, a tag never moved), and the air-gap lane now serves the tag it makes
-from the tree under test instead of forcing the archives into a snapshot; no
-lane run has done that yet.
+**The vendored tag of step 3 has served one disconnected install**, the
+2026-11-25 run, from a git server the lane runs inside the cluster. No chart
+repository was reached. Serving it from the built-in forge with
+`bootstrap-forge --charts-repo` has not been run disconnected.
+
+**The 2026-11-25 run is one install on one single-node virtual machine**, and
+its cut window was about a quarter of an hour. A call a component makes once a
+day would not have shown. The known ones are off in the charts, by reading them:
+the update checks and usage reports of Longhorn, Traefik, Grafana, Loki, Alloy,
+Authentik and Open WebUI, and LiteLLM's price map once `global.airGapped` is
+true.
+
+**Three things you can turn on need a way out by design**, and stay off by
+default: the model watcher (`modelLifecycle.watch`), the Tockmox UI's update
+check when its feed is a URL, and knowledge sync from a repository outside the boundary. Fetching
+a model onto an AI node is the same: bring the model files in yourself.
 
 Two claims on this page are **beliefs rather than measurements**, because
 nothing tests them:

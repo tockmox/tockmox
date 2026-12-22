@@ -142,6 +142,11 @@ gates:
     - '@render'
     - images.txt
     - tools/gen-images.sh
+  # 37 s
+  tools/check-image-closure.sh:
+    - '@render'
+    - images.txt
+    - tools/check-image-closure.sh
   # 39 s
   tools/check-ingress-tls.sh:
     - '@render'

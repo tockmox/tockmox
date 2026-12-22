@@ -104,12 +104,12 @@ enough that some of what a bundle would contain is strong copyleft. Grafana and
 Loki, both referenced by the observability layer, are AGPL-3.0. **Referencing
 an image in a manifest is not distributing it. Bundling it is.**
 
-*(Forgejo is not in this list and not in `images.txt`, and that is not an
-omission. The built-in forge (`site.forge: built-in`) is a prerequisite the
-installer's `bootstrap-forge` step installs beside ArgoCD, the way ArgoCD
-itself is, so it is not a dependency of any Tockmox chart; a disconnected site
-mirrors its one image by hand, as
-[install with no internet access](airgap.md) describes.)*
+*(Forgejo is not in this list. The built-in forge (`site.forge: built-in`) is
+a prerequisite the installer's `bootstrap-forge` step installs beside ArgoCD,
+the way ArgoCD itself is, so it is not a dependency of any Tockmox chart. Its
+image is in `images.txt`, read from the installer's own pin, so a disconnected
+site mirrors it with the rest; see
+[install with no internet access](airgap.md).)*
 
 The practical consequence is good for you: **you mirror what you actually
 want**, from upstreams you choose, into a registry you control, on your
@@ -129,13 +129,13 @@ not `${REG}/grafana:13.1.3`. Copying to the flattened name produces a mirror
 full of images no manifest asks for. `tools/mirror-images.sh` encodes this path
 handling; it is the part that bites if you roll your own.
 
-**One reference is pinned by digest**, `prometheus-config-reloader`. A copy
+**Seven references are pinned by digest**, and one of them,
+`prometheus-config-reloader`, is also pulled by its tag. A copy
 that preserves digests lands it under a derived tag and the manifest's
 `@sha256` reference still resolves. Its entry also carries a tag, and the
 Prometheus and Alertmanager pods pull it by that tag alone, so
 `tools/mirror-images.sh` lands the same digest under the tag as well, and
-`--verify` asks for both. It is the only digest-pinned entry in
-`images.txt` at the 0.6.0 tree.
+`--verify` asks for both.
 
 **It is a convention, not a Helm feature**, so it works only in charts that
 read it. The Tockmox-authored templates read it, and so do
@@ -348,10 +348,9 @@ namespace are the defect this bundle was rewritten to avoid.
 
 ## What is not certified here
 
-The counts on this page were re-derived against the 0.7.0 tree on 2026-10-01:
-`images.txt` holds 45 entries and one digest-pinned reference, and
-`tools/check-airgap.sh` carries 22 exemptions. The 49/27/22 render figures are
-from a gate run that day; the gate prints them fresh every time, so prefer its
+The counts on this page were re-derived on 2026-12-21: `images.txt` holds 62
+entries, seven of them digest-pinned, and `tools/check-airgap.sh` carries 22
+exemptions. The 49/27/22 render figures are from a gate run on 2026-10-01; the gate prints them fresh every time, so prefer its
 output over this page.
 
 **The Harbor reference values file was rendered, not installed.** On 2026-10-09

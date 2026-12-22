@@ -171,38 +171,40 @@ states: [0-9]+ dependencies
 # support-bundle-kit, six CSI sidecars) from the vendored Longhorn chart's values.
 # 2026-12-21: 56 -> 57 (and 59 -> 60 lines), the Tockmox UI's published image joined
 # the list when the UI turned on by default.
+# 2026-12-21: five more lines, gen-images.sh reads the images an operator is told in an argument or a
+# ConfigMap (Barman Cloud sidecar, Argo executor, cert-manager solver) and the two hardware-telemetry exporters.
 # THE IMAGE COUNT, phrased the ways the `images` class cannot match. Added
 # 2026-10-04: the list went 45 -> 44 in 0.7.1, the four sentences that
 # say "44 images" were updated, and the four below, which say the same number
 # another way, stayed at 45 and passed every gate. An outside reader found them.
 page:   docs/deployment/airgap.md
-claim:  carries 57 non-comment lines
+claim:  carries 62 non-comment lines
 test:   grep -v '^#' images.txt | grep -c .
-expect: 57
+expect: 62
 states: [0-9]+ non-comment lines
 
 page:   docs/deployment/airgap.md
-claim:  second prints 57 image references
+claim:  second prints 62 image references
 test:   grep -v '^#' images.txt | grep -c .
-expect: 57
+expect: 62
 states: [0-9]+ image references
 
 page:   docs/deployment/airgap.md
-claim:  `57 entries, 57 present, 0 missing`
+claim:  `62 entries, 62 present, 0 missing`
 test:   grep -v '^#' images.txt | grep -c .
-expect: 57
+expect: 62
 states: [0-9]+ entries, [0-9]+ present
 
 page:   docs/deployment/airgap.md
-claim:  | Tockmox's own workload images | 57 |
+claim:  | Tockmox's own workload images | 62 |
 test:   grep -v '^#' images.txt | grep -c .
-expect: 57
+expect: 62
 states: [0-9]+ \| `images\.txt`
 
 page:   docs/deployment/airgap.md
-claim:  The first prints 60 lines
+claim:  The first prints 65 lines
 test:   wc -l < images.txt | tr -d ' '
-expect: 60
+expect: 65
 states: [0-9]+ lines: every image reference
 
 # THE GATE COUNT, added 2026-09-02. `testing-standard.md` opens by naming how
@@ -290,7 +292,7 @@ expect: 40
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 497
+expect: 500
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
@@ -663,7 +665,7 @@ expect: 6
 class:  images (digits)
 match:  [0-9]+ (runtime )?images\b
 test:   grep -v '^#' images.txt | grep -c .
-expect: 57
+expect: 62
 
 # The PR template's "45 images" is an EXAMPLE of a phrase this class matches,
 # not a count of the tree. The template is human-maintained (an agent's change
