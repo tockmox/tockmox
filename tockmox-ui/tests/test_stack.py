@@ -270,7 +270,7 @@ def test_status_draws_every_band_and_each_part_links_to_its_drawer(tmp_path, wor
     t = adm(tmp_path, world).get("/status").text
     for band in ("Site apps", "Services", "Identity", "Observability", "Platform", "Foundation", "Hosts"):
         assert f">{band}</h2>" in t, band
-    assert '<a class="part st-critical" href="/status/site-forgejo">' in t
+    assert '<a class="part st-critical" href="/status/site-forgejo#drawer-h">' in t
     assert 'data-roving' in t and 'class="side part' in t
     assert "1 part needs a look: 1 problem." in t
 
@@ -306,7 +306,7 @@ def test_only_problems_folds_ok_parts_to_a_count_per_band(tmp_path, world):
     assert "site-forgejo" in stack_html and "/status/storage" not in stack_html
     assert '<li class="folded muted small">' in stack_html and 'class="toggle on"' in t and "Only problems<span class=\"visually-hidden\">: on" in t
     # the drawer keeps the view and the filter
-    assert 'href="/status/site-forgejo?only=problems"' in t
+    assert 'href="/status/site-forgejo?only=problems#drawer-h"' in t
 
 
 def test_go_to_shows_only_what_the_viewer_can_open(tmp_path, world):
@@ -323,6 +323,59 @@ def test_go_to_argo_cd_names_the_failing_application(tmp_path, world):
     add = {"id": "argocd", "name": "Argo CD", "url": "https://argocd.int.example.com", "icon": "sync", "groups": ["tockmox-admins"]}
     t = adm(tmp_path, world, tweak=lambda d: d["apps"].append(add)).get("/status/site-forgejo").text
     assert 'href="https://argocd.int.example.com/applications/argocd/forgejo-backup"' in t
+
+
+def _goto(t):
+    return t.split('<p class="goto">', 1)[1].split("</p>", 1)[0]
+
+
+def _probe(world, instance, value):
+    """Make the fake Prometheus answer the blackbox query with one probed console."""
+    import httpx
+    plain = world.handler
+
+    def handler(which):
+        inner = plain(which)
+
+        def h(req):
+            if which == "prometheus" and req.url.params.get("query") == "probe_success":
+                res = [{"metric": {"instance": instance, "job": "tockmox-blackbox"}, "value": [time.time(), str(value)]}]
+                return httpx.Response(200, json={"status": "success", "data": {"resultType": "vector", "result": res}})
+            return inner(req)
+        return h
+    world.handler = handler
+
+
+def test_go_to_lists_the_parts_own_interface_first_then_board_and_runbook(tmp_path, world):
+    g = _goto(adm(tmp_path, world).get("/status/storage").text)
+    assert g.index("https://longhorn.int.example.com") < g.index("Grafana board") < g.index("Runbook")
+    assert "not-responding" not in g and "not responding" not in g       # nothing probed: the link stays live
+
+
+def test_argo_cd_card_links_argo_cd_first_at_its_configured_address(tmp_path, world):
+    add = {"id": "argocd", "name": "Argo CD", "url": "https://cd.site.example", "icon": "sync", "groups": ["tockmox-admins"]}
+    g = _goto(adm(tmp_path, world, tweak=lambda d: d["apps"].append(add)).get("/status/argocd").text)
+    assert g.index('href="https://cd.site.example"') < g.index("Grafana board") < g.index("Runbook")
+
+
+def test_a_part_with_no_interface_of_its_own_shows_none(tmp_path, world):
+    g = _goto(adm(tmp_path, world).get("/status/identity-database").text)
+    assert "target=\"_blank\"" not in g and "Runbook" in g
+
+
+def test_a_part_with_a_problem_keeps_a_live_link_when_its_interface_answers(tmp_path, world):
+    world.alerts.append({"labels": {"alertname": "TockmoxLonghornVolumeDegraded", "severity": "warning"}, "annotations": {"summary": "x"}})
+    _probe(world, "https://longhorn.int.example.com/", 1)
+    t = adm(tmp_path, world).get("/status/storage").text
+    assert "st-warning" in t and "not responding" not in _goto(t)
+
+
+def test_an_interface_that_does_not_answer_stays_greyed_out_and_marked(tmp_path, world):
+    _probe(world, "https://longhorn.int.example.com/", 0)
+    g = _goto(adm(tmp_path, world).get("/status/storage").text)
+    assert 'not-responding' in g and 'aria-disabled="true"' in g and "not responding" in g
+    assert 'href="https://longhorn.int.example.com"' in g
+    assert g.index("not responding") < g.index("Grafana board")
 
 
 def test_the_pill_counts_parts_on_every_admin_page(tmp_path, world):

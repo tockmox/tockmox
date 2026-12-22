@@ -151,7 +151,7 @@ details.menu-d > summary .dot { position: absolute; top: 4px; right: 4px; width:
   details.menu-d { position: static; }
   .util { position: relative; }
   .menu { min-width: 0; width: min(20rem, calc(100vw - 2rem)); }
-  .util .hpill .long, .util .who-name { display: none; }
+  .util .hpill .long, .util .hpill .sep, .util .who-name { display: none; }
 }
 
 .panel { background: var(--tx-surface); border: 1px solid var(--tx-border); border-radius: var(--tx-radius-lg, 10px); padding: 1rem; }
@@ -255,7 +255,7 @@ form.inline { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; 
 
 
 /* ---- tables: 36px rows, labels in 12px caps, numbers tabular ---- */
-.table-wrap { overflow-x: auto; max-width: 100%; }
+.table-wrap { position: relative; overflow-x: auto; max-width: 100%; }
 
 .panel.flush table caption { padding-top: .75rem; }
 

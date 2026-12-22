@@ -21,7 +21,7 @@ _GROUP_BY_ICON = {
     "git": "Build", "gateway": "Build",
     "book": "Documentation",
 }
-_GROUP_ORDER = ("Everyday", "Operate", "Build", "Documentation")   # Documentation is the last section on Home
+_GROUP_ORDER = ("Everyday", "Operate", "Build", "Documentation")   # Documentation is the last section on Home; a site's own groups sit just above it
 
 
 def _since(iso: str) -> str:
@@ -212,8 +212,10 @@ def app_groups(apps: list[Any]) -> list[tuple[str, list[Any]]]:
     for a in apps:
         g = getattr(a, "group", None) or _GROUP_BY_ICON.get(getattr(a, "icon", ""), "Everyday")
         buckets.setdefault(g, []).append(a)
-    ordered = [(g, buckets[g]) for g in _GROUP_ORDER if g in buckets]
-    ordered += [(g, v) for g, v in buckets.items() if g not in _GROUP_ORDER]
+    own = [(g, v) for g, v in buckets.items() if g not in _GROUP_ORDER]
+    ordered = [(g, buckets[g]) for g in _GROUP_ORDER[:-1] if g in buckets]
+    ordered += own
+    ordered += [(g, buckets[g]) for g in _GROUP_ORDER[-1:] if g in buckets]
     return ordered
 
 

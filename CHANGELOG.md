@@ -165,6 +165,12 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Added
 
+- **The console's part cards link the part's own interface first.** In a Status part's Go to
+  section the part's own interface (Argo CD, the model gateway, Grafana ...) comes before
+  Grafana board and Runbook, at the address configured for it. A part with no interface of its
+  own shows none. A part that shows a problem keeps a live link while its interface answers;
+  when the console's blackbox probe says the interface does not answer, the link stays, greyed
+  out and marked "not responding". An interface nothing probes stays live.
 - **`garage.drillRegister.namespaces` stands on its own.** The register Secret is copied to every
   namespace listed there, with a copy-target Role of its own that names only that Secret, whether or not
   the namespace is in `garage.credentialsNamespaces`. A drill namespace listed only there holds the

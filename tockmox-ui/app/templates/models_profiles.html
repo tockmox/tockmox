@@ -15,7 +15,7 @@
 <section class="panel" aria-labelledby="d-h">
   <h2 id="d-h">What the gateway actually served</h2>
   <p>{{ source_line(demand) }}</p>
-  {% if demand.data %}<ul class="plain">{% for a, n in demand.data|dictsort(by="value", reverse=true) %}<li><code>{{ a }}</code>: {{ n|round|int }} requests</li>{% endfor %}</ul>
+  {% if demand.data %}<ul class="plain">{% for a, n in demand.data|dictsort(by="value", reverse=true) %}<li><code>{{ a }}</code>: {{ "{:,.0f}".format(n) }} requests</li>{% endfor %}</ul>
   <p class="muted">Shown beside the plan, not fed into it: profile weights from demand come once there are weeks of data.</p>{% endif %}
 </section>
 

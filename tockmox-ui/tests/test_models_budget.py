@@ -65,7 +65,8 @@ def test_hosted_cost_with_no_source_is_unknown_not_zero(tmp_path):
 def test_an_alias_with_no_series_is_unknown_not_zero_requests(tmp_path):
     c, _u = client(tmp_path, demand={"local-medium": 100})                                    # big-hosted-chat has no series
     t = plain(c.get("/models/budget"))
-    assert "no series for this alias in the window (never called, or not counted)" in t
+    # TEST EDITED (maintainer ruling 2026-12-14: Budget lists the busiest aliases first, folds rows with no figure, and shows one notice when metrics fail): rows with no figure are one folded line, not a per-row sentence
+    assert "2 aliases with no traffic counted" in t and "no series for this alias" not in t
     assert "Unknown" in t and "big-hosted-chat" in t
     assert "Local share 100.0% of 100 requests" in t or "100.0%" in t                          # of what was counted
 
