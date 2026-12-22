@@ -287,32 +287,90 @@ start it without an image to pull.
 
 ### The one published image
 
-`.github/workflows/ui-image.yaml` runs on every `v*` tag (or by hand, with the
-tag as input). It refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-rcN`, a tag that
-does not verify against `.gitsigners`, a tag whose AI chart would not pull this
-image by default at that version, and a version already published. It builds
-`tockmox-ui/Dockerfile` at the tag for `linux/amd64` and `linux/arm64`, checks
-that the app imports as the user it runs as, pushes
-`ghcr.io/tockmox/tockmox-ui:<version>` and pushes a signed build provenance
-beside it, then verifies that provenance. The token is the run's own
-(`packages: write` on this job only); no stored credential is involved.
+`.github/workflows/ui-image.yaml` runs when the tag's GitHub Release is
+published. For a release candidate that is a published pre-release, and a tag
+without one gets no image. It refuses a tag that is
+not `vX.Y.Z` or `vX.Y.Z-rcN`, a tag that does not verify against `.gitsigners`,
+a tag whose AI chart would not pull this image by default at that version, and
+a version already published with other bytes. In order, it:
+
+1. builds `tockmox-ui/Dockerfile` at the tag, for `linux/amd64` and
+   `linux/arm64`, into a file, and checks that the app imports as the user it
+   runs as;
+2. collects the source of the copyleft packages in that file
+   ([below](#the-source-offer-for-the-image));
+3. attaches the source to the Release, downloads it back without signing in,
+   and names it in the Release notes;
+4. pushes the same file to `ghcr.io/tockmox/tockmox-ui:<version>`, with a
+   signed build provenance beside it, and verifies that provenance.
+
+**A step that fails stops the run, so the image is never published without its
+source.** The version the chart defaults to therefore exists some minutes after
+the Release does, not at the tag. The token is the run's own, and only the job
+that does steps 3 and 4 can write; no stored credential is involved.
 
 The chart's default is `tockmoxUi.imageRepository` at the chart's own version,
 so the version bump moves it with no edit of its own. A release candidate's
 image is `X.Y.Z-rcN` and is named in `tockmoxUi.image` by whoever installs the
 candidate; only the final tag publishes the version the chart defaults to.
 
-What the release owes for it:
+What the release owes for it, before it is announced:
 
-- the run for the final tag is green, and
-  `gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:X.Y.Z --repo tockmox/tockmox`
-  passes from a workstation, before the release is announced;
-- the package is public (a new package starts private: an owner of the
+- the `ui-image` run for the tag is green. If it is not, re-run its failed
+  jobs; the workflow's header says when that is not enough;
+- `gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:X.Y.Z --repo tockmox/tockmox`
+  passes from a workstation;
+- the package is public (a new package can start private: an owner of the
   organization sets it public once, in the package settings);
-- the copyleft question ADR-0036 retired re-arms for this image's layers:
-  the Alpine base carries GPL-licensed packages, so the source offer for them
-  goes with the image (the base's own source packages, named by the pinned
-  digest in the Dockerfile).
+- the Release carries `tockmox-ui-X.Y.Z-sources.tar`, `.json`, `.sha256` and
+  `.tar.intoto.jsonl`, and its notes name the tar.
+
+**The source stays available for as long as the image does.** Never delete the
+four files, or the Release of a candidate, while its image can still be pulled:
+withdraw the image first.
+
+### The source offer for the image
+
+The image is built on Alpine, and some of the packages in its layers are under
+the GPL, the LGPL or the MPL (busybox, git, the GCC runtime libraries and
+readline among them). ADR-0036 retired that question by publishing no image;
+publishing this one re-arms it. The rule is to be generous: every release and
+every release candidate carries the full source of every copyleft package in
+its image, and where it is unclear whether a package needs it, the source is
+there.
+
+`tools/ui-image-sources.py` collects it, from the image and not from the
+Dockerfile, and covers:
+
+- **Every Alpine package whose license field names a GPL, LGPL or MPL family
+  license**, choices such as "BSD-3-Clause OR GPL-2.0-or-later" included: its
+  build recipe at the commit the package database names, and every upstream file
+  that recipe names. It reads every layer of both platforms, because a registry
+  serves every layer: a package that `apk upgrade` replaced is still in the base
+  image's layer, and whoever pulls the image receives both versions.
+- **The Python interpreter**, at the version and checksum the base image states.
+- **What the Python packages bring that is copyleft**: a package whose metadata
+  says so, a Rust crate that a wheel's own SBOM lists as such, and the GCC
+  release behind a runtime library that a wheel bundles.
+
+Every file is checked against a checksum its recipe, the image, the SBOM, PyPI
+or the GCC project gives for it. The tool refuses, and so no image is published,
+when it cannot get a source, when a checksum does not match, or when a wheel
+bundles a library it has no rule for. That last one means a dependency update
+brought something new: add a rule for it.
+
+A refusal can also happen on a good tree: an upgraded package can reach Alpine's
+package index before its source reaches Alpine's source mirror. Re-run the
+failed job later. The image drops `apk-tools` in the layer that upgrades it for
+this reason, since nothing installs at run time; the older copy in the base
+image's layer is offered like any other package.
+
+The image's labels name the Release (`org.opencontainers.image.url`) and the tar
+(`com.tockmox.source`). The manifest lists every package and what is left out:
+Python packages under licenses that are not copyleft, and the UI's own code,
+which is the tagged source of this repository. The tar is about 325 MiB, most of
+it three GCC releases; GitHub takes files under 2 GiB, and the tool refuses a
+bigger one.
 
 `tools/check-no-published-images.sh` allows that one file, in place, and only
 while every registry reference in it is that one image; every other workflow is
@@ -320,7 +378,7 @@ scanned as before.
 
 ### Nothing else
 
-There is nothing else to build and push at the tag.
+There is nothing else to build and push for a release.
 
 The workflow that did, `docs-image.yaml`, was on main from 2026-09-30 and was
 deleted with `images/tockmox-docs/`. Do not bring either back. A `v*`

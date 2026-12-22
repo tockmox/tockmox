@@ -548,16 +548,32 @@ alone for lack of rig capacity (the rc3 release run, Longhorn
 ReplicaSchedulingFailure at 1733 of 1832 GiB); that is a capacity failure, not
 a collision, and a re-run once space is free is the remedy.
 
-## No image is published (and where the documentation comes from)
+## One image is published (and where the documentation comes from)
 
-**A release publishes no container image.** ADR-0036: the repository
-distributes source, never compiled artifacts or container images, the
-documentation included. Nothing is built and pushed at the tag.
+**A release publishes one container image, the Tockmox UI's, and no other.**
+Otherwise ADR-0036 holds: the repository distributes source, never compiled
+artifacts or container images, the documentation included.
+
+Publishing the Release (step 6) starts `.github/workflows/ui-image.yaml`. A
+candidate needs a published pre-release the same way: without one it gets no
+image. The workflow attaches the full source of the image's copyleft packages to
+the Release, names it in the Release notes, and only then publishes
+`ghcr.io/tockmox/tockmox-ui:X.Y.Z`. The source stays there for as long as the
+image can be pulled, candidates included. Before the announcement, confirm the
+run is green, the four `tockmox-ui-X.Y.Z-sources` files are on the Release, and
+the image is public and verifies:
+
+```bash
+gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:X.Y.Z --repo tockmox/tockmox
+```
+
+What it refuses, how to recover a failed run and what the source offer covers:
+[releasing-background](docs/development/releasing-background.md#the-one-published-image).
 
 `docs-image.yaml` was on main from 2026-09-30 and was deleted with
-`images/tockmox-docs/`. Do not bring either back. A `v*` tag must not
-start a build that pushes to a registry, and `tools/check-no-published-images.sh`
-(in `tools/check-all.sh` and in CI) fails the build if any workflow under
+`images/tockmox-docs/`. Do not bring either back. Nothing else may push to a
+registry, and `tools/check-no-published-images.sh`
+(in `tools/check-all.sh` and in CI) fails the build if any other workflow under
 `.github/workflows/` does. It looks for registry pushes, a `packages: write`
 permission and registry logins (its header has the exact list), and reads
 workflow text only, so it cannot see a push made by a script a workflow calls.
@@ -565,8 +581,8 @@ workflow text only, so it cannot see a push made by a script a workflow calls.
 Before the tag, confirm the tree is clean of it:
 
 ```bash
-ls .github/workflows                       # ci.yaml and executed-docs.yaml; no docs-image
-./tools/check-no-published-images.sh       # ends "no workflow publishes an image"
+ls .github/workflows                       # no docs-image
+./tools/check-no-published-images.sh       # ends "no workflow publishes an image but the allowed one"
 ```
 
 If a `ghcr.io/tockmox/tockmox-docs` tag was ever pushed (this repository has no
@@ -603,7 +619,8 @@ gh release create vX.Y.Z --title "Tockmox X.Y.Z" --notes-file "$NOTES" --verify-
 ```
 
 For the newest release the section runs to EOF; drop the trailing range
-pattern. The Release body is the changelog section; paste nothing else.
+pattern. The Release body is the changelog section; paste nothing else. (The
+`ui-image` workflow adds one paragraph at the end, naming the image's source.)
 
 Then confirm the README release badge picked up the tag. The badge cannot
 render while this repository is private (shields.io reads the releases API
