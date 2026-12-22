@@ -1715,7 +1715,6 @@ that goes down is listed as it reads on this release.
 - tockmox-common chart 0.8.7 -> 0.9.0 (Tockmox's shared chart, pinned in every layer)
 - open-webui chart 17.0.0 -> 19.0.0; `open-webui` 0.12.5 -> 0.13.4
 - litellm-helm chart 1.105.1 -> 1.106.6; `litellm-database` 1.105.1 -> 1.106.6
-- authentik chart 2026.8.7 -> 2026.8.5; `authentik/server` 2026.8.7 -> 2026.8.5
 - argo-workflows chart 2.0.19 -> 2.0.18; `workflow-controller` and `argocli` v4.1.7 -> v4.1.6
 - prometheus-operator-crds chart 32.0.2 -> 33.0.2
 - kube-prometheus-stack chart 92.17.0 -> 92.22.0
