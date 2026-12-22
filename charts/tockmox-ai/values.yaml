@@ -698,8 +698,9 @@ modelGateway:
   # order. templates/upgrade-backup.yaml has the reasoning.
   #
   # Unset follows what there is to back up: the gateway's database when its
-  # backups are on (capabilities.dataProtection), and Open WebUI's when
-  # openWebuiClusterName names one. false removes the hook (a site whose
+  # backups are on (capabilities.dataProtection), and Open WebUI's: its CNPG
+  # Cluster when openWebuiClusterName names one, otherwise a checked copy of the
+  # SQLite file on its volume (openWebuiFile). false removes the hook (a site whose
   # database is covered some other way, or one that must upgrade while its
   # object store is down). true refuses to render when there is nothing to back
   # up. A first install has no old version and passes through.
@@ -712,10 +713,21 @@ modelGateway:
     timeoutSeconds: 900
     # The CloudNativePG Cluster that holds Open WebUI's database, if the site
     # runs it on CNPG. Empty by default: Open WebUI's shipped database is SQLite
-    # on its volume, which a CNPG Backup cannot capture (the volume's own backup
-    # covers it, docs/operations/backup-restore.md section 6). The Cluster must
-    # already back up through the barman-cloud plugin.
+    # on its volume, which a CNPG Backup cannot capture; openWebuiFile below
+    # covers it. The Cluster must already back up through the barman-cloud plugin.
     openWebuiClusterName: ""
+    # Open WebUI's shipped database: before its version changes, a copy of the
+    # SQLite file is taken inside the console's pod, checked, and kept in
+    # `pre-upgrade/` on the same volume. No good copy, no upgrade. Not used when
+    # openWebuiClusterName is set. The copy undoes an upgrade; it does not survive
+    # losing the volume. Restoring one: docs/operations/backup-restore.md.
+    openWebuiFile:
+      # false upgrades the console with no copy of its database. For a console
+      # that no longer starts, or a database you back up yourself.
+      enabled: true
+      # How many copies stay, one per version and schema. Each is as large as the
+      # database, on the console's volume.
+      keep: 2
     # The image the hook runs kubectl and jq from. Empty is the chart's alpine/k8s
     # default, the one the restore drill and the console-key Job already use.
     image: ""

@@ -218,7 +218,9 @@ value changed, so a refusal that stops firing turns that test red.
 ## Restore
 
 - **Default (Chroma).** Chat records, uploaded files and vectors are on the
-  console's volume, one restore unit: restore the volume.
+  console's volume, one restore unit: restore the volume. The copy an upgrade
+  takes holds the chat records only, and only undoes that upgrade
+  ([restore the console's database](../operations/backup-restore.md#restore-the-consoles-database)).
 - **pgvector**, only when the console is on CloudNativePG
   (`modelGateway.upgradeBackup.openWebuiClusterName`): records, grants and
   vectors are in one database and restore from one base backup. The chart leaves

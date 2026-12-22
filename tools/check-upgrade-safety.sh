@@ -49,10 +49,22 @@
 #     create, an API that cannot be asked and a running image that cannot be
 #     read each exit 1; with Open WebUI's Cluster named, only the application
 #     whose version changed is backed up. `--selftest` proves each leg goes red.
+#     Open WebUI's DEFAULT database is a SQLite file on its volume, so on the
+#     default render the same Job copies that file inside the console's pod
+#     instead. Asserted: the Role may exec into that ONE pod and nothing wider,
+#     and the hook is there even with data protection declined. The shipped
+#     console_db.py is then RUN, against a real SQLite database with a
+#     write-ahead log: the copy holds what was committed; a damaged
+#     database, a console on another database, a pod that cannot be entered
+#     and an exec that says nothing each refuse the upgrade; and `restore`
+#     brings the old contents back after a simulated migration, sets the
+#     migrated files aside with their log, does nothing on a second start, and
+#     refuses a copy that is not the one it checked.
 #     LIMIT: no cluster. That CNPG's barman-cloud plugin completes a Backup
 #     created this way, and that a failed PreSync hook stops an Argo sync before
 #     anything is applied, are the lab's to prove (the run sheet's forced-failure
-#     leg).
+#     leg). So are the exec through a real API server and the old console
+#     starting on a restored file.
 # F2  The Loki gateway must be able to roll on ONE node AND apply over a live
 #     0.6.2 Deployment: it must not surge (maxSurge 0, or strategy Recreate),
 #     must carry no REQUIRED podAntiAffinity, and must not be a strategy TYPE
@@ -237,7 +249,10 @@ if [ "${1:-}" = "--selftest" ]; then
   echo "selftest ok: the F1b assertion goes red when the subchart no longer puts jobAnnotations on the Job"
   for ub in "ub-hooksync:F7: .*is not a PreSync hook" "ub-rolesecrets:F7: .*Role" "ub-nowait:F7: .*completed" "ub-failok:F7: .*failed Backup" \
             "ub-alwaysbackup:F7: .*no version change" "ub-failopen-cluster:F7: .*cannot be asked" "ub-failopen-workload:F7: .*cannot be asked" \
-            "ub-unknownimage:F7: .*cannot be read" "ub-wrongcluster:F7: .*wrong Cluster" "ub-createfail:F7: .*refused"; do
+            "ub-unknownimage:F7: .*cannot be read" "ub-wrongcluster:F7: .*wrong Cluster" "ub-createfail:F7: .*refused" \
+            "ub-copyanypod:F7: .*wider than the console" "ub-copysilent:F7: .*says nothing" "ub-copyfailok:F7: .*cannot be entered" \
+            "ub-copyunchecked:F7: .*damaged database" "ub-copynolog:F7: .*changed console version" "ub-restorelog:F7: .*restoring the console" \
+            "ub-restoreblind:F7: .*restoring the console"; do
     name="${ub%%:*}"; want="${ub#*:}"
     out=$(mut "--mutate-$name") && { echo "selftest FAIL: F7 passed on the $name mutant"; exit 1; }
     printf '%s' "$out" | grep -E "FAIL $want" >/dev/null || { echo "selftest FAIL: $name: wrong message: $out"; exit 1; }
@@ -432,6 +447,7 @@ if role:
         for g in r["apiGroups"]:
             for res in r["resources"]:
                 rules.setdefault((g, res), set()).update(r["verbs"])
+    # Open WebUI is on CNPG in this render, so nothing here may enter a pod.
     allowed = {("postgresql.cnpg.io", "clusters"): {"get"}, ("postgresql.cnpg.io", "backups"): {"get", "create"},
                ("apps", "deployments"): {"get"}, ("apps", "statefulsets"): {"get"}}
     for k, v in rules.items():
@@ -461,10 +477,66 @@ sys.exit(1 if bad else 0)
 PY
 # Off, and refusing, in the places it must be.
 if helm template t "$AI_CHART" -f ci/values.yaml --set modelGateway.upgradeBackup.enabled=false | grep 'tockmox-pre-upgrade-backup' >/dev/null; then bad "F7: modelGateway.upgradeBackup.enabled=false still renders the hook"; else good "F7: modelGateway.upgradeBackup.enabled=false removes the hook"; fi
-if helm template t "$AI_CHART" -f ci/values.yaml --set capabilities.dataProtection.enabled=false | grep 'tockmox-pre-upgrade-backup' >/dev/null; then bad "F7: with data protection declined (no backups to take) the hook still renders"; else good "F7: with data protection declined there is no hook (and no Backup it could take)"; fi
-if helm template t "$AI_CHART" -f ci/values.yaml --set capabilities.dataProtection.enabled=false --set modelGateway.upgradeBackup.enabled=true >/dev/null 2>"$tmp/ub.err"; then bad "F7: upgradeBackup.enabled=true with nothing to back up renders; it must refuse"
+if helm template t "$AI_CHART" -f ci/values.yaml --set capabilities.dataProtection.enabled=false --set modelGateway.upgradeBackup.openWebuiFile.enabled=false | grep 'tockmox-pre-upgrade-backup' >/dev/null; then bad "F7: with data protection declined and the console's copy off (nothing to take) the hook still renders"; else good "F7: with data protection declined and the console's copy off there is no hook"; fi
+if helm template t "$AI_CHART" -f ci/values.yaml --set capabilities.dataProtection.enabled=false --set modelGateway.upgradeBackup.openWebuiFile.enabled=false --set modelGateway.upgradeBackup.enabled=true >/dev/null 2>"$tmp/ub.err"; then bad "F7: upgradeBackup.enabled=true with nothing to back up renders; it must refuse"
 elif grep -F 'there is no database to back up' "$tmp/ub.err" >/dev/null; then good "F7: upgradeBackup.enabled=true with nothing to back up refuses to render"
 else bad "F7: upgradeBackup.enabled=true with nothing to back up failed, but not with the guard's message: $(head -3 "$tmp/ub.err")"; fi
+
+# The console's own database: a file, copied in its pod. The default render, and the one with data protection declined.
+helm template t "$AI_CHART" -f ci/values.yaml > "$tmp/uf.yaml"
+helm template t "$AI_CHART" -f ci/values.yaml --set capabilities.dataProtection.enabled=false > "$tmp/uf-nodp.yaml"
+[ "$MUT" != ub-copyanypod ] || { grep -v 'resourceNames: \["t-open-webui-0"\]' "$tmp/uf.yaml" > "$tmp/uf.mut"; mv "$tmp/uf.mut" "$tmp/uf.yaml"; }
+python3 - "$tmp/uf.yaml" "$tmp/uf-nodp.yaml" "$tmp/uf.sh" "$tmp/console_db.py" <<'PY' || rc=1
+import sys, yaml
+name = "tockmox-pre-upgrade-backup"; bad = 0
+def fail(msg):
+    global bad
+    print("FAIL F7: " + msg); bad += 1
+for path in sys.argv[1:3]:
+    by = {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all(open(path)) if d}
+    where = "with data protection declined" if path == sys.argv[2] else "on the default render"
+    job, role, cm, sts = (by.get(k) for k in (("Job", name), ("Role", name), ("ConfigMap", name), ("StatefulSet", "t-open-webui")))
+    if not (job and role and cm and sts):
+        fail("%s the console's database is not copied before an upgrade: Job, Role, ConfigMap or StatefulSet missing" % where); continue
+    a = cm["metadata"].get("annotations") or {}
+    if (a.get("argocd.argoproj.io/hook"), a.get("argocd.argoproj.io/sync-wave")) != ("PreSync", "-1"):
+        fail("the ConfigMap with the copy script is not a PreSync hook ahead of the Job")
+    pod_rules = [r for r in role["rules"] if r["apiGroups"] == [""]]
+    for r in pod_rules:
+        if (r["resources"], r.get("resourceNames"), r["verbs"]) not in ((["pods"], ["t-open-webui-0"], ["get"]), (["pods/exec"], ["t-open-webui-0"], ["create"])):
+            fail("Role %s reaches wider than the console's one pod: %s on %s, names %s" % (name, r["verbs"], r["resources"], r.get("resourceNames")))
+    if not any(r["resources"] == ["pods/exec"] for r in pod_rules):
+        fail("Role %s cannot run the copy in the console's pod" % name)
+    script = job["spec"]["template"]["spec"]["containers"][0]["args"][0]
+    app = [c for c in sts["spec"]["template"]["spec"]["containers"] if ("copy_if_changing 'open-webui' 't-open-webui-0' '%s' " % c["name"]) in script]
+    if len(app) != 1 or not any(m["name"] == "data" and m["mountPath"] == "/app/backend/data" for m in app[0]["volumeMounts"]):
+        fail("%s the copy does not name the container that mounts the console's data volume" % where)
+    if path == sys.argv[1]:
+        open(sys.argv[3], "w").write(script); open(sys.argv[4], "w").write(cm["data"]["console_db.py"])
+if not bad:
+    print("  ok F7: the console's own database is copied in its pod before an upgrade, with data protection on or declined, and the Role may enter that one pod only")
+sys.exit(1 if bad else 0)
+PY
+
+# The restore page's own values, rendered: the init container that runs before the console must run the restore, on the data volume.
+python3 - docs/operations/backup-restore.md "$tmp/restore-values.yaml" <<'PY' || rc=1
+import re, sys
+page = open(sys.argv[1]).read()
+found = [b for b in re.findall(r"^```yaml\n(.*?)^```", page, re.S | re.M) if "console_db.py" in b]
+if len(found) != 1:
+    print("FAIL F7: backup-restore.md has %d value blocks that restore the console's database, want one" % len(found)); sys.exit(1)
+open(sys.argv[2], "w").write(found[0])
+PY
+helm template t "$AI_CHART" -f ci/values.yaml -f "$tmp/restore-values.yaml" > "$tmp/restore.yaml"
+python3 - "$tmp/restore.yaml" <<'PY' || rc=1
+import sys, yaml
+pod = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "StatefulSet" and d["metadata"]["name"] == "t-open-webui"][0]["spec"]["template"]["spec"]
+c = pod["initContainers"][0]; app = [x for x in pod["containers"] if x["name"] == "open-webui"][0]
+data = [m["mountPath"] for m in c["volumeMounts"] if m["name"] == "data"]
+if c["command"] != ["python3", data[0] + "/pre-upgrade/console_db.py"] or c["args"] != ["restore", "YOUR_COPY"] or c["image"] != app["image"]:
+    print("FAIL F7: the values in backup-restore.md do not run the restore in the console's first init container, on its data volume and image: %r %r" % (c["command"], c["args"])); sys.exit(1)
+print("  ok F7: the values in backup-restore.md run the restore before the console starts, on its data volume")
+PY
 
 # The script, run. Each scenario gets its own directory, a kubectl stub, and a clock that jumps.
 if [ -s "$tmp/ub.sh" ]; then
@@ -492,6 +564,14 @@ for x in "$@"; do
   prev="$x"
 done
 case "$a" in
+  *" exec -i "*)
+    # The console's pod: run the command here, on the scenario's own data directory. silent: the exec lost its stdin.
+    if [ -e "$STUB_DIR/fail.exec" ]; then echo 'Error from server (NotFound): pods "t-open-webui-0" not found' >&2; exit 1; fi
+    [ ! -e "$STUB_DIR/silent" ] || exec < /dev/null
+    while [ "$1" != -- ]; do shift; done; shift
+    # shellcheck disable=SC1091  # written by the scenario
+    [ ! -e "$STUB_DIR/env" ] || . "$STUB_DIR/env"
+    export DATA_DIR="$STUB_DIR/data"; exec "$@" ;;
   *" create -f -"*)
     if [ -e "$STUB_DIR/refuse.create" ]; then cat > /dev/null; echo 'Error from server (Forbidden): backups.postgresql.cnpg.io is forbidden' >&2; exit 1; fi
     cat > "$STUB_DIR/created.json"
@@ -587,11 +667,107 @@ assert b["spec"]["cluster"]["name"] == sys.argv[2], b
 PY
   fi
   grep -F 'litellm: ' "$tmp/ub.s11/out" | grep -F 'no version change' >/dev/null || bad "F7: with only Open WebUI changed the output does not show LiteLLM left alone"
+
+  # The console's file: the default render's script, its /scripts path pointed at the extracted console_db.py.
+  case "$MUT" in
+    ub-copysilent)    sed 's#"yes "\*"is complete and readable"\*)#"yes "*)#' "$tmp/uf.sh" > "$tmp/uf.mut" ;;
+    ub-copyfailok)    awk '/there is no checked copy/{f=1} f && /exit 1/{sub(/exit 1/,"return 0"); f=0} {print}' "$tmp/uf.sh" > "$tmp/uf.mut" ;;
+    *)                cp "$tmp/uf.sh" "$tmp/uf.mut" ;;
+  esac
+  case "$MUT" in
+    ub-copyunchecked) sed 's#if answer != "ok":#if False:#' "$tmp/console_db.py" > "$tmp/console_db.run" ;;
+    ub-copynolog)     sed 's#source.backup(copy)#shutil.copyfile(path, partial)#' "$tmp/console_db.py" > "$tmp/console_db.run" ;;
+    ub-restorelog)    sed 's#for s in SIDE + ("",):#for s in ("",):#' "$tmp/console_db.py" > "$tmp/console_db.run" ;;
+    ub-restoreblind)  sed 's#if digest([a-z]*) != record\["sha256"\]:#if False:#' "$tmp/console_db.py" > "$tmp/console_db.run" ;;
+    *)                cp "$tmp/console_db.py" "$tmp/console_db.run" ;;
+  esac
+  sed "s#/scripts/console_db.py#$tmp/console_db.run#" "$tmp/uf.mut" > "$tmp/ub.mut"
+  # A console database: write-ahead log on, one account committed only to the log (os._exit leaves the log behind, as
+  # a running console does). damage: one byte of a row changes, so table and index disagree; every page still reads.
+  ufdb() {
+    mkdir -p "$1/data"
+    python3 - "$1/data/webui.db" "${2:-}" <<'PY'
+import os, sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); c.execute("PRAGMA journal_mode=WAL")
+c.executescript("CREATE TABLE alembic_version (version_num TEXT); INSERT INTO alembic_version VALUES ('0ld');"
+                'CREATE TABLE "user" (id TEXT, email TEXT); CREATE UNIQUE INDEX ue ON "user" (lower(email));'
+                "CREATE TABLE chat (id INTEGER PRIMARY KEY, body TEXT);")
+c.executemany("INSERT INTO chat (body) VALUES (?)", [("x" * 900,)] * 200); c.commit()
+c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+if sys.argv[2] == "damage":
+    c.execute("CREATE INDEX cb ON chat (body)"); c.execute("INSERT INTO chat (body) VALUES ('find-me')"); c.commit()
+    c.execute("PRAGMA wal_checkpoint(TRUNCATE)"); c.close()
+    with open(sys.argv[1], "r+b") as f: at = f.read().find(b"find-me"); f.seek(at); f.write(b"F")
+    sys.exit(0)
+c.execute("INSERT INTO \"user\" VALUES ('1', 'only-in-the-log@example.com')"); c.commit()
+os._exit(0)
+PY
+  }
+  ufrun() { # name, db | damage | nodb, stub files
+    local d="$tmp/ub.$1" kind="$2"; shift 2
+    rm -rf "$d"; mkdir -p "$d"; : > "$d/phases"
+    case "$kind" in db) ufdb "$d" ;; damage) ufdb "$d" damage ;; nodb) mkdir -p "$d/data" ;; esac
+    for f in "$@"; do
+      case "$f" in
+        workload=*) w="${f#workload=}"; jq -n --arg i "${w#*=}" '{spec:{template:{spec:{containers:[{name:"app",image:$i}]}}}}' > "$d/workload.${w%%=*}.json" ;;
+        env=*) printf 'export %s\n' "${f#env=}" > "$d/env" ;;
+        *) : > "$d/$f" ;;
+      esac
+    done
+    STUB_DIR="$d" PATH="$tmp/ubbin:$PATH" sh "$tmp/ub.mut" > "$d/out" 2>&1 && echo 0 > "$d/rc" || echo $? > "$d/rc"
+  }
+  copies() { [ ! -d "$tmp/ub.$1/data/pre-upgrade" ] || find "$tmp/ub.$1/data/pre-upgrade" -name 'console-*.db' | wc -l | tr -d ' '; }
+  ufrun c1 nodb ;                                ubcheck c1 0 "no StatefulSet $OWL yet" none "a first install (no console)" || true
+  ufrun c2 db "workload=$OWL=$OWIMG" ;           ubcheck c2 0 "no version change, no backup" none "the same console version" || true
+  [ -z "$(copies c2)" ] || bad "F7: an unchanged console version made a copy"
+  ufrun c3 db "workload=$OWL=$OWOLD" ;           ubcheck c3 0 "is complete and readable (schema 0ld, 1 accounts" none "a changed console version on its own database" || true
+  [ "$(copies c3)" = 1 ] || bad "F7: a changed console version did not leave exactly one copy"
+  ufrun c4 db "workload=$OWL=$OWOLD" fail.exec ; ubcheck c4 1 "this upgrade is refused" none "a console pod that cannot be entered" || true
+  ufrun c5 db "workload=$OWL=$OWOLD" silent ;    ubcheck c5 1 "this upgrade is refused" none "an exec that exits 0 and says nothing" || true
+  ufrun c6 damage "workload=$OWL=$OWOLD" ;       ubcheck c6 1 "this upgrade is refused" none "a damaged database" || true
+  case "$(copies c6)" in ''|0) ;; *) bad "F7: a damaged database left a copy that looks good" ;; esac
+  ufrun c7 nodb "workload=$OWL=$OWOLD" ;         ubcheck c7 1 "this upgrade is refused" none "a console with no database file" || true
+  ufrun c8 db "workload=$OWL=$OWOLD" "env=DATABASE_URL=postgresql://u:hunter2@db/x"
+  ubcheck c8 1 "name its Cluster in modelGateway.upgradeBackup.openWebuiClusterName" none "a console moved to CNPG whose Cluster is not named" || true
+  if grep -F hunter2 "$tmp/ub.c8/out" >/dev/null; then bad "F7: the refusal prints the database password"; fi
+  # The way back: a migration, then `restore` as the init container runs it, twice, then with a copy that was altered.
+  python3 - "$tmp/ub.c3/data" <<'PY' || bad "F7: restoring the console's database did not bring the old contents back (see the line above)"
+import glob, os, sqlite3, subprocess, sys
+data = sys.argv[1]; db = data + "/webui.db"; pre = data + "/pre-upgrade"
+found = glob.glob(pre + "/console-*.db")
+if len(found) != 1: sys.exit("  there is no single copy to restore")
+name = os.path.basename(found[0])
+def restore():
+    return subprocess.run([sys.executable, pre + "/console_db.py", "restore", name], capture_output=True, text=True)
+def read(path):
+    c = sqlite3.connect(path)
+    try: return c.execute("SELECT version_num FROM alembic_version").fetchone()[0], [r[0] for r in c.execute('SELECT email FROM "user"')]
+    except sqlite3.Error as e: return str(e), []
+    finally: c.close()
+migrate = ("import os,sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute('PRAGMA journal_mode=WAL'); c.execute('PRAGMA wal_autocheckpoint=0');"
+           "c.execute(\"UPDATE alembic_version SET version_num='n3w'\"); c.execute('ALTER TABLE chat ADD COLUMN moved TEXT'); c.commit(); os._exit(0)")
+subprocess.run([sys.executable, "-c", migrate, db], check=True)
+r = restore()
+if r.returncode: sys.exit("  restore failed: " + r.stdout + r.stderr)
+if os.path.exists(db + "-wal"): sys.exit("  the migrated database's write-ahead log is still beside the restored file")
+if read(db) != ("0ld", ["only-in-the-log@example.com"]): sys.exit("  restored contents are %r" % (read(db),))
+aside = glob.glob(pre + "/replaced-*/webui.db")
+if len(aside) != 1 or read(aside[0])[0] != "n3w": sys.exit("  the migrated database was not kept aside, whole")
+c = sqlite3.connect(db); c.execute("INSERT INTO \"user\" VALUES ('2','after@example.com')"); c.commit(); c.close()
+r = restore()
+if r.returncode or "already restored" not in r.stdout or len(read(db)[1]) != 2: sys.exit("  a second start restored again and lost what was written since")
+os.remove(found[0] + ".restored")
+# Bytes SQLite reserves in the file header: its own check does not see a change there, the checksum does.
+with open(found[0], "r+b") as f: f.seek(72); f.write(b"altered")
+r = restore()
+if r.returncode == 0 or "has not been touched" not in r.stdout or len(read(db)[1]) != 2: sys.exit("  an altered copy was restored")
+PY
 else
   bad "F7: the backup Job's script could not be extracted from the render"
 fi
 case "$MUT" in ub-*) exit "$rc" ;; esac
 [ "$rc" != 0 ] || good "F7: the backup script, run against a stub kubectl, backs up only on a version change, waits for completed, and refuses on a failed Backup, a timeout, a refused create and an API it cannot read"
+[ "$rc" != 0 ] || good "F7: the console's SQLite database is copied with what is only in its log, a copy that cannot be made or read refuses the upgrade, and restoring it brings the old contents back"
 
 # ---------------------------------------------------------------- F2
 helm template t charts/tockmox-observability -f ci/values.yaml > "$tmp/obs.yaml"

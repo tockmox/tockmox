@@ -48,7 +48,7 @@ Job     tockmox-authentik-db-upgrade-guard # identity upgrade guard: lists Persi
 Job     tockmox-garage-bootstrap   # bootstrap Job: kubectl reads and creates Secrets, patches the Longhorn BackupTarget, starts sync Jobs from CronJobs
 Deployment tockmox-ui              # the Tockmox UI: get/list nodes, and Argo CD applications in their namespace (ClusterRole tockmox-ui-read, Role tockmox-ui-read-applications in tockmox-ui.yaml; get on the identity layer's open-applications ConfigMap, Role tockmox-open-applications-read in that layer); first rendered here when the all-on overlay turned it on
 Deployment tockmox-actions         # console actions: creates Jobs from allowlisted CronJobs, patches the restartedAt annotation of allowlisted workloads (both bounded by ValidatingAdmissionPolicies), keeps its record ConfigMap (Roles in tockmox-actions.yaml)
-Job     tockmox-pre-upgrade-backup # pre-upgrade backup hook: kubectl reads the Deployment or StatefulSet image, creates a CNPG Backup and reads its phase (Role in upgrade-backup.yaml)
+Job     tockmox-pre-upgrade-backup # pre-upgrade backup hook: kubectl reads the Deployment or StatefulSet image, creates a CNPG Backup and reads its phase, and copies the console's SQLite database inside its one named pod (Role in upgrade-backup.yaml)
 Job     t-gateway-key-*            # console-key Job: kubectl gets, creates or replaces the console's virtual-key Secret and restarts the console's pods on a replaced key (Role in gateway-key.yaml); named after its pod template like the migrations Job
 ALLOW
 

@@ -507,7 +507,7 @@
         },
         "upgradeBackup": {
           "type": "object",
-          "description": "The pre-upgrade backup hook: a PreSync Job that takes a CNPG Backup of an application's database when that application's version changes, and fails the sync if the Backup does not complete.",
+          "description": "The pre-upgrade backup hook: a PreSync Job that backs up an application's database when that application's version changes (a CNPG Backup, or a checked copy of Open WebUI's SQLite file), and fails the sync if the backup does not complete.",
           "additionalProperties": false,
           "properties": {
             "enabled": {
@@ -515,7 +515,7 @@
                 "boolean",
                 "null"
               ],
-              "description": "null follows whether the gateway database has backups on (capabilities.dataProtection); false removes the hook."
+              "description": "null renders the hook when there is a database for it to back up; false removes it."
             },
             "timeoutSeconds": {
               "type": "integer",
@@ -524,7 +524,23 @@
             },
             "openWebuiClusterName": {
               "type": "string",
-              "description": "The CNPG Cluster holding Open WebUI's database, if the site runs it on CNPG. Empty: Open WebUI is not backed up by this hook."
+              "description": "The CNPG Cluster holding Open WebUI's database, if the site runs it on CNPG. Empty: openWebuiFile applies."
+            },
+            "openWebuiFile": {
+              "type": "object",
+              "description": "The checked copy of Open WebUI's default SQLite database, taken in the console's pod before its version changes and kept on its volume. Not used when openWebuiClusterName is set.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "false upgrades the console with no copy of its database."
+                },
+                "keep": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "How many copies stay on the console's volume, one per version and schema."
+                }
+              }
             },
             "image": {
               "type": "string",
