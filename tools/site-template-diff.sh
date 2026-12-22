@@ -7,8 +7,8 @@
 #
 # Generates a site with install/tockmox-install.sh --no-cluster from a config
 # built out of the template's OWN values (domain, LAN, pool, storage classes,
-# the release it pins), so the two should differ only where the template means
-# to, and then compares:
+# the release it pins, the forge route it names), so the two should differ only
+# where the template means to, and then compares:
 #
 #   files         present in one and not the other
 #   YAML files    by parsed content, so comments and key order do not count;
@@ -40,8 +40,13 @@ for f in glob.glob(f"{tpl}/bootstrap/applications/tockmox-*.yaml"):
         if src.get("path", "").startswith("charts/"):
             rev = src.get("targetRevision")
 layers = sorted(re.sub(r".*/tockmox-(.*)\.yaml", r"\1", f) for f in glob.glob(f"{tpl}/bootstrap/applications/tockmox-*.yaml"))
+site = {"name": "template-compare", "path": f"{work}/site"}
+# The template's forge route, as it states it. A template that states none gets
+# the installer's default, and the comparison then shows what it left out.
+if g.get("siteForge"):
+    site["forge"] = g["siteForge"]
 cfg = {
-  "site": {"name": "template-compare", "path": f"{work}/site"},
+  "site": site,
   "tockmox": {"revision": rev or "main", "repoURL": "https://github.com/tockmox/tockmox.git"},
   "global": {k: g.get(k, "") for k in ("internalDomain", "certIssuer", "lanCIDR", "clusterCIDR", "serviceCIDR", "timezone", "imageRegistry", "storageClass", "localStorageClass")},
   "addressPool": {"range": (plat.get("addressPool") or {}).get("range", "")},
