@@ -26,6 +26,10 @@ description every fifteen minutes, and say whether it is ready.
 > here](#what-is-not-certified-here) lists every claim that waits for one, with
 > the command that settles it. A Linux node stops with a message that says Linux
 > support is not built yet.
+>
+> **Treat the right to merge into the site repository as root on the Mac.** The
+> files under `ai-nodes/` choose the accounts and the settings the engines run
+> with.
 
 ## What you get
 

@@ -15,10 +15,13 @@ tockmox:
 
 # Verify what you downloaded
 
-Tockmox distributes **source**: charts, an installer, documentation. There is no
-binary artifact, so verifying a release means verifying the source you are about
-to render and apply, which is both simpler and stronger than verifying a build
-somebody claims came from it.
+Tockmox distributes **source**: charts, an installer, documentation. Verifying a
+release means verifying the source you are about to render and apply, which is
+both simpler and stronger than verifying a build somebody claims came from it.
+There is one exception since 0.9.0: the console runs an image the project builds
+and publishes. The signed tag does not cover it;
+[the Tockmox UI's image](../administration/tockmox-ui.md#the-image) says how to
+check it and how to pin it.
 
 **Do the signed tag first.** It is the strongest check, it works offline, and it
 is the one that covers every release. The other two answer different questions.
@@ -306,13 +309,14 @@ the results.
 ## Why this and not cosign or sigstore
 
 Nothing here precludes them. Sigstore's strengths are keyless signing for
-**built** artifacts and transparency logs; a source-only project's verifiable
-object is the git tree, and git's own SSH signing verifies it offline with no
+**built** artifacts and transparency logs; for everything here but the console's
+image the verifiable object is the git tree, and git's own SSH signing verifies it offline with no
 external service, which matters for the air-gapped deployments this platform
 exists for.
 
-If Tockmox ever ships a built artifact ... an installer image, a bundle ... it
-gets cosign treatment and this page gets a section.
+The console's image is the one built artifact. GitHub signs its build provenance
+through Sigstore, and [its own page](../administration/tockmox-ui.md#the-image) has
+the command.
 
 ## History and corrections
 

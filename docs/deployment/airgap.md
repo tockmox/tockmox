@@ -865,7 +865,7 @@ cannot apply anything at all.
 ```yaml
 # site/tockmox.yaml
 tockmox:
-  repoURL: git://GIT_HOST/tockmox.git
+  repoURL: https://GIT_HOST/tockmox.git
   revision: THE_TAG_YOU_CLONED-vendored   # the tag that carries the archives, step 3
 ```
 
@@ -875,9 +875,11 @@ repositories is the cheap version, and it is the one that fails in a way your
 own check cannot see: `git ls-remote` and `git clone` both succeed over the dumb
 protocol, so your verification passes, and ArgoCD's repo-server (which needs the
 smart protocol) then fails with `failed to list refs: unexpected EOF`.
-`git daemon` over `git://` is the smallest thing
-that works; `git-http-backend` behind any web server also works; ArgoCD also
-accepts a `file://` path to a bare repository. A static HTTP file server serves
+`git-http-backend` behind a web server that has a certificate from your CA works;
+so does `ssh://`. The installer accepts `https://`, `http://`, `ssh://` and
+`git@host:` addresses and refuses `git://`. **Do not use `http://` here:**
+everything ArgoCD deploys comes from this repository, and plain http lets anyone
+on the path change it unseen. A static HTTP file server serves
 git's dumb protocol, which the git CLI clones from perfectly and ArgoCD's
 repo-server cannot read at all. The failure names neither git nor the protocol:
 [ArgoCD § a static file server fools the git CLI and not the repo-server](../administration/argocd.md#a-static-file-server-fools-the-git-cli-and-not-the-repo-server).
@@ -932,7 +934,7 @@ not been run in an air-gapped environment; the lane serves the same
 ```bash
 : "${GIT_HOST:?export GIT_HOST first, see the smart-protocol test above}"
 curl -fsS "https://$GIT_HOST/tockmox.git/info/refs?service=git-upload-pack" | head -c 24
-git ls-remote "git://$GIT_HOST/tockmox.git" HEAD
+git ls-remote "https://$GIT_HOST/tockmox.git" HEAD
 ```
 
 The first prints a packet line, not a directory listing. The second prints a
@@ -1194,7 +1196,7 @@ actually be asked for.
 : "${TOCKMOX:?export TOCKMOX first, see the start of step 8}"
 : "${TARGET_REVISION:?export TARGET_REVISION first, see the start of step 8}"
 : "${GIT_HOST:?export GIT_HOST first, see step 5}"
-git ls-remote --tags "git://$GIT_HOST/tockmox.git" "$TARGET_REVISION-vendored"
+git ls-remote --tags "https://$GIT_HOST/tockmox.git" "$TARGET_REVISION-vendored"
 cd "$TOCKMOX"
 git checkout --detach "$TARGET_REVISION"
 ./tools/mirror-images.sh --registry REGISTRY_HOST/mirror --verify
