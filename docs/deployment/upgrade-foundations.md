@@ -303,7 +303,7 @@ state it needs.
 come across the boundary first, you upgrade from the local archive, and nobody
 upstream can notice a skipped minor for you.** The air-gap page documents the
 Helm archive route only
-([air-gapped § 4](airgap.md#4-carry-in-the-three-prerequisites--required)); the
+([air-gapped § 4](airgap.md#4-carry-in-the-prerequisites--required)); the
 raw-manifest route has no air-gapped procedure here.
 
 **ArgoCD does not stop needing your git servers.** It reads two repositories on
@@ -353,7 +353,7 @@ cat argocd-images.txt
 other ArgoCD components, one per line. The air-gap page says plainly that this
 list is not a promise: check it against what the pods ask for after the
 upgrade rather than trusting it
-([air-gapped § 4](airgap.md#4-carry-in-the-three-prerequisites--required)).
+([air-gapped § 4](airgap.md#4-carry-in-the-prerequisites--required)).
 ArgoCD's images are not in the repository's `images.txt`.
 
 Mirror them with the tool that mirrors the rest, pointed at this file, then
@@ -517,11 +517,10 @@ kubectl --context="$KUBE_CONTEXT" get storageclass
 **Success condition:** exactly one class is marked `(default)`.
 
 **Air-gapped sites** need the new k3s binary and the images k3s itself pulls
-(its packaged components) inside the boundary before the node is touched. This
-repository has no procedure for carrying a k3s release in; the k3s documentation
-describes it for its own air-gap install, and that procedure has not been
-tested against a Tockmox cluster. Treat that as a gap to close on a throwaway
-cluster before you need it.
+(its packaged components) inside the boundary before the node is touched.
+[Air-gapped § k3s itself](airgap.md#k3s-itself-on-every-node) says how to carry
+them in for an install. Upgrading a node that way has not been run against a
+Tockmox cluster, so try it on a throwaway cluster before you need it.
 
 ## What is not certified here
 

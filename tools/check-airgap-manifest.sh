@@ -262,7 +262,7 @@ selftest() {
   mk "$T/t4"; python3 - "$T/t4/docs/deployment/airgap.md" <<'PYX'
 import sys
 p = sys.argv[1]; s = open(p).read()
-i = s.index("## 4. Carry in the three prerequisites"); j = s.index("\n## ", i + 5)
+i = s.index("## 4. Carry in the prerequisites"); j = s.index("\n## ", i + 5)
 open(p, "w").write(s[:i] + s[i:j].replace("sealed-secrets", "the secrets controller") + s[j:])
 PYX
   expect "a prerequisite its step never names" red "$T/t4" "is never named under step 4"

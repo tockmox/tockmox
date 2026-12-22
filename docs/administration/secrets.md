@@ -603,7 +603,7 @@ The following are true of `bootstrap-secrets` as of the commit that added it.
   manual route.
 - **Air-gapped:** the chart and the image are carried in like ArgoCD's and
   are not listed in `images.txt`
-  ([air-gapped § 4](../deployment/airgap.md#4-carry-in-the-three-prerequisites--required)).
+  ([air-gapped § 4](../deployment/airgap.md#4-carry-in-the-prerequisites--required)).
 
 ## What Tockmox will never ask for
 
