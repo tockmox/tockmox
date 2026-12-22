@@ -1415,6 +1415,22 @@ if [ "$LO_CASES" -eq 0 ] || { [ "$LO_RC" -ne 0 ] && ! printf '%s\n' "$LO_OUT" | 
   bad "lane-outcome-test.sh ran its cases" "rc=${LO_RC}, ${LO_CASES} case(s): $(printf '%s' "$LO_OUT" | tail -3)"
 fi
 
+# The console's image on a release candidate: the p09 lane picks the candidate's published image from the ref, refuses a
+# malformed one before anything is created, and P09 writes it into the site's ai.yaml; each shown red on a mutated copy.
+UI_OUT="$(bash "${HERE}/console-image-test.sh" 2>&1)"; UI_RC=$?
+UI_CASES=0
+while IFS= read -r line; do
+  case "$line" in
+    "ok   "*) UI_CASES=$((UI_CASES+1)); ok "console image: ${line#ok   }" ;;
+    "FAIL "*) UI_CASES=$((UI_CASES+1)); bad "console image: ${line#FAIL }" "run tests/executed-docs/console-image-test.sh for detail" ;;
+  esac
+done <<EOF_UI
+$UI_OUT
+EOF_UI
+if [ "$UI_CASES" -eq 0 ] || { [ "$UI_RC" -ne 0 ] && ! printf '%s\n' "$UI_OUT" | grep '^FAIL' >/dev/null; }; then
+  bad "console-image-test.sh ran its cases" "rc=${UI_RC}, ${UI_CASES} case(s): $(printf '%s' "$UI_OUT" | tail -3)"
+fi
+
 # P12's bring-your-own-CA path: the page's blocks run against a stub cluster, every assertion shown red on a planted
 # fixture, the gate (BLOCKED without a P09 install, here and under run.sh) shown against mutated copies, and copies that
 # lose a guard shown to stop catching what the fixtures plant. Folded in like the cases above.
