@@ -4,7 +4,7 @@ type: Reference
 title: "What the user project refuses"
 description: "The limits of the tockmox-user Argo CD project, the error each one produces, and the route when an app needs more"
 tags: [developers, argocd, appproject, refusals, rbac]
-status: stable
+status: draft
 generated:
   by: hand
   at: 2026-12-19
@@ -14,6 +14,11 @@ tockmox:
 ---
 
 # What the user project refuses
+
+> **This arrives in 0.10.0. It is not built yet.** On 0.9.0 there is no
+> `tockmox-user` project, so these limits do not apply. A site administrator adds
+> applications, and they run with full access to the cluster:
+> [adding an application](../administration/adding-an-application.md).
 
 **The `tockmox-user` project is the boundary, not a convention.** Argo CD
 enforces it when it syncs, so an app that steps outside it is refused and

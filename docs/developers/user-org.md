@@ -4,7 +4,7 @@ type: Reference
 title: "The user organisation"
 description: "The forge organisation that holds user apps, the repository named apps, and what a user can and cannot reach"
 tags: [developers, forge, user-org, access]
-status: stable
+status: draft
 generated:
   by: hand
   at: 2026-12-19
@@ -14,6 +14,10 @@ tockmox:
 ---
 
 # The user organisation
+
+> **This arrives in 0.10.0. It is not built yet.** On 0.9.0 the forge has one
+> organisation, the platform's. A site administrator adds applications, as
+> [adding an application](../administration/adding-an-application.md) says.
 
 **The site's forge has two organisations, and you work in the user one.** The
 platform organisation holds the repository that defines the site itself. It is
