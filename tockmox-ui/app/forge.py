@@ -436,23 +436,26 @@ class Forge:
     def save_change(self, path: str, edits: list, title: str, summary: str, by: str, slug: str, token: str,
                     person: dict, requested: str = "") -> dict:
         """Save: open the change as the change bot, then approve and merge it as the person (approve, saving), so the
-        person's Save is the approval. Only a signed-in person can: the bot never approves. When the approval or the
-        merge fails, the change Save opened is closed, so nothing is left waiting; a change that was already open
-        (asked twice) is left as it was."""
+        person's Save is the approval. Only a signed-in person can: the bot never approves. What it approves is the
+        one commit this Save made and nothing else: a change that was already open is left as it was and the person is
+        sent to look at it, and a head that is no longer that commit is refused (_fresh). When the approval or the
+        merge fails, the change Save opened is closed, so nothing is left waiting."""
         with self._bot() as c:
             bot = self.bot_login(c)
         if not person.get("login") or person["login"].lower() == bot.lower():
             raise act.Refused("only a signed-in person can save a change; the change bot can only propose one")
         opened = self.open_change(path, edits, title, summary, by, slug, requested=requested)
         number = int(opened.get("number") or 0)
-        fresh = not str(opened.get("detail", "")).startswith("already open")
+        if opened.get("existing"):
+            raise act.Refused(f"#{number} is already open for this change: read it on Platform > Changes and approve or "
+                              "decline it there. Nothing was approved")
         try:
-            with self._bot() as c:
-                head = str((self._pull(c, number).get("head") or {}).get("sha", ""))
+            head = str(opened.get("commit") or "")
+            if not head:
+                raise act.Refused(f"the forge did not say which commit it made for #{number}, so it was not approved")
             return self.approve(number, head, token, person, saving=True)
         except (act.Refused, Paused):
-            if fresh:
-                self._close(number, "Closed by the Tockmox console: the save could not be approved and merged.")
+            self._close(number, "Closed by the Tockmox console: the save could not be approved and merged.")
             raise
 
     def _close(self, number: int, why: str) -> None:
@@ -705,7 +708,7 @@ class Forge:
                 raise self._refuse(r, "the list of changes")
             same = next((pr for pr in r.json() or [] if (pr.get("head") or {}).get("ref") == branch), None)
             if same:
-                return {"ref": [f"#{same.get('number')}"], "number": same.get("number"),
+                return {"ref": [f"#{same.get('number')}"], "number": same.get("number"), "existing": True,
                         "detail": f"already open as #{same.get('number')}; nothing new was opened"}
             op = {"operation": "update", "sha": plan["blob"]} if plan["blob"] else {"operation": "create"}
             op.update(path=path, content=base64.b64encode(plan["after"].encode("utf-8")).decode())
@@ -718,6 +721,7 @@ class Forge:
                                       "there, or reopen its change")
                 if r.status_code >= 300:
                     raise self._refuse(r, "the change's commit")
+                made = str(((r.json() or {}).get("commit") or {}).get("sha", ""))
                 r = c.post(f"/repos/{self.repo}/pulls", json={
                     "base": self.base, "head": branch, "title": title[:200],
                     "body": f"{summary}\n\nAsked for in the Tockmox console by {by}. It changes only {path}, and in "
@@ -727,7 +731,7 @@ class Forge:
             if r.status_code >= 300:
                 raise self._refuse(r, "opening the change")
             new = r.json() or {}
-        return {"ref": [f"#{new.get('number')}"], "number": new.get("number"),
+        return {"ref": [f"#{new.get('number')}"], "number": new.get("number"), "commit": made,
                 "detail": f"opened as #{new.get('number')}, waiting for an approval"}
 
     def _blob(self, c, path: str, ref: str) -> str:

@@ -911,8 +911,8 @@ class Service:
     def _settings_checks(self, key: str, value, pl: dict) -> None:
         """The checks behind a Save that need the forge, before anything is written: the key is in the catalog and
         the value is not in its never (check 2), and no open change from anyone else touches the key (check 5). The
-        same change asked for again (the console's own branch for this result) is not another change: Save approves
-        it, as before."""
+        same change asked for again (the console's own branch for this result) is another change to a Save, which
+        approves only what it opens itself; where Save is Propose it is answered with the one already open."""
         from . import settings as st
         st.saveable(key, value)
         try:
@@ -920,7 +920,8 @@ class Service:
         except Paused as e:
             raise act.Refused("the site forge is not answering, so nothing can be saved now") from e
         mine = f"tockmox/console-{pl['slug']}-"
-        others = [p for p in touching if not (p["branch"].startswith(mine) and p["value"] == value)]
+        others = [p for p in touching
+                  if not (act.proposes(self.cfg) and p["branch"].startswith(mine) and p["value"] == value)]
         if others:
             p = others[0]
             raise act.Refused(f"#{p['number']} ({p['title']}) already proposes a change to {key}; approve or decline "
