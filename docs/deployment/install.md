@@ -273,7 +273,8 @@ ArgoCD Applications reporting `Synced` and `Healthy`; Traefik holding a real
 address from your pool; exactly one default StorageClass; and every credential
 sealed into your repository except one that cannot exist until the cluster does.
 
-**Nothing will be usable yet, and that is expected.** Tockmox ships no accounts.
+**Nothing will be usable yet, and that is expected.** Tockmox ships no accounts
+and no models.
 [Getting started](../usage/getting-started.md) is the path from a green ArgoCD
 to a console you can sign in to.
 
@@ -412,8 +413,7 @@ decided during preparation.** Three overlap: `internalDomain`, `lanCIDR` and
 `addressPool.range`. `site.name` is new here and installer-only. Preparation's
 fourth ... where the AI plane points ... is not in this file at all; it goes
 into generated site values at
-[1e](#1e-point-the-ai-plane-or-leave-it-unset), or nowhere if you are
-evaluating.
+[1e](#1e-name-your-first-model--required-for-chat), before you publish.
 
 **Success condition:** `tockmox.yaml` exists and those four keys are non-empty.
 The real test is 1b, which validates them for you.
@@ -542,7 +542,7 @@ the paragraph telling you to replace it.
 kubectl --context="$KUBE_CONTEXT" get nodes --no-headers | wc -l
 ```
 
-**If it prints 1 or 2, skip to [1e](#1e-point-the-ai-plane-or-leave-it-unset).**
+**If it prints 1 or 2, skip to [1e](#1e-name-your-first-model--required-for-chat).**
 The shipped defaults are already right for a single node, and two nodes is not a
 halfway house ... it tolerates zero control-plane failures, so it is strictly
 worse than one.
@@ -606,22 +606,74 @@ The first prints `3`. The second lists `replica-soft-anti-affinity: false`.
 > already started once, changing it may not move the live Setting. Read the
 > ConfigMap and then read the live value before believing either.
 
-### 1e. Point the AI plane, or leave it unset
+<a id="1e-point-the-ai-plane-or-leave-it-unset"></a>
 
-**Optional.** What you get by doing it: a chat console with a model behind it.
-What you lose by skipping: the model gateway comes up with an empty model list
-and the console shows no models, which is the shipped state and is fine while
-you evaluate everything else.
+### 1e. Name your first model ... Required for chat
 
-This is the fourth of the four values, and it is a three-way choice: name an
-inference host you already run in the gateway's `litellm.proxy_config.model_list`,
-let Tockmox run models in-cluster, or leave it unset. It lives in
-`site/values/ai.yaml`, not in `tockmox.yaml`. Since 0.8.0 the console goes
-through the gateway by default; the values, the trade-offs and the
-way to run without the gateway are in [the AI plane](../usage/ai-plane.md).
+**Chat is empty until you name a model.** Tockmox ships none, so without this
+step everything else works and the model list in the chat console has nothing in
+it. Skip it only if you do not need chat yet.
 
-**Success condition:** whichever you chose, you can say which, and
-`site/values/ai.yaml` says the same thing.
+**Do it now rather than later, above all if you are the only admin.** Until you
+publish, these are files on your own disk. On the built-in forge, a later edit
+needs an approval, and
+[you cannot approve your own](../administration/site-forge.md#if-you-are-the-only-admin).
+
+This is the fourth of the four values. It lives in `site/values/ai.yaml`, not in
+`tockmox.yaml`. The example below is for a model server you already run on your
+network, with an OpenAI-compatible address (llama.cpp, LM Studio, vLLM).
+
+**YOU SUPPLY:** the server's IP address and port, and the model id it serves.
+Its `/v1/models` address lists the ids.
+
+Add this at the end of `$SITE_REPO/site/values/ai.yaml`. If the file already has
+a `litellm:` key, add to that one: a second key of the same name silently
+replaces the first.
+
+```yaml
+litellm:
+  proxy_config:
+    model_list:
+      - model_name: local-chat                    # the name chat shows
+        litellm_params:
+          model: openai/YOUR_MODEL_ID             # keep the openai/ prefix
+          api_base: http://192.0.2.10:8080/v1     # your server
+```
+
+**A server on your network needs one more entry.** The gateway may not reach
+your LAN until you allow that one address. Add this at the end of
+`$SITE_REPO/site/values/policy.yaml`, with the same address and port:
+
+```yaml
+aiEgress:
+  litellm:
+    extraEgress:
+      - to: [{ipBlock: {cidr: 192.0.2.10/32}}]    # your server
+        ports: [{protocol: TCP, port: 8080}]
+```
+
+Without it nothing reports an error at install, and a chat message times out.
+
+**For a hosted provider instead,** no `policy.yaml` entry is needed on port 443,
+but its key has to reach the gateway:
+
+1. In `ai.yaml`, leave out `api_base`, set `model: <provider>/<model>` and
+   `api_key: os.environ/PROVIDER_KEY`, and list the Secret that holds the key as
+   `environmentSecrets: [my-provider-key]` directly under `litellm:`.
+2. In [Phase 2.5](#phase-25--mint-your-credentials), before you publish,
+   [seal a Secret](../administration/secrets.md#sealing-one) into `secrets/`:
+   named `my-provider-key`, in namespace `tockmox-ai`, holding one entry called
+   `PROVIDER_KEY`.
+
+Your conversations then leave your network:
+[the egress question](../usage/ai-plane.md#the-egress-question-if-you-add-a-hosted-provider).
+[The AI plane](../usage/ai-plane.md) has the other choices, such as models in
+the cluster.
+
+**Success condition:** `site/values/ai.yaml` names at least one model, and
+`site/values/policy.yaml` names its address if it is on your network. The proof
+comes in [Getting started](../usage/getting-started.md#5-send-a-message--required),
+when the model answers.
 
 ### 1f. Name each node's gateway address for the policy layer
 
@@ -1108,7 +1160,9 @@ above are sealed into `secrets/`.** On your own forge you already published in
 `main` takes changes only through an approved pull request, and you cannot
 approve a pull request you pushed yourself. See
 [if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin)
-for the ways through, and choose one before you need to change your site.
+for the ways through, and choose one before you need to change your site. If you
+want chat, [name your first model](#1e-name-your-first-model--required-for-chat)
+before this step, while it is still an edit on your own disk.
 
 `bootstrap-forge` replaces 2a, 2b and 2c with one command. Like
 `bootstrap-secrets` it **writes to a cluster**, so it is a subcommand you have to
@@ -1694,6 +1748,12 @@ controller registers it.
   SSO will fail after the login screen rather than before it; point the nodes'
   resolver at the same zone
   ([identity § DNS](../administration/identity.md#dns-one-requirement-worth-knowing)).
+
+**Now claim the administrator account, before anything else.** From this moment
+anyone who can reach Traefik's address can open Authentik's first-run screen, and
+the first person to finish it becomes the administrator. Do
+[Getting started, steps 1 and 2](../usage/getting-started.md#2-bootstrap-authentik--required)
+as soon as `tockmox-identity` reports `Healthy`, then come back here.
 
 Grafana, Open WebUI and Authentik then live at `grafana.`, `chat.` and `auth.`
 under your domain; the full hostname table is
