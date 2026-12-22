@@ -16,8 +16,13 @@ tockmox:
 # Sign in for the first time
 
 **Your first hour.** The install finished and every layer reports Healthy.
-Nothing works yet, and that is expected: **Tockmox ships no accounts.** This
-page is the path from a green ArgoCD to a console you can actually use.
+Nothing works yet, and that is expected: **Tockmox ships no accounts and no
+models.** This page is the path from a green ArgoCD to a chat you can actually
+use.
+
+**Do steps 1 and 2 straight after the install, before anyone else can reach the
+address.** Whoever opens Authentik's first-run screen first sets the
+administrator password ([step 2](#2-bootstrap-authentik--required)).
 
 **Three things are yours to supply**, each marked **YOU SUPPLY:** at the point
 you need it: your internal domain, a password for the break-glass administrator,
@@ -37,6 +42,7 @@ federates to it.
 | `kubectl` against that cluster | Step 1 reads a Secret | `kubectl get nodes` |
 | A browser on a machine whose DNS resolves your console hostnames | Every step after the first is a browser step | `kubectl get ingress -A -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}'`, then `dig +short` one of them |
 | Your `global.internalDomain` | Every URL below is `<something>.<internalDomain>` | `export SITE_REPO=YOUR_SITE_REPO_PATH`, then `grep internalDomain "$SITE_REPO/site/values/global.yaml"` |
+| A model for chat to use | Chat has an empty model list without one, and step 5 cannot pass | `grep model_name "$SITE_REPO/site/values/ai.yaml"` prints a line that is not a comment. If it prints none, [name your first model](../deployment/install.md#1e-point-the-ai-plane-or-leave-it-unset), before you publish the site if you can |
 | A password manager | Step 2 creates the account that can lock you out of everything else | You have one open |
 
 **On the built-in forge with one admin, settle this before you publish or change
@@ -150,9 +156,19 @@ that sits outside the group model, so nothing in Authentik shows who holds one
 **BROWSER:** open `https://auth.YOUR_INTERNAL_DOMAIN/`. On a fresh install it
 redirects to `/setup`, which is Authentik's initial-configuration flow.
 
+> **Do this straight after the install.** The screen asks for no sign-in. The
+> first person to finish it sets the password of `akadmin`, the administrator of
+> everything that signs in through Authentik, and is signed in as it. Until you
+> have done it, anyone who can reach the address can do it instead. Once it is
+> done, the screen is closed to everyone else.
+
 **YOU SUPPLY:** the password for the built-in `akadmin` account. Set it there,
 and **put it in your password manager before you leave the screen.** This is the
 account that can lock you out of everything else.
+
+The screen also asks for an email address for `akadmin`, and for a base URL. Give
+an address that no other user will have. Leave the base URL as
+`https://auth.YOUR_INTERNAL_DOMAIN`.
 
 **Success condition:** you can sign out and sign back in as `akadmin` with the
 password you just set, and the **Admin interface** button is present.
@@ -160,7 +176,9 @@ password you just set, and the **Admin interface** button is present.
 ### If `/setup` does not appear ... Conditional
 
 **If** you get a normal login page instead of the setup flow, this instance has
-already been bootstrapped by something. **It was not Tockmox.** Checked against
+already been bootstrapped by something. **If it was not you, stop here:** someone
+else may have finished the setup first and hold the administrator password. Find
+out who before you add any user. **It was not Tockmox.** Checked against
 the 0.6.0 tree on 2026-09-01, nothing in this repository sets an initial
 administrator password: the `tockmox-authentik` Secret carries
 `AUTHENTIK_SECRET_KEY` and `AUTHENTIK_POSTGRESQL__PASSWORD` and nothing else,
@@ -264,18 +282,6 @@ two names above, and you have set its password.
 
 You are here: Install ✓ → Trust CA ✓ → Create admin ✓ → Create user ✓ → **Sign in** → Connect model → First chat
 
-**Be the first person to sign in here, as a `tockmox-admins` member.** Open
-WebUI makes the first account it ever creates an administrator, whatever that
-person's groups say, and it keeps that account an administrator for as long as
-it is the only one. So if a `tockmox-users` member reaches the chat console
-before any administrator has, they get the admin panel. Measured 2026-10-04 on
-a 0.7.1 greenfield: a `tockmox-users` member who signed in first read `admin`
-twice, and dropped to `user` only on their next sign-in after an administrator
-had arrived. Signing in first yourself closes the window: the next people
-arrive as a second, third, ... account and get the role their group maps to.
-To close it by construction instead, see
-[identity § the first Open WebUI account](../administration/identity.md#the-first-open-webui-account-is-an-administrator).
-
 **BROWSER:** open `https://chat.YOUR_INTERNAL_DOMAIN/`.
 
 The console offers both a local login form and an SSO button. **Use SSO.** The
@@ -321,12 +327,31 @@ blinks forever is step 1 unfinished** ...
 [clicking through the browser warning is not a workaround](../administration/tls-and-trust.md#clicking-through-the-browser-warning-is-not-a-workaround)
 explains why that failure names nothing.
 
-**If the model list is empty** and the console is otherwise working, the gateway
-is reachable and has no models configured. That is
+### If the model list is empty
+
+The console is working and the gateway has no models configured. That is
 **`litellm.proxy_config.model_list`** in your site's `ai.yaml`, not a console
 problem. **Not `modelGateway`**, which is a real key that holds only the
 gateway's database and will accept a model list without error and ignore it.
-See [the AI plane](ai-plane.md).
+[Name your first model](../deployment/install.md#1e-point-the-ai-plane-or-leave-it-unset)
+has a complete example, and the one extra entry a model server on your own
+network needs.
+
+**If your site is already published on the built-in forge, that edit is a pull
+request, and you cannot approve your own.** Nor can the Tockmox console add this
+first model for you. If you are the only admin:
+
+1. In Authentik, make a second user for yourself as in step 3, in
+   `tockmox-admins`, **with a different email address**.
+2. Sign in once to `https://forge.YOUR_INTERNAL_DOMAIN` as that user, in a
+   private browser window.
+3. Push the edit on a branch and open the pull request as your usual user
+   ([changing your site](../administration/site-forge.md#changing-your-site)).
+4. Approve and merge it as the second user. ArgoCD applies it within minutes.
+
+**If the list is empty only for people in `tockmox-users`**, the models are there
+and not yet shared with them:
+[let everyone in the console see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
 
 ### What just happened
 
@@ -368,6 +393,24 @@ Three things worth knowing on day one:
   than an inbox nobody reads. That path needs the ntfy credentials from
   [secrets](../administration/secrets.md); it is the one part of the alerting
   chain that cannot be minted without them.
+
+## 7. Open the Tockmox console ... Optional
+
+What you get: one place for the platform's health, its settings and the changes
+waiting for approval. What you lose by skipping: nothing, chat does not need it.
+
+**It is off by default, and it needs an image you supply.** Turn it on first:
+[the Tockmox UI](../administration/tockmox-ui.md#turn-it-on).
+
+**BROWSER:** then open `https://tockmox.YOUR_INTERNAL_DOMAIN/` and sign in with
+the same user. It is a different console from chat, which is at `chat.`. Only
+members of `tockmox-admins` can open it.
+
+**Success condition:** its home page opens and names you as signed in. If the
+address does not answer, check that its pod is running:
+`kubectl -n tockmox-ai get pods`. If the sign-in answers 503, the
+cluster itself cannot resolve `auth.YOUR_INTERNAL_DOMAIN`
+([identity § DNS](../administration/identity.md#dns-one-requirement-worth-knowing)).
 
 ## Daily use, once it is yours
 
@@ -433,7 +476,9 @@ The dated observations on this page ... the Authentik 2026.5.6 screens on
 
 **They are not a claim that this page has been executed start to finish as
 written**, and step 2's setup flow in particular has not been walked since the
-2026-08-19 install, which arrived already bootstrapped. Documented procedures
+2026-08-19 install, which arrived already bootstrapped. Its warning about who
+finishes that flow first is read from the source of Authentik 2026.8.7, not
+tested. Documented procedures
 are verified by running them, not by reviewing them ... the
 [testing standard](../testing-standard.md) says which paths are covered and
 which are not yet.
