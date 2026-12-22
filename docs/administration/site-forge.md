@@ -365,7 +365,8 @@ approval ([below](#changing-a-setting-from-the-console)).
   Argo CD last applied for the AI layer. If the file has changed on `main` since,
   the confirm page refuses and asks you to wait for the sync.
 - **Asking twice opens one change.** The same edit asked for again answers with
-  the change already open.
+  the change already open. **Save** never approves a change it did not just open:
+  it stops and sends you to **Platform › Changes** to read that one first.
 - **A capability is switched in the file every layer reads,** `global.yaml`.
   If a layer's own values file also sets that capability, the console refuses
   and names the file: that layer reads its own file after `global.yaml`, so the

@@ -32,6 +32,12 @@ back one database and checks its data. Rebuilding a whole site from its backups
 one exercise; [what is not certified here](#what-is-not-certified-here) says
 exactly which parts have run.
 
+**Tockmox does not encrypt what it backs up.** The database archives are
+compressed, not encrypted, and so is the built-in forge's off-site copy. They hold
+password hashes, tokens and signing keys. Use a bucket only you can read, with
+encryption on at the store, versioning on, and an `https://` address for anything
+off the cluster.
+
 ## Before you begin
 
 | What you need | Why | How to check |
