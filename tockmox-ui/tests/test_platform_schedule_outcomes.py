@@ -16,8 +16,15 @@ from app import platform as pm
 from app.cronexpr import Cron
 from app.main import Transports, create_app
 
-NOW = time.time()
+# A fixed clock, for this file and for the page it asks. With the real one, a run whose clock passed a job's hour
+# between loading this file and asking for the page read "Late" where the test says "On schedule".
+NOW = 1_797_940_800.0  # Tuesday 2026-12-22 12:00 UTC, hours from every schedule below
 DAILY = "15 2 * * *"
+
+
+@pytest.fixture(autouse=True)
+def fixed_clock(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: NOW)
 
 
 def iso(t):
