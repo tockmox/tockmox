@@ -57,7 +57,7 @@ discovering halfway.
 | Read access to the `argocd` namespace | Most symptoms are read off an Application's status | `kubectl -n argocd get applications` returns a list rather than `forbidden` |
 | Your **site repository**, with push access, exported as `SITE_REPO` | Several fixes below are a values edit, and a values edit only counts once it is pushed | `export SITE_REPO=YOUR_SITE_REPO_PATH`, then `git -C "$SITE_REPO" push --dry-run` succeeds |
 
-**On the built-in forge** (the default), `main` takes no direct push, so every "commit and push" on this page means: start a branch, commit, push the branch, and open a pull request for an approver, as in [changing your site](../administration/site-forge.md#changing-your-site). `SITE_REPO` is then your clone from the forge.
+**On the built-in forge** (the default), `main` takes no direct push, so every "commit and push" on this page means: start a branch, commit, push the branch, and open a pull request for an approver, as in [changing your site](../administration/site-forge.md#changing-your-site). `SITE_REPO` is then your clone from the forge. If you are the only admin, read [if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin) first: you cannot approve your own pull request.
 
 **YOU SUPPLY:** your site repository clone path and the failing layer's name,
 once each, in the block below. The values files named in the entries are

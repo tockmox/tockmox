@@ -191,8 +191,8 @@ Phase 2.5, after the site repository is already pushed, is the failure this
 table exists to prevent.
 
 **Or none of them:** [the install kit](install-kit.md) carries every tool in this
-table at the version this release was tested with, so the only thing to install
-is a container runtime. Run `./tockmox-kit` wherever this page runs
+table except `dig` at the version this release was tested with, so the only
+thing to install is a container runtime. Run `./tockmox-kit` wherever this page runs
 `install/tockmox-install.sh`.
 
 | What you need | Why | How to check |
@@ -201,7 +201,12 @@ is a container runtime. Run `./tockmox-kit` wherever this page runs
 | `kubectl` and `git` | Named on both preparation pages; listed again because every phase uses them | `kubectl version --client && git --version` |
 | **`kubeseal`**, matching the controller (both routes need it) | Phase 2.5 seals every credential to your cluster's key. Neither preparation page installs it, and the controller was installed at whatever chart version [fresh cluster § 7](fresh-install.md#7-install-sealed-secrets-with-your-own-key) derived on the day, so a `kubeseal` from an old package install passes "prints a version" and seals with a client the controller may not match | The block below prints both versions side by side |
 | **`openssl`** | `mint-secrets.sh` generates every value with it | `openssl version` |
-| `docker`, `podman` or `nerdctl` | Only for the ntfy credential: its bcrypt hash and `tk_` token can come only from the ntfy binary. Without a runtime that Secret is skipped, and **until it exists no alert reaches anybody** | `command -v docker podman nerdctl` |
+| **`helm`** (v3) | `bootstrap-secrets --mode new` installs the sealed-secrets controller with it, and `bootstrap-forge` installs the built-in forge | `helm version --short` |
+| **`age`** and **`age-keygen`** | Encrypt the sealing-key backup and the recovery kit, to a key you make in [Phase 2.5](#the-bootstrap-route-bootstrap-secrets) | `age --version && age-keygen --version` |
+| `python3` | Step 1f and the installer's `--lint` | `python3 --version` |
+| `curl` and `tar` | `bootstrap-forge` | `curl --version && tar --version` |
+| `dig` | The DNS check after the first sync | `dig -v` |
+| `docker`, `podman` or `nerdctl` | Only for the ntfy credential: its bcrypt hash and `tk_` token can come only from the ntfy binary. Or none: with `--context`, `mint-secrets.sh` runs the ntfy image as a pod on your cluster. If that Secret is skipped, **until it exists no alert reaches anybody** | `command -v docker podman nerdctl` |
 | A git remote **the cluster** can reach, that you can push to | ArgoCD clones your site repository on every sync. Private is correct and expected | Your forge |
 
 **The kubeseal check, because "prints a version" is green at exactly the
@@ -427,10 +432,10 @@ cd "$TOCKMOX" && ./install/tockmox-install.sh --config tockmox.yaml --dry-run
 ```
 
 **Success condition:** it reaches the end and says so. Quoting the strings
-`install/tockmox-install.sh` prints at v0.8.0, the lines that matter are:
+`install/tockmox-install.sh` prints at v0.9.0, the lines that matter are:
 
 ```
-  ✓ revision v0.8.0 resolves in https://github.com/tockmox/tockmox.git
+  ✓ revision v0.9.0 resolves in https://github.com/tockmox/tockmox.git
   ✓ settings valid
   ! dry-run: nothing will be written
   ✓ installer finished. Nothing was applied to your cluster.
@@ -629,7 +634,11 @@ port.
 The list is one `/31` per node: the two addresses a packet from that node's own
 host carries when it reaches a pod (its `cni0` and `flannel.1` addresses on
 flannel, the k3s default). The installer reads them from the cluster and prints
-the block; this appends it to your policy values. Run it once:
+the block; this appends it to your policy values. The block also carries
+`nodeAddresses`, one `/32` per node: each node's own address, which replaces your
+whole LAN in the rule that admits node traffic to platform pods
+([narrowing the default network rules](../administration/external-integrations.md#narrowing-the-default-network-rules)).
+Run it once:
 
 **WORKSTATION**
 
@@ -646,7 +655,7 @@ cd "$TOCKMOX" && ./install/tockmox-install.sh --print-netpol-node-sources \
 
 ```bash
 : "${SITE_REPO:?export SITE_REPO first, see 1c}"
-grep -A8 '^platformNetpol:' "$SITE_REPO/site/values/policy.yaml" | grep -c '/31'
+grep -A1000 '^platformNetpol:' "$SITE_REPO/site/values/policy.yaml" | grep -c '/31'
 ```
 
 Prints the number of nodes `kubectl get nodes` lists.
@@ -886,6 +895,11 @@ manual way.
 
 ### The bootstrap route: `bootstrap-secrets`
 
+**Followed [prepare a fresh cluster § 7](fresh-install.md#7-install-sealed-secrets-with-your-own-key)?
+Use `--mode reuse`** in the block below: your cluster already runs a controller,
+and `--mode new` refuses it. Use `--mode new` only on a cluster with no
+controller.
+
 This is the one part of the installer that **writes to a cluster**, so it is a
 subcommand you have to name, it shows the kube context and API server and makes
 you confirm both, and it refuses an empty `--context`. It needs `kubectl`,
@@ -906,6 +920,18 @@ says one already exists elsewhere, and the run reports that it did not write it.
 `AGE_PUBLIC_KEY` is yours to set. For an unattended run, `--yes-context` and
 `--yes-server` (and `--yes-adopt` for `reuse`) must each equal what the script
 shows; a value that does not match is a refusal, not a blanket yes.
+
+**Make an age key once, before the first command below.** Run these on your
+workstation, one at a time:
+
+1. `mkdir -p "$HOME/tockmox-backup"`
+2. `age-keygen -o "$HOME/tockmox-backup/age-identity.txt"`
+3. `export AGE_PUBLIC_KEY="$(age-keygen -y "$HOME/tockmox-backup/age-identity.txt")"`
+
+The identity file is what opens the key backup and the recovery kit. Once the
+install is done, move it somewhere safe off this machine and keep it apart from
+the backups. Note the public key, which is not secret: a new shell needs
+`AGE_PUBLIC_KEY` exported again.
 
 **WORKSTATION**
 
@@ -1023,8 +1049,8 @@ ls "$SITE_REPO/secrets/"
 Every file the script listed under `MINTED` is present. Read its other two
 lists too: `ALREADY PRESENT, LEFT ALONE` is a re-run doing the right thing, and
 **`NOT MINTED` is a list of things that will be missing**, each with the reason.
-`tockmox-ntfy-auth` lands there if no container runtime was found or you
-declined the password, and until it exists no alert reaches anybody.
+`tockmox-ntfy-auth` lands there if neither a local container runtime nor a pod on
+your cluster could run the ntfy image, or you declined the password, and until it exists no alert reaches anybody.
 
 Do not take a count of Secrets from this page: the script's three lists are the
 record, and the per-Secret detail, what consumes each one, and how to mint one
@@ -1077,6 +1103,12 @@ is the check that it did.
 **Only with `site.forge: built-in`, the default, and only after the credentials
 above are sealed into `secrets/`.** On your own forge you already published in
 [2a to 2c](#bring-your-own-forge); go to [Phase 3](#phase-3--apply).
+
+**If you are the only admin, read this before you publish.** After this step
+`main` takes changes only through an approved pull request, and you cannot
+approve a pull request you pushed yourself. See
+[if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin)
+for the ways through, and choose one before you need to change your site.
 
 `bootstrap-forge` replaces 2a, 2b and 2c with one command. Like
 `bootstrap-secrets` it **writes to a cluster**, so it is a subcommand you have to
@@ -1458,6 +1490,9 @@ install hits.
 
 ### The readiness bar
 
+**[Point DNS at Traefik's address](#point-dns-at-traefiks-address) first.** The
+devops layer cannot settle without it.
+
 **This is the one definition. Other pages link here rather than restating it**
 ([history](#history-the-readiness-bar)).
 
@@ -1664,8 +1699,6 @@ Grafana, Open WebUI and Authentik then live at `grafana.`, `chat.` and `auth.`
 under your domain; the full hostname table is
 [configuration § hostnames and TLS](../administration/configuration.md#hostnames-and-tls).
 
-<a id="mint-the-consoles-model-gateway-key"></a>
-
 ### Two projects: new and existing installs
 
 **A new install gets two Argo CD projects and a user organisation.** The platform
@@ -1727,6 +1760,8 @@ time they sign in to the forge; nobody is made the forge's administrator that
 way. **Taking someone out of the admin group does not yet take them out of
 `approvers` by itself:** remove them from the team by hand as well
 ([identity](../administration/identity.md)).
+
+<a id="mint-the-consoles-model-gateway-key"></a>
 
 ### Confirm the console's model-gateway key was minted
 
@@ -2015,15 +2050,23 @@ documentation at `docs.<your internal domain>`, but the cluster holds only a
 placeholder page until you publish the docs from your checkout of this
 repository: they are not in any image (Tockmox publishes none). Once the
 `tockmox-platform` Application is `Synced` and `Healthy`, from the checkout at
-the tag your site deploys:
+the tag your site deploys. The block also sets up the pinned documentation
+generator in a Python virtual environment:
+
+**WORKSTATION**
 
 ```sh
-./install/tockmox-install.sh publish-docs --context YOUR_KUBECONTEXT --config tockmox.yaml --wait 600
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
+: "${TOCKMOX:?export TOCKMOX first, see Set these once}"
+cd "$TOCKMOX"
+python3 -m venv .venv-docs && . .venv-docs/bin/activate
+pip install -r docs-site/requirements.txt
+./install/tockmox-install.sh publish-docs --context "$KUBE_CONTEXT" --config tockmox.yaml --wait 600
 ```
 
 It builds the site, checks it, and copies it into the docs bucket through a
-short-lived pod; nothing secret reaches your workstation. It needs the pinned
-documentation generator in a Python virtual environment; without it the command
+short-lived pod; nothing secret reaches your workstation. Without the
+documentation generator the command
 warns, exits 0 and prints what to run, and nothing else about the install
 depends on it. [Publishing the product
 documentation](../administration/serving-static-sites.md#publishing-the-product-documentation)
@@ -2068,7 +2111,7 @@ it. Specifically, and stated rather than left for you to discover:
   whether `defaultSettings` moves a live Longhorn Setting on a cluster where
   Longhorn has already started is untested here.
 - **The installer's printed strings are quoted from
-  `install/tockmox-install.sh` at v0.6.0.** They are a claim about the source,
+  `install/tockmox-install.sh`.** They are a claim about the source,
   and they will drift if the script's output changes.
 - **The two-path handoff is asserted, not measured.** Nobody has run
   [existing-cluster.md](existing-cluster.md) against a cluster this project does

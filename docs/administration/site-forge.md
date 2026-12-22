@@ -98,7 +98,9 @@ stolen bot credential cannot merge: the bot that opens changes cannot approve it
 own.
 
 - **Approvers are your console's admin group.** People sign in to the forge
-  through Authentik and are registered the first time they do; Forgejo's group
+  through Authentik and are registered the first time they do, if their
+  Authentik user has an email address ([an email address is
+  required](#an-email-address-is-required-to-register)); Forgejo's group
   mapping puts members of the admin group (`tockmox-admins` by default) in
   `approvers`. The forge's own password sign-in is switched off.
 - **Nobody becomes the forge's administrator by signing in.** The administrator can
@@ -247,6 +249,47 @@ approver, here or on the console's Platform › Changes page.
 
 These steps are Forgejo's own, and Tockmox's tests do not yet run them end to
 end; the branch rule they meet is tested on the lab.
+
+### If you are the only admin
+
+**A branch you push yourself cannot be merged by you alone.** The branch rule
+needs one approval from the `approvers` team, and Forgejo does not let the
+author of a pull request approve it. The sole-approver exception described under
+[Approving in the console](#approving-in-the-console) applies only to a change
+the console opened for you, whose author is the change bot. A pull request you
+opened from your own branch has you as its author, so with one admin it has no
+one who can approve it.
+
+- **Interim recommendation: add a second admin.** In Authentik, make a second
+  user a member of the admin group (`tockmox-admins` by default) and give them an
+  email address ([why](#an-email-address-is-required-to-register)). They sign in
+  to the forge once, which registers them and puts them in `approvers`, and then
+  they approve your pull request in the forge's pages or on Platform › Changes.
+  The exception ends by itself once the team has a second member.
+- **Console steps, for a change the console can open.** Where a page offers
+  **Open as a change** or one of the other buttons listed under [Opening a change
+  from a page](#opening-a-change-from-a-page), use it instead of a branch: sign
+  in to the console as the admin, open **Platform › Changes**, open the change,
+  and choose **Approve and apply**. While you are the only member of `approvers`
+  (and `tockmoxUi.actions.changes.selfApproval` is not `never`), the approval goes
+  through and the merge commit ends in `Self-approved: sole approver`.
+- **Whoever approves or signs in to the forge must be in the admin group.** The
+  forge app is admin-only in Authentik, so a person outside the group cannot sign
+  in at all, and so cannot approve.
+
+### An email address is required to register
+
+**Each person needs an email address on their Authentik user.** The forge's
+sign-in asks Authentik for the `openid`, `email` and `profile` scopes, and the
+forge registers a person automatically on first sign-in from the email claim.
+Set the address in Authentik under **Directory › Users**, on the user's **Email**
+field ([Getting started](../usage/getting-started.md) shows the same screen);
+Authentik lets that field stay blank, so nothing warns you.
+
+A person whose user has no email is not registered. Their first sign-in lands on
+the forge's **Complete new account** form, which the claim cannot fill in, and
+they cannot approve anything. Add the email in Authentik, then sign in to the
+forge again. Tockmox does not check for this at install time.
 
 ### Approving in the console
 

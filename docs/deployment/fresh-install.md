@@ -800,14 +800,20 @@ from a server with `sudo /usr/local/bin/k3s kubectl get nodes`.
 
 ### Then take the kubeconfig to your workstation ... BOTH SHAPES
 
+That file holds the cluster's admin credential, so copy it without printing it.
+On the server node, make a copy that only your user can read:
+
 **NODE**
 
 ```bash
-sudo cat /etc/rancher/k3s/k3s.yaml
+sudo install -m 600 -o "$(id -u)" -g "$(id -g)" /etc/rancher/k3s/k3s.yaml "$HOME/k3s.yaml"
 ```
 
-Save it to `~/.kube/config` on your workstation and replace `127.0.0.1` with an
-address that reaches this cluster. **Everything after this step runs on the
+On your workstation, run `mkdir -p ~/.kube`, then
+`scp YOUR_NODE_USER@YOUR_NODE_ADDRESS:k3s.yaml ~/.kube/config`. If you already
+have a `~/.kube/config`, use another file name and point `KUBECONFIG` at it.
+Remove the copy on the node with `rm ~/k3s.yaml`, then edit the workstation file
+and replace `127.0.0.1` with an address that reaches this cluster. **Everything after this step runs on the
 WORKSTATION** unless marked otherwise:
 
 **WORKSTATION**
@@ -1062,6 +1068,9 @@ block below prints both and then derives the newest chart version into
 `ARGOCD_CHART_VERSION`. **It is derived and then shown to you, not substituted
 silently** ... read the `appVersion` on the line it prints and confirm it is
 `2.6` or newer before you install.
+
+**Tested with Argo CD 3.5 (`argo-cd` chart 10.x), on single-node lab clusters.**
+Newer may work. 2.6 is the floor, not a version this release was tested on.
 
 **WORKSTATION**
 
