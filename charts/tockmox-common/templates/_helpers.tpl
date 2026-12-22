@@ -85,17 +85,25 @@ metadata:
   labels:
     {{- include "tockmox.labels" .ctx | nindent 4 }}
   {{- $certIssuer := .ctx.Values.global.certIssuer }}
-  {{- $extra := .ctx.Values.ingress.annotations }}
-  {{- if or $certIssuer $extra .wave .annotations }}
+  {{- /* The route's own annotations and the layer's (ingress.annotations) go in as one map: written one after the
+         other, a key in both would come out twice. Traefik takes a list of middlewares, so those two are joined,
+         the route's own first. */}}
+  {{- $extra := deepCopy (.ctx.Values.ingress.annotations | default dict) }}
+  {{- $mwKey := "traefik.ingress.kubernetes.io/router.middlewares" }}
+  {{- range $k, $v := (.annotations | default dict) }}
+  {{- if and (eq $k $mwKey) (get $extra $k) }}
+  {{- $_ := set $extra $k (printf "%s,%s" $v (get $extra $k)) }}
+  {{- else }}
+  {{- $_ := set $extra $k $v }}
+  {{- end }}
+  {{- end }}
+  {{- if or $certIssuer $extra .wave }}
   annotations:
     {{- if .wave }}
     argocd.argoproj.io/sync-wave: {{ .wave | toString | quote }}
     {{- end }}
     {{- if $certIssuer }}
     cert-manager.io/cluster-issuer: {{ $certIssuer }}
-    {{- end }}
-    {{- with .annotations }}
-    {{- toYaml . | nindent 4 }}
     {{- end }}
     {{- with $extra }}
     {{- toYaml . | nindent 4 }}
