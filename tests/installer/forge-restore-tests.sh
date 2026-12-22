@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced by run.sh. Groups R1-R20: install/forge-restore.sh, reached as
+# Sourced by run.sh. Groups R1-R21: install/forge-restore.sh, reached as
 # `tockmox-install.sh --restore-from ...` and `tockmox-install.sh repair-forge`.
 #
-# HERMETIC. Every case but R20 is a refusal, or a dry run, and each one comes before
+# HERMETIC. Every case but R20 and R21 is a refusal, or a dry run, and each one comes before
 # any contact with a cluster: the assertion that matters is that the shims' call log
 # holds no kubectl or helm call at all. R20 goes on to the repair's compare of Argo
 # CD's Applications, with bootstrap-forge stood in for: what it checks is the
@@ -262,3 +262,50 @@ INSTALLER="$D/inst/tockmox-install.sh" TOCKMOX_TEST_POLL_S=0 rs_run "${RS_REPAIR
 assert_artifact "R20 an Application that differs on both reads is still reported, as it reads now" \
   "echo $RS_STATUS; cat '$D/state/apps-reads'; rs_out | grep -c 'differs from before the repair'; rs_out | grep -c '^ *> tockmox-ai Synced Progressing\$'" \
   "$(printf '0\n3\n1\n1')"
+
+# R21. A repair deletes the forge's whole volume and seeds only tockmox/site, so it must not take
+# another repository with it unasked. The shims answer the forge's release, its volume claim and
+# what is on it; each case reads what was uninstalled or deleted from the call log.
+rs_forge() {  # PHASE [REPOSITORY...]: a forge whose volume reads PHASE and holds these; none given: it cannot be asked
+  local phase="$1" r; shift
+  rs_repair_route; echo settle > "$D/state/apps-mode"; printf '%s' "$phase" > "$D/state/forge-pvc"
+  [ $# -gt 0 ] || return 0
+  printf 1 > "$D/state/forge-ready"
+  PATH="$RS_PATH" git -C "$D/site" rev-parse HEAD > "$D/state/forge-main"
+  for r in "$@"; do printf '/data/git/gitea-repositories/%s.git\n' "$r"; done > "$D/state/forge-repos"
+}
+rs_repair() { INSTALLER="$D/inst/tockmox-install.sh" TOCKMOX_TEST_POLL_S=0 rs_run "${RS_REPAIR[@]}" "$@"; }
+# exit code, then how many: helm uninstalls, claim deletions, new forges seeded
+rs_done() { echo "$RS_STATUS"; for w in '^helm .*uninstall' '^kubectl .*delete pvc' '^bootstrap-forge '; do grep -cE -- "$w" "$D/state/calls.log" || true; done; }
+RS_KEPT="$(printf '1\n0\n0\n0')"; RS_REPAIRED="$(printf '0\n1\n1\n1')"
+
+rs_case r21; rs_forge Bound tockmox/site ana/notes ana/notes.wiki; rs_repair --force
+assert_artifact "R21 --force on a forge that holds other repositories deletes nothing" "rs_done" "$RS_KEPT"
+assert_artifact "R21 ... names each of them, not the site's own, and names the flag" \
+  "rs_err | grep -cE '^ +(ana/notes|ana/notes[.]wiki)\$'; rs_err | grep -cE '^ +tockmox/site\$' || true; rs_err | grep -c -- '--delete-other-repos'" "$(printf '2\n0\n1')"
+rs_case r21b; rs_forge Bound tockmox/site ana/notes; rs_repair --force --delete-other-repos
+assert_artifact "R21 with --delete-other-repos the repair goes on, and says what it deletes" \
+  "rs_done; rs_out | grep -cE '^ +ana/notes\$'" "$(printf '%s\n1' "$RS_REPAIRED")"
+rs_case r21c; rs_forge Bound tockmox/site tockmox/charts; rs_repair --force
+assert_artifact "R21 the charts repository of a disconnected site is one of them: a repair does not put it back" \
+  "rs_done; rs_err | grep -cE '^ +tockmox/charts\$'; rs_err | grep -c 'airgap.md'" "$(printf '%s\n1\n1' "$RS_KEPT")"
+rs_case r21d; rs_forge Bound tockmox/site; rs_repair --force
+assert_artifact "R21 a forge that holds only the site's repository is repaired as before" "rs_done" "$RS_REPAIRED"
+rs_case r21e; rs_forge Bound; rs_repair --force
+assert_artifact "R21 a forge that cannot be asked: --force alone deletes nothing, says why and names the flag" \
+  "rs_done; rs_err | grep -c 'could not be listed'; rs_err | grep -c -- '--force --delete-other-repos'" "$(printf '%s\n1\n1' "$RS_KEPT")"
+rs_case r21f; rs_forge Bound; rs_repair --force --delete-other-repos
+assert_artifact "R21 ... and both flags are the way on for a forge that is dead" "rs_done" "$RS_REPAIRED"
+rs_case r21g; rs_forge Bound; rs_repair --delete-other-repos
+assert_artifact "R21 ... --delete-other-repos does not stand in for --force" "rs_done" "$RS_KEPT"
+rs_case r21h; rs_forge Lost; rs_repair
+assert_artifact "R21 a volume that is already lost needs neither flag" "rs_done" "$RS_REPAIRED"
+rs_case r21i; rs_forge error; rs_repair --force
+assert_artifact "R21 a volume whose state cannot be read is not taken for one that is gone" "rs_done" "$RS_KEPT"
+# Behind the copy: the one case a repair goes on without --force while the forge answers.
+rs_case r21j; rs_forge Bound tockmox/site ana/notes
+( export PATH="$RS_PATH"; cd "$D/site" && git -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m newer \
+    && git bundle create "$D/media/site.bundle" HEAD refs/heads/main >/dev/null 2>&1 )
+printf '%s  site.bundle\n' "$(rs_sha "$D/media/site.bundle")" > "$D/media/site.bundle.sha256"
+rs_repair
+assert_artifact "R21 a forge behind the copy, repaired without --force, keeps its other repositories too" "rs_done" "$RS_KEPT"

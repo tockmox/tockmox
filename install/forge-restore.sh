@@ -135,6 +135,9 @@ Writes to a CLUSTER, after it has checked everything it can without one.
   --controller-namespace NS --controller-name NAME                 (rebuild) passed to bootstrap-secrets
   --config FILE             read argocd.namespace from the installer's config
   --force                   (repair) reinstall a forge that answers and holds the copy's commit
+  --delete-other-repos      (repair) go on although the forge's volume holds repositories other than
+                            ${ORG}/${REPO}, or could not be asked. The repair deletes them, and the
+                            off-site copy does not have them
   --dry-run                 fetch and check the copy and the kit; touch no cluster
   --keep-copy FILE          keep the checked copy as FILE, with FILE.sha256 and FILE.commit beside it
   --no-offsite-setup        (rebuild) read the copy from the destination, but do not set the new
@@ -155,7 +158,7 @@ OS_GIT_URL=""; OS_GIT_CREDS=""; OS_GIT_CA=""
 KIT=""; PASSFILE=""; AGE_IDENTITY=""; KEY_PASSFILE=""; KEY_AGE_IDENTITY=""
 KIT_OUT=""; AGE_RECIPIENT=""; SITE_OUT=""; SEAL_BACKUP=""; NO_SEAL_BACKUP=false
 CONTEXT=""; CONTEXT_GIVEN=false; YES_CONTEXT=""; YES_SERVER=""; NO_PROMPT=false
-FORGE_NS="tockmox-forge"; ARGO_NS=""; CONFIG=""; FORCE=false; DRY_RUN=false
+FORGE_NS="tockmox-forge"; ARGO_NS=""; CONFIG=""; FORCE=false; DELETE_OTHERS=false; DRY_RUN=false
 KEEP_COPY=""; DRILL_WAIT_MIN=45; NO_OFFSITE_SETUP=false
 SETTLE_S="${TOCKMOX_TEST_POLL_S:-10}"   # the gap between the two reads that call Argo CD settled
 PASS_FORGE=(); PASS_SECRETS=()
@@ -197,6 +200,7 @@ while [[ $# -gt 0 ]]; do
     --controller-namespace|--controller-name) PASS_SECRETS+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
     --config) CONFIG="${2:?--config needs a file}"; shift 2 ;;
     --force) FORCE=true; shift ;;
+    --delete-other-repos) DELETE_OTHERS=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     --keep-copy) KEEP_COPY="${2:?--keep-copy needs a file}"; shift 2 ;;
     --dump) DUMP_FILE="${2:?--dump needs a file}"; shift 2 ;;
@@ -841,7 +845,8 @@ if [[ "$ACTION" == repair ]]; then
       HELD="$(kubectl "${K[@]}" -n "$FORGE_NS" exec deploy/"$RELEASE" -c forgejo -- \
         git --git-dir=/data/git/gitea-repositories/${ORG}/${REPO}.git rev-parse --verify -q refs/heads/main 2>/dev/null || true)"
     fi
-    PVC_PHASE="$(kubectl "${K[@]}" -n "$FORGE_NS" get pvc gitea-shared-storage -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+    PVC_PHASE="$(kubectl "${K[@]}" -n "$FORGE_NS" get pvc gitea-shared-storage --ignore-not-found -o jsonpath='{.status.phase}')" \
+      || die "cannot read the forge's volume claim (gitea-shared-storage), so what a repair would delete is unknown. Nothing was touched."
     info "release $RELEASE in $FORGE_NS: ready replicas ${READY:-0}; main ${HELD:-not readable}; volume ${PVC_PHASE:-absent}"
     # The decision needs evidence either way. A volume that is gone (or Lost) is what a
     # repair is for. A volume that is still there while the forge could not be asked
@@ -851,13 +856,39 @@ if [[ "$ACTION" == repair ]]; then
       die "the forge's volume (gitea-shared-storage) is still there, ${PVC_PHASE}, but the forge could not be asked what it
        holds (ready replicas ${READY:-0}). It may hold commits the copy lacks. Find out why the forge is down first:
          kubectl --context $CTX -n $FORGE_NS get pods,events
-       If the volume's contents are lost or unwanted, re-run with --force. Nothing was touched."
+       If the volume's contents are lost or unwanted, re-run with --force --delete-other-repos: that deletes
+       every repository on the volume, and the off-site copy holds only ${ORG}/${REPO}. Nothing was touched."
     fi
     if [[ -n "$HELD" ]] && ! $FORCE; then
       if [[ "$HELD" == "$MAIN" ]] || git -C "$SITE_ABS" merge-base --is-ancestor "$MAIN" "$HELD" 2>/dev/null \
          || ! git -C "$SITE_ABS" cat-file -e "$HELD" 2>/dev/null; then
         die "the forge answers and holds main at ${HELD:0:12}$( [[ "$HELD" == "$MAIN" ]] && echo ", the copy's commit" || echo ", which the copy does not have or is behind").
        There is nothing to repair, and a reinstall would lose whatever the copy lacks. If you mean it, --force."
+      fi
+    fi
+    # The volume goes whole, and only $ORG/$REPO comes back: the copy holds nothing else. So any
+    # other repository on it stops the repair, and so does a volume that cannot be listed.
+    if [[ -n "$PVC_PHASE" && "$PVC_PHASE" != Lost ]]; then
+      if REPOS="$(kubectl "${K[@]}" -n "$FORGE_NS" exec deploy/"$RELEASE" -c forgejo -- \
+           find /data/git/gitea-repositories/ -mindepth 2 -maxdepth 2 -name '*.git' 2>/dev/null)"; then
+        OTHERS="$(printf '%s\n' "$REPOS" | sed -n 's|^.*/\([^/]*/[^/]*\)\.git$|       \1|p' | grep -vx " *${ORG}/${REPO}" | sort || true)"
+        if [[ -n "$OTHERS" ]]; then
+          $DELETE_OTHERS || die "the forge also holds these repositories, and a repair would delete them:
+$OTHERS
+       The off-site copy holds only ${ORG}/${REPO}, so they would not come back. Clone the ones you want to keep, then
+       re-run with --delete-other-repos. A repair does not put ${ORG}/charts back either: push it again afterwards
+       (docs/deployment/airgap.md, \"Serve the charts repository from the built-in forge\"). Nothing was touched."
+          warn "--delete-other-repos: these repositories are deleted with the volume and do not come back:"
+          printf '%s\n' "$OTHERS"
+        fi
+      elif $DELETE_OTHERS; then
+        warn "--delete-other-repos: the forge's repositories could not be listed; any besides ${ORG}/${REPO} are deleted with the volume"
+      else
+        die "the forge's volume (gitea-shared-storage) is still there, ${PVC_PHASE}, and its repositories could not be listed.
+       It may hold others besides ${ORG}/${REPO}. A repair would delete them, and the off-site copy does not have them.
+       If you can, start the forge and look:
+         kubectl --context $CTX -n $FORGE_NS get pods,events
+       If the volume is lost or you want nothing else on it, re-run with --force --delete-other-repos. Nothing was touched."
       fi
     fi
     BEFORE="$(apps_state)" || die "cannot list Argo CD's Applications in $ARGO_NS, so this repair could not show it changed nothing else"
