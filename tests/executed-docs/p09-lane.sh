@@ -149,11 +149,22 @@
 # WORKTREE-MISMATCH tag that says the run is not evidence about the ref. It prints it at step 3 and again when the
 # lane ends (and in the report it writes when it stops), and run.sh prints it in its report's header and run summary.
 #
+# THE CONSOLE'S IMAGE, TOCKMOX_P09_UI_IMAGE. The AI chart runs the published Tockmox UI at the chart's own version, and
+# that image is published when the final release is, so on a release candidate the default names an image nobody can
+# pull yet and the readiness bar can only fail. The candidate's own image is published under the candidate's name.
+#   auto (the default, also unset or empty)  when TOCKMOX_DOCS_REF is a candidate tag (vX.Y.Z-rcN) and this tree's
+#        chart names a published image (tockmoxUi.imageRepository), P09 sets tockmoxUi.image to that repository at
+#        X.Y.Z-rcN; on any other ref the chart's default stands
+#   none the chart's default, always
+#   IMAGE  a full reference with a tag or a digest, used as written
+#   anything else is refused, before anything is created.
+# P09 records the image as a row of its own, because a run that sets it has not tested the chart's default image.
+#
 # It is what the executed-docs workflow runs on a dispatch with lane=p09, and it runs the same from a
 # workstation whose credential the harness accepts (a tockmox-test ServiceAccount token, on a network the
 # guest can call back from). Inputs: TOCKMOX_DOCS_REF, TOCKMOX_SUBSTRATE_CONTEXT, TOCKMOX_TEST_NAMESPACE,
 # TOCKMOX_TEST_VM, TOCKMOX_P09_ROUTE (default built-in); optional TOCKMOX_KEEP_CLUSTER, TOCKMOX_P09_BUDGET,
-# TOCKMOX_P09_OFFSITE (none or git), TOCKMOX_P09_LAN_CIDR and TOCKMOX_P09_POOL (default: the node's /24 and
+# TOCKMOX_P09_OFFSITE (none or git), TOCKMOX_P09_UI_IMAGE (above), TOCKMOX_P09_LAN_CIDR and TOCKMOX_P09_POOL (default: the node's /24 and
 # .240-.250 in it).
 # Exit: P09's own exit status, or P11's when P09 passed and P11 did not; 2 for a refused precondition; 5 when the external route's
 # remote could not be provided (INFRA_ERROR); 1 when another preparation step fails, or when P09
@@ -342,6 +353,25 @@ case "$NETPOL" in
     fi ;;
   *) refuse "TOCKMOX_P09_NETPOL must be auto, 1 or 0, not: ${NETPOL}" ;;
 esac
+
+# The console's image (header): decided here too. TOCKMOX_P09_CONSOLE_IMAGE is what P09 reads, and it is this lane's to set.
+UI_IMAGE="${TOCKMOX_P09_UI_IMAGE:-auto}"
+UI_IMAGE_REF=""
+case "$UI_IMAGE" in
+  none) ;;
+  auto)
+    ui_tag="${TOCKMOX_DOCS_REF#refs/tags/}"
+    if [[ "$ui_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]; then
+      ui_repo="$(sed -n 's/^  imageRepository: *\([^ #]*\).*$/\1/p' "${TREE}/charts/tockmox-ai/values.yaml" 2>/dev/null | head -1)" || ui_repo=""
+      [ -z "$ui_repo" ] || UI_IMAGE_REF="${ui_repo}:${ui_tag#v}"
+    fi ;;
+  *)
+    [[ "$UI_IMAGE" =~ ^[A-Za-z0-9][A-Za-z0-9._/:-]*(:[A-Za-z0-9_][A-Za-z0-9._-]*|@sha256:[0-9a-f]{64})$ ]] \
+      || refuse "TOCKMOX_P09_UI_IMAGE must be auto, none or a full image reference with a tag or a digest, not: ${UI_IMAGE}"
+    UI_IMAGE_REF="$UI_IMAGE" ;;
+esac
+export TOCKMOX_P09_CONSOLE_IMAGE="$UI_IMAGE_REF"
+echo "lane: the console's image is ${UI_IMAGE_REF:-the chart default}"
 
 # WHAT `create` SAID GOES IN THE REPORT, not only in the job log. A create that failed used to stop the lane with
 # "create failed" and nothing else, so the report a reader gets without the job log never named the cause (run.sh
