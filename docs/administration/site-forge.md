@@ -371,8 +371,12 @@ end to end on a lab site.
 ### Changing a setting from the console
 
 **On a site whose forge is built in, choosing a setting and clicking Save is the
-approval.** Platform › Capabilities shows each capability's switch; **Turn on**
-or **Turn off** opens the Save panel. Save checks the value, opens the change in
+approval.** Platform › Settings lists every setting the console can change, by
+section, with its value and where it was set (**Default**, the values file, or
+**Managed in git**), the last change made to it in the console, and any open
+change that proposes it. The pages a setting affects, such as Platform ›
+Capabilities, show the same switch in place. **Turn on** or **Turn off** opens
+the Save panel. Save checks the value, opens the change in
 the site repository as the change bot, approves it as you and merges it, and
 Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
 pull request.
@@ -390,14 +394,25 @@ pull request.
   an approval on Platform › Changes and from a sole approver's self-approval), in
   the history and in every off-site copy, and a line in Platform › Activity.
 - **Undo.** Save the old value, or revert the change in Platform › Changes.
+- **One change at a time per setting.** While an open change (from an agent, a
+  bot or another person) proposes a setting, its row shows that change and has no
+  switch, and a Save of it is refused with nothing written: approve or decline the
+  change on Platform › Changes first.
 - **Settings changed by hand** in the site repository show their new value after
-  the next sync.
+  the next sync. A setting a layer's own values file also sets reads **Managed in
+  git**, names the file, and is changed there: that layer reads its own file
+  after `global.yaml`.
+- **Only what the catalog lists.** The settings the console can change are a
+  list in the console's image: stable or provisional keys with a plain value, no
+  secret, and no other page that owns them. In this release that is the eight
+  capability switches. Everything else is changed in the site repository.
 - **Two people for every change.** Set
   `tockmoxUi.actions.changes.selfApproval: never` in the AI layer's values. Save
   then reads **Propose** before you click, and the change waits for another
   approver; nothing is opened only to be refused.
-- **On your own forge**, the change kinds are off, so the console changes no
-  setting; make the change in your repository.
+- **On your own forge**, the change kinds are off, so Platform › Settings is
+  read-only and shows what the AI layer resolved; make the change in your
+  repository, or move the site to the built-in forge.
 
 ## Where its settings live
 

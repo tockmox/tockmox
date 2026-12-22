@@ -863,6 +863,65 @@ class Service:
     def do_add_admin(self, it, who, claims=None):
         return self._open(it, who, claims)
 
+    def _settings_checks(self, key: str, value, pl: dict) -> None:
+        """The checks behind a Save that need the forge, before anything is written: the key is in the catalog and
+        the value is not in its never (check 2), and no open change from anyone else touches the key (check 5). The
+        same change asked for again (the console's own branch for this result) is not another change: Save approves
+        it, as before."""
+        from . import settings as st
+        st.saveable(key, value)
+        try:
+            touching = self.forge.touching(pl["path"], [key.split(".")])[key]
+        except Paused as e:
+            raise act.Refused("the site forge is not answering, so nothing can be saved now") from e
+        mine = f"tockmox/console-{pl['slug']}-"
+        others = [p for p in touching if not (p["branch"].startswith(mine) and p["value"] == value)]
+        if others:
+            p = others[0]
+            raise act.Refused(f"#{p['number']} ({p['title']}) already proposes a change to {key}; approve or decline "
+                              "it on Platform > Changes first, then save again. Nothing was written")
+
+    def settings_state(self) -> dict:
+        """Platform > Settings: for each catalog key, its value on main and where it was set, the open changes that
+        touch it, and the last change applied to it. where: default (no file sets it), file (the catalog file sets
+        it), managed (a layer's own file also sets its parent, so that layer reads its own value: Managed in git)."""
+        from . import settings as st
+        base = self.cfg.changes_base
+        docs: dict[str, dict] = {}
+        files_by: dict[str, str] = {}
+        with self.forge._bot() as c:
+            for e in st.CATALOG:
+                path = self.cfg.values_file(e.file)
+                files_by[e.key] = path
+                folder = path.rsplit("/", 1)[0] if "/" in path else ""
+                for f in [path] + [x for x in self.forge.yaml_files(c, folder, base) if x != path]:
+                    if f not in docs:
+                        docs[f] = self.forge._doc(c, f, base)
+        rows = {}
+        for e in st.CATALOG:
+            path, kp = files_by[e.key], e.path
+            value = ve.get_path(docs.get(path) or {}, kp)
+            folder = path.rsplit("/", 1)[0] if "/" in path else ""
+            managed = sorted(f for f, d in docs.items() if f != path and (f.rsplit("/", 1)[0] if "/" in f else "")
+                             == folder and ve._has(d, kp[:-1]))
+            rows[e.key] = {"value": value if isinstance(value, bool) else None, "file": path, "managed": managed,
+                           "where": "managed" if managed else ("file" if isinstance(value, bool) else "default"),
+                           "proposals": [], "saved": None}
+        by_file: dict[str, list] = {}
+        for e in st.CATALOG:
+            by_file.setdefault(files_by[e.key], []).append(e.path)
+        for path, keys in by_file.items():
+            for k, ps in self.forge.touching(path, keys).items():
+                rows[k]["proposals"] = [{x: p[x] for x in ("number", "title", "by")} for p in ps]
+        applied = self.forge.changes().get("applied") or []
+        for e in st.CATALOG:
+            titles = {f"Turn {e.label} on", f"Turn {e.label} off"}
+            last = next((a for a in applied if a.get("title") in titles), None)   # newest first
+            if last:
+                rows[e.key]["saved"] = {"number": last.get("number"), "at": last.get("merged_at", ""),
+                                        "by": last.get("merged_by", ""), "title": last.get("title", "")}
+        return {"rows": rows, "base": base, "save": "propose" if act.proposes(self.cfg) else "save"}
+
     def do_set_capability(self, it, who, claims=None, forge=None):
         """Save: the change is opened as the bot and approved and merged as the person who signed in to the forge.
         No person's forge sign-in (a service or bearer token) is refused here, before anything is opened. On a site
@@ -870,6 +929,8 @@ class Service:
         another approver; nothing is approved."""
         tok, me = self._person(it, claims or {}, forge)
         pl = self.change_plan(it["kind"], it["target"])
+        t = it["target"]
+        self._settings_checks(f"capabilities.{t.get('capability', '')}.enabled", t.get("enabled"), pl)
         try:
             if act.proposes(self.cfg):
                 with self.forge._bot() as c:
@@ -1235,6 +1296,23 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
         except Exception:  # noqa: BLE001 - its text stays in this pod
             log.warning("preview: could not be made", exc_info=True)
             return JSONResponse({"error": "the change could not be read from the forge"}, status_code=502)
+
+    @app.get("/v1/changes/settings")
+    def settings_state():
+        if not svc.cfg.on("set-capability"):
+            return JSONResponse({"error": "the change actions are not turned on here"}, status_code=404)
+        why = svc.forge.unready()
+        if why:
+            return JSONResponse({"error": why}, status_code=503)
+        try:
+            return svc.settings_state()
+        except Paused:
+            return JSONResponse({"paused": True, "error": "the site forge is not answering"}, status_code=503)
+        except act.Refused as e:
+            return JSONResponse({"error": e.reason}, status_code=502)
+        except Exception:  # noqa: BLE001 - its text stays in this pod
+            log.warning("settings: could not be read", exc_info=True)
+            return JSONResponse({"error": "the settings could not be read"}, status_code=502)
 
     @app.get("/v1/forge/state")
     def forge_state():
