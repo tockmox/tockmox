@@ -474,6 +474,14 @@ Recovery is a **new** cluster bootstrapped from the store, never an in-place
 operation. Rehearse it beside the original; the same procedure moves a database
 between clusters.
 
+**The manifest below restores the newest state in the archive, not the state at
+a backup.** With no recovery target, CloudNativePG replays every archived WAL
+segment after the base backup
+([its recovery page](https://cloudnative-pg.io/docs/1.30/recovery)). That is
+what you want after losing a database. It is wrong for undoing an upgrade,
+because the replay runs the upgrade's migrations again:
+use [restore to before an upgrade](#restore-to-before-an-upgrade) for that.
+
 ```yaml
 # SITE REPO
 apiVersion: postgresql.cnpg.io/v1
@@ -534,9 +542,10 @@ row** ... a table count proves the schema restored, not that your data did ...
 so use it for the shipped database and use the row for anything you own.
 
 **Optional: point-in-time recovery.** Add
-`recoveryTarget: { targetTime: "..." }` under `bootstrap.recovery`. What you
-get is the ability to land before a bad migration rather than after the last
-base backup; what you lose by skipping it is nothing until the day you need it.
+`recoveryTarget: { targetTime: "..." }` under `bootstrap.recovery`, with a time
+that carries its offset. What you get is the ability to land at a moment you
+name rather than at the end of the archive. To land before an upgrade, use the
+upgrade's own backup instead of a time, below.
 
 **Optional: fail over to the restored cluster.** Repoint the app's
 `DATABASE_URL` secret ref at `tockmox-litellm-db-restore-app`. Before a *planned*
@@ -544,6 +553,119 @@ migration, run the same `pg_switch_wal()` from
 [step 4](#4-prove-a-backup-now-not-at-0300--required) against the source first:
 WAL archived after the last switch may be minutes behind, and those minutes are
 the difference between a clean cutover and a support ticket.
+
+### Restore to before an upgrade
+
+**Conditional. Do this if** you are rolling the model gateway back and its older
+version does not run on the database the newer one migrated. Try the older
+version first: a restore loses everything written since the backup.
+
+From 0.9.0 the AI layer takes a backup before it applies a new gateway version
+([upgrade](../deployment/upgrade.md#the-litellm-migrations-job-becomes-an-argo-cd-hook-and-a-backup-runs-first-on-upgrade-to-090)).
+That backup finishes before the migrations start, so it is the point to stop at.
+Two fields say so, and it takes both:
+
+- `backupID` picks the base backup to start from. Alone, it does not stop the
+  replay.
+- `targetImmediate: true` stops the replay where that backup ended.
+
+**1. Read the backup's ID.**
+
+**WORKSTATION**
+
+```bash
+kubectl -n tockmox-ai get backups.postgresql.cnpg.io \
+  -l tockmox.com/pre-upgrade-backup=true -o \
+  custom-columns='NAME:.metadata.name,PHASE:.status.phase,ID:.status.backupId,STOPPED:.status.stoppedAt'
+```
+
+**Success condition:** one row reads `completed`, its name carries the version
+you upgraded to, and it has an ID such as `20260815T031836`. A `failed` row
+beside it is an earlier attempt; ignore it. No `completed` row means there is
+nothing to restore to: stop here.
+
+**2. Restore it beside the live database.** Save this as `restore.yaml` on your
+workstation. **YOU SUPPLY:** the ID, and `size` and `storageClass` if you
+changed them for the gateway's database.
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: { name: tockmox-litellm-db-restore, namespace: tockmox-ai }
+spec:
+  instances: 1
+  storage: { size: 8Gi, storageClass: longhorn }
+  bootstrap:
+    recovery:
+      source: tockmox-litellm-db-restore-origin
+      database: litellm
+      owner: litellm
+      secret: { name: tockmox-litellm-db }
+      recoveryTarget:
+        backupID: "YOUR_BACKUP_ID"
+        targetImmediate: true
+  externalClusters:
+    - name: tockmox-litellm-db-restore-origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: tockmox-litellm-db-store
+          serverName: tockmox-litellm-db   # the ORIGINAL cluster's name
+```
+
+Apply it with `kubectl apply -f restore.yaml`, and do not commit it to your site
+repository: in step 4 the AI layer takes this cluster over, and two Applications
+must not own one object. The names are the ones the chart will render then.
+
+**3. Prove that it stopped before the migrations.**
+
+**WORKSTATION**
+
+```bash
+for db in tockmox-litellm-db-1 tockmox-litellm-db-restore-1; do
+  kubectl -n tockmox-ai exec "$db" -c postgres -- \
+    psql -U postgres -d litellm -tAc \
+    "SELECT count(*), max(migration_name) FROM _prisma_migrations;"
+done
+```
+
+**Success condition:** the second line has a **lower** count and an older newest
+migration than the first. The same answer twice means the restore replayed the
+upgrade: check both fields under `recoveryTarget`, delete the
+`tockmox-litellm-db-restore` cluster and start again at step 2. The pod names
+assume one instance and no failover.
+
+**4. Put it into service, in the same commit that moves the revision back.** The
+chart refuses an endpoint that is not its own database's, so rename the
+database instead:
+
+```yaml
+# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
+modelGateway:
+  database:
+    name: tockmox-litellm-db-restore
+    recovery:
+      enabled: true
+      serverName: tockmox-litellm-db
+litellm:
+  db:
+    endpoint: tockmox-litellm-db-restore-rw
+```
+
+The sync points the gateway at the restored cluster, archives it under its own
+name, and prunes the old cluster. **Keep these values** for as long as that
+cluster lives: they describe how it was made. On the `longhorn` class the old
+database's volume is kept, not deleted; remove it by hand once you are sure.
+
+**Success condition:** the gateway answers with a key made before the upgrade,
+and `kubectl -n tockmox-ai get cluster.postgresql.cnpg.io` lists only the
+restored cluster, `Cluster in healthy state`. Then
+[take a backup](#4-prove-a-backup-now-not-at-0300--required): the restored
+cluster has none of its own yet.
+
+**Not yet run on a cluster.** The manifest is checked against CloudNativePG's
+schema and the values render on 0.8.7 and 0.9.0. The restore, the stop before
+the migrations and the change of database have not been exercised.
 
 ### A drill that actually destroyed something
 

@@ -336,7 +336,7 @@ are why this step exists:
 | **A deleted PersistentVolumeClaim** | ArgoCD's `prune: true` deletes a PVC the new release stops declaring. Putting the declaration back creates an empty volume | Prove a database backup, and record the PVC list below |
 | **A CRD schema change** | Removing a field from a CRD removes the data in it. Restoring the CRD does not restore the data | The release notes name these. Treat one as a major bump regardless of the version number |
 | **A namespace rename** | Deleting a namespace deletes everything inside it. Tockmox never does this automatically, for exactly that reason | Nothing automatic. Follow the migration notes by hand |
-| **A bundled application that migrates its own database schema** | Tockmox does not run these migrations, the applications do: LiteLLM in its migrations Job (see [below](#the-litellm-migrations-job-gets-a-new-name-on-upgrade-to-080)), and, on the upstream applications' own behaviour, Authentik, Open WebUI and Grafana (when it runs on its Postgres database) when a newer version starts. Pointing the revision back runs the older application against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup you took before upgrading, then move the revision back. Read the release notes for any bump that moves one of these applications' versions, and do not expect the rollback alone to be enough |
+| **A bundled application that migrates its own database schema** | Tockmox does not run these migrations, the applications do: LiteLLM in its migrations Job (see [below](#the-litellm-migrations-job-gets-a-new-name-on-upgrade-to-080)), and, on the upstream applications' own behaviour, Authentik, Open WebUI and Grafana (when it runs on its Postgres database) when a newer version starts. Pointing the revision back runs the older application against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup you took before upgrading, then move the revision back. For the model gateway, the restore must [stop before the upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade), or it replays the migrations too. Read the release notes for any bump that moves one of these applications' versions, and do not expect the rollback alone to be enough |
 
 **WORKSTATION** ... record what exists now, so you can diff it afterwards
 
@@ -815,6 +815,11 @@ Read what it did:
 kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get backups.postgresql.cnpg.io \
   -l tockmox.com/pre-upgrade-backup=true
 ```
+
+To go back to this backup, follow
+[restore to before an upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade).
+A restore with no recovery target replays the archive to its end, this release's
+migrations included.
 
 **Success condition.** One `Backup` per upgraded database, `completed`. The hook
 Job's own log (`kubectl -n tockmox-ai logs job/tockmox-pre-upgrade-backup` while it
@@ -1315,7 +1320,7 @@ swap:
 | What the upgrade did | Is swapping the revisions enough | What to do |
 |---|---|---|
 | Moved charts, values and images, and none of the cases below | Yes | Swap the revisions, below |
-| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik, or Grafana on its Postgres database | No. The older application starts against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup from [step 2](#2-back-up-what-a-rollback-will-not-bring-back) first, then swap the revisions. What was written since the upgrade is lost with the restore |
+| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik, or Grafana on its Postgres database | No. The older application starts against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup from [step 2](#2-back-up-what-a-rollback-will-not-bring-back) first, then swap the revisions. What was written since the upgrade is lost with the restore. The model gateway's database needs [a restore that stops before the upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade): a plain restore replays the migrations |
 | Pruned a PersistentVolumeClaim, narrowed a CRD, or renamed a namespace | No. Putting the declaration back does not bring the contents back | A restore from [backup and restore](../operations/backup-restore.md), a separate procedure |
 | Moved Authentik's database to CloudNativePG, and you have not yet done step 6 of that move | The move has its own way back | [Rolling back, before step 6](#move-authentiks-database-to-cloudnativepg) |
 
