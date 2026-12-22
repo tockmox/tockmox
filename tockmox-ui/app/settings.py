@@ -131,6 +131,8 @@ def rows(state: dict | None, configured: dict, can_save: bool) -> list[dict]:
         if s is not None:
             value, where, file = s.get("value"), s.get("where", "default"), s.get("file", "")
             managed, proposals, saved = list(s.get("managed") or []), list(s.get("proposals") or []), s.get("saved")
+            if where == "default" and value is None and e.capability:   # no file sets it: what the chart does with it
+                value = configured.get(e.capability)
         else:
             value = configured.get(e.capability) if e.capability else None
             where, file, managed, proposals, saved = "resolved", "", [], [], None
