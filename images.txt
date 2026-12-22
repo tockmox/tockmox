@@ -36,7 +36,7 @@ ghcr.io/goauthentik/server:2026.8.7
 ghcr.io/jkroepke/access-log-exporter:1.0.2
 ghcr.io/jkroepke/kube-webhook-certgen:1.11.1
 ghcr.io/kubereboot/kured:1.23.0
-ghcr.io/open-webui/open-webui:v0.14.1
+ghcr.io/open-webui/open-webui:v0.14.3
 nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 python:3.15-slim@sha256:63bb298d2b7b88f176f51b5189f54ce6535c997682ea70885d2132f5d473a8a5
 quay.io/argoproj/argocli:v4.1.6
