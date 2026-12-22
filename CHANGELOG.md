@@ -1292,21 +1292,17 @@ costs you, with the reasoning in the documentation rather than here.
   `/tmp/dashboards/Tockmox/`; update the path or the home page falls back to
   Grafana's default.
 
-- **The air-gap runbook now covers updating, and the rollback section says
-  which case you are in.**
+- **The air-gap runbook now covers updating, and the rollback section gives one
+  way back.**
   [`airgap.md`](docs/deployment/airgap.md) has a new step 8: mirror the images
   once, then update every later release from your own mirror (ADR-0036, the
   REQ-0004 amendment), with a git bundle for the chart repository, a check that
   nothing is pulled from outside, and a note on when the previous release's
   images can go. The step is written from the procedure and has not been run on
   a disconnected install.
-  [`upgrade.md`](docs/deployment/upgrade.md) already said rollback is symmetric
-  where it can be and not absolutely; its Roll back section opened with "the
-  same procedure with the two revisions swapped". It now opens with a four-row
-  table that says which case you are in before you swap. The bundled
-  applications that migrate their own database schema (Open WebUI, LiteLLM,
-  Authentik, Grafana) and pruned volumes are the exceptions. The chained
-  rollback has not been run end to end, and the page says so.
+  [`upgrade.md`](docs/deployment/upgrade.md)'s Roll back section now gives one way
+  back from 0.9.0: a full backup taken before the upgrade, restored. It was not run
+  for this release, and the page says so.
   Nothing to do on upgrade.
 
 - **The SMART exporter is rendered by `tockmox-exporters` instead of vendored.**
@@ -1381,7 +1377,7 @@ costs you, with the reasoning in the documentation rather than here.
   3.7.10; the gateway image moves from `nginxinc/nginx-unprivileged` to
   `nginx/nginx-unprivileged`, so a mirror that lists images by name takes the new path), Alloy
   v1.22.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.0 (Traefik v3.7.18), Argo
-  Workflows chart 2.0.18, ntfy v2.38.0, apprise 2.1.0, the alert bridge on `python:3.15-slim`,
+  Workflows chart 2.0.19, ntfy v2.38.0, apprise 2.1.0, the alert bridge on `python:3.15-slim`,
   and docs-site build packages. Traefik's image now follows `global.imageRegistry`, so the
   air-gap gate carries 21 exemptions, not 22, and a fallback-path site no longer wires
   Traefik's registry by hand. The identity backup client moves to `postgres:17.12-bookworm`,
@@ -1392,6 +1388,13 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **A forge repair no longer deletes other repositories without asking.**
+  `repair-forge` replaces the built-in forge's whole volume and brings back only
+  `tockmox/site`. It now stops, names them and changes nothing when the forge
+  holds any other repository, or when it cannot list them. The new
+  `--delete-other-repos` goes on. **Changed for a forge that is down with its
+  volume still there:** `--force` alone no longer goes on; give both options
+  (docs/administration/site-forge-recovery.md, "Repair only the forge").
 - **The air-gap image list holds the images an operator starts by itself.** Five
   joined `images.txt`: the Barman Cloud plugin's sidecar, without which every
   database pod with backups stayed in `ImagePullBackOff` on a site that pulls
@@ -1784,7 +1787,7 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - New in this release: the CloudNativePG `postgresql` 18.6 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
 - New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn 1.13.0 chart already deploys (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
 - `nginx-unprivileged` 1.31-alpine is listed under `nginx/` rather than `nginxinc/` for one of its two entries; the tag did not change
-- Tockmox UI 0.8.7 -> 0.9.0 (it ships as source and is tagged with the Tockmox version it is built from)
+- Tockmox UI 0.8.7 -> 0.9.0 (built from source by you until 0.8.7; from this release the project publishes its image, `ghcr.io/tockmox/tockmox-ui:0.9.0`)
 - AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
 - Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)
 
@@ -1797,6 +1800,26 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - **How you add your own applications will change in 0.10.0**, when they get a
   place of their own apart from the platform. An application you add now will
   need one documented step to move.
+- **Only your site repository is copied off-site.** Any other repository you keep
+  in the built-in forge is not in that copy, so a rebuild or a forge repair does
+  not bring it back. Keep a copy of it somewhere else.
+- **Going back to 0.8 by changing the revision was not tested. Do not do it.**
+  0.8.7 ignores the setting that puts Prometheus, Alertmanager and Longhorn behind
+  sign-in, and publishes them open. The older chat console does not start on the
+  database 0.9.0 leaves. Take a full backup before you upgrade; to go back, restore
+  it (docs/deployment/upgrade.md, "Roll back").
+- **A disconnected install was skipped for this release.** The last one ran on
+  2026-11-25, on an earlier commit (docs/deployment/airgap.md).
+- **The steps that keep k3s from making `local-path` a default StorageClass again
+  after a restart were skipped for this release.** They last ran on
+  2026-09-04, on 0.6.0 (docs/administration/storage.md, "Making it durable").
+- **Two things after an upgrade from 0.8 were not tested:** opening a chat made
+  before it, and using a gateway key made before it. Check both on your site.
+- **Two of the project's own upgrade checks once disagreed, and the cause was not
+  found.** They read which revision each layer runs. The final release was not held
+  for it.
+- **The release tests run on one node.** They do not show how Tockmox behaves with
+  several nodes or when a node fails.
 
 ## [0.8.7] ... 2026-12-09
 

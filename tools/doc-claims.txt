@@ -299,14 +299,13 @@ states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
 # back into a stronger claim without this file moving in the same commit.
-# upgrade.md says rollback is symmetric where it can be, not absolutely, and
-# the table row that names the bundled applications which migrate their own
-# schema is the exception that makes the sentence true. airgap.md step 8 is the
-# update path for a disconnected install; a reader who finds only the install
+# upgrade.md says going back from 0.9.0 to 0.8 by changing the revision was not
+# tested, and must keep saying that it publishes consoles with no sign-in.
+# airgap.md step 8 is the update path for a disconnected install; a reader who finds only the install
 # half assumes the mirror is a one-time chore.
 page:   docs/deployment/upgrade.md
-claim:  Rollback is symmetric where it can be, not absolutely
-test:   grep -c '^| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik' docs/deployment/upgrade.md | tr -d ' '
+claim:  by changing the revision was not tested
+test:   grep -c 'publishes them with \*\*no sign-in\*\*' docs/deployment/upgrade.md | tr -d ' '
 expect: 1
 
 page:   docs/deployment/airgap.md

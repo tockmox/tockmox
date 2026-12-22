@@ -426,7 +426,8 @@ at any time:
 
 (For the newest release the section runs to EOF; drop the trailing range
 pattern.) The Release body IS the changelog section ... it is written to
-serve as one, so paste nothing else.
+serve as one, so paste nothing else. The one exception is a section too long for
+GitHub to accept; RELEASING.md says what to write then.
 
 **Then confirm the README release badge picked up the tag** ... with the
 caveat that **the badge cannot render while this repository is private**.

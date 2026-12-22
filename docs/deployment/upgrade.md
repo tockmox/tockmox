@@ -324,6 +324,9 @@ Authentik, Grafana): a patch may carry a dependency update that moves one of
 them, and their database migrations only go forward. **Optional for any other
 patch**, and cheap enough that skipping it buys you very little.
 
+**From 0.8 to 0.9.0, take a [full backup](#before-you-upgrade-take-a-full-backup)
+as well.** It is the only way back this page gives.
+
 Rollback is symmetrical where it can be, not absolutely, and this page does not
 claim otherwise. Tockmox itself ships declarative manifests and no schema
 migrations of its own (the bundled applications run theirs; LiteLLM's runs in a
@@ -885,11 +888,10 @@ volume.
 Three things change for you and the people who use the console:
 
 - **It is one way.** 0.14 changes the database when it first starts, and an older
-  Open WebUI does not start on the result. Pointing the revision back is not
-  enough: [restore the console's database](../operations/backup-restore.md#restore-the-consoles-database)
-  in the same commit. The copy is taken for you, as above. Take a
-  `VolumeSnapshot` of the console's volume as well if you have a place to keep one:
-  the copy does not survive losing the volume.
+  Open WebUI does not start on the result. The way back is the full backup you took
+  before the upgrade ([roll back](#roll-back)). The copy taken for you, as above, is
+  a second line of defence: it is on the console's own volume and does not survive
+  losing it.
 - **Everyone signs in again.** Browser sessions from before the upgrade end. A
   script that used a token copied from a browser session needs an API key instead.
 - **"Open WebUI Access" is off for connected machines that never saved a choice.**
@@ -1376,52 +1378,72 @@ the console. See
 
 ## Roll back
 
-**Conditional. Do this if** step 6 or step 7 failed and the release notes do not
-explain it.
+**The safe way back from an upgrade is to restore a full backup you took before
+it.** Take one before every minor or major upgrade. A patch's release notes say
+when changing the revision back is enough.
 
-**Rollback is symmetric where it can be, not absolutely.** Swapping the two
-revisions puts every manifest back. It does not put back anything the newer
-release changed that is not a manifest. Decide which case you are in before you
-swap:
+**Going back from 0.9.0 to 0.8 by changing the revision was not tested, so do not
+do it.** Two things are known to go wrong:
 
-| What the upgrade did | Is swapping the revisions enough | What to do |
-|---|---|---|
-| Moved charts, values and images, and none of the cases below | Yes | Swap the revisions, below |
-| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik, or Grafana on its Postgres database | No. The older application starts against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup from [step 2](#2-back-up-what-a-rollback-will-not-bring-back) first, then swap the revisions. What was written since the upgrade is lost with the restore. The model gateway's database needs [a restore that stops before the upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade): a plain restore replays the migrations. Open WebUI's default database comes back [from the copy the upgrade took](../operations/backup-restore.md#restore-the-consoles-database) |
-| Pruned a PersistentVolumeClaim, narrowed a CRD, or renamed a namespace | No. Putting the declaration back does not bring the contents back | A restore from [backup and restore](../operations/backup-restore.md), a separate procedure |
-| Moved Authentik's database to CloudNativePG, and you have not yet done step 6 of that move | The move has its own way back | [Rolling back, before step 6](#move-authentiks-database-to-cloudnativepg) |
+- **It opens consoles.** 0.8.7 ignores the setting that puts Prometheus,
+  Alertmanager and Longhorn behind sign-in. If you turned those addresses on, it
+  publishes them with **no sign-in**.
+- **The chat console does not start.** 0.9.0 changes its database when it first
+  runs, and the older version cannot read the result.
 
-The rest of this section is the first row: the same procedure with the two
-revisions swapped. **On the built-in forge**, start a branch first and push it instead of `main` ([changing your site](../administration/site-forge.md#changing-your-site)); the change applies once an approver merges it.
+### Before you upgrade: take a full backup
+
+1. Check that every layer is `Synced` and `Healthy`.
+2. Write down your site repository's commit: `git -C "$SITE_REPO" rev-parse HEAD`.
+3. Shut down every node of the cluster.
+4. Copy each node's whole disk with your hypervisor or a disk imaging tool, all of
+   them while the cluster is down. Keep the copies off those machines.
+5. Start the nodes again, and wait for `Synced` and `Healthy` before you upgrade.
+
+**We have not run this restore from 0.9.0.** It is the safe way because it brings
+back the old state whole, instead of running old software on newer data.
+
+**If you cannot copy the disks,** you can still upgrade, but the way back is a new
+0.8 cluster restored from your own backups
+([the whole-cluster story](../operations/backup-restore.md#7-the-whole-cluster-story-in-one-place)).
+
+### To go back: restore it
+
+You lose everything written since the backup: chats, accounts, keys, metrics and
+settings.
+
+**1. Shut down every node, and keep them down until step 3.** A running Argo CD
+would act on step 2 at once, and that is the untested way back.
+
+**2. Put the site repository back to the commit you wrote down.** Without this,
+Argo CD upgrades the restored cluster again as soon as it starts. **YOU SUPPLY:**
+the commit.
+
+**If your site is in the built-in forge, skip this step:** the forge is on the
+disks you restore next, so it comes back with them.
 
 **WORKSTATION ... SITE REPO**
 
 ```bash
 : "${SITE_REPO:?export SITE_REPO first, see Before you begin}"
-: "${CURRENT_REVISION:?export CURRENT_REVISION first, see Before you begin}"
-: "${TARGET_REVISION:?export TARGET_REVISION first, see Before you begin}"
+export BEFORE_COMMIT=YOUR_COMMIT_FROM_BEFORE_THE_UPGRADE
 cd "$SITE_REPO"
-sed -i.bak "s|targetRevision: $TARGET_REVISION|targetRevision: $CURRENT_REVISION|" \
-  bootstrap/applications/*.yaml
-rm -f bootstrap/applications/*.bak
-git commit -am "roll back Tockmox to $CURRENT_REVISION"
+git restore --source="$BEFORE_COMMIT" --staged --worktree .
+git commit -m "go back to the site before the upgrade"
 git push
 ```
 
-Prefer this over `git revert` of the upgrade commit only if other commits have
-landed since; if the upgrade is the tip, a revert is equivalent and reads better
-in the log.
+**3. Restore every node's disk from the same backup, then start them.**
 
-**Success condition:** run [step 6](#6-confirm-every-layer-landed-on-the-new-revision)
-again, reading `$CURRENT_REVISION` where it says `$TARGET_REVISION`. Every
-layer back on the old revision, `Synced` and `Healthy`, and the PVC list back to
-what [step 2](#2-back-up-what-a-rollback-will-not-bring-back) recorded.
+**Success condition:** every layer is on the old revision, `Synced` and `Healthy`
+([step 6](#6-confirm-every-layer-landed-on-the-new-revision), reading
+`$CURRENT_REVISION` where it says `$TARGET_REVISION`), and you can sign in to the
+chat console and open an old chat.
 
-**A rollback does not restore deleted data.** If the upgrade pruned a PVC or
-narrowed a CRD, the revision going back does not bring the contents back. The
-same holds when a bundled application migrated its database schema. That
-is a restore, from [backup and restore](../operations/backup-restore.md), and it
-is a separate procedure.
+**If your databases back up to storage outside the cluster,** check that
+continuous archiving still works
+([backup and restore § 4](../operations/backup-restore.md#4-prove-a-backup-now-not-at-0300--required)).
+That storage still holds what the newer version wrote.
 
 ## Upgrade one layer at a time
 
@@ -1527,15 +1549,12 @@ this page as written.** What is verified is narrower and worth stating exactly:
   in [architecture § revision channels](../architecture.md#revision-channels).
 - **The StatefulSet block was observed on a live cluster on 2026-08-18**, and
   that date and scope are stated where the claim appears.
-- **The chained rollback has not been run.** Nothing has taken a cluster from the
-  previous release to this one and back, and then written through the application
-  (not a `kubectl` read) to see that the older version works against what the
-  newer one left. The exceptions in [step 2](#2-back-up-what-a-rollback-will-not-bring-back)
+- **Going back was not tested**, neither by changing the revision nor by the full
+  backup [roll back](#roll-back) describes. No run on this release has taken a
+  cluster from the previous one to it and back. The exceptions in [step 2](#2-back-up-what-a-rollback-will-not-bring-back)
   are named from two sources: the LiteLLM migrations Job is rendered by the
   chart in this tree, and the Authentik, Open WebUI and Grafana cases are those
-  applications' own behaviour as upstream documents it, not tested here. The order
-  the table gives for them (restore the backup, then swap) is step 2's order and
-  has not been run either.
+  applications' own behaviour as upstream documents it, not tested here.
 - Everything else on this page ... the prune behaviour, the PVC diff, the
   rollback symmetry ... is derived from how the Applications are generated and
   from ArgoCD's documented behaviour. Reading a page cannot establish that it
