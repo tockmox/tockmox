@@ -144,6 +144,9 @@ AIRGAPPED="${TOCKMOX_P09_AIRGAPPED:-0}"
 case "$AIRGAPPED" in 0|1) : ;; *)
   _emit "INFRA: TOCKMOX_P09_AIRGAPPED must be 0 or 1, not '${AIRGAPPED}'"
   path_outcome INFRA_ERROR "bad TOCKMOX_P09_AIRGAPPED"; exit 1 ;; esac
+# TOCKMOX_P09_CONSOLE_IMAGE (p09-lane.sh sets it on a release candidate): S08 names it as tockmoxUi.image in ai.yaml,
+# because the chart's default is the image of a release that is not published yet. Empty: the chart's default stands.
+CONSOLE_IMAGE="${TOCKMOX_P09_CONSOLE_IMAGE:-}"
 AIRGAP_PAGE="docs/deployment/airgap.md"
 AIRGAP_SECTION="### Then tell the charts the site is air-gapped"
 
@@ -540,6 +543,21 @@ if ! done_step "$S"; then budget_left || yield "S07+"
   mark_done "$S"
 fi
 
+# set_console_image FILE IMAGE ... name IMAGE as tockmoxUi.image in the ai.yaml Phase 1 wrote: under the tockmoxUi: key
+# the file has, or in a block of its own when it has none (never a second top-level key, which YAML would keep alone)
+set_console_image() {
+  if grep -q '^tockmoxUi:' "$1"; then
+    awk -v l="  image: $2" '{ print } /^tockmoxUi:[ \t]*$/ && !d { print l; d = 1 }' "$1" > "$1.p09" && mv "$1.p09" "$1"
+  else
+    printf '\ntockmoxUi:\n  image: %s\n' "$2" >> "$1"
+  fi
+}
+# record_console_image STEP FILE IMAGE ... the row that says the site names IMAGE, once, in its one tockmoxUi block
+record_console_image() {
+  record "$1" "lab: ai.yaml names the candidate's console image, once (the chart's default image is NOT tested by this run)" "1 1 $3" \
+    "$(grep -c '^tockmoxUi:' "$2" 2>/dev/null | tr -d ' ') $(awk '/^[^ #]/ { t = /^tockmoxUi:/ } t && /^  image:/' "$2" 2>/dev/null | wc -l | tr -d ' ') $(awk '/^[^ #]/ { t = /^tockmoxUi:/ } t && /^  image:/ { print $2; exit }' "$2" 2>/dev/null)"
+}
+
 # S08 ... 1c success condition.
 S=S08-generate-success
 if ! done_step "$S"; then budget_left || yield "S08+"
@@ -557,6 +575,13 @@ if ! done_step "$S"; then budget_left || yield "S08+"
     fi
     note "S08: lab only: sso.adminUsers names akadmin in site/values/identity.yaml (identity.md, Naming the first admins)"
     record "$S" "lab: the site names akadmin in sso.adminUsers before it is published" "1" "$(grep -c '^  adminUsers: \[akadmin\]$' "$idv" | tr -d ' ')"
+  fi
+  # Release candidate only: the console's image, before the site is published, so the first sync already has it.
+  if [ -n "$CONSOLE_IMAGE" ]; then
+    av="${SITE_REPO:-/nonexistent}/site/values/ai.yaml"
+    if [ -f "$av" ]; then set_console_image "$av" "$CONSOLE_IMAGE"; fi
+    note "S08: lab only: tockmoxUi.image is ${CONSOLE_IMAGE}, so this run says nothing about the image the chart names by default"
+    record_console_image "$S" "$av" "$CONSOLE_IMAGE"
   fi
   # Air-gap lane only: airgap.md, "Then tell the charts the site is air-gapped". The line comes out of the page's
   # block and goes under the global: block the file already has, as the page says, not as a second global: block.
