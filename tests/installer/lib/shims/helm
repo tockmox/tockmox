@@ -17,6 +17,9 @@ while [ "$i" -lt "${#args[@]}" ]; do
   esac
 done
 case "${pos[0]:-}" in
+  # The forge's release, for forge-restore-tests.sh R21: there when $FAKE_STATE/forge-pvc is.
+  status)    [ -e "$S/forge-pvc" ]; exit $? ;;
+  uninstall) [ -e "$S/forge-pvc" ]; exit $? ;;
   list)
     [ -e "$C/helm-release" ] || exit 0
     read -r rns rname < "$C/helm-release"

@@ -669,7 +669,9 @@ again. The forge and its off-site copy job stay installed until you remove them.
   a cluster rebuild.
 - **It is not a code-hosting product.** It holds the site repository and, on a
   disconnected site, the charts repository. Your own applications' source code
-  belongs elsewhere.
+  belongs elsewhere. **Keep no other repository here:** only `tockmox/site` is
+  copied off-site, so any other is lost with the forge's volume, and
+  [a forge repair](site-forge-recovery.md#repair-only-the-forge) deletes it.
 - **It has been run end to end on single-node k3s lab clusters only.** Nothing here
   has been run against a multi-node cluster.
 
