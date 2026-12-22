@@ -1,7 +1,7 @@
 803872d3ee445c89c34e48c0b8b948393c1ec0d81e10559308d9c59359420f34  charts/tockmox-ai/charts/litellm-helm-1.106.6.tgz
 7fcd078bb6bd4259725f866b8c2adbea4c3b06b0ef23681313f111b5555027dc  charts/tockmox-ai/charts/open-webui-19.0.0.tgz
 deb80119aa72342845776db1ed004714ce87cbc807d9eecaa72f4837ee5f79f5  charts/tockmox-crds/charts/prometheus-operator-crds-33.0.2.tgz
-f8626de065fc597be16919b97f93226c23fea95a6c9f21d1f56951bb3259f24c  charts/tockmox-devops/charts/argo-workflows-2.0.18.tgz
+ee4569eeb1fe8d6efcd908ff6f59f18411d1d4dbd491d999f005c1687018a17a  charts/tockmox-devops/charts/argo-workflows-2.0.19.tgz
 cfa0e007b6aa34ad9a4141fb6b85f7dd4d409b4a241dc842dda650d82fd1c8fa  charts/tockmox-exporters/charts/prometheus-blackbox-exporter-11.21.3.tgz
 8ba6a1e9687330d371282afae7f3a498c80abdffbc9ca98ef0ee6501f7097261  charts/tockmox-exporters/charts/prometheus-snmp-exporter-9.21.1.tgz
 6308b057c0c9a3e1b57d38eb42825bb2ce667c4e4d4caf3ee880f6ca0ecc97bf  charts/tockmox-identity/charts/authentik-2026.8.7.tgz
@@ -14,5 +14,5 @@ b53d3991fe84bcf38767e7702cae78666265427a127a26fff168ab4207d2b1df  charts/tockmox
 e57f010d2a8bcf0da5b8b03ffecf49c5bc35ddc2663588ce8f22b7567b6133ed  charts/tockmox-platform/charts/longhorn-1.13.0.tgz
 96667a810bdf9b9d1e6d320af16a4e66c63ba56301bc21005e645cd7a1c298a4  charts/tockmox-platform/charts/metallb-0.16.2.tgz
 9ad0b9e56da2777a1a0269feaf7215e18297e9c8b5730e04acb27b5d462e9456  charts/tockmox-platform/charts/plugin-barman-cloud-0.8.1.tgz
-5909fea8196aefff8582cee39fc6d5883722ae85a69ec8138ce3a0e70df224a9  charts/tockmox-platform/charts/snapshot-controller-5.4.0.tgz
+d9cb4e63a1ebe8d87776d0f06a53471d0ee78f1d473a559545d08d7475bbecbd  charts/tockmox-platform/charts/snapshot-controller-5.4.1.tgz
 eebfaff03c0f210b6424898ccf7583c9d40291cb9b14644ef3e369be6caeb0f0  charts/tockmox-platform/charts/traefik-42.4.0.tgz
