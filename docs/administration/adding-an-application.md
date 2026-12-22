@@ -20,6 +20,20 @@ a change reaching `main` is the deploy button: a `git push` on your own forge,
 an approved pull request on the built-in forge
 ([changing your site](site-forge.md#changing-your-site)). Nothing below
 touches the Tockmox charts.
+
+> **Only admins should add applications, and only ones they trust.** Argo CD
+> applies whatever is in `apps/` with full access to the cluster. A manifest
+> there can read any Secret, change Tockmox itself, or run a container with
+> control of a node. The policy layer refuses two of the widest grants (binding
+> `cluster-admin`, and a role with every permission), and that is not a fence
+> around an application. Read a manifest or chart before you add it, and limit
+> who can change `main`: on the built-in forge that takes an approval from the
+> admin group, and on your own forge it is whoever you let push or merge.
+>
+> **How you add your own applications will change in 0.10.0.** They will get a
+> place of their own, apart from the platform. An application you add now will
+> need one documented step to move.
+
 To take an app back out, see [removing an application](removing-an-application.md).
 
 ## 0. The rules that keep upgrades free
