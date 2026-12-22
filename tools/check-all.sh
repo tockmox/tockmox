@@ -725,6 +725,8 @@ run_gate "the gateway-default gate goes red on every mutation" bash tools/check-
 run_gate "the resilient profile refuses an in-cluster backup target and keeps its drill alarm with the drill off" bash tools/check-resilient-profile.sh
 run_gate "the resilient-profile gate goes red on every mutation" bash tools/check-resilient-profile.sh --selftest
 run_gate "global.imageRegistry redirects every image" bash tools/check-airgap.sh
+run_gate "every image the charts name in any field, opt-in capabilities included, is in images.txt" bash tools/check-image-closure.sh
+run_gate "the image-closure gate goes red on a new image key, argument, env value and ConfigMap entry, and on a stale exception" bash tools/check-image-closure.sh --selftest
 run_gate "every image a script under install/ or tools/ runs is in the set an air-gapped mirror holds" bash tools/check-script-images.sh
 run_gate "the script-images gate goes red on a drifted pin, a missing image and a stale exception, and green on the revert" bash tools/check-script-images.sh --selftest
 # the five surfaces of a disconnected install are declared in

@@ -1363,6 +1363,15 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **The air-gap image list holds the images an operator starts by itself.** Five
+  joined `images.txt`: the Barman Cloud plugin's sidecar, without which every
+  database pod with backups stayed in `ImagePullBackOff` on a site that pulls
+  only from its mirror; the Argo Workflows executor; cert-manager's HTTP-01
+  solver; and the SNMP and SMART exporters that `capabilities.hardwareTelemetry`
+  turns on. A new gate, `tools/check-image-closure.sh`, fails the build when a
+  chart names an image in any field that the list lacks. **Action, for a
+  disconnected site:** mirror the new `images.txt` before you update, as
+  docs/deployment/airgap.md step 8 says.
 - **A cluster without Argo Workflows no longer reads its scheduled workflows as
   Unknown.** When the Kubernetes API answers 404 to the cluster-wide
   CronWorkflow list (the CRD is not installed, or another API version is

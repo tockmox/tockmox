@@ -54,6 +54,58 @@ extract_images() {
     | sort -u
 }
 
+# extract_named_images
+#   Reads rendered manifests on stdin and writes every image reference they name ANYWHERE: an
+#   `image:` key, a controller's argument, an env value or a ConfigMap entry. One per line, sorted
+#   and deduplicated.
+#
+#   WHY A SECOND READER. An operator starts pods of its own and is told which image to use in an
+#   argument, an env value or a ConfigMap, so no `image:` line names it and extract_images cannot see
+#   it. A mirror built from the shorter list then fails at runtime: the Barman Cloud plugin's sidecar
+#   kept every backed-up database pod in ImagePullBackOff on an air-gapped install, and the Argo
+#   Workflows executor would have stopped every workflow the same way.
+#
+#   WHAT COUNTS. A whole token, with a `/` in it and a tag or a digest, where the tag is `latest` or
+#   starts with a digit or `v` and a digit. A URL is not one token of that shape. Comment lines are
+#   not read. A digest-only or tagged reference whose tag is a bare word is not seen here;
+#   extract_images still reads it from an `image:` key.
+extract_named_images() {
+  awk '
+    /^[[:space:]]*#/ { next }
+    !/[:@]/ || !/\// { next }
+    {
+      s = $0
+      gsub(/[^A-Za-z0-9._:\/@-]+/, " ", s)
+      n = split(s, w, " ")
+      for (i = 1; i <= n; i++) {
+        t = w[i]
+        sub(/[.:\/-]+$/, "", t)
+        r = t; d = 0
+        if (match(r, /@sha256:[0-9a-f]+$/)) { r = substr(r, 1, RSTART - 1); d = 1 }
+        if (r !~ /^[a-z0-9][a-z0-9.-]*(:[0-9]+)?(\/[a-z0-9][a-z0-9._-]*)+(:[A-Za-z0-9_][A-Za-z0-9._-]*)?$/) continue
+        last = r; sub(/^.*\//, "", last)
+        if (index(last, ":") == 0) { if (d) print t; continue }
+        tag = last; sub(/^[^:]*:/, "", tag)
+        if (d || tag == "latest" || tag ~ /^v?[0-9]/) print t
+      }
+    }' | sort -u
+}
+
+# NAMED_NOT_PULLED: references a render names that no pod a Tockmox install starts will pull.
+# One row a line: repository|reason. The reason is required, and tools/check-image-closure.sh fails on
+# a row that matches nothing, so a stale row cannot hide the next miss.
+NAMED_NOT_PULLED='
+quay.io/thanos/thanos|the Prometheus operator default for a Prometheus or ThanosRuler that asks for Thanos, and no chart here renders one that does
+'
+
+# named_not_pulled REF
+#   True when REF is of a repository NAMED_NOT_PULLED lists.
+named_not_pulled() {
+  local repo="${1%%@*}"
+  repo="${repo%:*}"
+  printf '%s\n' "$NAMED_NOT_PULLED" | awk -F'|' -v r="$repo" '$1 == r { f = 1 } END { exit !f }'
+}
+
 # extract_images_selftest
 #   Proves the extractor on the three quoting forms below, plus the
 #   shapes that have actually bitten. Needs no helm and no cluster, so it runs
@@ -123,6 +175,43 @@ extract_images_selftest() {
            '  imageName: "ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie"'
   _ei_case "imageNamePrefix is not an image" "" \
            "  imageNamePrefix: reg.example/nope"
+
+  # extract_named_images: the shapes an operator is told its image in.
+  _en_case() { # name expected-output input
+    local name="$1" want="$2" got
+    got=$(printf '%s\n' "$3" | extract_named_images)
+    if [ "$got" = "$want" ]; then
+      echo "  ok   $name"
+    else
+      echo "  FAIL $name"
+      echo "        want: $(printf '%s' "$want" | tr '\n' '|')"
+      echo "        got:  $(printf '%s' "$got"  | tr '\n' '|')"
+      fails=$((fails + 1))
+    fi
+  }
+  _en_case "named: a ConfigMap entry" "reg.example/op/sidecar:v0.1.2" \
+           '  SIDECAR_IMAGE: "reg.example/op/sidecar:v0.1.2"'
+  _en_case "named: a flag with its value" "reg.example/op/solver:v1.2.3" \
+           "        - --solver-image=reg.example/op/solver:v1.2.3"
+  _en_case "named: an argument of its own, quoted" "reg.example/op/exec:v4" \
+           '          - "reg.example/op/exec:v4"'
+  _en_case "named: a Docker Hub short name, latest, and an image: key" "$(printf 'org/app:latest\norg/b:1.0')" \
+           "        - --a=org/app:latest
+        image: 'org/b:1.0'"
+  _en_case "named: a registry with a port, a tag and a digest" "reg.example:5000/a/b:1@sha256:0a1b" \
+           "  value: reg.example:5000/a/b:1@sha256:0a1b"
+  _en_case "named: a digest with no tag" "reg.example/a/b@sha256:0a1b" "  value: reg.example/a/b@sha256:0a1b"
+  _en_case "named: a comment, a URL, a path, a host and port, and a time are not images" "" \
+           '# reg.example/a/b:1.0
+  url: "http://svc.ns.svc:8080/v1:2"
+  path: /etc/a/b:1
+  addr: db.example:9000
+  at: 2026-01-01T00:00:00Z'
+  if named_not_pulled "quay.io/thanos/thanos:v0.1" && ! named_not_pulled "quay.io/thanos/other:v0.1"; then
+    echo "  ok   named_not_pulled matches the repository, whole, at any tag"
+  else
+    echo "  FAIL named_not_pulled"; fails=$((fails + 1))
+  fi
 
   if [ "$fails" -eq 0 ]; then echo "extract_images: all checks passed"; return 0; fi
   echo "extract_images: $fails failure(s)" >&2; return 1

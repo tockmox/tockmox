@@ -139,6 +139,24 @@ if n == 0:
   fi
   printf '%s\n' "$refs" | sed 's/^/        image: /'
 }
+# THE IMAGES AN OPERATOR STARTS ITSELF, in every layer. A controller is told them in an argument, an
+# env value or a ConfigMap (the Barman Cloud plugin's sidecar, the Argo Workflows executor,
+# cert-manager's HTTP-01 solver), so no `image:` line names them. Every reference the render names is
+# read, not a list of known ones, so the next operator image lands here by itself. What is named and
+# never pulled is in NAMED_NOT_PULLED (tools/lib/extract-images.sh), with its reason.
+named_image_refs() {
+  local ref
+  printf '%s\n' "$1" | extract_named_images | while IFS= read -r ref; do
+    named_not_pulled "$ref" || echo "        image: ${ref}"
+  done
+}
+# drop_tag_twins: leave out NAME:TAG when the list also holds NAME:TAG@sha256:... . The operator is
+# told prometheus-config-reloader by tag alone and the charts pin it by digest; tools/mirror-images.sh
+# lands the digest entry under its tag too, so one line covers both.
+drop_tag_twins() {
+  awk '{ l[NR] = $0; t = $0; if (sub(/@sha256:[0-9a-f]+$/, "", t)) pinned[t] = 1 }
+       END { for (i = 1; i <= NR; i++) if (!(l[i] in pinned)) print l[i] }'
+}
 OUT="$(mktemp "${TMPDIR:-/tmp}/tockmox-images.XXXXXX")"
 trap 'rm -f "$OUT"' EXIT
 {
@@ -172,6 +190,16 @@ trap 'rm -f "$OUT"' EXIT
     if [ "$c" = "charts/tockmox-platform" ]; then
       longhorn_image_refs "$r"
     fi
+    named_image_refs "$r"
+    # THE EXPORTERS ONCE MORE WITH HARDWARE TELEMETRY ON. It is off as shipped, so the
+    # SNMP and SMART exporters are in no default render, and a site that turned it on behind an air gap
+    # had two images to pull that this list never told it to mirror.
+    if [ "$c" = "charts/tockmox-exporters" ]; then
+      helm template t "$c" \
+        -f ci/values.yaml -f ci/values-all-on.yaml \
+        --skip-tests \
+        || { echo "RENDER FAILED for $c with hardware telemetry on" >&2; exit 1; }
+    fi
     # THE IDENTITY LAYER ONCE MORE WITH THE BUNDLED SERVER KEPT. From
     # 0.9.0 a default render runs Authentik on CNPG, so the bundled PostgreSQL
     # server and the pg_dump client drop out of it; an install that keeps the
@@ -193,7 +221,7 @@ trap 'rm -f "$OUT"' EXIT
   # file, next to the self-test that proves it.
   done
   forge_image_ref
-  } | extract_images
+  } | extract_images | drop_tag_twins
 } > "$OUT"
 # Both guards run BEFORE the move, so a bad result never reaches images.txt.
 n=$(grep -cv '^#' "$OUT" || true)

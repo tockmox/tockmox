@@ -51,14 +51,15 @@ surfaces:
     step: {number: 3, anchor: "3-vendor-the-upstream-helm-subcharts--required"}
 
   - id: 3
-    name: "Prerequisites: ArgoCD, sealed-secrets, `kubeseal`"
+    name: "Prerequisites: k3s, ArgoCD, sealed-secrets, `kubeseal`"
     size: items
     items:
+      - {name: k3s, kind: binary, mention: "k3s"}
       - {name: ArgoCD, kind: chart, mention: "ArgoCD"}
       - {name: sealed-secrets, kind: chart, mention: "sealed-secrets"}
       - {name: kubeseal, kind: binary, mention: "kubeseal"}
-    ships: "nothing"
-    step: {number: 4, anchor: "4-carry-in-the-three-prerequisites--required"}
+    ships: "`tests/executed-docs/lib/closed-set.sh` lists their images; the charts and binaries are yours to fetch"
+    step: {number: 4, anchor: "4-carry-in-the-prerequisites--required"}
 
   - id: 4
     name: "The Tockmox charts git repository"
