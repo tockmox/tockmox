@@ -1788,6 +1788,16 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
 - Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)
 
+### Known issues
+
+- **An application you add under `apps/` is applied with full access to the
+  cluster.** It can read any Secret and change Tockmox itself, so only admins
+  should add applications, and only ones they trust
+  (docs/administration/adding-an-application.md).
+- **How you add your own applications will change in 0.10.0**, when they get a
+  place of their own apart from the platform. An application you add now will
+  need one documented step to move.
+
 ## [0.8.7] ... 2026-12-09
 
 A patch release of dependency updates, two of which carry upstream security

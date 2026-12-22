@@ -370,6 +370,9 @@ admission webhooks outlive the namespaces that served them.
 **Optional.** Tockmox does not need to know about them.
 
 They go in your site repository under `apps/`, as ordinary Argo Applications.
+Argo CD applies them with full access to the cluster, so only admins should add
+one, and only one they trust. How you add them will change in 0.10.0:
+[adding an application](../administration/adding-an-application.md) has both.
 
 **Do not use the `tockmox-` namespace prefix.** It is reserved so that "shipped
 by Tockmox" and "yours" stay machine-distinguishable. Nothing enforces this
