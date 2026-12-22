@@ -49,9 +49,6 @@ Assert on artifacts, not exit codes ... name a count or a specific row.
 Operator steps the docs require. A gate walker who skips one reads its symptom
 as a defect:
 
-- Mint the console's model-gateway key once the gateway is running (install.md).
-  Until then the AI layer stays `Progressing` with Open WebUI in
-  `CreateContainerConfigError`.
 - Subscribe a device to the notification topic (install.md). Without it the
   alert row can only be read at the topic.
 - **Leave `local-path` as the cluster default.** fresh-install.md keeps it

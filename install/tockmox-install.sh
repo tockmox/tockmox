@@ -1453,6 +1453,7 @@ info "0. seal your credentials (writes to a CLUSTER; confirms the context first)
 info "     $ME bootstrap-secrets --mode new --site $SITE_PATH --backup-out KEYFILE --age-recipient AGE_PUBLIC_KEY"
 info "   --mode recover restores an existing deployment's key; --mode reuse uses a running"
 info "   controller. Prefer to do it by hand? docs/administration/secrets.md still works."
+info "   Installed sealed-secrets by hand (fresh-install.md section 7)? Use --mode reuse, not --mode new."
 # since 0.8.0 the policy layer refuses to render the platform
 # namespace's node-network rule without the per-node gateway list, and that list
 # can only be read from a running cluster. Site generation deliberately reads
