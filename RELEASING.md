@@ -622,6 +622,13 @@ For the newest release the section runs to EOF; drop the trailing range
 pattern. The Release body is the changelog section; paste nothing else. (The
 `ui-image` workflow adds one paragraph at the end, naming the image's source.)
 
+**When the section is too long, the body is a short text instead.** GitHub has
+refused a body over 125,000 characters (`HTTP 422`, "body is too long"), and the
+image paragraph counts too. Run `wc -m "$NOTES"` first. Over 120,000, write a
+short text: what is new, the upgrade steps, the known issues, the component
+versions, and a link to `CHANGELOG.md` at the tag for the rest. It makes no claim
+that the section or the documentation does not make.
+
 Then confirm the README release badge picked up the tag. The badge cannot
 render while this repository is private (shields.io reads the releases API
 unauthenticated); the link still resolves to the new release, which is the half
