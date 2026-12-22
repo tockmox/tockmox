@@ -213,6 +213,18 @@ already holds the copy's commit** (there is nothing to repair; `--force` overrid
 that), and it refuses when the forge is down but its volume is intact, which is a
 restart, not a repair.
 
+**A repair deletes every other repository in the forge.** It replaces the forge's
+whole volume and brings back only `tockmox/site`, because the off-site copy holds
+nothing else. So it stops, names them and changes nothing when the forge holds
+any other repository, one that you made or `tockmox/charts` on a disconnected
+site. Clone the ones you want to keep, then add `--delete-other-repos`. Push the
+charts repository again after the repair
+([air gap](../deployment/airgap.md#serve-the-charts-repository-from-the-built-in-forge)).
+
+**If the forge is dead and its volume is still there,** the repair cannot list
+what the volume holds, so `--force` alone stops too. When you accept losing
+everything on the volume, give both `--force` and `--delete-other-repos`.
+
 ## Rehearse the rebuild: the drill
 
 **Once a quarter, on a throwaway cluster.** The drill is the rebuild above, run for
