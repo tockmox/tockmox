@@ -11,6 +11,19 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Breaking
 
+- **Breaking: the Tockmox UI turns on when you upgrade, unless you turned it
+  off.** The AI layer now defaults `tockmoxUi.enabled` to `true` and runs the
+  image the project publishes for this release,
+  `ghcr.io/tockmox/tockmox-ui:0.9.0`. A site that sets `tockmoxUi.enabled:
+  false` keeps it off, and a site that names its own `tockmoxUi.image` keeps
+  that image. **Action, for a site that never set the key:** before you move the
+  revision, either add `tockmoxUi: {enabled: false}` to `site/values/ai.yaml`,
+  or take it: mint its Secrets with
+  `tools/mint-secrets.sh --context CTX --only tockmoxui` and set up its sign-in.
+  Until the Secrets exist the UI's pod waits, and nothing else is affected. A
+  disconnected site mirrors the image first
+  (docs/deployment/upgrade.md, "The Tockmox UI turns on, on upgrade to 0.9.0").
+
 - **Breaking: the installer's default is the built-in forge.** `site.forge` now
   defaults to `built-in`, in a config file that omits it and at the interactive
   prompt, and the install pages lead with that route: there is no repository to
