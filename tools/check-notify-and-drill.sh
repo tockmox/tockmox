@@ -291,6 +291,15 @@ case "$*" in
 esac
 SH
 chmod +x "$T/bin/date"; export STUB_CLOCK="$T/clock"
+# The drill polls its readiness wait every 5 s. The stub's wait returns at once, but a drill run that looked before
+# it had ended slept a whole poll, and this gate and its --selftest make hundreds of runs. Inside a drill run that
+# poll is a twentieth of a second. The rendered text is unchanged, and any other sleep keeps its length.
+cat > "$T/bin/sleep" <<'SH'
+#!/bin/sh
+[ "$*" = 5 ] && exec /bin/sleep 0.05
+exec /bin/sleep "$@"
+SH
+chmod +x "$T/bin/sleep"
 drill_exec() { # dir script [VAR=value ...]: run the script, keep its output, exit code and the objects it wrote
   local d="$1" s="$2" rc=0; shift 2
   [ -n "${KEEP_S3:-}" ] || rm -rf "$S3DIR/objects"
