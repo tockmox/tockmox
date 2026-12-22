@@ -60,6 +60,7 @@ KINDS = {
     "open-change": ("changes", "low", False, "Opened a change"),
     "add-admin": ("changes", "medium", True, "Opened a change adding an administrator"),
     "set-capability": ("changes", "low", True, "Applied a change setting"),
+    "save-setting": ("changes", "low", True, "Applied a change setting"),
     "bump-release": ("changes", "medium", True, "Opened a change upgrading Tockmox"),
     "set-feature": ("changes", "low", False, "Opened a change setting"),
     "assign-job": ("changes", "low", False, "Opened a change giving"),
@@ -74,17 +75,20 @@ CHANGE_KINDS = ("approve-change", "decline-change", "revert-change")
 # approves and merges it as the person, so the person's Save is the approval (a service or bearer token has no forge
 # sign-in and can still only propose). Save is step-up: the approval needs a sign-in from the last few minutes, as
 # Approve and apply does. On a site with changes.selfApproval: never, Save is Propose: the change opens and waits.
-FORGE_PERSON_KINDS = ("approve-change", "decline-change", "set-capability")
+# save-setting is the same Save for any other key of the settings catalog (settings.py), by its key and value.
+SAVE_KINDS = ("set-capability", "save-setting")
+FORGE_PERSON_KINDS = ("approve-change", "decline-change", *SAVE_KINDS)
 # The kinds that OPEN a change as the change bot from a page that renders one; it waits for an approval like any other.
 # open-change carries a draft the page staged with the service (its digest); add-admin is computed by the service from
 # what main says now.
-OPEN_KINDS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "assign-job")
+OPEN_KINDS = ("open-change", "add-admin", *SAVE_KINDS, "bump-release", "set-feature", "assign-job")
 DRAFT_WHATS = ("models", "nodes")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 ADMIN_USERNAME = re.compile(r"[^\s\x00-\x1f\x7f]{1,150}")   # sso.adminUsers' own schema: no whitespace
 VALUES_PATH = re.compile(r"([A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,9}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\.ya?ml")   # no segment starts with a dot
 VALUES_FILES = {"models": "site/values/ai.yaml", "identity": "site/values/identity.yaml",
-                "global": "site/values/global.yaml", "ai": "site/values/ai.yaml"}
+                "global": "site/values/global.yaml", "ai": "site/values/ai.yaml",
+                "exporters": "site/values/exporters.yaml", "policy": "site/values/policy.yaml"}
 # set-capability: the capability switches (docs/administration/capabilities.md), each in the file every layer reads.
 # identity is the console's own sign-in, so the console never opens a change turning it OFF (that change would lock
 # out the person approving it); it may turn it on.
@@ -421,6 +425,14 @@ def check(cfg: Config, it: dict) -> dict:
                           "by hand if you mean it")
         if p:
             raise Refused("setting a capability takes no parameters")
+    elif kind == "save-setting":
+        from . import settings as st
+        if not isinstance(t.get("key"), str) or set(t) != {"key", "value"}:
+            raise Refused("saving a setting names one key of the settings catalog and its new value")
+        if st.saveable(t["key"], t["value"]).capability:
+            raise Refused(f"{t['key']} is a capability; it is switched with Turn on or Turn off")
+        if p:
+            raise Refused("saving a setting takes no parameters")
     elif kind == "set-feature":
         f, en = t.get("feature"), t.get("enabled")
         if f not in FEATURES or not isinstance(en, bool) or set(t) - {"feature", "enabled"}:
@@ -616,6 +628,25 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
                           f"{'adds' if en else 'removes'} what {name} owns within minutes, across every layer: {comps}.",
                 "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Capabilities, or revert the change "
                         "from Platform > Changes."}
+    if k == "save-setting":
+        from . import settings as st
+        e, v = st.entry(str(t.get("key", ""))), t.get("value")
+        name, effect = (e.label, e.effect) if e else (str(t.get("key", "")), "")
+        path = VALUES_FILES.get(e.file, "") if e else ""
+        what, doing = st.phrase(name, v)
+        shown = str(v).lower() if isinstance(v, bool) else v
+        if propose:
+            return {"title": f"Propose {doing}?", "summary": f"Opened a change {doing}",
+                    "target": f"{t.get('key')}: {shown}",
+                    "effect": f"This site wants two people for every change, so Propose opens a change setting only "
+                              f"{t.get('key')} in {path}, as the change bot, and it waits on Platform > Changes for "
+                              f"another approver. Nothing is applied until they approve it. {effect}",
+                    "undo": "Decline it on Platform > Changes."}
+        return {"title": f"{what}?", "summary": f"Applied a change {doing}", "target": f"{t.get('key')}: {shown}",
+                "effect": f"{effect} Save opens a change setting only this key in {path}, as the change bot, then "
+                          "approves it as you and merges it, with Approved-by and Approved-via: console save lines "
+                          "naming you in the history. Argo CD applies it within minutes.",
+                "undo": "Save the old value from Platform > Settings, or revert the change from Platform > Changes."}
     if k == "set-feature":
         f, en = t.get("feature", ""), bool(t.get("enabled"))
         name = FEATURES.get(f, (f,))[0]

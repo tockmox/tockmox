@@ -8,13 +8,14 @@
 #   3. it holds no secret and names no Secret;
 #   4. no other console page owns it (the release pin, administrators and identity keep their own flow);
 #   5. changing it cannot lock out the person who would revert it.
-# tools/check-settings-catalog.py fails the build when an entry breaks 1, 2 or 3. The schema is not copied here: the
-# console validates against the layer's own schema at the release the site runs.
+# tools/check-settings-catalog.py fails the build when an entry breaks 1, 2 or 3. What a value may be is not said here:
+# settings_schema.json holds each key's type, bounds and default as its layer's schema and values have them. After any
+# change here or to those, run: python3 tools/check-settings-catalog.py --write
 #
 # Fields: key (the dotted path in the values file), file (a VALUES_FILES name: global is site/values/global.yaml),
-# layers (the layers that read it; all for every layer), page (where it is shown in place), section (its section on
+# layers (the layers that read it; all for every layer), page (where it is shown in place; settings for only there), section (its section on
 # Platform > Settings), label, says (one line under the label), effect (what a Save does), risk (low or medium),
-# never (values the console refuses; optional), needs (keys that must be on first; optional, not yet checked),
+# never (values the console refuses; optional), needs (catalog keys that must be on first; optional),
 # since (the release that added it).
 
 - key: capabilities.identity.enabled
@@ -98,3 +99,45 @@
   effect: Adds or removes the policy layer's NetworkPolicies.
   risk: low
   since: 0.9.0
+- key: probes.enabled
+  file: exporters
+  layers: [exporters]
+  page: settings
+  section: Monitoring
+  label: Console reachability checks
+  says: Opens each console's address every 30 seconds, as a browser would.
+  effect: Adds or removes the checks on the chat, sign-in, Grafana, workflow and model gateway addresses this site runs.
+  risk: low
+  needs: [capabilities.observability.enabled]
+  since: 0.9.1
+- key: probes.alerts.enabled
+  file: exporters
+  layers: [exporters]
+  page: settings
+  section: Monitoring
+  label: Console unreachable alerts
+  says: An alert when a console stops answering those checks.
+  effect: Adds or removes the alert rules that read the checks. The checks themselves keep running.
+  risk: low
+  needs: [capabilities.observability.enabled, probes.enabled]
+  since: 0.9.1
+- key: podSecurity.warn
+  file: policy
+  layers: [policy]
+  page: settings
+  section: Security
+  label: Pod security warnings
+  says: The Pod Security level kubectl and Argo CD warn about. It refuses nothing.
+  effect: Relabels the namespaces Tockmox creates. What is refused (the enforce level) does not change.
+  risk: low
+  since: 0.9.1
+- key: podSecurity.audit
+  file: policy
+  layers: [policy]
+  page: settings
+  section: Security
+  label: Pod security audit level
+  says: The Pod Security level written to the Kubernetes audit log. It refuses nothing.
+  effect: Relabels the namespaces Tockmox creates. What is refused (the enforce level) does not change.
+  risk: low
+  since: 0.9.1

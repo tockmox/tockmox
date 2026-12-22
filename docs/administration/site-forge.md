@@ -346,7 +346,8 @@ offers **Give to a role** for scheduled work with no owner, and **Platform ›
 Updates** offers **Open the upgrade as a change**. The confirm page shows the exact edit to the file on `main`
 before anything is opened; confirming opens it as the change bot, and it waits
 on Platform › Changes for an approval like any other. Nothing is applied until
-an administrator approves it.
+an administrator approves it. A capability is the exception: its Save is the
+approval ([below](#changing-a-setting-from-the-console)).
 
 - **Only what the page set changes.** The console edits the keys the change
   names (`modelLifecycle`, `inferenceNodes` and the gateway's rolling
@@ -407,8 +408,8 @@ approval.** Platform › Settings lists every setting the console can change, by
 section, with its value and where it was set (**Default**, the values file, or
 **Managed in git**), the last change made to it in the console, and any open
 change that proposes it. The pages a setting affects, such as Platform ›
-Capabilities, show the same switch in place. **Turn on** or **Turn off** opens
-the Save panel. Save checks the value, opens the change in
+Capabilities, show the same switch in place. **Turn on**, **Turn off** or
+**Change** opens the Save panel. Save checks the value, opens the change in
 the site repository as the change bot, approves it as you and merges it, and
 Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
 pull request.
@@ -437,7 +438,14 @@ pull request.
 - **Only what the catalog lists.** The settings the console can change are a
   list in the console's image: stable or provisional keys with a plain value, no
   secret, and no other page that owns them. In this release that is the eight
-  capability switches. Everything else is changed in the site repository.
+  capability switches, the console reachability checks and their alerts
+  (`probes.enabled`, `probes.alerts.enabled`), and the Pod Security levels that
+  warn and audit (`podSecurity.warn`, `podSecurity.audit`), which refuse nothing.
+  Everything else is changed in the site repository.
+- **Only a value the layer takes.** Each value is checked against the layer's own
+  schema as this release ships it. A setting that does nothing while another is
+  off names the one to turn on first, and a setting of a layer the site does not
+  install has no control.
 - **Two people for every change.** Set
   `tockmoxUi.actions.changes.selfApproval: never` in the AI layer's values. Save
   then reads **Propose** before you click, and the change waits for another
