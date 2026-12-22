@@ -135,6 +135,9 @@ Writes to a CLUSTER, after it has checked everything it can without one.
   --controller-namespace NS --controller-name NAME                 (rebuild) passed to bootstrap-secrets
   --config FILE             read argocd.namespace from the installer's config
   --force                   (repair) reinstall a forge that answers and holds the copy's commit
+  --delete-other-repos      (repair) go on although the forge's volume holds repositories other than
+                            ${ORG}/${REPO}, or could not be asked. The repair deletes them, and the
+                            off-site copy does not have them
   --dry-run                 fetch and check the copy and the kit; touch no cluster
   --keep-copy FILE          keep the checked copy as FILE, with FILE.sha256 and FILE.commit beside it
   --no-offsite-setup        (rebuild) read the copy from the destination, but do not set the new
@@ -155,7 +158,7 @@ OS_GIT_URL=""; OS_GIT_CREDS=""; OS_GIT_CA=""
 KIT=""; PASSFILE=""; AGE_IDENTITY=""; KEY_PASSFILE=""; KEY_AGE_IDENTITY=""
 KIT_OUT=""; AGE_RECIPIENT=""; SITE_OUT=""; SEAL_BACKUP=""; NO_SEAL_BACKUP=false
 CONTEXT=""; CONTEXT_GIVEN=false; YES_CONTEXT=""; YES_SERVER=""; NO_PROMPT=false
-FORGE_NS="tockmox-forge"; ARGO_NS=""; CONFIG=""; FORCE=false; DRY_RUN=false
+FORGE_NS="tockmox-forge"; ARGO_NS=""; CONFIG=""; FORCE=false; DELETE_OTHERS=false; DRY_RUN=false
 KEEP_COPY=""; DRILL_WAIT_MIN=45; NO_OFFSITE_SETUP=false
 SETTLE_S="${TOCKMOX_TEST_POLL_S:-10}"   # the gap between the two reads that call Argo CD settled
 PASS_FORGE=(); PASS_SECRETS=()
@@ -197,6 +200,7 @@ while [[ $# -gt 0 ]]; do
     --controller-namespace|--controller-name) PASS_SECRETS+=("$1" "${2:?$1 needs a value}"); shift 2 ;;
     --config) CONFIG="${2:?--config needs a file}"; shift 2 ;;
     --force) FORCE=true; shift ;;
+    --delete-other-repos) DELETE_OTHERS=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     --keep-copy) KEEP_COPY="${2:?--keep-copy needs a file}"; shift 2 ;;
     --dump) DUMP_FILE="${2:?--dump needs a file}"; shift 2 ;;
@@ -832,6 +836,25 @@ apps_reconciled_since() {  # EPOCH -> how many Applications Argo CD has compared
 }
 
 # ---------------------------------------------------------------- repair
+again() {  # FLAG... -> this same command with the flags it lacks, ready to paste
+  local f; printf 'bash %q repair-forge' "$HERE/tockmox-install.sh"
+  printf ' %q' "${ORIG_ARGS[@]}"
+  for f in "$@"; do case " ${ORIG_ARGS[*]} " in *" $f "*) ;; *) printf ' %s' "$f" ;; esac; done
+}
+stop_unlisted() {  # the volume is there and the forge does not say what is on it
+  die "STOPPED: the forge does not answer, and going on could delete repositories for good.
+       Nothing has been changed yet. The forge's volume is still there (gitea-shared-storage, ${PVC_PHASE}).
+
+       What you would lose by going on:
+         - Every repository in this forge except ${ORG}/${REPO}. They could not be listed, and the off-site
+           copy does not have them, so they cannot be brought back.
+         - Any change to ${ORG}/${REPO} made after the off-site copy at ${MAIN:0:12} ($AGE_TXT).
+
+       1. See why the forge is down. It may only need a restart, and then nothing is lost:
+            kubectl --context $CTX -n $FORGE_NS get pods,events
+       2. If it cannot be saved, or you need nothing else in it, this deletes the volume and repairs the forge:
+            $(again --force --delete-other-repos)"
+}
 if [[ "$ACTION" == repair ]]; then
   say "The forge as it stands"
   if helm --kube-context "$CTX" -n "$FORGE_NS" status "$RELEASE" >/dev/null 2>&1; then
@@ -841,23 +864,49 @@ if [[ "$ACTION" == repair ]]; then
       HELD="$(kubectl "${K[@]}" -n "$FORGE_NS" exec deploy/"$RELEASE" -c forgejo -- \
         git --git-dir=/data/git/gitea-repositories/${ORG}/${REPO}.git rev-parse --verify -q refs/heads/main 2>/dev/null || true)"
     fi
-    PVC_PHASE="$(kubectl "${K[@]}" -n "$FORGE_NS" get pvc gitea-shared-storage -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+    PVC_PHASE="$(kubectl "${K[@]}" -n "$FORGE_NS" get pvc gitea-shared-storage --ignore-not-found -o jsonpath='{.status.phase}')" \
+      || die "cannot read the forge's volume claim (gitea-shared-storage), so what a repair would delete is unknown.
+       Nothing has been changed. Check that the cluster answers, then run the same command again."
     info "release $RELEASE in $FORGE_NS: ready replicas ${READY:-0}; main ${HELD:-not readable}; volume ${PVC_PHASE:-absent}"
     # The decision needs evidence either way. A volume that is gone (or Lost) is what a
     # repair is for. A volume that is still there while the forge could not be asked
     # what it holds (a pod that is not Ready yet, a slow image pull, an exec timeout)
     # may hold commits the copy lacks, so it is not deleted on a guess.
     if [[ -z "$HELD" && -n "$PVC_PHASE" && "$PVC_PHASE" != Lost ]] && ! $FORCE; then
-      die "the forge's volume (gitea-shared-storage) is still there, ${PVC_PHASE}, but the forge could not be asked what it
-       holds (ready replicas ${READY:-0}). It may hold commits the copy lacks. Find out why the forge is down first:
-         kubectl --context $CTX -n $FORGE_NS get pods,events
-       If the volume's contents are lost or unwanted, re-run with --force. Nothing was touched."
+      stop_unlisted
     fi
     if [[ -n "$HELD" ]] && ! $FORCE; then
       if [[ "$HELD" == "$MAIN" ]] || git -C "$SITE_ABS" merge-base --is-ancestor "$MAIN" "$HELD" 2>/dev/null \
          || ! git -C "$SITE_ABS" cat-file -e "$HELD" 2>/dev/null; then
         die "the forge answers and holds main at ${HELD:0:12}$( [[ "$HELD" == "$MAIN" ]] && echo ", the copy's commit" || echo ", which the copy does not have or is behind").
        There is nothing to repair, and a reinstall would lose whatever the copy lacks. If you mean it, --force."
+      fi
+    fi
+    # The volume goes whole, and only $ORG/$REPO comes back: the copy holds nothing else. So any
+    # other repository on it stops the repair, and so does a volume that cannot be listed.
+    if [[ -n "$PVC_PHASE" && "$PVC_PHASE" != Lost ]]; then
+      if REPOS="$(kubectl "${K[@]}" -n "$FORGE_NS" exec deploy/"$RELEASE" -c forgejo -- \
+           find /data/git/gitea-repositories/ -mindepth 2 -maxdepth 2 -name '*.git' 2>/dev/null)"; then
+        OTHERS="$(printf '%s\n' "$REPOS" | sed -n 's|^.*/\([^/]*/[^/]*\)\.git$|       \1|p' | grep -vx " *${ORG}/${REPO}" | sort || true)"
+        if [[ -n "$OTHERS" ]]; then
+          CHARTS_NOTE=""
+          ! grep -qx " *${ORG}/charts" <<<"$OTHERS" || CHARTS_NOTE="
+       ${ORG}/charts is what a disconnected site installs from. Push it again after the repair: docs/deployment/airgap.md,
+       \"Serve the charts repository from the built-in forge\"."
+          $DELETE_OTHERS || die "STOPPED: a repair would delete these repositories for good:
+$OTHERS
+       Nothing has been changed yet. The off-site copy holds only ${ORG}/${REPO}, so they cannot be brought back from it.${CHARTS_NOTE}
+
+       1. Clone each one you want to keep to another machine.
+       2. Then this deletes them from the forge and repairs it:
+            $(again --delete-other-repos)"
+          warn "--delete-other-repos: these repositories are deleted with the volume and do not come back:"
+          printf '%s\n' "$OTHERS"
+        fi
+      elif $DELETE_OTHERS; then
+        warn "--delete-other-repos: the forge's repositories could not be listed; any besides ${ORG}/${REPO} are deleted with the volume"
+      else
+        stop_unlisted
       fi
     fi
     BEFORE="$(apps_state)" || die "cannot list Argo CD's Applications in $ARGO_NS, so this repair could not show it changed nothing else"
