@@ -36,12 +36,20 @@ A fresh install runs the image the project publishes for its release:
 `ghcr.io/tockmox/tockmox-ui:<version>`, the chart's version (0.9.0 runs
 `ghcr.io/tockmox/tockmox-ui:0.9.0`). It is built by the repository's own
 workflow from `tockmox-ui/Dockerfile` at the signed release tag, for
-`linux/amd64` and `linux/arm64`, with a signed build provenance beside it. To
-check it before you run it:
+`linux/amd64` and `linux/arm64`, minutes after that version's GitHub Release is
+published, with a signed build provenance beside it. To check it before you run
+it:
 
 ```text
 gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:0.9.0 --repo tockmox/tockmox
 ```
+
+**Where its source is.** Some packages in the image are under the GPL, the LGPL
+or the MPL. Their full source, and the Python interpreter's, is on the same
+version's [GitHub Release](https://github.com/tockmox/tockmox/releases) as
+`tockmox-ui-<version>-sources.tar`, with a manifest that lists every package.
+The image's labels and the Release notes name it too, a release candidate's
+included. It stays available for as long as the image does.
 
 With `global.imageRegistry` set, the chart pulls it through your mirror, like
 every other image it names (`<your-registry>/ghcr.io/tockmox/tockmox-ui:0.9.0`);

@@ -27,11 +27,16 @@ COPY tockmox-ui/requirements.txt .
 # lockfile already names every dependency.
 # git: tockmox-actions (the same image) makes Site history's "Download a copy", a git bundle of the site's main,
 # the way the off-site copy job does (app/forge.py, Forge.bundle). The console itself never runs it.
+# Last, apk itself goes: nothing installs at run time, and the copy `apk upgrade` just fetched then never lands in a
+# layer, so the release does not have to offer its source (Alpine's source mirror can be days behind a new apk-tools).
+# The base image's own copy stays in the base's layer, and its source is offered. The package database,
+# lib/apk/db/installed, stays too: image scanners and tools/ui-image-sources.py read the package list from it.
 RUN apk upgrade --no-cache \
  && apk add --no-cache git \
  && pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt \
  && pip uninstall -y pip \
- && rm -rf /usr/local/lib/python3.*/ensurepip
+ && rm -rf /usr/local/lib/python3.*/ensurepip \
+ && apk del --no-cache apk-tools
 COPY tockmox-ui/app ./app
 # The ai-node schemas sit beside app/ so app/ai_nodes.py finds them at ../ai-node/schema (the renderer's check and the enroll flow).
 COPY ai-node/schema ./ai-node/schema
