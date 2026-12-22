@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced by run.sh. Groups F1-F52: install/bootstrap-forge.sh.
+# Sourced by run.sh. Groups F1-F53: install/bootstrap-forge.sh.
 #
 # HERMETIC, and deliberately narrow: every case here is a REFUSAL, and the
 # assertion that matters in each is that the refusal came before any write to a
@@ -640,3 +640,15 @@ assert_artifact "F49 without --offsite-git-ca the forge gets no CA file, no moun
   "$(printf "0\n(['SSL_CERT_DIR'], ['tockmox-ca'], {'ALLOWED_DOMAINS': 'git.example.internal'})\n0")"
 assert_artifact "F49 and neither job is pointed at one" \
   "fk_cj tockmox-forge-offsite; fk_cj tockmox-forge-dump" "$(printf "([], [], [])\n([], [], [])")"
+
+# F53. The rule on main comes off for the installer's own push. A run that stops there must not leave it off.
+fk_case f53
+fk_run
+F53_RULE="st['protections'].get('tockmox/site', {}).get('enable_push'), st['protections'].get('tockmox/site', {}).get('approvals_whitelist_teams')"
+assert_artifact "F53 a finished run leaves the rule on main" "echo $FS_STATUS; fk_forge \"$F53_RULE\"" "$(printf "0\n(False, ['approvers'])")"
+printf '#!/bin/sh\nexit 1\n' > "$D/state/forge/tockmox/site.git/hooks/pre-receive"; chmod +x "$D/state/forge/tockmox/site.git/hooks/pre-receive"
+printf '\n# a later edit\n' >> "$D/site/site/values/policy.yaml"
+fk_run
+assert_artifact "F53 a run whose push fails puts the rule back and says so" \
+  "echo $FS_STATUS; fk_forge \"$F53_RULE\"; cat '$D/out/stderr' '$D/out/stdout' | grep -c 'pushing the site to the forge failed'; cat '$D/out/stderr' '$D/out/stdout' | grep -c 'the rule on main of tockmox/site is in place'" \
+  "$(printf "1\n(False, ['approvers'])\n1\n1")"
