@@ -375,7 +375,7 @@ Three things worth knowing on day one:
 |---|---|---|
 | Add a model | Add an entry to `litellm.proxy_config.model_list` in your site repo's `ai.yaml` ([the shape](ai-plane.md#point-the-console-at-the-gateway)), commit, push (a pull request on the built-in forge: [changing your site](../administration/site-forge.md#changing-your-site)) | You never log into a server to add a model, and the change is reviewable in git |
 | Add a person | Create the user in Authentik, add them to a group | Removing them from the group removes their access everywhere at once |
-| Add your own application | Drop a manifest in your site repo's `apps/` directory; the `site-apps` Application syncs it | Worked example in [adding an application](../administration/adding-an-application.md) |
+| Add your own application | Drop a manifest in your site repo's `apps/` directory; the `site-apps` Application syncs it. It is applied with full access to the cluster, so only admins should do this, and only with applications they trust | Worked example in [adding an application](../administration/adding-an-application.md), which also says what changes in 0.10.0 |
 | Change configuration | Always in the site repo | ArgoCD's `selfHeal` reverts live edits, which is the feature working. Why an in-cluster edit does not stick is in [architecture](../architecture.md#why-an-edit-made-in-the-cluster-does-not-stick) |
 
 **When something looks wrong**, in this order: is the Application Synced, is the

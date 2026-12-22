@@ -34,6 +34,11 @@ forge ([changing your site](../../administration/site-forge.md#changing-your-sit
 Nothing about adding an application touches the Tockmox charts, and a change
 that seems to require touching them is the wrong shape.
 
+**Say this before you write a manifest.** Argo CD applies everything in `apps/`
+with full access to the cluster, so only an admin should add an application, and
+only one they trust. How applications are added will change in 0.10.0, and one
+added now will need one documented step to move.
+
 ## The rules that keep their upgrades free
 
 Get these right first; the rest is ordinary Kubernetes.
