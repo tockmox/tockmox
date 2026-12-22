@@ -1701,6 +1701,8 @@ under your domain; the full hostname table is
 
 ### Two projects: new and existing installs
 
+> **This arrives in 0.10.0.** A 0.9.0 install creates neither project.
+
 **A new install gets two Argo CD projects and a user organisation.** The platform
 Applications run in `tockmox-platform`, which reads only the platform repository
 and the charts repository. User apps run in `tockmox-user`, which reads only the

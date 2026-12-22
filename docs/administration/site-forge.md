@@ -59,6 +59,9 @@ What gets installed:
 
 ## Two organisations, two projects
 
+> **This arrives in 0.10.0.** A 0.9.0 site has one organisation, and every
+> Application runs in Argo CD's `default` project.
+
 **One forge holds two organisations, and Argo CD has two projects, so a user's
 apps and the platform's own repository are kept apart.** Users reach the user
 side only; [the developer pages](../developers/README.md) describe it for them,

@@ -15,6 +15,10 @@ tockmox:
 
 # Developers
 
+> **This arrives in 0.10.0.** On 0.9.0 there is no user repository or user
+> project yet: a site administrator adds applications, as
+> [adding an application](../administration/adding-an-application.md) says.
+
 **You push an app to one repository, and the site runs it in your own
 namespaces.** You do not touch the platform's own repository, and you cannot:
 it is locked from users. This section is for the person who writes the app. The
