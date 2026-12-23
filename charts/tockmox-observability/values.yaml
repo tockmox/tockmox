@@ -352,7 +352,7 @@ notifications:
 
   ntfy:
     enabled: true
-    image: binwiederhier/ntfy:v2.38.0@sha256:771309aecfce18d8fe2bfb8069994ddd6be6ca6ccdd7badace3d791a0045ff0d
+    image: binwiederhier/ntfy:v2.38.4@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559
     # The topic alerts are published to. Anything subscribed to it gets paged.
     topic: alerts
     host: ""              # override the derived ntfy.<internalDomain>
@@ -401,7 +401,7 @@ notifications:
     enabled: true
     # Standard library only, so this runs unchanged on a mirrored image in an
     # airgapped cluster. No pip install at container start.
-    image: python:3.15-slim@sha256:63bb298d2b7b88f176f51b5189f54ce6535c997682ea70885d2132f5d473a8a5
+    image: python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
     replicas: 2
     # "ntfy" or "apprise". Set to apprise (and enable it) to fan out; put an
     # ntfy:// URL in your Apprise config to keep the phone path as well.
@@ -814,6 +814,11 @@ kube-prometheus-stack:
               requests:
                 storage: 50Gi
   grafana:
+    # Pinned past the subchart (kube-prometheus-stack 92.22.0 ships 13.3.0) for
+    # the security fixes in 13.3.1 to 13.3.4. Keep the -distroless variant, which
+    # is the subchart's own default. Drop it when the subchart catches up.
+    image:
+      tag: 13.3.4-distroless
     # kube-prometheus-stack 92 stopped excluding Grafana's chart tests from its
     # package, so the render gained a `helm.sh/hook: test` Pod, ServiceAccount
     # and ConfigMap in namespace `default`. Nothing here runs
@@ -1321,6 +1326,10 @@ loki:
   # `loki.gateway.deploymentStrategy.rollingUpdate.maxSurge` in its own values
   # and restores the required rule.
   gateway:
+    # A full version, not the subchart's floating 1.31-alpine: a node that already
+    # holds an older 1.31-alpine would keep it, and 1.31.9 has the HTTP/2 fixes.
+    image:
+      tag: 1.31.9-alpine
     metrics:
       resources:
         # measured on the prod install 2026-10-05 (accepted for the lab):

@@ -526,6 +526,11 @@ metallb:
     namespace: tockmox-monitoring
     serviceAccount: tockmox-observability-kube-prometheus
 traefik:
+  # Pinned past the subchart: chart 42.4.3 is the last chart on Traefik 3.7 and
+  # ships v3.7.20, and v3.7.23 has the security fixes of December 2026. The
+  # next chart line is Traefik 3.8. Drop this pin with the move to it.
+  image:
+    tag: v3.7.23
   resources:
     # measured on the prod install 2026-10-05 (accepted for the lab):
     # peak 180.9 MiB in the tockmox-* namespaces (~3-4 days at v0.7.2), 127.5 MiB in the pre-migration namespace (30 days); average 164.6 MiB.

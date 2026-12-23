@@ -661,7 +661,7 @@ in that file is a Tockmox workload or the built-in forge.
 | Prerequisite | Normally fetched from | What has to cross the boundary |
 |---|---|---|
 | k3s | `get.k3s.io` and GitHub Releases | the `k3s` binary, its install script, and the images k3s itself runs (CoreDNS, metrics-server, the local-path provisioner, the pause image) |
-| ArgoCD | the `argo/argo-cd` chart | the chart archive plus its images, which at chart 10.17.1 come from three registries: `quay.io`, `ghcr.io` (dex) and `ecr-public.aws.com` (redis) |
+| ArgoCD | the `argo/argo-cd` chart | the chart archive plus its images, which at chart 10.20.13 come from three registries: `quay.io`, `ghcr.io` (dex) and `ecr-public.aws.com` (redis) |
 | sealed-secrets | `oci://registry-1.docker.io/bitnamicharts/sealed-secrets` | the chart archive plus its image |
 | `kubeseal` CLI | GitHub Releases | one binary, onto your workstation |
 

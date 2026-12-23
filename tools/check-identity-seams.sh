@@ -53,7 +53,8 @@
 #       comes from authentik's vendored subchart, the client is
 #       databaseBackup.postgresImage. pg_dump refuses a server newer than itself,
 #       and in a CronJob that refusal is a log line, so the nightly dump stops
-#       and only the freshness alert says so. Rendered with the bundled server
+#       and only the freshness alert says so. And both stay on 17: a server on 18
+#       does not start on version 17 data. Rendered with the bundled server
 #       kept (BUNDLED below), because from 0.9.0 a default render has neither.
 #   S13 Authentik's database is a CNPG Cluster by default: the
 #       Cluster pins PostgreSQL 18, bootstraps database and owner `authentik`
@@ -170,6 +171,12 @@ s7_quiet() { lacks "$1" 'TockmoxModelGatewayDatabaseUnbacked' && lacks "$1" 'kin
 # CronJob) has one major, and there are at least two of them to compare.
 s10_majors() { local m; m=$(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9]+' "$1" | sed -E 's/.*:([0-9]+)$/\1/' | sort)
   [ "$(printf '%s\n' "$m" | grep -c .)" -ge 2 ] && [ "$(printf '%s\n' "$m" | sort -u | grep -c .)" = 1 ]; }
+
+# S10: the major itself. Two pins that move together to 18 pass s10_majors, and a
+# server on 18 does not start on the version 17 data directory a site already has.
+S10_MAJOR=17
+s10_stays() { ! grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9]+' "$1" | grep -Ev ":${S10_MAJOR}\$" | grep . >/dev/null \
+  && has "$1" "/postgres:${S10_MAJOR}." && lacks "$1" 'imageName:' && ! grep -qx 'kind: Cluster' "$1"; }
 
 # S6: the mapping and the setting that makes it effective.
 s6_default() { has "$1" "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: \"contains(groups[*], 'tockmox-admins') && 'GrafanaAdmin' || 'Viewer'\"" \
@@ -394,6 +401,8 @@ run_checks() {
   s12_strategy "$t/s8-default" && ok "S12 the worker rolls with maxSurge 0 and maxUnavailable 100%, so an old worker never takes the new pod's blueprint discovery" || fail "S12 the worker can run beside its replacement during a rollout"
   s8_default "$t/s8-default"  && ok "S8 sso.adminUsers empty renders no admin-membership Job" || fail "S8 Job rendered at the default"
   s10_majors "$t/id-bundled"  && ok "S10 the bundled PostgreSQL server and the pg_dump client run one major ($(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9.]+' "$t/id-bundled" | sed -E 's/.*://' | sort -u | tr '\n' ' '))" || fail "S10 server and pg_dump client majors differ, or one of them is missing: $(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[^ "]+' "$t/id-bundled" | sort -u | tr '\n' ' ')"
+  if s10_stays "$t/id-bundled"; then ok "S10 a site that keeps the bundled PostgreSQL server stays on 17, and renders no CloudNativePG database"
+  else fail "S10 the bundled PostgreSQL server or its pg_dump client left 17, or a CloudNativePG database renders beside it"; fi
   s8_on "$t/s8-on"            && ok "S8 sso.adminUsers renders one PostSync Job: usernames, server image and Secret, restricted securityContext" || fail "S8 Job shape wrong"
   s8_group "$t/s8-group"      && ok "S8 sso.adminGroup is the group the Job targets" || fail "S8 adminGroup not followed"
   s8_default "$t/s8-off"      && ok "S8 sso.enabled=false renders no Job" || fail "S8 Job rendered with sso off"
@@ -516,6 +525,10 @@ selftest() {
   { cat "$t/s8d"; echo "name: $CMN"; } > "$t/m"; red "S9 ConfigMap at default" s9_default "$t/m"
   # S10: the client moved a major alone (the Renovate PR the hold exists to stop); the client gone.
   render $IDC -f $CI "${BUNDLED[@]}" --set databaseBackup.postgresImage=docker.io/library/postgres:18.6-bookworm > "$t/m"; red "S10 pg_dump client on 18, server on 17" s10_majors "$t/m"
+  # The major itself: both pins moved to 18 together; a CNPG database beside the bundled server.
+  render $IDC -f $CI "${BUNDLED[@]}" --set databaseBackup.postgresImage=docker.io/library/postgres:18.7-bookworm --set-string authentik.postgresql.image.tag=18.7-bookworm > "$t/m"; red "S10 server and client both moved to 18" s10_stays "$t/m"
+  { cat "$t/idb"; echo '  imageName: "ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie"'; } > "$t/m"; red "S10 a CNPG database beside the bundled server" s10_stays "$t/m"
+  { cat "$t/idb"; printf '%s\n' '---' 'apiVersion: postgresql.cnpg.io/v1' 'kind: Cluster'; } > "$t/m"; red "S10 a CNPG database with no image name beside the bundled server" s10_stays "$t/m"
   awk '/image: .*\/postgres:/ && !d {d=1; next} {print}' "$t/idb" > "$t/m"; red "S10 only one postgres image left to compare" s10_majors "$t/m"
   # S11: the comparison made unable to fail; the glob narrowed to one
   # directory; the content replaced by a listing; the healthcheck dropped; the

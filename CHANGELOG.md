@@ -1384,9 +1384,9 @@ costs you, with the reasoning in the documentation rather than here.
   seccomp, no capabilities and no privilege escalation), Loki chart 21.0.0 to 21.2.3 (Loki
   3.7.10; the gateway image moves from `nginxinc/nginx-unprivileged` to
   `nginx/nginx-unprivileged`, so a mirror that lists images by name takes the new path), Alloy
-  v1.22.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.0 (Traefik v3.7.18), Argo
-  Workflows chart 2.0.19, ntfy v2.38.0, apprise 2.1.0, the alert bridge on `python:3.15-slim`,
-  and docs-site build packages. Traefik's image now follows `global.imageRegistry`, so the
+  v1.22.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.3, apprise 2.1.0, the
+  alert bridge on `python:3.15-slim`, and docs-site build packages. Traefik's image now
+  follows `global.imageRegistry`, so the
   air-gap gate carries 21 exemptions, not 22, and a fallback-path site no longer wires
   Traefik's registry by hand. The identity backup client moves to `postgres:17.12-bookworm`,
   and the bundled PostgreSQL server pin moves with it from `17.11-bookworm`, a patch release
@@ -1395,6 +1395,16 @@ costs you, with the reasoning in the documentation rather than here.
   PostgreSQL patch restart.
 
 ### Fixed
+
+- **ntfy v2.38.4, from v2.36.0 in 0.8.7.** Upstream marks v2.38.1 to v2.38.4 as
+  security releases. In the way Tockmox runs ntfy, two fixes matter: a client can no
+  longer hide its address behind a proxy to get around the rate and login limits, and
+  a crafted message template from someone allowed to publish can no longer crash the
+  server or use up its memory.
+  Templates sent with a message can no longer use `html`, `js` or `urlquery`, and
+  `printf` takes plain directives only. **Action:** none, unless you publish with
+  templates of your own, set `notifications.ntfy.image` yourself or mirror images by
+  name; then check the templates, or take v2.38.4.
 
 - **A database you restore in a namespace of your own can become healthy.** The
   adding-an-application page let the CloudNativePG operator reach one database by
@@ -1791,8 +1801,11 @@ costs you, with the reasoning in the documentation rather than here.
   LiteLLM's long-term support line, and 1.108.33 has all five fixes. Virtual keys,
   budgets and the console's key carry over; the migrations Job adds tables,
   columns and indexes, after the pre-upgrade backup. **Action, if you run the
-  gateway:** update soon, then look through the gateway's users and keys for any
-  you did not make. **Action, if you set `litellm.image.tag` yourself:** if
+  gateway:** update soon, then look for users and keys you did not make. Open
+  `https://llm.<internalDomain>/ui`, sign in as `admin` with the gateway's master
+  key (`masterkey` in the Secret `tockmox-litellm`), and look at **Virtual Keys**
+  and **Internal Users**. If you gave the gateway its own sign-in, use that.
+  **Action, if you set `litellm.image.tag` yourself:** if
   it is older than 1.108.33, remove it, or your old version stays. If it is newer,
   do not go back to an older one: 1.109.0 to 1.112.8 needs 1.112.9, 1.113 needs
   1.113.7, and 1.114 needs 1.114.1, or later. **Check, if a program of yours calls
@@ -1800,6 +1813,22 @@ costs you, with the reasoning in the documentation rather than here.
   match its body, an MCP server that signs in through an internal address needs that
   host in `user_url_allowed_hosts`, and a response cache you turned on is kept
   per key (LiteLLM's 1.108.32 and 1.108.33 release notes list the rest).
+
+- **Security updates in the components Tockmox installs.** Traefik v3.7.23,
+  Argo Workflows v4.1.8, Grafana 13.3.4, cert-manager v1.21.4, Valkey 9.1.5,
+  PostgreSQL 18.7 for Authentik's CloudNativePG database, nginx 1.31.9 for the
+  pages Tockmox serves, and a newer Python base image for the alert bridge. ntfy
+  has its own entry under Fixed. An Authentik database still on the bundled
+  PostgreSQL server stays on version 17.
+  **Expect** each database to restart once while the CloudNativePG operator moves
+  to 1.30.2, so sign-in and chat can drop for a moment. **Action, if you update
+  from 0.8.7 and run the model gateway:** its existing database keeps the
+  PostgreSQL version it was created with. If
+  `kubectl -n tockmox-ai get clusters.postgresql.cnpg.io tockmox-litellm-db -o jsonpath='{.status.image}'`
+  shows an 18 below 18.7, set `modelGateway.database.imageName` to
+  `ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie`; the database restarts once.
+  Do not set it on any other major version. **Action, if you mirror images by
+  name:** nginx is now `nginx/nginx-unprivileged` in both places.
 
 ### Component versions
 
@@ -1815,18 +1844,22 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - prometheus-smartctl-exporter chart 0.19.3 -> removed (the exporters layer renders the SMART exporter itself; see Changed)
 - loki chart 18.17.1 -> 21.2.3; `loki` and `loki-canary` 3.7.8 -> 3.7.10
 - alloy chart 1.15.0 -> 1.16.0; `alloy` v1.21.3 -> v1.22.0
-- traefik chart 41.7.1 -> 42.4.0; `traefik` v3.7.17 -> v3.7.18
-- `redis` 7.4.12-alpine is replaced by `valkey` 9.1.3-alpine
+- traefik chart 41.7.1 -> 42.4.3; `traefik` v3.7.17 -> v3.7.23
+- cert-manager v1.21.3 -> v1.21.4
+- cloudnative-pg chart 0.29.1 -> 0.29.2 (operator 1.30.1 -> 1.30.2)
+- argo-workflows chart 2.0.19 -> 2.0.23; Argo Workflows v4.1.7 -> v4.1.8
+- `grafana` 13.3.0 -> 13.3.4
+- `redis` 7.4.12-alpine is replaced by `valkey` 9.1.5-alpine
 - `postgres` 17.11-bookworm -> 17.12-bookworm
-- `ntfy` v2.36.0 -> v2.38.0
+- `ntfy` v2.36.0 -> v2.38.4
 - `apprise` 2.0.2 -> 2.1.0
 - `access-log-exporter` 0.5.1 -> 1.0.2
 - `kube-webhook-certgen` 1.11.0 -> 1.11.1
 - `k8s-sidecar` 2.14.1 -> 2.14.3
 - `python` 3.14-slim -> 3.15-slim
-- New in this release: the CloudNativePG `postgresql` 18.6 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
+- New in this release: the CloudNativePG `postgresql` 18.7 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
 - New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn 1.13.0 chart already deploys (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
-- `nginx-unprivileged` 1.31-alpine is listed under `nginx/` rather than `nginxinc/` for one of its two entries; the tag did not change
+- `nginx-unprivileged` 1.31-alpine -> 1.31.9-alpine, and both of its entries are now listed under `nginx/` rather than `nginxinc/`
 - Tockmox UI 0.8.7 -> 0.9.0 (built from source by you until 0.8.7; from this release the project publishes its image, `ghcr.io/tockmox/tockmox-ui:0.9.0`)
 - AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
 - Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)
