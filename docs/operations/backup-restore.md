@@ -514,6 +514,15 @@ prefix the backup was written under. Get it wrong and the bootstrap looks for a
 backup that does not exist and reports a missing base backup rather than a
 naming error.
 
+**In a namespace of your own, let the operator reach the new cluster.** The
+namespaces Tockmox ships already do. In one you added, the
+`allow-cnpg-operator` policy must select `cnpg.io/podRole: instance`, as
+[adding an application](../administration/adding-an-application.md) shows. That
+page named one database before 0.9.0 (`cnpg.io/cluster: miniflux-db`), and a
+policy like that leaves the restored cluster at `Instance Status Extraction
+Error: HTTP communication issue`, with its data restored. Change the selector in
+your site repository.
+
 **Success condition ... read the data, not the status:**
 
 **WORKSTATION** ... the row you named in "before you begin"

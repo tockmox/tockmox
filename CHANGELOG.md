@@ -1388,6 +1388,14 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **A database you restore in a namespace of your own can become healthy.** The
+  adding-an-application page let the CloudNativePG operator reach one database by
+  name, so a copy restored beside it, under a new name, stayed at `Instance Status
+  Extraction Error`. The page now selects every CloudNativePG database in the
+  namespace, as the shipped namespaces do. **Action, if you added an application
+  with a database by that page:** in its `allow-cnpg-operator` policy, replace
+  `cnpg.io/cluster: <name>` with `cnpg.io/podRole: instance`
+  (docs/operations/backup-restore.md, step 5).
 - **A forge repair no longer deletes other repositories without asking.**
   `repair-forge` replaces the built-in forge's whole volume and brings back only
   `tockmox/site`. It now stops, names them and changes nothing when the forge

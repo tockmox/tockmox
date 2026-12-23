@@ -110,13 +110,14 @@ spec:
           podSelector:
             matchLabels: { app.kubernetes.io/name: prometheus }
 ---
-# CNPG operator -> your database pods (skip if no database)
+# CNPG operator -> every database pod in this namespace (skip if no database).
+# Not one database by name: a restored copy has a name of its own.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: allow-cnpg-operator, namespace: news }
 spec:
   podSelector:
-    matchLabels: { cnpg.io/cluster: miniflux-db }
+    matchLabels: { cnpg.io/podRole: instance }
   policyTypes: [Ingress]
   ingress:
     - from:
