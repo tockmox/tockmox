@@ -165,9 +165,9 @@
     },
     {
       "name": "ghcr.io/berriai/litellm-database",
-      "purl": "pkg:oci/litellm-database?repository_url=ghcr.io/berriai/litellm-database&tag=1.106.6",
+      "purl": "pkg:oci/litellm-database?repository_url=ghcr.io/berriai/litellm-database&tag=1.108.33",
       "type": "container",
-      "version": "1.106.6"
+      "version": "1.108.33"
     },
     {
       "name": "ghcr.io/cloudnative-pg/cloudnative-pg",
@@ -383,9 +383,9 @@
     {
       "description": "Helm chart dependency of tockmox-ai",
       "name": "litellm-helm",
-      "purl": "pkg:generic/helm/litellm-helm@1.106.6",
+      "purl": "pkg:generic/helm/litellm-helm@1.108.33",
       "type": "application",
-      "version": "1.106.6"
+      "version": "1.108.33"
     },
     {
       "description": "Helm chart dependency of tockmox-crds",
