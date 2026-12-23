@@ -291,10 +291,11 @@ expect: 40
 # 2026-11-17: 494 -> 496 and 46 -> 47 pages, the new administration/context-analyzer.md: the helm --set-file that hands the add-on its source, and the token Secret.
 # 2026-12-21: 500 -> 502, operations/backup-restore.md's "Restore to before an upgrade": the read of the pre-upgrade Backup's ID, and the migration count compared between the live and the restored database.
 # 2026-12-21: 502 -> 504, operations/backup-restore.md's "Restore the console's database": the read of the copy's name, and of the restore's log.
+# 2026-12-23: 504 -> 505, upgrade.md's "Longhorn 1.13.1 is one way": the read of each volume's health and engine.
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 504
+expect: 505
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited

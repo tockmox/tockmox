@@ -1850,6 +1850,17 @@ costs you, with the reasoning in the documentation rather than here.
   Do not set it on any other major version. **Action, if you mirror images by
   name:** nginx is now `nginx/nginx-unprivileged` in both places.
 
+- **Longhorn 1.13.1 protects writes made while a volume copy is rebuilt.** In
+  1.13.0, two small writes to the same place during a rebuild could lose one of
+  them. A volume with one copy, the default, rebuilds only if you add a copy or
+  move it to another node. The fix is in each volume's engine, so Tockmox now
+  lets Longhorn move the engines by itself, one volume at a time on each node,
+  while healthy volumes stay in use. **This is one way:** Longhorn does not
+  support going back to 1.13.0. **Action, before you
+  update:** take a full backup and see that no volume is degraded or faulted.
+  **Action, after:** check that every volume moved. Both are in
+  [upgrade](docs/deployment/upgrade.md#longhorn-1131-is-one-way-and-moves-your-volumes-engines-090).
+
 ### Component versions
 
 Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
@@ -1865,6 +1876,7 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - loki chart 18.17.1 -> 21.2.3; `loki` and `loki-canary` 3.7.8 -> 3.7.10
 - alloy chart 1.15.0 -> 1.16.1; `alloy` v1.21.3 -> v1.22.1
 - traefik chart 41.7.1 -> 42.4.3; `traefik` v3.7.17 -> v3.7.23
+- longhorn 1.13.0 -> 1.13.1, with newer `csi-*`, `livenessprobe` and `support-bundle-kit` helper images
 - cert-manager v1.21.3 -> v1.21.4
 - cloudnative-pg chart 0.29.1 -> 0.29.2 (operator 1.30.1 -> 1.30.2)
 - argo-workflows chart 2.0.19 -> 2.0.23; Argo Workflows v4.1.7 -> v4.1.8
@@ -1878,7 +1890,7 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - `k8s-sidecar` 2.14.1 -> 2.14.3
 - `python` 3.14-slim -> 3.15-slim
 - New in this release: the CloudNativePG `postgresql` 18.7 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
-- New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn 1.13.0 chart already deploys (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
+- New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn chart in 0.8.7 already deployed (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
 - `nginx-unprivileged` 1.31-alpine -> 1.31.9-alpine, and both of its entries are now listed under `nginx/` rather than `nginxinc/`
 - Tockmox UI 0.8.7 -> 0.9.0 (built from source by you until 0.8.7; from this release the project publishes its image, `ghcr.io/tockmox/tockmox-ui:0.9.0`)
 - AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)

@@ -901,6 +901,41 @@ Three things change for you and the people who use the console:
 If you run more than one replica of the console, scale it to one before the
 upgrade: two versions must not run on one database.
 
+### Longhorn 1.13.1 is one way, and moves your volumes' engines (0.9.0)
+
+0.8.7 ships Longhorn 1.13.0. **Do not go back to it by changing the revision:**
+Longhorn does not support a downgrade. The way back is the
+[full backup](#before-you-upgrade-take-a-full-backup).
+
+**Before you upgrade,** check that no volume is `degraded` or `faulted`:
+
+**WORKSTATION ... CLUSTER**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context="$KUBE_CONTEXT" -n tockmox-platform get volumes.longhorn.io \
+  -o custom-columns='VOLUME:.metadata.name,STATE:.status.state,HEALTH:.status.robustness,ENGINE:.status.currentImage'
+```
+
+A detached volume shows `unknown`, which is fine.
+
+**After the upgrade,** each volume moves to the new engine by itself, one at a time
+on each node. An attached, healthy volume stays in use while it moves.
+
+**Success condition:** the same command shows `longhorn-engine:v1.13.1` for every
+volume. One that still shows `v1.13.0` works, but does not have the fix yet. It
+moves once it is healthy or detached. A volume with `strict-local` data locality
+moves only while it is detached.
+
+**To choose the moment yourself,** set this in your platform values before you
+upgrade, then upgrade each volume's engine in the Longhorn console:
+
+```yaml
+longhorn:
+  defaultSettings:
+    concurrentAutomaticEngineUpgradePerNodeLimit: 0
+```
+
 ### The restore-drill register moved out of the ConfigMap (0.9.0)
 
 **Only if you run a restore drill** (`modelGateway.database.backup.restoreDrill`,
@@ -1383,13 +1418,15 @@ it.** Take one before every minor or major upgrade. A patch's release notes say
 when changing the revision back is enough.
 
 **Going back from 0.9.0 to 0.8 by changing the revision was not tested, so do not
-do it.** Two things are known to go wrong:
+do it.** Three things are known to go wrong:
 
 - **It opens consoles.** 0.8.7 ignores the setting that puts Prometheus,
   Alertmanager and Longhorn behind sign-in. If you turned those addresses on, it
   publishes them with **no sign-in**.
 - **The chat console does not start.** 0.9.0 changes its database when it first
   runs, and the older version cannot read the result.
+- **Storage goes back to a version its volumes have already left.** 0.9.0 brings
+  Longhorn 1.13.1, and Longhorn does not support a downgrade.
 
 ### Before you upgrade: take a full backup
 

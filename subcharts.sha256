@@ -11,7 +11,7 @@ cfa0e007b6aa34ad9a4141fb6b85f7dd4d409b4a241dc842dda650d82fd1c8fa  charts/tockmox
 5c5c7bc9ef81192ea5b4e3f32cf5d1524557d39c26b86ef4f3ebd96429750ae2  charts/tockmox-platform/charts/cert-manager-v1.21.4.tgz
 9df3f074ecaa8af10277ad155899470618ea9a565d7c7c48187bdc7887655960  charts/tockmox-platform/charts/cloudnative-pg-0.29.2.tgz
 9451342cd13283a626fa63671eb593e88f734a848bdc02f49d42fd1b4ac224db  charts/tockmox-platform/charts/kured-6.1.0.tgz
-e57f010d2a8bcf0da5b8b03ffecf49c5bc35ddc2663588ce8f22b7567b6133ed  charts/tockmox-platform/charts/longhorn-1.13.0.tgz
+8f1fce6959cb6fd900213d56a2b9ae39764302bfc26f08df6e81d12c7f834f4d  charts/tockmox-platform/charts/longhorn-1.13.1.tgz
 96667a810bdf9b9d1e6d320af16a4e66c63ba56301bc21005e645cd7a1c298a4  charts/tockmox-platform/charts/metallb-0.16.2.tgz
 9ad0b9e56da2777a1a0269feaf7215e18297e9c8b5730e04acb27b5d462e9456  charts/tockmox-platform/charts/plugin-barman-cloud-0.8.1.tgz
 d9cb4e63a1ebe8d87776d0f06a53471d0ee78f1d473a559545d08d7475bbecbd  charts/tockmox-platform/charts/snapshot-controller-5.4.1.tgz
