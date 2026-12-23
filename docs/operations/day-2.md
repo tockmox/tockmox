@@ -329,7 +329,8 @@ kubectl -n argocd get application "tockmox-$LAYER" \
 
 **Check for volumes before you push, if the thing is stateful.** With
 `prune: true`, Argo removes the resources on the next sync, and that includes
-PersistentVolumeClaims the chart declared:
+PersistentVolumeClaims the chart declared, unless they carry
+`argocd.argoproj.io/sync-options: Prune=false`, as Tockmox's own do from 0.9.0:
 
 ```bash
 kubectl get pvc -A -l app.kubernetes.io/part-of=tockmox

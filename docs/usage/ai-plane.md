@@ -142,8 +142,8 @@ gateway's readiness endpoint, calls `POST /key/generate` with the master key,
 and creates `tockmox-openwebui-gateway`. When the Secret already exists it
 sends that key to the gateway first (`GET /v1/models`): a key the gateway
 accepts is left alone, so a re-sync or an upgrade never rotates a working
-key; a key it rejects with 401 (a gateway turned off and on again comes back
-with a fresh database and no keys in it) is replaced in place and the console's
+key; a key it rejects with 401 (a gateway whose database was deleted comes back
+with a fresh one and no keys in it) is replaced in place and the console's
 pods are deleted so they restart on the new one. Its Role is `get` and
 `update` on that one Secret name, `create` on Secrets, which is the narrowest
 shape Kubernetes RBAC can express for a create, and `delete` on the console's
@@ -211,8 +211,8 @@ A failed check therefore raises one alert, `TockmoxConsoleKeyRejected`, or
 none at all when the gateway did not answer.
 
 **When the alert fires**, the key in the Secret is one the gateway no longer
-holds. The usual cause is a gateway that was turned off and on again (the
-prune takes its database and every key in it); a key revoked in LiteLLM by
+holds. The usual cause is a gateway database that was deleted or made new
+(before 0.9.0, turning the gateway off did that); a key revoked in LiteLLM by
 hand looks the same. The Job replaces the key the next time it runs, and a
 finished Job does not run again on its own, so make it:
 

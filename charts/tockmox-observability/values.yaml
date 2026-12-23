@@ -968,6 +968,13 @@ kube-prometheus-stack:
     persistence:
       enabled: true
       size: 5Gi
+      # Turning the capability off must not delete this claim. Argo CD prunes what a
+      # layer stops rendering unless Prune=false is on the live object;
+      # IgnoreExtraneous keeps the application Synced while the claim stays
+      # (tools/check-capabilities.sh, docs/administration/capabilities.md).
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false
+        argocd.argoproj.io/compare-options: IgnoreExtraneous
       # THE STORAGE CLASS, and why this one is a LITERAL while Alertmanager
       # below threads the global. The Grafana chart does not run `tpl` over
       # this value: feeding it a template expression emits the expression

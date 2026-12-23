@@ -67,6 +67,12 @@ And a recovery with no named source store or server name has nothing to read.
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
+  # Turning the capability off must not delete this. Argo CD prunes what a layer
+  # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
+  # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   name: {{ $db.name }}
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
@@ -280,6 +286,13 @@ kind: ObjectStore
 metadata:
   name: {{ $os.name }}
   namespace: {{ .Values.namespaces.ai }}
+  # Turning the capability off must not delete this: the database that
+  # stays archives to it, and without it fills its own disk. Argo CD prunes what a layer
+  # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
+  # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
 spec:

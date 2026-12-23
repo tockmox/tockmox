@@ -1396,6 +1396,17 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **Turning a capability off no longer deletes your data.** Until now, turning off
+  Private AI removed the chat console's volume and the model gateway's database,
+  and turning off metrics or alerts removed Grafana's or ntfy's volume. Turning it
+  on again started empty. Now the volumes and databases stay, and are found again.
+  A database that stays keeps running; docs/administration/capabilities.md says how
+  to delete it for good. **Still deleted:** turning off backups removes every
+  `VolumeSnapshot` and backup `ObjectStore` in the cluster, and turning off workflow
+  automation removes every workflow that is not in Git. **Action:** do not turn a
+  capability off in the same change as this upgrade; the protection starts with the
+  first sync of 0.9.0.
+
 - **ntfy v2.38.4, from v2.36.0 in 0.8.7.** Upstream marks v2.38.1 to v2.38.4 as
   security releases. In the way Tockmox runs ntfy, two fixes matter: a client can no
   longer hide its address behind a proxy to get around the rate and login limits, and

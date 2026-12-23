@@ -140,6 +140,43 @@ values. If instead the second command **errors**, read the error ... it is
 probably the coherence guard telling you a component you pinned on belongs to
 the capability you just declined.
 
+### What happens to your data
+
+Turning a capability off removes its programs. From 0.9.0 the volumes and
+databases below stay, and turning it on again finds them as they were.
+
+| Turned off | Stays | Deleted |
+|---|---|---|
+| `aiPlane` | Chats, accounts and uploaded files; the model gateway's database with its keys and budgets | Nothing you saved |
+| `observability` | Grafana's dashboards and users, also when they are in PostgreSQL; stored metrics and logs | Every `ServiceMonitor`, `PodMonitor`, `Probe` and `PrometheusRule` in the cluster, yours too |
+| `notifications` | ntfy's stored messages | Nothing you saved |
+| `identity` | Authentik's database: users, groups, passwords | Nothing you saved |
+| `dataProtection` | The volumes of the backup store | Every `VolumeSnapshot` and backup `ObjectStore` in the cluster, yours too. Backups stop |
+| `workflowAutomation` | Nothing | Every `Workflow`, `CronWorkflow` and workflow template in the cluster. Those in Git come back |
+
+`hardwareTelemetry` and `networkPolicy` store nothing.
+
+**Take a backup first if you would miss it.** This is read from the charts and
+from Argo CD's own source, and checked on the render. Turning each one off and on
+again on a cluster is not yet tested.
+
+**It protects you from the first sync of 0.9.0 on.** On an older release, or if you
+turn a capability off in the same change as the upgrade, Argo CD deletes the
+volumes and databases as well.
+
+**What stays keeps using room.** A database that stays also keeps running. To
+delete it for good, turn the capability off and then delete what is left. This
+cannot be undone:
+
+- Private AI: `kubectl -n tockmox-ai delete pvc tockmox-ai-open-webui`, then
+  `kubectl -n tockmox-ai delete clusters.postgresql.cnpg.io tockmox-litellm-db`
+- Grafana: `kubectl -n tockmox-monitoring delete pvc tockmox-observability-grafana`
+- ntfy: `kubectl -n tockmox-monitoring delete pvc tockmox-ntfy`
+
+If you delete a database and later want a new one of the same name, set its
+`backup.serverName` to a new name. The old backups are still under the old one, and
+the database refuses to write its archive there.
+
 ### What a decline costs, measured
 
 One capability at a time, on the reference profile:

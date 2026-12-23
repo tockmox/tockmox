@@ -955,8 +955,9 @@ image built from an earlier revision does not open, so with an older image
 `TockmoxUIUnreachable` fires after ten minutes. Rebuild the image with the
 charts.
 
-Turning the watcher off lets Argo CD prune its report volume; turning it on
-again starts from an empty report.
+Turning the watcher off keeps its report volume, and turning it on again goes on
+from the same report. To start from an empty one, delete the claim
+`tockmox-model-watch-report` while the watcher is off.
 
 ## What is not certified here
 

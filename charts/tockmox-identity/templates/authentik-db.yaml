@@ -83,6 +83,12 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: {{ $db.name }}
+  # Turning the capability off must not delete this. Argo CD prunes what a layer
+  # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
+  # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
     app.kubernetes.io/name: {{ $db.name }}
@@ -231,6 +237,13 @@ kind: ObjectStore
 metadata:
   name: {{ $os.name }}
   namespace: {{ .Values.namespaces.identity }}
+  # Turning the capability off must not delete this: the database that
+  # stays archives to it, and without it fills its own disk. Argo CD prunes what a layer
+  # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
+  # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
 spec:
