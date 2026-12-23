@@ -59,12 +59,14 @@ from .build_checks import BuildChecks
 from .config import Settings, load
 from .notes import ReleaseNotes
 from .probe import Prober
+from .site_history import NO_COPY
 from .sources import (CRIT, OK, UNKNOWN, WARN, AlertmanagerSource, ApplicationsSource,
                       DemandSource, InferenceNodesSource, KubeClient, ModelReportSource, NodesSource, PostureSource, PrometheusSource, ConsoleReachSource,
                       OpenApplicationsSource, VerdictSource)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_VERSION = "0.0.1-proto"
+NEW_FORGE_DAYS = 14                     # how long a missing off-site copy may read as a to-do; under the 15 days of metrics
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
@@ -492,11 +494,44 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         cron_cache.update(t=time.time(), v=v)
         return v
 
+    copy_cache = {"t": 0.0, "v": False}
+
+    def copy_never_configured() -> bool:
+        """True only for a built-in forge younger than NEW_FORGE_DAYS that has never held an off-site copy's Secret. The
+        alert for "no off-site copy" is the same when none was ever set up and when the copy was deleted; bootstrap-forge
+        writes that Secret with the copy job, so one seen at any time in those days, gone now or not, means there was a
+        copy. The window is inside the chart's 15 days of metrics and covers the forge's whole life. No answer, no Secret
+        seen, or an older forge: False, and the alert stays a warning."""
+        if not s.prometheus_url:
+            return False
+        if time.time() - copy_cache["t"] < 60:
+            return copy_cache["v"]
+        v = False
+        ns = next((p.namespaces[0] for p in the_stack.side if p.id == "site-repository" and p.namespaces), "")
+        try:
+            with httpx.Client(base_url=s.prometheus_url, timeout=s.source_timeout_s, transport=tp.prometheus) as c:
+                def ask(q):
+                    r = c.get("/api/v1/query", params={"query": q})
+                    r.raise_for_status()
+                    return r.json()["data"]["result"]
+                made = [float(x["value"][1]) for x in ask('kube_namespace_created{namespace="%s"}' % ns)]
+                if made and 0 <= time.time() - min(made) < NEW_FORGE_DAYS * 86400:
+                    names = [x["metric"].get("secret", "") for x in
+                             ask('last_over_time(kube_secret_info{namespace="%s"}[%dd])' % (ns, NEW_FORGE_DAYS))]
+                    v = bool(names) and all(names) and not any(n.endswith("-offsite") for n in names)
+        except Exception:  # noqa: BLE001 - no proof means the alert stays a warning
+            v = False
+        copy_cache.update(t=time.time(), v=v)
+        return v
+
     def placed(r):
         """Every signal on its part of the stack (app/stack.py)."""
         apps = r["apps"].data if r.get("apps") is not None and r["apps"].data else []
+        am = r.get("alertmanager")
+        firing = {x.get("name") for x in (am.data or [])} if am is not None else set()
+        never = {NO_COPY} if NO_COPY in firing and copy_never_configured() else ()
         return stack_mod.place(the_stack, r, sources_mod.pipeline_alerts(s.alertmanager_heartbeat),
-                               {a["name"] for a in src_apps.stale(apps)}, since=views.since)
+                               {a["name"] for a in src_apps.stale(apps)}, since=views.since, never_set_up=never)
 
     def running_version(apps_reading):
         # Stale data never vouches for the running version (fresh-eyes review,

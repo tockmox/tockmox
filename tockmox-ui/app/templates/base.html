@@ -29,7 +29,7 @@
         {%- for p in shell.health.parts %}{% if not loop.first %}<span class="sep"> · </span>{% endif %}<span{% if not loop.first %} class="long"{% endif %}>{{ p }}</span>{% endfor %}</a>
       {% endif %}
       <details class="menu-d">
-        <summary aria-label="Help{% if shell.newer %}: Tockmox {{ shell.newer }} is available{% endif %}">?{% if shell.newer %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
+        <summary>Help{% if shell.newer %}<span class="visually-hidden">: Tockmox {{ shell.newer }} is available</span>{% endif %}{% if shell.newer %}<span class="dot" aria-hidden="true"></span>{% endif %}</summary>
         <div class="menu">
           <a href="{{ shell.docs_home }}" rel="noopener" target="_blank">Documentation<span class="visually-hidden"> (opens in a new tab)</span></a>
           {% if shell.help_href %}<a href="{{ shell.help_href }}" rel="noopener" target="_blank">Help for this page<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}

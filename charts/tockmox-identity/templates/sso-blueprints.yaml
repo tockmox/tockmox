@@ -416,7 +416,7 @@ post-logout redirect URI, so Sign out lands back on its sign-in page.
 */ -}}
 {{- $ui := .Values.sso.apps.tockmoxUi | default dict }}
 {{- if eq $ui.enabled true }}
-{{- $apps = append $apps (dict "key" "tockmoxui" "title" "Tockmox" "host" ($ui.host | default "") "subMode" ($ui.subMode | default $.Values.sso.subMode | default "") "cid" ($ui.clientId | default "tockmox-ui") "access" ($ui.access | default "admin") "env" "TOCKMOX_UI_CLIENT_SECRET" "hostPrefix" "tockmox" "path" "/auth/callback" "desc" "Platform administration: status, nodes, models and versions." "group" "Infrastructure" "icon" "" "invalidation" "default-invalidation-flow" "logoutPath" "/") }}
+{{- $apps = append $apps (dict "key" "tockmoxui" "title" "Tockmox" "host" ($ui.host | default "") "subMode" ($ui.subMode | default $.Values.sso.subMode | default "") "cid" ($ui.clientId | default "tockmox-ui") "access" ($ui.access | default "admin") "env" "TOCKMOX_UI_CLIENT_SECRET" "hostPrefix" "tockmox" "path" "/auth/callback" "desc" "Platform administration: status, nodes, models and versions." "group" "Infrastructure" "icon" "tockmox-favicon.svg" "invalidation" "default-invalidation-flow" "logoutPath" "/") }}
 {{- end }}
 {{- /*
 THE BUILT-IN SITE FORGE joins the list only when `sso.apps.forge.enabled`

@@ -450,12 +450,13 @@ the page on a narrow screen):
 | Section | Pages |
 |---|---|
 | AI | Models, Inbox, Budget, Profiles; Inference nodes |
-| Platform | Overview, Cases, Organization, Schedule and Specialists when Platform Management is on; Capabilities, the features you installed (such as Security posture), Updates, and Activity when actions are on |
+| Platform | Overview, Cases, Organization, Schedule and Specialists when Platform Management is on; Capabilities, Settings, Identity, Updates, Changes, Site history and Activity (Identity, Changes, Site history and Activity show when their actions are on), then the features you installed (such as Security posture) |
 
 The right-hand side of the bar holds three things:
 
 - **The health pill** (administrators): the worst state and how many parts
-  of the stack need a look, on every page, linking to Status.
+  of the stack need a look, on every page, linking to Status. On a new
+  installation with nothing wrong it can read **Running · 1 to set up**.
 - **Help:** the documentation, the page of it that explains the page you are
   on, what this build contains, the recovery page, a problem report, and
   About. A dot on the button means a newer release is in the verified feed.
@@ -483,7 +484,11 @@ For administrators, Home opens with one sentence built from the same parts as
 Status: **Everything is running.** when every part is OK, or the worst part named
 with what is wrong with it ("Forgejo has a problem: forgejo-backup application
 (Synced · Degraded). Everything else is running."), with up to two chips that
-open those parts on Status. Under it, **the stack strip**: one cell per band,
+open those parts on Status. For the first 14 days of a built-in forge, when the
+only open item is an off-site copy that was never set up, Home reads **Your
+platform is up and running.** and lists that one item under it. Status still
+shows the warning, the alert still fires, and any other trouble brings the usual
+sentence back at once. Under it, **the stack strip**: one cell per band,
 bottom of the stack on the left, each with its state and how many of its parts
 are OK, linking to that band on Status, and Argo CD at the end. Then your apps.
 Members see the verdict for the platform and their apps, as before.
@@ -513,8 +518,7 @@ restore drill passed. A part's drawer on Status shows its own last 7 days.
 
 Tockmox the gnome appears at a few moments, one at a time: beside Home's
 sentence (thumbs-up when everything runs, puzzled when something does not), in
-the header of Status, Models and Platform Management when nothing there is
-wrong, on About, on the sign-in page and on a page that does not exist. Never in
+the header of Status and Platform Management when nothing there is wrong, on About, on the sign-in page and on a page that does not exist. Never in
 the top bar, menus, tables, the rail, the drawer or a chart. The images are
 decoration (`alt=""`), served from the UI's own origin, and do not move when
 your system asks for reduced motion.

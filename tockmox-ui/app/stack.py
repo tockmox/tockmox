@@ -257,6 +257,14 @@ class PartView:
         return sorted((s for s in self.signals if s["state"] != OK), key=lambda s: RANK.get(s["state"], 1))
 
     @property
+    def to_set_up(self):
+        """The to-do words when nothing is wrong with this part except what was never set up; else (). A critical or
+        unknown part, a source that did not answer, or any other signal here makes the whole part a warning again."""
+        if self.state != WARN or self.reason or not self.wrong or not all(x.get("to_set_up") for x in self.wrong):
+            return ()
+        return tuple(dict.fromkeys(x["to_set_up"] for x in self.wrong))
+
+    @property
     def id(self):
         return self.part.id
 
@@ -292,12 +300,18 @@ class Placed:
         return next((s for s in _ORDER if s in states), UNKNOWN)
 
 
+# What a new installation has still to set up, as opposed to something that broke: alert name -> (the part it is on, the
+# words Home uses). Only an alert listed here can read as a to-do, and only while every rule of PartView.to_set_up holds.
+TO_SET_UP = {"TockmoxSiteRepositoryNoOffsiteCopy": ("site-repository", "an off-site copy of your site's settings")}
+
+
 def _sig(source, state, what, detail="", since="", href=None, **extra):
     return {"source": source, "state": state, "what": what, "detail": detail, "since": since, "href": href, **extra}
 
 
-def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda iso: "") -> Placed:
-    """Every signal in `readings` on exactly one part; each part's state from its own signals."""
+def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda iso: "", never_set_up=()) -> Placed:
+    """Every signal in `readings` on exactly one part; each part's state from its own signals. never_set_up: the alerts
+    of TO_SET_UP the caller has shown to be about something never configured here; without that proof they are warnings."""
     pipeline, stale_apps = set(pipeline or ()), set(stale_apps or ())
     ar = readings.get("apps")
     apps = list(ar.data or []) if ar is not None and ar.data else []
@@ -419,6 +433,9 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         pid = pid or next((p.id for p in order if _glob(n, p.alerts)), None)
         ns = x.get("namespace") or ""
         pid = pid or (ns_part.get(ns) if ns else None) or (ns_band.get(ns) if ns else None)
+        part, words = TO_SET_UP.get(n, ("", ""))
+        if words and pid == part and sev == "warning" and n in never_set_up:
+            sig["to_set_up"] = words
         put(pid, sig)
 
     # Scrape targets: up ones count for the part that owns the reading, down ones go to their part.
@@ -569,8 +586,19 @@ def summary(placed: Placed) -> str:
     return _n(need, "part needs a look", "parts need a look") + ": " + ", ".join(bits) + ". " + ok
 
 
+def left_to_set_up(placed: Placed) -> list:
+    """[(part, words)] when the ONLY thing between this platform and OK is what was never set up; [] as soon as one
+    part has any other trouble, so a to-do never stands in front of, or softens, a fault."""
+    parts = [p for p in placed.all() if p.state != OK]
+    return [(p, w) for p in parts for w in p.to_set_up] if parts and all(p.to_set_up for p in parts) else []
+
+
 def pill(placed: Placed) -> dict:
     """The health pill on every admin page: parts, not signals."""
+    todo = left_to_set_up(placed)
+    if todo:
+        parts = ["Running", f"{len(todo)} to set up"]
+        return {"state": OK, "parts": parts, "label": ", ".join(parts) + ". Open Status."}
     c = placed.counts()
     parts = []
     if c[CRIT]:
@@ -586,9 +614,9 @@ def pill(placed: Placed) -> dict:
 
 
 def problem_parts(placed: Placed) -> list:
-    """The parts that need a look, worst first (Home's chips)."""
+    """The parts that need a look, worst first, what was never set up after a fault of the same rank."""
     out = [p for p in placed.all() if p.state != OK]
-    return sorted(out, key=lambda p: (RANK[p.state], p.part.name.lower()))
+    return sorted(out, key=lambda p: (RANK[p.state], bool(p.to_set_up), p.part.name.lower()))
 
 
 # ------------------------------------------------------------ Home
@@ -608,9 +636,18 @@ def home(placed: Placed) -> dict:
 
     Everything OK: "Everything is running.", no chips. Otherwise the worst part leads, named with its worst
     signal, then how many others need a look. The strip is one cell per band, bottom of the stack on the left,
-    with its state and how many of its parts are OK; each links to the band on Status."""
+    with its state and how many of its parts are OK; each links to the band on Status.
+
+    When all that is left is what was never set up, the good news leads and `todo` names what is left."""
     probs = problem_parts(placed)
-    if not probs:
+    left = left_to_set_up(placed)
+    todo = {}
+    if left:
+        sentence = "Your platform is up and running."
+        words = [w for _, w in left]
+        lead = "One thing" if len(words) == 1 else f"{len(words)} things"
+        todo = {"lead": f"{lead} left to set up: ", "items": [{"words": w, "href": f"/status/{p.id}"} for p, w in left]}
+    elif not probs:
         sentence = "Everything is running."
     else:
         rest = len(probs) - 1
@@ -623,5 +660,5 @@ def home(placed: Placed) -> dict:
                       "href": f"/status#band-{bv.band.id}"})
     side = [{"id": p.id, "name": p.part.name, "state": p.state, "count": p.count, "href": f"/status/{p.id}"}
             for p in placed.side]
-    return {"state": placed.state(), "sentence": sentence, "chips": probs[:2], "strip": strip, "side": side,
+    return {"state": placed.state(), "sentence": sentence, "todo": todo, "chips": probs[:2], "strip": strip, "side": side,
             "unplaced": placed.by_id.get("unplaced")}
