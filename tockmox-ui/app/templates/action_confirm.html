@@ -8,8 +8,12 @@
   <dl class="confirm-facts">
     <dt>Target</dt><dd>{{ d.target }}</dd>
     <dt>What happens</dt><dd>{{ d.effect }}</dd>
-    <dt>Undo</dt><dd>{{ d.undo }}</dd>
+    {% if d.data %}<dt>Stays</dt><dd>{{ d.data.stays }}</dd>
+    <dt>Deleted</dt><dd>{{ d.data.deleted }}</dd>
+    {% if d.data.also %}<dt>While it is off</dt><dd>{{ d.data.also }}</dd>{% endif %}
+    {% endif %}<dt>Undo</dt><dd>{{ d.undo }}{% if d.data and d.data.deleted != "Nothing you saved." %} What is deleted does not come back.{% endif %}</dd>
   </dl>
+  {% if d.data %}<p class="confirm-note"><strong>Check your backup first.</strong> This page cannot tell whether you have one.</p>{% endif %}
   {% if preview %}
   {#- the exact edit the change makes, against main now: the rest of the file stays as it is -#}
   <details open>
@@ -57,6 +61,10 @@
     {% elif kind == "decline-change" %}
     <label for="reason">Why <span class="muted small">(optional; the forge keeps it as a comment on the change)</span></label>
     <textarea id="reason" name="reason" rows="2" maxlength="300"></textarea>
+    {% endif %}
+    {% if d.type_name %}
+    <label for="type_name">Type <strong>{{ d.type_name }}</strong> to go on</label>
+    <input id="type_name" name="type_name" required maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false">
     {% endif %}
     {% if kind == "set-capability" and not propose %}<p class="confirm-note"><strong>Saving approves this change as you.</strong> Nobody else is asked, and you do not approve a pull request: the change is opened, approved by you and merged in one step, and the checks still run first.</p>
     {% elif kind == "set-capability" %}<p class="confirm-note"><strong>This site wants two people for every change.</strong> Propose opens the change, and it waits on Platform &gt; Changes for another approver.</p>{% endif %}

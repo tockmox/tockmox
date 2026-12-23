@@ -162,3 +162,54 @@ def test_the_confirm_panel_shows_the_diff_before_anything_is_opened(tmp_path):
     assert r.status_code == 200, r.text[:500]
     assert "Turn Hardware telemetry on?" in r.text and "+    enabled: true" in r.text
     assert fg.opened == [], "previewing opens nothing"
+
+
+# ---------------------------------------------------------------- what an owner saved, before it is turned off
+
+def off(c, cap):
+    r = c.get(f"/actions/confirm?kind=set-capability&capability={cap}&enabled=false")
+    assert r.status_code == 200, r.text[:500]
+    return r.text
+
+
+def test_the_page_says_what_stays_what_is_deleted_and_asks_for_the_name(tmp_path):
+    c, fg = page(tmp_path)
+    t = off(c, "aiPlane")
+    assert "<dt>Stays</dt><dd>Your chats, accounts and uploaded files" in t and "<dd>Nothing you saved.</dd>" in t
+    assert "This page cannot tell whether you have one" in t
+    assert "Type <strong>Private AI</strong>" in t and 'name="type_name" required' in t
+    t = off(c, "dataProtection")
+    assert "<dt>Deleted</dt><dd>Every VolumeSnapshot and backup ObjectStore in the cluster" in t
+    assert "What is deleted does not come back" in t
+
+
+def test_nothing_is_asked_when_no_data_is_at_stake(tmp_path):
+    c, fg = page(tmp_path)
+    assert "type_name" not in off(c, "networkPolicy")
+    assert "type_name" not in c.get("/actions/confirm?kind=set-capability&capability=hardwareTelemetry&enabled=true").text
+
+
+@pytest.mark.parametrize("typed,sent", [("", False), ("private", False), ("Private AI", True), ("  private  ai ", True)])
+def test_the_name_is_checked_on_the_server_not_only_in_the_page(tmp_path, typed, sent):
+    import html
+    import re
+    c, fg = page(tmp_path)
+    t = off(c, "aiPlane")
+    form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)"', t)}
+    r = c.post("/actions/go", data=dict(form, type_name=typed), follow_redirects=False)
+    assert (r.status_code == 303) is sent, r.text[:300]
+    if not sent:
+        assert r.status_code == 400 and "nothing was changed" in r.text
+    assert fg.opened == []
+
+
+def test_every_capability_that_removes_something_saved_has_an_entry():
+    from app.capabilities import CATALOG, OFF_DATA
+    assert set(OFF_DATA) == {c.key for c in CATALOG} - {"hardwareTelemetry", "networkPolicy"}
+
+
+def test_the_change_tells_a_second_approver_what_is_deleted(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge())
+    note = s._capability_plan("workflowAutomation", False)["summary"]
+    assert "Deleted: Every Workflow, CronWorkflow and workflow template in the cluster" in note
+    assert "Deleted:" not in s._capability_plan("hardwareTelemetry", True)["summary"]
