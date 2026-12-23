@@ -301,6 +301,56 @@ assert_artifact \
   "grep -c 'site.name must be lowercase alphanumeric and hyphens' '$WORK/cfg-out.txt' || true" \
   "1"
 
+# Every value written into generated YAML is held to its shape. Each case changes
+# one line of the parity config and must be refused with the setting named and no
+# site written. `bad_value <label> <text to replace> <replacement> <message
+# fragment>`; the replacement is done in bash, because BSD sed reads `\n` differently.
+bad_value() {
+  local label="$1" from="$2" to="$3" frag="$4" dir="$WORK/bad-$1" cfg
+  mkdir -p "$dir"
+  cfg="$(cat "$PARITY_CFG")"
+  printf '%s\n' "${cfg/"$from"/$to}" > "$dir/tockmox.yaml"
+  run_config "$dir" --config tockmox.yaml --no-cluster
+  assert_artifact \
+    "$label is refused and the message names the setting" \
+    "grep -c -- '$frag' '$WORK/cfg-out.txt' || true" \
+    "1"
+  assert_artifact \
+    "and the refused $label config wrote no site" \
+    "test -e '$dir/tockmox-site' && echo 'SITE WRITTEN' || echo none" \
+    "none"
+}
+PN=192.168.77   # the parity fixture's network, without a host part
+bad_value pool        "range: $PN.200-$PN.210" "range: $PN.200" 'addressPool.range entries must be'
+bad_value namespace   'namespace: argocd' 'namespace: true'          'argocd.namespace reads as a YAML'
+bad_value timezone    'timezone: UTC' 'timezone: Mars Base/Alpha'    'global.timezone must be'
+bad_value registry    'timezone: UTC' $'timezone: UTC\n  imageRegistry: [::1]:5000' 'global.imageRegistry must be'
+bad_value storageclass 'storageClass: longhorn' 'storageClass: Long_Horn' 'global.storageClass must be'
+bad_value autosync    'namespace: argocd' $'namespace: argocd\n  autoSync: True' 'argocd.autoSync must be exactly true or false'
+
+# A flow list of pool entries is read per entry, and a stock site is unchanged.
+SITE_L="$WORK/poollist"
+mkdir -p "$SITE_L"
+sed 's|range: .*|range: [192.0.2.50/32, 192.0.2.200-192.0.2.210]|' "$PARITY_CFG" > "$SITE_L/tockmox.yaml"
+run_config "$SITE_L" --config tockmox.yaml --no-cluster
+assert_artifact \
+  "a flow list of a CIDR and a range is accepted and written as given" \
+  "grep -c 'range: \[192.0.2.50/32, 192.0.2.200-192.0.2.210\]' '$SITE_L/tockmox-site/site/values/platform.yaml' || true" \
+  "1"
+
+SITE_Q="$WORK/quoted"
+mkdir -p "$SITE_Q"
+sed 's|storageClass: longhorn|storageClass: "yes"|' "$PARITY_CFG" > "$SITE_Q/tockmox.yaml"
+run_config "$SITE_Q" --config tockmox.yaml --no-cluster
+assert_artifact \
+  "a class name YAML would read as a bool is written quoted" \
+  "grep -c '^  storageClass: \"yes\"\$' '$SITE_Q/tockmox-site/site/values/global.yaml' || true" \
+  "1"
+assert_artifact \
+  "a bare class name stays bare" \
+  "grep -c '^  localStorageClass: local-path\$' '$SITE_Q/tockmox-site/site/values/global.yaml' || true" \
+  "1"
+
 # ---------------------------------------------------------------------- I5
 path_begin "I5" "a second run over an existing site refuses; --force regenerates it byte-identically"
 # DoD asserts that a second run "rotates nothing": the generated tree

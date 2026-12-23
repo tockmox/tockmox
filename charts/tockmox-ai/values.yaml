@@ -1712,8 +1712,11 @@ litellm:
   #       litellm_params:
   #         model: openai/<model-id-the-host-serves>
   #         api_base: http://<your-model-host>:<port>/v1
-  #         api_key: os.environ/LOCAL_MODEL_KEY   # a Secret you inject, if the
-  #                                               # host wants one at all
+  #         api_key: no-auth                  # keep this line for a host that
+  #                                           # checks no key: without one, every
+  #                                           # message fails. For a host that
+  #                                           # checks, use os.environ/NAME and
+  #                                           # inject NAME from a Secret
   #
   # An empty list starts the proxy with nothing to route to. That is the
   # honest default; it is also NOT the same as a working install, so treat

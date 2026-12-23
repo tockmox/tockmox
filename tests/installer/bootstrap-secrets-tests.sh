@@ -85,7 +85,7 @@ bs_leaks() {  # marker -> number of files under the case dir holding it in any f
   grep -rlF -f "$D/needles.txt" "$D" --exclude-dir=inputs --exclude-dir=cluster --exclude=needles.txt 2>/dev/null | wc -l | tr -d ' '
 }
 bs_leftovers() {
-  { find "$D/tmp" -type f; find "$D/site/secrets" -name '.mint.*'; find "$D/backup" -name '*.tmp.*'; } 2>/dev/null | wc -l | tr -d ' '
+  { find "$D/tmp" -type f; find "$D/site/secrets" -name '.mint.*'; find "$D/backup" -name 'key.enc.*'; } 2>/dev/null | wc -l | tr -d ' '
 }
 FULL_FLAGS=(--with-litellm --with-apprise --with-tockmox-ui --with-eval-gateway --with-console-actions)
 
@@ -552,6 +552,42 @@ assert_artifact \
   "and it really wrote none: no export call was made" \
   "bs_calls 'go-template'" \
   "0"
+
+# ===================================================================== B8b
+path_begin "B8b" "bootstrap-secrets: the key backup's temp file is made with mktemp and linked into place, never moved over something"
+bs_case nolink; bs_common_args
+bs_run --mode new "${BS_COMMON[@]}" --backup-out "$D/backup/key.enc" --passphrase-file "$D/inputs/pass" \
+  --ntfy-password-file "$D/inputs/ntfy" "${FULL_FLAGS[@]}"
+assert_artifact \
+  "a normal export leaves a regular file, not a link, holding ciphertext" \
+  "[ -f '$D/backup/key.enc' ] && [ ! -L '$D/backup/key.enc' ] && [ \"\$(head -c 8 '$D/backup/key.enc')\" = Salted__ ] && echo regular" \
+  "regular"
+assert_artifact \
+  "and no temporary file is left beside it" \
+  "ls '$D/backup' | wc -l | tr -d ' '" \
+  "1"
+# A link appears at the backup path while the key is being exported, after the
+# script checked that nothing was there. It points at a file that does not exist.
+bs_case planted; bs_common_args
+printf '%s %s\n' "$D/backup/key.enc" "$D/backup/victim" > "$D/state/plant-link"
+bs_run --mode new "${BS_COMMON[@]}" --backup-out "$D/backup/key.enc" --passphrase-file "$D/inputs/pass" \
+  --ntfy-password-file "$D/inputs/ntfy" "${FULL_FLAGS[@]}"
+assert_artifact \
+  "a link planted at the backup path during the export is refused, not replaced" \
+  "bs_err | grep -c 'was not overwritten'" \
+  "1"
+assert_artifact \
+  "the planted link is still in place" \
+  "[ -L '$D/backup/key.enc' ] && echo link" \
+  "link"
+assert_artifact \
+  "nothing was written through it" \
+  "[ ! -e '$D/backup/victim' ] && echo absent" \
+  "absent"
+assert_artifact \
+  "nothing was sealed, and no temporary file was left" \
+  "[ \"\$(bs_sealed)\" = 0 ] && [ \"\$(bs_leftovers)\" = 0 ] && echo clean" \
+  "clean"
 
 # ===================================================================== B9
 path_begin "B9" "bootstrap-secrets: refusals that need no cluster, and --dry-run"
