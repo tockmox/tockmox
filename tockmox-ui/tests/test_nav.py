@@ -105,6 +105,14 @@ def test_rail_platform_operations_visibility():
     assert "Configuration" in headings_on
 
 
+def test_rail_platform_configuration_order():
+    class Tab:
+        id, name = "posture", "Posture"
+    conf = nav.rail("platform", is_admin=True, platform_on=False, admin_tabs=[Tab()], activity=True, identity=True, changes=True)[-1]
+    assert [i.label for i in conf.items] == ["Capabilities", "Settings", "Identity", "Updates", "Changes", "Site history",
+                                             "Activity", "Posture"]
+
+
 def test_rail_platform_updates():
     groups = nav.rail("platform", is_admin=True, platform_on=True)
     # Find Configuration group

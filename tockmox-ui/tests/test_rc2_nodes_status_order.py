@@ -53,3 +53,42 @@ def test_status_shows_the_stack_before_the_trend_cards(tmp_path, world):  # noqa
     t = make_client(tmp_path, world, groups=["tockmox-admins"]).get("/status").text
     assert TRENDS in t
     assert t.index('class="stack-wrap') < t.index(TRENDS)
+
+
+# ------------------------------------------------------------ Models with nothing in it
+
+def models_page(tmp_path, world, **nodes):
+    """/models with no Prometheus answer for the gateway's panels; nodes: more keys of the console's config."""
+    return make_client(tmp_path, world, groups=["tockmox-admins"], tweak=lambda d: d.update(nodes)).get("/models").text
+
+
+def test_models_with_no_model_opens_with_what_to_do_and_no_unknown_boxes(tmp_path):
+    from tests.test_status_api import World
+    w = World()
+    w.handler = silent(w.handler)
+    t = models_page(tmp_path, w)
+    assert "No models yet." in t and ">Add your first one</a>" in t and 'href="/nodes/add"' in t
+    assert TRENDS not in t and 'class="mascot' not in t
+    assert t.index("No models yet.") < t.index("Local models")
+
+
+def test_a_model_the_gateway_routes_is_a_model_and_its_unread_panels_stay(tmp_path):
+    from tests.test_status_api import World
+    w = World()
+    w.handler = silent(w.handler)
+    t = models_page(tmp_path, w, inferenceNodes={"gateway": {"modelList": [{"model_name": "local-chat", "litellm_params": {
+        "model": "openai/example", "api_base": "http://192.0.2.10:8080/v1"}}]}})
+    assert "No models yet." not in t and TRENDS in t and "Unknown" in t
+
+
+def silent(handler):
+    """Prometheus answers nothing to a range query, as before the first call through the gateway."""
+    import httpx
+
+    def h(which):
+        def answer(req):
+            if which == "prometheus" and req.url.path.endswith("query_range"):
+                return httpx.Response(200, json={"status": "success", "data": {"resultType": "matrix", "result": []}})
+            return handler(which)(req)
+        return answer
+    return h

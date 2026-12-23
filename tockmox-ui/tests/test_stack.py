@@ -15,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -426,3 +427,112 @@ def test_review_unplaced_names_the_sources_of_its_signals():
 def test_review_the_drawer_says_each_state_in_words(tmp_path, world):
     t = adm(tmp_path, world).get("/status/site-forgejo").text
     assert '<span class="visually-hidden">Problem: </span>' in t.split("<aside", 1)[1]
+
+
+# ------------------------------------------------------------ never set up, as opposed to broken
+
+NO_COPY = "TockmoxSiteRepositoryNoOffsiteCopy"
+FORGE_RULES = [layer(x) for x in ALL if x != "observability"] + [
+    layer("observability", resources=[("PrometheusRule", "tockmox-site-repository")])]
+
+
+def new_install(*more, sev="warning", never=(NO_COPY,), comp="site-repository", **kw):
+    first = dict(alert(NO_COPY, comp=comp), severity=sev)
+    return place(readings(FORGE_RULES, alerts=[first, *more], **kw), never_set_up=never)
+
+
+def calm(pl):
+    h = stack.home(pl)
+    return bool(h["todo"]), h["sentence"], stack.pill(pl)["state"]
+
+
+def test_an_off_site_copy_never_set_up_is_a_to_do_under_good_news():
+    pl = new_install()
+    h = stack.home(pl)
+    assert h["sentence"] == "Your platform is up and running."
+    assert h["todo"] == {"lead": "One thing left to set up: ", "items": [
+        {"words": "an off-site copy of your site's settings", "href": "/status/site-repository"}]}
+    assert stack.pill(pl) == {"state": "ok", "parts": ["Running", "1 to set up"], "label": "Running, 1 to set up. Open Status."}
+    # Status is untouched: the part is still a warning there, under the alert's own name
+    assert pl.by_id["site-repository"].state == "warning" and pl.state() == "warning"
+    assert stack.summary(pl).startswith("1 part needs a look: 1 warning.")
+
+
+@pytest.mark.parametrize("pl", [
+    lambda: new_install(never=()),                                                       # not shown to be a new install
+    lambda: new_install(sev="critical"),
+    lambda: new_install(comp="databases"),                                               # on another part
+    lambda: new_install(alert("KubePodCrashLooping", "tockmox-platform")),               # one more fault elsewhere
+    lambda: new_install(alert("TockmoxSiteRepositoryCopyBehind", comp="site-repository")),   # and on the same part
+    lambda: new_install(alert("KubePodNotReady", "tockmox-forge")),                      # the forge itself in trouble
+    lambda: new_install(alert("SomethingNew", "kube-system")),                           # an alert no part claims
+    lambda: new_install(am_state="unknown"),                                             # a silent alert pipeline
+    lambda: new_install(nodes=[]),                                                       # a reading that is empty
+    lambda: new_install(targets=[{"job": "x", "instance": "x:1", "namespace": "", "up": False}]),
+])
+def test_anything_more_than_that_is_a_warning_as_before(pl):
+    todo, sentence, state = calm(pl())
+    assert not todo and state != "ok" and "up and running" not in sentence
+
+
+def test_a_fault_leads_the_sentence_and_the_to_do_is_counted_not_hidden():
+    pl = new_install(alert("TockmoxLonghornVolumeDegraded", "tockmox-platform"))
+    h = stack.home(pl)
+    assert h["chips"][0].id == "storage" and h["sentence"].endswith("1 other part needs a look.")
+    assert stack.pill(pl)["parts"] == ["2 warnings"]
+
+
+def forge_home(tmp_path, secrets, *more, days=1, gone=()):
+    """Home on a built-in forge `days` old: secrets it holds now, and `gone` ones it held within the last 14 days."""
+    w = World()
+    w.apps = [app_obj(f"tockmox-{x}", path=f"charts/tockmox-{x}") for x in ALL]
+    w.apps[ALL.index("observability")]["status"]["resources"] = [{"kind": "PrometheusRule", "name": "tockmox-site-repository"}]
+    w.alerts += [{"labels": {"alertname": NO_COPY, "severity": "warning", "tockmox_component": "site-repository"},
+                  "annotations": {"summary": "No off-site copy"}}, *more]
+    inner = w.handler
+
+    def handler(which):
+        def h(req):
+            q = req.url.params.get("query", "")
+            vector = lambda res: httpx.Response(200, json={"status": "success", "data": {"resultType": "vector", "result": res}})
+            if which == "prometheus" and q.startswith("kube_namespace_created"):
+                return vector([] if days is None else [{"metric": {}, "value": [time.time(), str(time.time() - days * 86400)]}])
+            if which == "prometheus" and "kube_secret_info" in q:
+                if secrets is None:
+                    return httpx.Response(503)
+                held = [*secrets, *(gone if q.startswith("last_over_time(") and "[14d]" in q else ())]
+                return vector([{"metric": {"secret": n}, "value": [time.time(), "1"]} for n in held])
+            return inner(which)(req)
+        return h
+    w.handler = handler
+    return adm(tmp_path, w).get("/").text
+
+
+def test_home_on_a_new_install_opens_with_the_good_news(tmp_path):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"])
+    assert '<h1 id="verdict-h">Your platform is up and running.</h1>' in t and 'data-pose="all-clear"' in t
+    assert 'One thing left to set up: <a href="/status/site-repository">an off-site copy of your site&#39;s settings</a>.' in t
+    assert "NoOffsiteCopy" not in t and 'class="hpill st-ok"' in t
+
+
+@pytest.mark.parametrize("secrets", [["tockmox-forge-admin", "tockmox-forge-offsite"], [], None])
+def test_a_copy_job_that_was_deleted_or_cannot_be_ruled_out_stays_a_warning(tmp_path, secrets):
+    t = forge_home(tmp_path, secrets)
+    assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-warning"' in t
+
+
+def test_a_copy_whose_job_and_secret_are_both_gone_stays_a_warning(tmp_path):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], gone=["tockmox-forge-offsite"])
+    assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-warning"' in t
+
+
+@pytest.mark.parametrize("days,calm_", [(13, True), (15, False), (400, False), (None, False)])
+def test_the_to_do_is_for_the_first_two_weeks_then_it_is_a_warning(tmp_path, days, calm_):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], days=days)
+    assert ("up and running" in t) is calm_ and ('class="hpill st-warning"' in t) is not calm_
+
+
+def test_home_with_a_real_fault_beside_it_is_not_softened(tmp_path):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], {"labels": {"alertname": "KubePodCrashLooping", "severity": "critical",
+                   "namespace": "tockmox-platform"}, "annotations": {"summary": "x"}})
+    assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-critical"' in t

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, source_line, tune as tune_cell, unknown, mascot, trend_row %}
+{% from "macros.html" import badge, source_line, tune as tune_cell, unknown, trend_row %}
 {#- A tuning the route does not report reads a muted "default" here; the legend under Local models says so once. -#}
 {% macro tune(x) -%}
 {%- if x.source == "unknown" -%}<span class="muted">default</span>{%- else -%}{{ tune_cell(x) }}{%- endif -%}
@@ -13,9 +13,17 @@
 {%- endmacro %}
 {% block main %}
 <div class="page-head">
-  <div class="titled">{% if not items %}{{ mascot("conjuring", 56) }}{% endif %}<div><h1>Models</h1><p class="lede">What the platform runs, on your nodes and from providers, and the few things that need a decision. <span class="help" title="A new model is admitted to the eval gateway as a -next route beside the live alias, where no agent can call it. After {{ lc.required_passes }} passing comparisons against the current model{% if lc.required_by_class %} (per class: {% for k, v in lc.required_by_class.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %} it is promoted and the alias moves on the production gateway. Each step is a change you commit.">How admission and promotion work</span></p></div></div>
+  <div class="titled"><div><h1>Models</h1><p class="lede">What the platform runs, on your nodes and from providers, and the few things that need a decision. <span class="help" title="A new model is admitted to the eval gateway as a -next route beside the live alias, where no agent can call it. After {{ lc.required_passes }} passing comparisons against the current model{% if lc.required_by_class %} (per class: {% for k, v in lc.required_by_class.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %} it is promoted and the alias moves on the production gateway. Each step is a change you commit.">How admission and promotion work</span></p></div></div>
 </div>
-{{ trend_row(trend_panels("ai-models"), "The model gateway, last 7 days") }}
+{% if no_models %}
+<section class="panel" aria-labelledby="none-h">
+  <h2 id="none-h">No models yet. <a href="{{ docs_repo_link }}/deployment/install.md#1e-name-your-first-model--required-for-chat" rel="noopener">Add your first one</a>.</h2>
+  <p>Chat has nothing to talk to until the gateway knows one model: a server you already run, or a hosted provider. To set up a machine to run models, <a href="/nodes/add">add an inference node</a>.</p>
+</section>
+{% endif %}
+{#- with no model there is nothing to chart; one that has drawn before still shows, and with a model an unread chart says so -#}
+{% set panels = trend_panels("ai-models") %}
+{% if not no_models or panels | selectattr("series") | list %}{{ trend_row(panels, "The model gateway, last 7 days") }}{% endif %}
 {% if hidden_count %}<p class="muted">{{ hidden_count }} candidate(s) are snoozed or dismissed and not listed here: <a href="/models/inbox">the Inbox</a> shows them.</p>{% endif %}
 
 {% if items %}

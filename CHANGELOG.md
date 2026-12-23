@@ -1073,6 +1073,14 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Changed
 
+- **The console greets a new installation with what works.** For a built-in
+  forge's first 14 days, when the only open item is an off-site copy nobody has
+  set up yet, Home says your platform is up and running and lists that one item.
+  The alert, Status and every other warning are unchanged. The Models page opens
+  with "No models yet" and a link while there is none, the Help menu is the word
+  Help, the Platform menu starts with Capabilities and Settings, and the Tockmox
+  tile on the portal shows the Tockmox logo.
+
 - **The Tockmox UI is on by default and is no longer marked experimental.** The
   features and actions that the entries below mark experimental keep that label.
 

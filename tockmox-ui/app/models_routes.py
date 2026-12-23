@@ -338,7 +338,8 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
 
         items = needs_you(gate=gate, drift=drift, inbox_why=inbox_why, inbox_count=len(cands), frontier=groups, nexts=nexts, runs=running, vr=vr)
         return render(request, "models.html", u, catalog=cat, uncatalogued=unc, reading=rep, gate=gate, gate_notes=ml.promotion_notes(L.lifecycle),
-                      nexts=nexts, verdict_reading=vr, lc=L.lifecycle, cards=cards, counts=counts, groups=groups, fcount=fcount, fin=fin,
+                      # what the gateway routes counts too: a model named there by hand is on no list of this page
+                      no_models=not (deps or L.lifecycle.catalog or gateway_list()), nexts=nexts, verdict_reading=vr, lc=L.lifecycle, cards=cards, counts=counts, groups=groups, fcount=fcount, fin=fin,
                       items=items, upstream=upstream_line(rep), cat_line=catalog_line(cat, gate), drift_by=drift_by, checked_at=checks.at,
                       probe_on=checks.probe_on, nodes=inv.nodes, inbox_count=len(cands), hidden_count=len(snoozed) + len(dismissed))
 

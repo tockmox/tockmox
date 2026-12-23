@@ -115,6 +115,13 @@ def test_help_menu_has_its_items_and_help_for_this_page_points_at_a_real_doc(tmp
     assert 'href="https://github.com/tockmox/tockmox/issues"' in t
 
 
+def test_help_is_a_word_and_a_newer_release_is_said_not_only_shown(tmp_path, world):
+    t = top(adm(tmp_path, world).get("/").text)
+    assert "<summary>Help</summary>" in t and ">?<" not in t
+    src = (Path(__file__).resolve().parent.parent / "app" / "templates" / "base.html").read_text()
+    assert '<summary>Help{% if shell.newer %}<span class="visually-hidden">: Tockmox {{ shell.newer }} is available</span>' in src
+
+
 def test_every_help_map_target_exists():
     for route, page in nav.HELP_MAP.items():
         assert (DOCS / page).is_file(), (route, page)

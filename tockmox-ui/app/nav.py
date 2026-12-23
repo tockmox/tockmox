@@ -124,18 +124,18 @@ def rail(section: str | None, is_admin: bool, platform_on: bool, admin_tabs=(), 
                 Item("Schedule", "/platform/schedule", marker=om),
                 Item("Specialists", "/platform/specialists", marker=om),
             )))
-        conf = []
+        # What an admin sets comes first, then who may sign in, then the release, then the record of what changed.
+        conf = [Item("Capabilities", "/capabilities", state=capabilities_state),
+                Item("Settings", "/platform/settings")]        # the settings catalog, on every install
+        if identity:                    # recovery links and user-group membership
+            conf.append(Item("Identity", "/platform/identity"))
+        conf.append(Item("Updates", "/platform/updates", ("/upgrade", "/version")))
         if changes:                     # the site's waiting changes: approve, decline, revert; and its history
             conf.append(Item("Changes", "/platform/changes"))
             conf.append(Item("Site history", "/platform/history"))
-        conf.append(Item("Capabilities", "/capabilities", state=capabilities_state))
-        conf.append(Item("Settings", "/platform/settings"))     # the settings catalog, on every install
-        conf += [Item(t.name, f"/tabs/{t.id}", marker=(tab_markers or {}).get(t.id)) for t in admin_tabs]
-        conf.append(Item("Updates", "/platform/updates", ("/upgrade", "/version")))
-        if identity:                    # recovery links and user-group membership
-            conf.append(Item("Identity", "/platform/identity"))
         if activity:                    # what was done from the console
             conf.append(Item("Activity", "/platform/activity"))
+        conf += [Item(t.name, f"/tabs/{t.id}", marker=(tab_markers or {}).get(t.id)) for t in admin_tabs]
         groups.append(Group("Configuration", tuple(conf)))
         return groups + extra
     return []
