@@ -472,7 +472,10 @@ else
       echo "Re-run with --yes (-y) to seal against '${CONTEXT}' without confirming." >&2
       exit 1
     fi
-    printf 'Seal against %s? [y/N] ' "$CONTEXT"
+    # The address too: a context NAME can be reused across clusters, and the
+    # server is what it reaches.
+    SERVER=$(kubectl config view --minify --context "$CONTEXT" -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)
+    printf 'Seal against %s (API server %s)? [y/N] ' "$CONTEXT" "${SERVER:-unknown}"
     read -r a </dev/tty || a=""
     case "$a" in y|Y|yes|YES) ;; *) echo "nothing done."; exit 1 ;; esac
   fi
@@ -983,19 +986,20 @@ $NO_NEXT && exit 0
 cat <<'ENDNOTE'
 
 NEXT
-  1. Commit secrets/ to the repository. SealedSecrets are safe to commit; that
-     is the whole point of them.
+  1. On your own git server, commit secrets/ to your site repository.
+     SealedSecrets are safe to commit; that is the whole point of them. On the
+     built-in forge, `tockmox-install.sh bootstrap-forge` publishes them.
   2. BACK UP THE CONTROLLER'S PRIVATE KEY, encrypted and OUTSIDE this
      repository. Without it these files are undecryptable and every credential
      here has to be minted again. The procedure, with the encryption, is
-     docs/operations/sealed-secrets-key-escrow.md. A plaintext copy decrypts
-     every secret above: never write it inside a git repository, never commit
-     it. If you must take one now, this writes it to your home directory:
-       ( umask 077; kubectl -n kube-system get secret \
-           -l sealedsecrets.bitnami.com/sealed-secrets-key \
-           -o yaml > "$HOME/sealed-secrets-key-BACKUP.yaml" )
+     docs/operations/sealed-secrets-key-escrow.md. This writes an encrypted
+     copy, and leaves the files you already sealed alone:
+       install/tockmox-install.sh bootstrap-secrets --mode reuse \
+         --site YOUR_SITE_REPOSITORY --backup-out KEYFILE \
+         --age-recipient AGE_PUBLIC_KEY
      Then move it off this machine. It is the one file in this process that a
-     cluster rebuild cannot regenerate.
+     cluster rebuild cannot regenerate. Never save the key unencrypted: whoever
+     holds it can read every secret above.
   3. Rotating one half of a pair breaks the pair. The four pairs are listed at
      the top of this script; delete both files and re-run.
 ENDNOTE

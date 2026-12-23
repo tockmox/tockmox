@@ -1384,7 +1384,7 @@ costs you, with the reasoning in the documentation rather than here.
   seccomp, no capabilities and no privilege escalation), Loki chart 21.0.0 to 21.2.3 (Loki
   3.7.10; the gateway image moves from `nginxinc/nginx-unprivileged` to
   `nginx/nginx-unprivileged`, so a mirror that lists images by name takes the new path), Alloy
-  v1.22.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.3, apprise 2.1.0, the
+  v1.22.1, the blackbox and SNMP exporter charts, Traefik chart 42.4.3, apprise 2.1.0, the
   alert bridge on `python:3.15-slim`, and docs-site build packages. Traefik's image now
   follows `global.imageRegistry`, so the
   air-gap gate carries 21 exemptions, not 22, and a fallback-path site no longer wires
@@ -1435,6 +1435,26 @@ costs you, with the reasoning in the documentation rather than here.
   chart names an image in any field that the list lacks. **Action, for a
   disconnected site:** mirror the new `images.txt` before you update, as
   docs/deployment/airgap.md step 8 says.
+- **The installer refuses a malformed setting by name before it writes a
+  site.** The address pool (a CIDR, a range, or a list of them), the namespaces
+  (DNS-1123 labels, never `true` or a number), the issuer and storage classes,
+  the timezone, the image registry and the two Argo CD switches are checked, and
+  a class name YAML would read as a bool or number is quoted. A stock site is
+  byte-identical. **Action:** a config that used `autoSync: True`, a bracketed
+  IPv6 registry or a pool that is not a CIDR or range is now refused; correct
+  the value.
+- **The install scripts' closing advice fits what you have just done.**
+  `mint-secrets.sh` no longer suggests saving the sealing key unencrypted in your
+  home directory: it names the command that writes an encrypted copy, and its
+  question shows the API server's address beside the context name. The installer
+  suggests `--mode reuse` first, because fresh-install.md has already installed
+  sealed-secrets, and the scripts say what the built-in forge does for you.
+  **Action, if you once followed the old advice:** encrypt or delete
+  `sealed-secrets-key-BACKUP.yaml` in your home directory.
+- **The key backup's temporary file is made with `mktemp` and linked into
+  place.** `bootstrap-secrets` no longer writes through a link planted at a
+  guessable name, and no longer replaces a backup that appeared during the
+  export: it discards the export and says so. Nothing to do on upgrade.
 - **A cluster without Argo Workflows no longer reads its scheduled workflows as
   Unknown.** When the Kubernetes API answers 404 to the cluster-wide
   CronWorkflow list (the CRD is not installed, or another API version is
@@ -1843,7 +1863,7 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - prometheus-snmp-exporter chart 9.19.0 -> 9.21.1
 - prometheus-smartctl-exporter chart 0.19.3 -> removed (the exporters layer renders the SMART exporter itself; see Changed)
 - loki chart 18.17.1 -> 21.2.3; `loki` and `loki-canary` 3.7.8 -> 3.7.10
-- alloy chart 1.15.0 -> 1.16.0; `alloy` v1.21.3 -> v1.22.0
+- alloy chart 1.15.0 -> 1.16.1; `alloy` v1.21.3 -> v1.22.1
 - traefik chart 41.7.1 -> 42.4.3; `traefik` v3.7.17 -> v3.7.23
 - cert-manager v1.21.3 -> v1.21.4
 - cloudnative-pg chart 0.29.1 -> 0.29.2 (operator 1.30.1 -> 1.30.2)

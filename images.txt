@@ -6,7 +6,7 @@ binwiederhier/ntfy:v2.38.4@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984
 caronc/apprise:2.1.0@sha256:bd7dc73b75882326b97d2963b7c3dd2a5e033df27d84c51f0090465d583fb316
 code.forgejo.org/forgejo/forgejo:15.0.11-rootless
 docker.io/aquasec/kube-bench:v0.16.0
-docker.io/grafana/alloy:v1.22.0
+docker.io/grafana/alloy:v1.22.1
 docker.io/grafana/grafana:13.3.4-distroless
 docker.io/grafana/loki-canary:3.7.10
 docker.io/grafana/loki:3.7.10

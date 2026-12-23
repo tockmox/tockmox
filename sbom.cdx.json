@@ -33,9 +33,9 @@
     },
     {
       "name": "docker.io/grafana/alloy",
-      "purl": "pkg:oci/alloy?repository_url=docker.io/grafana/alloy&tag=v1.22.0",
+      "purl": "pkg:oci/alloy?repository_url=docker.io/grafana/alloy&tag=v1.22.1",
       "type": "container",
-      "version": "v1.22.0"
+      "version": "v1.22.1"
     },
     {
       "name": "docker.io/grafana/grafana",
@@ -439,9 +439,9 @@
     {
       "description": "Helm chart dependency of tockmox-observability",
       "name": "alloy",
-      "purl": "pkg:generic/helm/alloy@1.16.0",
+      "purl": "pkg:generic/helm/alloy@1.16.1",
       "type": "application",
-      "version": "1.16.0"
+      "version": "1.16.1"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",

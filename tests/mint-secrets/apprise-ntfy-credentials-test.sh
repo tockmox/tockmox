@@ -98,4 +98,17 @@ else
   check "without a token the summary says the operator must add credentials" bad
 fi
 
+# Case 3: the closing advice. It must name the command that writes an encrypted key
+# backup, and never one that writes the sealing key in the clear.
+if grep -q 'bootstrap-secrets --mode reuse' "$T/stdout"; then
+  check "the closing advice names the encrypted key backup" ok
+else
+  check "the closing advice names the encrypted key backup" bad
+fi
+if grep -Eq 'get secret|-o yaml' "$T/stdout"; then
+  check "the closing advice offers no command that writes the key unencrypted" bad
+else
+  check "the closing advice offers no command that writes the key unencrypted" ok
+fi
+
 exit "$fail"
