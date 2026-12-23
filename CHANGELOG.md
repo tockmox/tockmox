@@ -286,7 +286,9 @@ costs you, with the reasoning in the documentation rather than here.
   waits there for an approval
   (docs/administration/site-forge.md, "Changing a setting from the console" and
   "Opening a change from a page";
-  docs/deployment/upgrade.md, step 5).
+  docs/deployment/upgrade.md, step 5). Before a capability that holds something you
+  saved is turned off, the console says what stays and what is deleted, reminds you
+  to check your backup, and asks you to type the capability's name.
 
 - **Platform Management's switch and "Give to a role" from the console.** With
   `changes` on, **Platform › Capabilities** lists Platform Management under

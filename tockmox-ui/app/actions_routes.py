@@ -340,7 +340,8 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
     @app.post("/actions/go")
     def go(request: Request, csrf: str = Form(""), kind: str = Form(""), target: str = Form(""), key: str = Form(""),
            back: str = Form(""), hours: str = Form(""), reason: str = Form(""), push_user: str = Form(""),
-           push_token: str = Form(""), read_user: str = Form(""), read_token: str = Form("")):
+           push_token: str = Form(""), read_user: str = Form(""), read_token: str = Form(""),
+           type_name: str = Form("")):
         u, deny = admin(request)
         if deny:
             return deny
@@ -368,6 +369,9 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             elif kind == "decline-change":
                 params = {"reason": reason.strip()[:300]}
             it = act.check(cfg, act.intent(kind, t, params, u.sub, key=key))
+            if kind == "set-capability" and not act.named(t, type_name):
+                raise act.Refused("the name you typed is not the capability's name, so nothing was changed. Go back "
+                                  "and type it as the page shows it")
             move = None
             if kind == "move-forge":
                 # The credential goes to the service NOW, before the sign-in; the cookie that carries the intent

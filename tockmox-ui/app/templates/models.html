@@ -98,7 +98,7 @@
       {% else %}<p class="empty">No model is routed to this node yet.</p>{% endif %}
     </section>
   {% else %}
-    <p class="empty">No inference node is recorded. <a href="/nodes/add">Add one</a>, then place a model on it.</p>
+    <p class="empty">No inference node is recorded. <a href="/nodes/add">Add one</a>, then place a model on it.{% if not no_models %} A model named by hand in <code>ai.yaml</code> works without a node, and is not listed here.{% endif %}</p>
   {% endfor %}
   </div>
   {% if nexts or (verdict_reading is not none and verdict_reading.state != "ok") %}

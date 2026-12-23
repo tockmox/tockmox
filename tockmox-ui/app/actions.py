@@ -493,6 +493,23 @@ def proposes(cfg: Config) -> bool:
     return cfg.changes_self_approval == "never"
 
 
+def capability_data(cap: str, en: bool) -> dict:
+    """What turning a capability off does to saved data, for the confirm page, and the name to type before it goes
+    ahead. Empty when turning on, and for a capability that stores nothing."""
+    from .capabilities import CATALOG, OFF_DATA
+    if en or cap not in OFF_DATA:
+        return {}
+    stays, deleted, also = OFF_DATA[cap]
+    return {"data": {"stays": stays or "Nothing.", "deleted": deleted or "Nothing you saved.", "also": also},
+            "type_name": next((c.name for c in CATALOG if c.key == cap), cap)}
+
+
+def named(target: dict, typed: str) -> bool:
+    """Whether the name typed on the confirm page is the one this change asks for. True when it asks for none."""
+    want = capability_data(str(target.get("capability", "")), target.get("enabled") is not False).get("type_name")
+    return not want or " ".join(str(typed).split()).casefold() == want.casefold()
+
+
 def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime(ts)), choosing: bool = False,
              propose: bool = False) -> dict:
     """Target, effect and undo in words, for the confirm panel and the Activity row. choosing: the confirm panel, where
@@ -601,14 +618,15 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         name, comps = (c.name, c.components) if c else (cap, "its components")
         word = "on" if en else "off"
         key = f"capabilities.{cap}.enabled"
+        data = capability_data(cap, en)
         if propose:
-            return {"title": f"Propose turning {name} {word}?", "summary": f"Opened a change turning {name} {word}",
+            return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Opened a change turning {name} {word}",
                     "target": f"{key}: {str(en).lower()} in the site values every layer reads",
                     "effect": f"This site wants two people for every change, so Propose opens a change setting only "
                               f"{key} to {str(en).lower()} in site/values/global.yaml, as the change bot, and it waits "
                               "on Platform > Changes for another approver. Nothing is applied until they approve it.",
                     "undo": "Decline it on Platform > Changes."}
-        return {"title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
+        return {**data, "title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
                 "target": f"{key}: {str(en).lower()} in the site values every layer reads",
                 "effect": f"Save opens a change setting only {key} to {str(en).lower()} in "
                           f"site/values/global.yaml, as the change bot, then approves it as you and merges it, with "

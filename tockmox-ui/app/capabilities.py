@@ -58,6 +58,27 @@ CATALOG = (
                "policy", (("NetworkPolicy", r".+"),), "the policy layer's NetworkPolicies"),
 )
 
+# What turning a capability off does to what an owner saved: (what stays, what is deleted, what else to know). "" is
+# nothing to say. A capability with an entry here holds something an owner would miss, so the confirm page asks for its
+# name. Kept in step with "What happens to your data" in docs/administration/capabilities.md; what stays, stays because
+# the charts mark it Prune=false (tools/check-capabilities.sh, check 6).
+OFF_DATA = {
+    "aiPlane": ("Your chats, accounts and uploaded files, and the model gateway's database with its keys and budgets. "
+                "The database keeps running.", "",
+                "Nobody can chat, and programs that use the gateway stop working, until it is on again."),
+    "observability": ("Grafana's dashboards and users, and the metrics and logs already stored.",
+                      "Every ServiceMonitor, PodMonitor, Probe and PrometheusRule in the cluster, your own too.",
+                      "No alert reaches you while it is off. The platform and sign-in layers stop updating until you add "
+                      "profiles/observability-off.yaml to both (docs/administration/capabilities.md)."),
+    "notifications": ("The messages ntfy has stored.", "", "No alert reaches your phone while it is off."),
+    "identity": ("Authentik's database, with its users, groups and passwords.", "", "Nobody can sign in while it is off."),
+    "dataProtection": ("The volumes of the backup store.",
+                       "Every VolumeSnapshot and backup ObjectStore in the cluster, your own too.",
+                       "No new backup is made while it is off."),
+    "workflowAutomation": ("", "Every Workflow, CronWorkflow and workflow template in the cluster. Those in Git come back "
+                           "when it is on again.", "Nothing runs on its schedule while it is off."),
+}
+
 LAYER_PATH = re.compile(r"^charts/tockmox-([a-z]+)$")
 
 

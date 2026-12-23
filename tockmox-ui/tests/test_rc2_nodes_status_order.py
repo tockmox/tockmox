@@ -70,6 +70,7 @@ def test_models_with_no_model_opens_with_what_to_do_and_no_unknown_boxes(tmp_pat
     assert "No models yet." in t and ">Add your first one</a>" in t and 'href="/nodes/add"' in t
     assert TRENDS not in t and 'class="mascot' not in t
     assert t.index("No models yet.") < t.index("Local models")
+    assert "works without a node" not in t
 
 
 def test_a_model_the_gateway_routes_is_a_model_and_its_unread_panels_stay(tmp_path):
@@ -79,6 +80,7 @@ def test_a_model_the_gateway_routes_is_a_model_and_its_unread_panels_stay(tmp_pa
     t = models_page(tmp_path, w, inferenceNodes={"gateway": {"modelList": [{"model_name": "local-chat", "litellm_params": {
         "model": "openai/example", "api_base": "http://192.0.2.10:8080/v1"}}]}})
     assert "No models yet." not in t and TRENDS in t and "Unknown" in t
+    assert "A model named by hand in <code>ai.yaml</code> works without a node, and is not listed here." in t
 
 
 def silent(handler):

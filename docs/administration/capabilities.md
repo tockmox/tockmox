@@ -82,6 +82,10 @@ forge is built in, **Platform › Capabilities** in the console opens this chang
 for you (**Turn off** or **Turn on**); single sign-on is the one it will not turn
 off.
 
+The confirm panel first says what stays and what is deleted. If the capability holds
+anything you saved, it asks you to type the capability's name. It cannot tell
+whether you have a backup, so check that yourself.
+
 **Save** is the approval. The confirm panel shows the exact edit; Save opens the
 change as the change bot, approves it as you (signed in to the site forge as
 yourself) and merges it, so the merge commit carries an `Approved-by` line naming

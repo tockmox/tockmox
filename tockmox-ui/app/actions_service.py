@@ -791,11 +791,13 @@ class Service:
         c = next((x for x in CATALOG if x.key == cap), None)
         name = c.name if c else cap
         word = "on" if en else "off"
+        data = act.capability_data(cap, en).get("data")
+        note = f" Stays: {data['stays']} Deleted: {data['deleted']}" if data else ""
         return {"path": path, "edits": [(["capabilities", cap, "enabled"], en)],
                 "title": f"Turn {name} {word}",
                 "summary": f"Sets capabilities.{cap}.enabled to {str(en).lower()} in {path}, the file every layer "
                            f"reads. Once applied, Argo CD {'adds' if en else 'removes'} what {name} owns across every "
-                           f"layer ({c.components if c else 'its components'}).",
+                           f"layer ({c.components if c else 'its components'}).{note}",
                 "slug": f"capability-{cap.lower()}", "applied": ""}
 
     def _bump(self, t: dict) -> dict:
