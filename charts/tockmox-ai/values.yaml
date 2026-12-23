@@ -544,7 +544,7 @@ modelGateway:
   # render refuses one of them with message logging on. If the collector is one
   # you trust with prompt content, say so here, with the reason:
   #   contentLogging: {acknowledged: true, reason: "self-hosted Langfuse in this namespace"}
-  # A client cannot switch redaction off per request on LiteLLM 1.106.6: the
+  # A client cannot switch redaction off per request on LiteLLM 1.108.33: the
   # proxy strips its opt-out unless a key or team is granted
   # allow_client_message_redaction_opt_out.
   contentLogging:

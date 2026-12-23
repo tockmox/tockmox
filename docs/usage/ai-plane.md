@@ -530,7 +530,7 @@ models and its MCP access.
 `*` or `all-proxy-models` can call every model the gateway has, hosted ones
 included. `default_key_generate_params` (`modelLifecycle.productionKeys`) fills
 in a list only when a key is minted; a later update back to an empty list
-reopens it. Measured on LiteLLM 1.106.6, the version this release vendors, with
+reopens it. Measured on LiteLLM 1.108.33, the version this release vendors, with
 the policy off: a key minted with an empty list reached the hosted backend, and
 a scoped key updated to an empty list reached it too.
 

@@ -1782,13 +1782,32 @@ costs you, with the reasoning in the documentation rather than here.
   change. A new gate, `tests/litellm-metrics-port/render.sh`, and a new alert test
   cover it.
 
+### Security
+
+- **The model gateway moves to LiteLLM 1.108.33.** LiteLLM published five
+  security advisories on 2026-12-18 (GHSA-6g5v-v6mm-qqfv, GHSA-pr9m-xfj5-j534,
+  GHSA-w3rf-r5cc-8jcg, GHSA-9wxp-g93x-vmcv, GHSA-p8hg-wgxh-3m7x). Every earlier
+  Tockmox release that ships the gateway has an affected version. 1.108 is
+  LiteLLM's long-term support line, and 1.108.33 has all five fixes. Virtual keys,
+  budgets and the console's key carry over; the migrations Job adds tables,
+  columns and indexes, after the pre-upgrade backup. **Action, if you run the
+  gateway:** update soon, then look through the gateway's users and keys for any
+  you did not make. **Action, if you set `litellm.image.tag` yourself:** if
+  it is older than 1.108.33, remove it, or your old version stays. If it is newer,
+  do not go back to an older one: 1.109.0 to 1.112.8 needs 1.112.9, 1.113 needs
+  1.113.7, and 1.114 needs 1.114.1, or later. **Check, if a program of yours calls
+  the gateway:** LiteLLM can now refuse a request whose `Content-Type` does not
+  match its body, an MCP server that signs in through an internal address needs that
+  host in `user_url_allowed_hosts`, and a response cache you turned on is kept
+  per key (LiteLLM's 1.108.32 and 1.108.33 release notes list the rest).
+
 ### Component versions
 
 Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 
 - tockmox-common chart 0.8.7 -> 0.9.0 (Tockmox's shared chart, pinned in every layer)
 - open-webui chart 17.0.0 -> 19.0.0; `open-webui` 0.12.5 -> 0.14.3
-- litellm-helm chart 1.105.1 -> 1.106.6; `litellm-database` 1.105.1 -> 1.106.6
+- litellm-helm chart 1.105.1 -> 1.108.33; `litellm-database` 1.105.1 -> 1.108.33
 - prometheus-operator-crds chart 32.0.2 -> 33.0.2
 - kube-prometheus-stack chart 92.17.0 -> 92.22.0
 - prometheus-blackbox-exporter chart 11.20.2 -> 11.21.3
