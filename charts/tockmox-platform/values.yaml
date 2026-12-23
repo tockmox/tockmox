@@ -830,6 +830,12 @@ longhorn:
     # setting defaults on and reports the running version out. Sovereignty: no
     # unrequested outbound calls. Upgrades follow this repo's releases.
     upgradeChecker: false
+    # A new Longhorn release does not reach a volume until its engine moves too,
+    # and Longhorn's default (0) leaves that to a click per volume. 1 moves them
+    # by itself, one at a time on each node: a healthy attached volume while it
+    # runs, a detached one offline. Degraded volumes wait until they are healthy.
+    # Set 0 to choose the moment yourself (docs/deployment/upgrade.md).
+    concurrentAutomaticEngineUpgradePerNodeLimit: 1
     # A single-node cluster cannot satisfy replica anti-affinity; without this
     # a multi-replica volume stays Degraded and nobody tells you why. It is
     # inert at replica count 1 and kept so that raising the count on a
