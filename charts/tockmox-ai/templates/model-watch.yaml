@@ -90,6 +90,10 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: tockmox-model-watch-report
+  # Turning the capability off must not delete this (tools/check-capabilities.sh, check 6).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
 spec:

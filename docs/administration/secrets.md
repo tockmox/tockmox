@@ -525,7 +525,7 @@ scope a create, so the script is the guard that writes only that name, and
 nothing in the Role can list, read or delete any other Secret. When the Secret
 already exists the Job sends its key to the gateway and leaves a key the
 gateway accepts alone, so a re-sync never rotates a working key; a key the
-gateway rejects (401, the shape of a gateway turned off and on again) is
+gateway rejects (401, the shape of a gateway whose database is new) is
 replaced in place and the console's pods restarted on it. Between syncs a
 CronJob checks the key the same way and `TockmoxConsoleKeyRejected` fires on
 a rejection

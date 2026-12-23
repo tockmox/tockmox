@@ -667,14 +667,16 @@ litellm:
     endpoint: tockmox-litellm-db-restore-rw
 ```
 
-The sync points the gateway at the restored cluster, archives it under its own
-name, and prunes the old cluster. **Keep these values** for as long as that
-cluster lives: they describe how it was made. On the `longhorn` class the old
-database's volume is kept, not deleted; remove it by hand once you are sure.
+The sync points the gateway at the restored cluster and archives it under its own
+name. **Keep these values** for as long as that cluster lives: they describe how
+it was made. The old database keeps running, because Argo CD does not delete a
+database. Once you are sure of the restored one, delete the old one by hand:
+`kubectl -n tockmox-ai delete clusters.postgresql.cnpg.io tockmox-litellm-db`.
+On the `longhorn` class its volume is still kept after that.
 
 **Success condition:** the gateway answers with a key made before the upgrade,
-and `kubectl -n tockmox-ai get cluster.postgresql.cnpg.io` lists only the
-restored cluster, `Cluster in healthy state`. Then
+and `kubectl -n tockmox-ai get cluster.postgresql.cnpg.io` lists the restored
+cluster as `Cluster in healthy state`. Then
 [take a backup](#4-prove-a-backup-now-not-at-0300--required): the restored
 cluster has none of its own yet.
 
