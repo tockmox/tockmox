@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-ARGOCD_CHART_VERSION="${TOCKMOX_ARGOCD_CHART_VERSION:-10.17.1}"
+ARGOCD_CHART_VERSION="${TOCKMOX_ARGOCD_CHART_VERSION:-10.20.13}"
 SEALED_SECRETS_CHART_VERSION="${TOCKMOX_SEALED_SECRETS_CHART_VERSION:-2.22.0}"
 ARGOCD_REPO="https://argoproj.github.io/argo-helm"
 SEALED_SECRETS_CHART="oci://registry-1.docker.io/bitnamicharts/sealed-secrets"

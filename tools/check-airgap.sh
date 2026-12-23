@@ -71,7 +71,7 @@ LAYERS=(crds platform policy identity observability exporters ai devops selfchec
 # ghcr.io/cloudnative-pg/postgresql IS EXEMPT DELIBERATELY, added 2026-11-21,
 # when the extractor learned to read a CloudNativePG Cluster's `imageName:`.
 # It is the PostgreSQL image every CNPG database runs (the identity chart pins
-# it; the others take the operator default, at CNPG 1.30.1 the same image).
+# it; the others take the operator default, at CNPG 1.30.2 the same image).
 # The chart writes the reference into the Cluster's `imageName` as given, and
 # global.imageRegistry does not rewrite a Cluster's imageName, so a
 # fallback-path site sets that value to its mirror by hand. A node-side mirror
