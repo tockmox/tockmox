@@ -1261,6 +1261,13 @@ open-webui:
     enabled: false
   persistence:
     enabled: true
+    # Turning the capability off must not delete this claim. Argo CD prunes what a
+    # layer stops rendering unless Prune=false is on the live object;
+    # IgnoreExtraneous keeps the application Synced while the claim stays
+    # (tools/check-capabilities.sh, docs/administration/capabilities.md).
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false
+      argocd.argoproj.io/compare-options: IgnoreExtraneous
     # THE STORAGE CLASS, threaded from the global. This subchart runs `tpl` on
     # the value, so the template expression is evaluated ... which is NOT true
     # of every upstream chart, and is why this cannot be done uniformly. Charts

@@ -793,8 +793,10 @@ passes either way. The bridge's last seven dumps stay in the object store under
 **Rolling back, before step 6.** Put the two keys that keep the bundled server
 back in place of `bundledDataMigrated` and push. The bundled StatefulSet is
 recreated under its old name and binds its old volume, with the data as it was
-at step 1; anything Authentik wrote after step 5 is not in it. The CNPG cluster
-is pruned with its own volume.
+at step 1; anything Authentik wrote after step 5 is not in it. Argo CD leaves the
+CNPG cluster running. Delete it before you try the move again, because the move
+needs an empty one:
+`kubectl -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
 
 ### The LiteLLM migrations Job becomes an Argo CD hook, and a backup runs first, on upgrade to 0.9.0
 

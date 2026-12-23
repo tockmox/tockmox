@@ -29,6 +29,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: tockmox-ntfy
   namespace: {{ $ns }}
+  # Turning the capability off must not delete this. Argo CD prunes what a layer
+  # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
+  # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
     app.kubernetes.io/name: tockmox-ntfy
