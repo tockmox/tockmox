@@ -736,6 +736,14 @@ openWebUI:
     # Settings resets on the next restart and every key answers 403
     # "Use of API key is not enabled".
     enabled: false
+  adminChatAccess:
+    # Whether the console's administrators can open, search and export other
+    # people's chats. Upstream says yes; Tockmox says no. true sets both
+    # ENABLE_ADMIN_CHAT_ACCESS and ENABLE_ADMIN_EXPORT. It closes the direct ways
+    # in and is not a wall: docs/administration/identity.md lists what an
+    # administrator can still see. A site that sets open-webui.extraEnvFrom itself must keep the
+    # tockmox-ai-openwebui-env entry, or upstream's "yes" is back.
+    enabled: false
 
 # ---------------------------------------------------------------------------
 # Single sign-on (consumes the identity layer's Authentik). On by default and
@@ -1449,7 +1457,8 @@ open-webui:
     - secretRef:
         name: tockmox-ai-sso-env
         optional: true
-    # ENABLE_API_KEYS, from the parent-rendered ConfigMap; absent unless openWebUI.apiKeys.enabled.
+    # openWebUI.adminChatAccess and openWebUI.apiKeys, from the parent-rendered ConfigMap. Keep this entry when you
+    # restate the list: without it the console offers administrators everybody's chats.
     - configMapRef:
         name: tockmox-ai-openwebui-env
         optional: true

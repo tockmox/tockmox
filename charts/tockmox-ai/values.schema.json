@@ -656,6 +656,16 @@
               "description": "Sets ENABLE_API_KEYS=true for Open WebUI, so users can create API keys and the switch survives restarts and upgrades. Default false renders nothing, so keys stay off as upstream ships them. Without it, enabling keys in Admin Settings resets and every key answers 403 \"Use of API key is not enabled\". Restart the console after changing it."
             }
           }
+        },
+        "adminChatAccess": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether Open WebUI administrators can open, search and export other people's chats (ENABLE_ADMIN_CHAT_ACCESS and ENABLE_ADMIN_EXPORT). Default false; upstream's default is true. docs/administration/identity.md lists what an administrator can still see. Restart the console after changing it."
+            }
+          }
         }
       },
       "x-tockmox-stability": "provisional",

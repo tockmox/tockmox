@@ -575,6 +575,7 @@ run_gate "Knowledge mode renders as designed and refuses what it must" bash test
 run_gate "per-tool egress renders as designed and refuses what it must" bash tests/agent-egress/render.sh
 run_gate "a content-logging observability callback is refused" bash tests/content-logging/render.sh
 run_gate "the gateway's dedicated metrics port renders as designed, and only Prometheus is admitted to it when the policy value is set" bash tests/litellm-metrics-port/render.sh
+run_gate "Open WebUI administrators cannot open or export other people's chats unless the site says so" bash tests/open-webui-admin-chats/render.sh
 run_gate "every aggregated ClusterRole we ship is allowlisted" bash tools/check-rbac-aggregation-allowlist.sh
 run_gate "the alert rules we author are tested" bash tools/check-alert-rules.sh
 run_gate "every alert we author has a kured reboot-gate decision, and the printed regexp is what the decisions imply" bash tools/check-kured-gate.sh

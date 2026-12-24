@@ -154,6 +154,10 @@ close the window:
        - secretRef:
            name: tockmox-openwebui-bootstrap-admin
            optional: true
+       # keeps other people's chats closed to administrators
+       - configMapRef:
+           name: tockmox-ai-openwebui-env
+           optional: true
    ```
 
    Create the Secret (as a SealedSecret in a GitOps site) **before** the AI layer
@@ -168,6 +172,30 @@ close the window:
 **Accounts made with a console's own login form are invisible to Authentik** and
 carry none of the roles a group grants. That form is the break-glass path below,
 not a second way to add people.
+
+### What a chat administrator can see of other people's chats
+
+From 0.9.0, the console no longer offers an administrator other people's chats, and
+refuses the direct ways to open, search or export them. Before, it allowed them,
+because that is how Open WebUI ships. **It is not a wall.** An administrator can
+still give themselves access to a folder, or join a group, that chats are shared
+with. They can open chats made by scheduled automations, and read rated
+conversations, uploaded files, notes, canvases and saved memories. They can set a
+person's password and sign in as them, or add a function, which can read
+everything the console stores. They also see who uses which model, and how much.
+Anyone who administers the cluster can read the console's database.
+
+To let administrators open and export chats again, set this and then
+[restart the console](../deployment/upgrade.md#admin-settings-changes-reset-on-every-restart-and-upgrade):
+
+```yaml
+# site/values/ai.yaml
+openWebUI:
+  adminChatAccess:
+    enabled: true
+```
+
+Tell the people who use your chat console which of the two you chose.
 
 ## Applications open to every signed-in user
 

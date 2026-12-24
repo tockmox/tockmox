@@ -837,16 +837,17 @@ states: [0-9]+ exemptions
 # (airgap.md's "59 of 59", what-you-get.md's "47 healthy") are dated
 # measurements of one install and are deliberately NOT pinned to a render.
 # 2026-12-21: 637 -> 638 (ai 48 -> 49), the ConfigMap with the script that copies the console's database before an upgrade.
+# 2026-12-23: 638 -> 639 (ai 49 -> 50), the ConfigMap that keeps other people's chats closed to the console's administrators.
 page:   docs/usage/what-you-get.md
 claim:  rendered resources
 test:   tools/render-counts.sh --read total
-expect: 638
+expect: 639
 states: [0-9]+ rendered resources
 
 page:   docs/architecture.md
 claim:  resources** render with the CI values
 test:   tools/render-counts.sh --read total
-expect: 638
+expect: 639
 states: [0-9]+ resources\*\* render
 
 page:   docs/usage/what-you-get.md
@@ -892,9 +893,9 @@ expect: 35
 states: [0-9]+ \| Argo Workflows \(client
 
 page:   docs/usage/what-you-get.md
-claim:  | ai | 49 | Open WebUI with
+claim:  | ai | 50 | Open WebUI with
 test:   tools/render-counts.sh --read ai
-expect: 49
+expect: 50
 states: [0-9]+ \| Open WebUI with
 
 page:   docs/usage/what-you-get.md
