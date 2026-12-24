@@ -309,6 +309,15 @@ costs you, with the reasoning in the documentation rather than here.
   role**, a change adding one entry. **Save** applies either
   (docs/administration/platform-management.md).
 
+- **The only admin can approve their own pull request, in the console.** The forge
+  lets nobody approve a pull request they opened, which left a site with one admin
+  unable to merge a hand edit. **Platform › Changes** now lists it as opened by
+  hand, and **Approve and apply** has the change bot open the same commit again,
+  approves that as you and merges it, and closes yours with a pointer. The merge
+  ends in `Self-approved: sole approver`. With a second approver, or with
+  `selfApproval: never`, someone else still approves
+  (docs/administration/site-forge.md, "If you are the only admin").
+
 - **Save means saved on every console page that edits the site.** A models or
   inference-node change (**Review and save**), **Make an administrator**,
   Platform Management's switch and **Give to a role** no longer open a change you

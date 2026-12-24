@@ -682,7 +682,7 @@ spec:
           secret:
             secretName: {{ $chv.botSecret | default "tockmox-forge-actions-bot" | quote }}
             optional: true
-            items: [{ key: token, path: token }]
+            items: [{ key: token, path: token }, { key: username, path: username }]
         - name: forge-oauth
           secret:
             secretName: {{ $chv.oauthSecret | default "tockmox-forge-console-oauth" | quote }}

@@ -88,6 +88,17 @@ def test_the_change_bots_own_token_is_refused_and_shown_on_activity(tmp_path):
     assert s.activity.find(it["key"])["result"] == "failed"
 
 
+def test_without_the_bots_name_a_save_by_the_bot_still_approves_nothing(tmp_path):
+    fg = forge()
+    fg.approvers = {"tockmox-change-bot"}                  # so that only the console's own check is in the way
+    s, fg, _ = tc.service(tmp_path, fg)
+    (tmp_path / "username").unlink()                       # a site whose Secret does not hold it
+    it, (code, out) = save(s, fg, login="tockmox-change-bot", name="Bot", email="",
+                           claims={"preferred_username": "tockmox-change-bot"})
+    assert code == 403 and "only a signed-in person can save" in out["reason"], out
+    assert fg.reviews == [] and fg.merges == [] and fg.pulls[max(fg.pulls)]["state"] == "closed" and fg.branches == {}
+
+
 def test_a_merge_the_forge_refuses_closes_the_change_save_opened(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
     fg.approvers = {"dawn"}                           # jeff's approval will not count: the merge is refused

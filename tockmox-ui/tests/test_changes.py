@@ -61,6 +61,9 @@ class Forge:
         self.codes = {}                     # code -> (login, challenge)
         self.down = False
         self.branches = {}                  # name -> commit: the branches the bot made, until one is deleted
+        self.branch_at = ""                 # answer another commit than the one asked for
+        self.merge_refused = False
+        self.merge_answer_lost = False      # it merges, and the connection drops before the answer
         self.files = {"main": {"site/values/models.yaml": "models: [a]\n", "README.md": "# site\n"},
                       M0: {"site/values/models.yaml": "models: [a]\n", "README.md": "# site\n"},
                       P0: {"site/values/models.yaml": "models: []\n", "README.md": "# site\n"}}
@@ -103,7 +106,7 @@ class Forge:
             v = (f.get("code_verifier") or [""])[0]
             if base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).rstrip(b"=").decode() != challenge:
                 return httpx.Response(400, json={"error": "invalid_grant", "error_description": "PKCE"})
-            tok = next(t for t, x in self.users.items() if x["login"] == login)
+            tok = next(t for t, x in self.users.items() if x["login"] == login and t != BOT_TOKEN)
             return httpx.Response(200, json={"access_token": tok, "token_type": "bearer"})
         auth = req.headers.get("authorization", "")
         me = self.users.get(auth.removeprefix("token "))
@@ -111,6 +114,8 @@ class Forge:
             return httpx.Response(401, json={"message": "token is required"})
         p = p.removeprefix("/api/v1")
         if p == "/user":
+            if auth == "token " + BOT_TOKEN:                 # its token has no read:user scope (bootstrap-forge)
+                return httpx.Response(403, json={"message": "token does not have at least one of required scope(s)"})
             return httpx.Response(200, json=me)
         org = REPO.split("/")[0]
         if p == f"/orgs/{org}/teams/search" and m == "GET":
@@ -125,7 +130,8 @@ class Forge:
         base_ = f"/repos/{REPO}"
         if p == base_ + "/pulls" and m == "GET":
             st = req.url.params.get("state")
-            return httpx.Response(200, json=[{k: v for k, v in x.items() if k != "diff"} for x in self.pulls.values()
+            return httpx.Response(200, json=[{k: v for k, v in x.items() if k not in ("diff", "merged_by")}      # as listed
+                                             for x in self.pulls.values()
                                              if x["state"] == st])
         if p == base_ + "/pulls" and m == "POST":
             b = json.loads(req.content)
@@ -135,10 +141,22 @@ class Forge:
                              "base": {"ref": b["base"]}}
             self.opened.append((me["login"], b))
             return httpx.Response(201, json=self.pulls[n])
+        if p == base_ + "/branches" and m == "POST":
+            b = json.loads(req.content)
+            if b["new_branch_name"] in self.branches:
+                return httpx.Response(409, json={"message": "The branch already exists."})
+            self.branches[b["new_branch_name"]] = self.branch_at or b["old_ref_name"]
+            return httpx.Response(201, json={"name": b["new_branch_name"],
+                                             "commit": {"id": self.branches[b["new_branch_name"]]}})
+        mt = re.fullmatch(base_ + r"/branches/(.+)", p)
+        if mt and m == "DELETE":
+            return httpx.Response(204 if me["login"] == "tockmox-change-bot" and self.branches.pop(mt.group(1), None) else 404)
+        if mt and m == "GET" and mt.group(1) in self.branches:
+            return httpx.Response(200, json={"name": mt.group(1), "commit": {"id": self.branches[mt.group(1)]}})
         mt = re.fullmatch(base_ + r"/pulls/(\d+)\.diff", p)
         if mt:
             x = self.pulls.get(int(mt.group(1)))
-            return httpx.Response(200, text=x.get("diff", "")) if x else httpx.Response(404)
+            return httpx.Response(200, text=x.get("diff", "")) if x and x.get("diff", "") is not None else httpx.Response(404)
         mt = re.fullmatch(base_ + r"/pulls/(\d+)", p)
         if mt:
             x = self.pulls.get(int(mt.group(1)))
@@ -150,7 +168,7 @@ class Forge:
         mt = re.fullmatch(base_ + r"/pulls/(\d+)/reviews", p)
         if mt and m == "POST":
             b = json.loads(req.content)
-            if me["login"] == "tockmox-change-bot":
+            if me["login"] == self.pulls[int(mt.group(1))]["user"]["login"]:
                 return httpx.Response(422, json={"message": "approve your own pull is not allowed"})
             self.reviews.append((int(mt.group(1)), me["login"], b))
             return httpx.Response(200, json={"id": len(self.reviews)})
@@ -160,14 +178,18 @@ class Forge:
             x = self.pulls[n]
             ok = any(r[0] == n and r[1] in self.approvers and r[2]["event"] == "APPROVED" and r[2]["commit_id"] == x["head"]["sha"]
                      for r in self.reviews)
-            if not ok:
+            if not ok or self.merge_refused:
                 return httpx.Response(405, json={"message": "Does not have enough approvals"})
             msg = b.get("MergeMessageField", "") if b.get("Do") == "merge" else ""      # squash drops it (measured)
-            sha = M1
+            sha = M1 if not self.merges else sha_of(f"merge {n}")
+            self.commits[sha] = {"parents": [{"sha": P0}], "files": [],
+                                 "commit": {"message": f"{b.get('MergeTitleField', '')}\n\n{msg}"}}
             self.files["main"] = dict(self.files.get(x["head"]["sha"], self.files["main"]))    # what it merged is on main
             self.merges.append({"number": n, "by": me["login"], "do": b.get("Do"), "message": msg, "sha": sha})
             x.update(state="closed", merged=True, merge_commit_sha=sha, merged_at="2026-11-05T16:00:00Z",
                      merged_by={"login": me["login"], "full_name": me["full_name"]})
+            if self.merge_answer_lost:
+                raise httpx.ReadTimeout("lost", request=req)
             return httpx.Response(200)
         mt = re.fullmatch(base_ + r"/issues/(\d+)/comments", p)
         if mt and m == "POST":
@@ -204,15 +226,13 @@ class Forge:
                 if f["operation"] == "delete":
                     del tree[f["path"]]
             return httpx.Response(201, json={"commit": {"sha": sha}})
-        mt = re.fullmatch(base_ + r"/branches/(.+)", p)
-        if mt and m == "DELETE":
-            return httpx.Response(204 if me["login"] == "tockmox-change-bot" and self.branches.pop(mt.group(1), None) else 404)
         return httpx.Response(404, json={"message": f"no {m} {p}"})
 
 
 def actions_on(tmp_path, **over):
     bot = tmp_path / "bot-token"
     bot.write_text(BOT_TOKEN + "\n")
+    (tmp_path / "username").write_text("tockmox-change-bot\n")      # beside the token, as the bot's Secret holds both
     cs = tmp_path / "client-secret"
     cs.write_text(CLIENT_SECRET)
     a = copy.deepcopy(base.ACTIONS)

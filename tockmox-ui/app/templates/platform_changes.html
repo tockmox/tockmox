@@ -6,7 +6,7 @@
     watcher and other bots. Read and done through tockmox-actions; the UI holds no forge credential. Approve and
     Decline act as YOU in the forge (its sign-in is Authentik's); the forge's branch rule is what decides. -#}
 <h1>Changes</h1>
-<p class="lede">Changes that wait for a person are here: an upgrade or a revert from the console, and what the model watcher and other bots propose. What you Save on a page is applied at once and listed below. Approving records you as the approver and applies it; Argo CD picks it up within minutes. The site's forge enforces who may approve, not this page.</p>
+<p class="lede">Changes that wait for a person are here: an upgrade or a revert from the console, what the model watcher and other bots propose, and a pull request opened by hand. What you Save on a page is applied at once and listed below. Approving records you as the approver and applies it; Argo CD picks it up within minutes. The site's forge enforces who may approve, not this page.</p>
 {% if paused %}
 <div class="panel" role="status">{{ badge("warning", "Changes paused") }} <strong>The site's forge is not answering.</strong> Nothing can be approved, declined or reverted until it is back. Argo CD keeps running what is already applied.</div>
 {% elif err %}
@@ -17,7 +17,7 @@
 {% endif %}
 <h2 id="waiting">Waiting {% if opened %}<span class="muted small">({{ opened | length }})</span>{% endif %}</h2>
 {% if not opened %}
-<p class="panel quiet">Nothing is waiting. Changes the console or the model watcher open will appear here.</p>
+<p class="panel quiet">Nothing is waiting. Changes the console or the model watcher open will appear here, and so will a pull request you open from your own branch.</p>
 {% endif %}
 {% for c in opened %}
 <article class="panel change" aria-labelledby="ch-{{ c.number }}">
@@ -34,6 +34,8 @@
     {% elif c.diff %}<pre class="diff" tabindex="0" aria-label="Diff of #{{ c.number }}">{{ c.diff }}</pre>
     {% else %}<p class="muted"><a href="/platform/changes/{{ c.number }}/diff">Open the diff</a></p>{% endif %}
   </details>
+  {% if c.by_hand is not false and two_people %}<p>{% if c.by_hand %}Opened by hand. {% endif %}This site wants two people for every change, so someone other than its author approves it.</p>
+  {% elif c.by_hand is not false and person_ok %}<p>{% if c.by_hand %}Opened by hand. {% endif %}If it is yours and you are the only approver, <strong>Approve and apply</strong> works here, though the forge's own page refuses you. With another approver, one of them approves it.</p>{% endif %}
   {% if person_ok %}
   <div class="row-acts">
     {%- set q = "number=" ~ c.number ~ "&head=" ~ c.head -%}

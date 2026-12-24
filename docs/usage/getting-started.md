@@ -290,7 +290,7 @@ You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓
 
 Chat works, but it has no model yet. [Name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat) shows what to add. The setting is `litellm.proxy_config.model_list`, in your site's `ai.yaml`. **It is not `modelGateway`,** which accepts a model list and silently ignores it.
 
-**If you already published your site on the built-in Git server,** this change needs the approval of a second account. The Tockmox console cannot add a first model for you either. [Add your first model](../administration/changing-your-site.md#example-add-your-first-model) takes you through all of it: the second account, the change, the approval and the check. Allow about 20 minutes.
+**If you already published your site on the built-in Git server,** this change is a pull request that needs an approval. If you are the only administrator, you approve it yourself in the Tockmox console. The console cannot write the first model for you. [Add your first model](../administration/changing-your-site.md#example-add-your-first-model) takes you through all of it: the change, the approval and the check. Allow about 20 minutes.
 
 **If only other people have an empty list,** [let everyone see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
 

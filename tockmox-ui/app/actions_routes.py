@@ -163,15 +163,21 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         except Exception as e:  # noqa: BLE001
             return 0, {"error": f"the actions service did not answer ({type(e).__name__})"}
 
-    def forge_sign_in() -> dict:
+    def changes_of(request, fresh=False) -> tuple:
+        """The service's list of changes, read once for each page that needs it (fresh: read again)."""
+        if fresh or not hasattr(request.state, "changes"):
+            request.state.changes = service_get("/v1/changes")
+        return request.state.changes
+
+    def forge_sign_in(request) -> dict:
         """The forge's authorize URL and the console's client id, from the service (which reads what bootstrap-forge
         registered); {} when there is none or the service did not answer."""
-        code, j = service_get("/v1/changes")
+        code, j = changes_of(request)
         si = j.get("sign_in") if code == 200 else None
         return si if isinstance(si, dict) and act.web_origin(si.get("authorize_url", "")) and si.get("client_id") else {}
 
-    def change_row(number: int, applied: bool = False) -> dict:
-        code, j = service_get("/v1/changes")
+    def change_row(request, number: int, applied: bool = False, fresh: bool = False) -> dict:
+        code, j = changes_of(request, fresh)
         if code != 200:
             raise act.Refused("the site forge is not answering, so changes are paused" if j.get("paused")
                               else str(j.get("error") or "the changes could not be read"))
@@ -201,9 +207,9 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             n = str(q.get("number", ""))
             n = int(n) if n.isdigit() and len(n) < 9 else 0
             if kind == "revert-change":
-                row = change_row(n, applied=True)
+                row = change_row(request, n, applied=True)
                 return {"number": n, "title": row.get("title", ""), "merge": str(row.get("merge", ""))}, "/platform/changes", ""
-            row = change_row(n)
+            row = change_row(request, n)
             head = str(q.get("head", ""))
             if head != row.get("head"):
                 raise act.Refused(f"#{n} changed since the page was drawn; look at it again")
@@ -318,11 +324,21 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             target, back, _ = target_for(request, u, kind, request.query_params)
             draft = {"hours": 4, "reason": "-"} if kind == "silence" else {"hours": 24} if kind == "recovery-link" else {}
             if kind in act.FORGE_PERSON_KINDS:
-                sign_in = forge_sign_in()
+                sign_in = forge_sign_in(request)
             if kind in act.FORGE_PERSON_KINDS and not (sign_in and forge_redirect):
                 raise act.Refused("the console has no sign-in to the site forge configured (actions.changes.oauth)")
             it = act.check(cfg, act.intent(kind, target, draft, u.sub))
             preview = None
+            # None is "not known": then it may have been, and the page says and shows as much
+            by_hand = kind == "approve-change" and change_row(request, target["number"]).get("by_hand") is not False
+            if by_hand:                          # the exact diff, on the page that approves it; read, then still that commit
+                n = target["number"]
+                code, j = service_get(f"/v1/changes/{n}/diff")
+                if code != 200 or not j.get("diff"):
+                    raise act.Refused(f"the diff could not be read: {j.get('error') or 'the forge gave none'}")
+                if change_row(request, n, fresh=True).get("head") != target["head"]:
+                    raise act.Refused(f"#{n} changed since the page was drawn; look at it again")
+                preview = {"path": f"#{n}", "diff": j["diff"], "cut": j.get("cut")}
             if kind in act.OPEN_KINDS:
                 # the exact edit, against main now: a refusal (main already says it, the file moved since it was
                 # applied, a layout the console cannot edit) is said here, before anyone signs in
@@ -339,7 +355,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         # A browser holds both to this page's form-action, and Chrome drops one it does not list without a word.
         request.state.form_origins = (act.web_origin(sign_in.get("authorize_url", "")), act.web_origin(s.oidc_issuer))
         return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
-                      preview=preview, propose=propose, saving=saving, sole=kind in act.SOLE_KINDS,
+                      preview=preview, propose=propose, saving=saving, sole=kind in act.SOLE_KINDS, by_hand=by_hand,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,
                       choices=SILENCE_CHOICES, recovery_choices=RECOVERY_CHOICES, target=target)
 
@@ -398,7 +414,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
     def to_forge(request, u, it, back):
         """The forge's own sign-in first (Authentik behind it), with PKCE; the code comes back to forge_callback,
         which then asks the identity provider for the step-up that binds the intent."""
-        si = forge_sign_in()
+        si = forge_sign_in(request)
         if not (si and forge_redirect):
             return nope(request, u, "Not sent: the console has no sign-in to the site forge configured.", 409)
         verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
@@ -635,7 +651,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             row["diff"], row["diff_cut"] = (str(dj.get("diff", "")), bool(dj.get("cut"))) if dc == 200 else ("", False)
             row["diff_err"] = "" if dc == 200 else str(dj.get("error") or "the diff could not be read")
         return render(request, "platform_changes.html", u, paused=paused, err=err, opened=opened,
-                      applied=j.get("applied") or [], repo=j.get("repo", ""), base=j.get("base", ""),
+                      two_people=bool(j.get("two_people")), applied=j.get("applied") or [], repo=j.get("repo", ""), base=j.get("base", ""),
                       person_ok=bool(isinstance(j.get("sign_in"), dict) and j["sign_in"].get("client_id") and forge_redirect))
 
     @app.get("/platform/settings")

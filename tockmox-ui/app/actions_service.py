@@ -1247,7 +1247,8 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
         except Exception:  # noqa: BLE001 - its text stays in this pod (CodeQL py/stack-trace-exposure)
             log.warning("changes: the forge's answer could not be read", exc_info=True)
             return JSONResponse({"error": "the forge's answer could not be read"}, status_code=502)
-        return dict(out, repo=svc.cfg.changes_repo, base=svc.cfg.changes_base, sign_in=svc.forge.sign_in())
+        return dict(out, repo=svc.cfg.changes_repo, base=svc.cfg.changes_base, sign_in=svc.forge.sign_in(),
+                    two_people=act.proposes(svc.cfg))
 
     @app.post("/v1/changes/drafts")
     async def stage(request: Request):
