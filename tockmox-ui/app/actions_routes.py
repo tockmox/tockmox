@@ -17,7 +17,7 @@ confirmation to one intent, and Platform > Activity. Nothing here writes: the in
                                the last rebuild drill, recently applied changes with Revert, and Copy now
   (app.state.open_change)      a page that renders a change (models, inference nodes) stages it with the service and
                                sends the browser to the confirm panel, which shows the exact diff against main
-  GET  /actions/forge/callback for approve and decline only: the forge's own sign-in comes back here BEFORE the
+  GET  /actions/forge/callback for approve, decline and Save: the forge's own sign-in comes back here BEFORE the
                                identity provider's step-up, so the service can act as that person in the forge
   GET  /actions/move-forge     Move to my own forge (Status > Site repository): the target to check, and moves started
                                from here with Finish the move; each step is a move-forge intent (check, move, finish)
@@ -331,14 +331,15 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
                     raise act.Refused(str(preview.get("error") or "the change could not be previewed"))
         except act.Refused as e:
             return nope(request, u, f"This action cannot be offered: {e.reason}.", 409)
-        # set-capability: the service says whether this site's Save is the approval or a Propose that waits
-        propose = kind == "set-capability" and (preview or {}).get("save") == "propose"
+        # a Save kind: the service says whether this site's Save is the approval or a Propose that waits
+        saving = kind in act.SAVE_KINDS
+        propose = saving and (preview or {}).get("save") == "propose"
         d = act.describe(it, fmt_time=site_time, choosing=True, propose=propose)
         # The form's answer is a redirect to the forge's sign-in (to_forge) and then the identity provider's (to_idp).
         # A browser holds both to this page's form-action, and Chrome drops one it does not list without a word.
         request.state.form_origins = (act.web_origin(sign_in.get("authorize_url", "")), act.web_origin(s.oidc_issuer))
         return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
-                      preview=preview, propose=propose,
+                      preview=preview, propose=propose, saving=saving, sole=kind in act.SOLE_KINDS,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,
                       choices=SILENCE_CHOICES, recovery_choices=RECOVERY_CHOICES, target=target)
 
@@ -488,7 +489,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             return done("action_result.html", 403, ok=False, reason="you signed in as someone else than this session", d=None)
         d = act.describe(it, fmt_time=site_time)
         try:
-            with httpx.Client(base_url=cfg.url, timeout=max(s.source_timeout_s, 10), transport=transport) as c:
+            with httpx.Client(base_url=cfg.url, timeout=max(s.source_timeout_s, 60), transport=transport) as c:
                 body = {"intent": it, "id_token": claims.get("_id_token", "")}
                 if st.get("forge"):
                     body["forge"] = st["forge"]

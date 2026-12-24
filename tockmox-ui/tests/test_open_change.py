@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Open a change from the page that renders it: the models and inference-node changes, and making someone an
-administrator (sso.adminUsers), opened as the change bot in the site's forge, waiting for an approval.
+administrator (sso.adminUsers), opened as the change bot in the site's forge and approved by the person's Save
+(tests/test_save_pages.py holds the Save itself; here is what the change says).
 
   service    a page stages the blocks it rendered; only the blocks a kind may set, each parsing as the page's own
              parsers would; the confirm shows the exact diff against main; a confirmed intent opens one change that
              edits only those keys and keeps the rest of the file (comments too); the same change asked for again
              opens nothing; a file that moved on main since Argo CD applied it is refused; add-admin is computed
              from main and refused when the name is there already
-  console    Open as a change on the models and nodes pages when the lane is on; with it off, the page still renders
-             the change to download; the result names the change's number
+  console    Review and save on the models and nodes pages when the lane is on; with it off, the page still renders
+             the change to download; the result names the merge
 
 Run from tockmox-ui/: python -m pytest tests
 """
@@ -79,15 +80,16 @@ def opened(fg, n=-1):
 
 
 def confirm_and_open(s, kind, target, **tok):
-    it = act.intent(kind, target, {}, "a")
-    return s.handle({"intent": it, "id_token": base.token(act.nonce_for(it), **tok)})
+    """A confirmed intent, with the person's sign-in to the fake forge the service was wired to."""
+    fg = s.forge.transport.handler.__self__
+    return tc.go(s, fg, act.intent(kind, target, {}, "a"), claims={k: tok.pop(k) for k in ("preferred_username",) if k in tok}, **tok)
 
 
 # ---------------------------------------------------------------- shared
 
-def test_open_kinds_are_changes_kinds_and_only_add_admin_steps_up(tmp_path):
+def test_open_kinds_are_changes_kinds_and_every_save_steps_up(tmp_path):
     assert act.KINDS["open-change"][0] == act.KINDS["add-admin"][0] == "changes"
-    assert not act.step_up("open-change") and act.step_up("add-admin")
+    assert all(act.step_up(k) for k in act.SAVE_KINDS)
     with pytest.raises(act.Refused, match="not turned on"):
         act.check(act.parse(dict(base.ACTIONS, url="http://a.test")),
                   act.intent("add-admin", {"username": "dawn"}, {}, "a"))
@@ -148,8 +150,8 @@ def test_a_draft_older_than_its_time_or_unknown_is_not_opened(tmp_path):
 
 # ---------------------------------------------------------------- opening it
 
-def test_a_confirmed_change_edits_only_its_blocks_and_waits_for_an_approval(tmp_path):
-    s, fg, _ = service(tmp_path)
+def test_a_confirmed_change_edits_only_its_blocks_and_waits_where_two_people_are_wanted(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge(), selfApproval="never")
     d = s.stage_draft(draft())
     t = {"what": "models", "draft": d, "title": "Require two passes to promote", "applied": AP}
     pv = s.preview("open-change", t)
@@ -174,12 +176,11 @@ def test_a_confirmed_change_edits_only_its_blocks_and_waits_for_an_approval(tmp_
 
 
 def test_the_same_change_asked_for_again_opens_nothing(tmp_path):
-    s, fg, _ = service(tmp_path)
+    s, fg, _ = tc.service(tmp_path, forge(), selfApproval="never")
     t = {"what": "models", "draft": s.stage_draft(draft()), "title": "Require two passes to promote", "applied": AP}
     it = act.intent("open-change", t, {}, "a")
-    tok = base.token(act.nonce_for(it))
-    assert s.handle({"intent": it, "id_token": tok})[1]["detail"].startswith("opened as #8")
-    code, again = s.handle({"intent": it, "id_token": tok})                   # the same confirmation, twice
+    assert tc.go(s, fg, it)[1]["detail"].startswith("opened as #8")
+    code, again = tc.go(s, fg, it)                   # the same confirmation, twice
     assert code == 200 and again.get("repeat") and len(fg.opened) == 1
     code, out = confirm_and_open(s, "open-change", t)                          # a second click: a new key, same change
     assert code == 200 and out["detail"] == "already open as #8; nothing new was opened", out
@@ -216,13 +217,14 @@ def test_a_forge_that_does_not_answer_opens_nothing(tmp_path):
     t = {"what": "models", "draft": s.stage_draft(draft()), "title": draft()["title"], "applied": AP}
     fg.down = True
     code, out = confirm_and_open(s, "open-change", t)
-    assert code == 403 and "nothing was opened" in out["reason"] and fg.opened == []
+    assert code == 403 and "nothing was done" in out["reason"] and fg.opened == []
 
 
 def test_the_models_file_can_be_the_model_watchers(tmp_path):
     fg = forge()
     for ref in ("main", AP):
         fg.files[ref]["site/values/models.yaml"] = fg.files[ref].pop(AI)
+    fg.pulls[7]["state"] = "closed"            # the watcher's own change to that file has been decided
     s, fg, _ = tc.service(tmp_path, fg, valuesFiles={"models": "site/values/models.yaml"})
     t = {"what": "models", "draft": s.stage_draft(draft()), "title": draft()["title"], "applied": AP}
     assert confirm_and_open(s, "open-change", t)[0] == 200
@@ -278,35 +280,39 @@ def ui(tmp_path, fg=None, actions=None, site_rev=AP):
     return c, csrf, idp, fg, sent
 
 
-def follow(c, idp, r):
-    """From a confirm panel's form to the result page, through the identity provider."""
+def follow(c, idp, r, fg):
+    """From a confirm panel's form to the result page, through the forge's sign-in and then the identity provider's."""
     t = r.text
     form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)"', t)}
     r = c.post("/actions/go", data=form)
     assert r.status_code == 303, r.text
     q = parse_qs(urlsplit(r.headers["location"]).query)
-    idp.next_claims = {"nonce": q["nonce"][0]}
+    me = next(iter(fg.approvers))
+    fg.person(me, me.title(), f"{me}@example.com")
+    code = fg.code_for(me, q["code_challenge"][0])
+    r = c.get(f"/actions/forge/callback?code={code}&state={q['state'][0]}")
+    assert r.status_code == 303, r.text
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    idp.next_claims = {"nonce": q["nonce"][0], "preferred_username": me}
     return c.get(f"/auth/callback?code=c&state={q['state'][0]}")
 
 
-def test_admit_from_the_page_opens_one_change_and_says_its_number(tmp_path):
+def test_admit_from_the_page_is_one_saved_change(tmp_path):
     c, csrf, idp, fg, sent = ui(tmp_path)
     form = {"csrf": csrf, "cid": CANDS[0]["id"]}                             # admit a successor: a -next route
     t = c.post("/models/propose", data=form).text
-    assert "Open as a change" in t and "Download it" in t
+    assert "Review and save" in t and "Download it" in t
     r = c.post("/models/propose", data=dict(form, fmt="open"))
     assert r.status_code == 303 and r.headers["location"].startswith("/actions/confirm?kind=open-change"), r.text
     r = c.get(r.headers["location"])
     assert r.status_code == 200, r.text
-    assert "The exact change to <code>site/values/ai.yaml</code>" in r.text and "Open this as a change" in r.text
-    res = follow(c, idp, r)
-    assert res.status_code == 200 and "opened as #8, waiting for an approval" in res.text, res.text
+    assert "The exact change to <code>site/values/ai.yaml</code>" in r.text and "Save this change?" in r.text
+    res = follow(c, idp, r, fg)
+    assert res.status_code == 200 and "merged as" in res.text, res.text
     assert sent[-1]["intent"]["kind"] == "open-change" and sent[-1]["intent"]["target"]["applied"] == AP
     text = opened(fg)[3]
     assert "masterKeySecret: tockmox-litellm   # rotated by hand" in text
-    # a second click on the same change opens nothing new
-    r = c.get(c.post("/models/propose", data=dict(form, fmt="open")).headers["location"])
-    assert "already open as #8" in follow(c, idp, r).text and len(fg.opened) == 1
+    assert len(fg.opened) == len(fg.merges) == 1
 
 
 def test_with_the_lane_off_the_page_still_renders_the_change_to_download(tmp_path):
@@ -314,7 +320,7 @@ def test_with_the_lane_off_the_page_still_renders_the_change_to_download(tmp_pat
     c, csrf, idp, fg, _ = ui(tmp_path, actions=a)
     form = {"csrf": csrf, "cid": CANDS[0]["id"]}
     t = c.post("/models/propose", data=form).text
-    assert "Open as a change" not in t and "Download it" in t and "Commit this to" in t
+    assert "Review and save" not in t and "Download it" in t and "Commit this to" in t
     r = c.post("/models/propose", data=dict(form, fmt="open"))
     assert r.status_code == 404 and "download the change instead" in r.text and fg.opened == []
     assert c.post("/models/propose", data=dict(form, fmt="yaml")).headers["content-type"].startswith("application/yaml")
@@ -360,11 +366,11 @@ def test_a_node_change_from_the_nodes_page_opens_one_change(tmp_path):
     node = dict(inv["nodes"][0], name="Renamed in the console")
     d = json.dumps({"nodes": [node], "routes": []})
     t = c.post("/nodes/change", data={"csrf": csrf, "draft": d}).text
-    assert "Open as a change" in t
+    assert "Review and save" in t
     r = c.post("/nodes/change", data={"csrf": csrf, "draft": d, "format": "open"})
     assert r.status_code == 303 and "what=nodes" in r.headers["location"], r.text
-    res = follow(c, idp, c.get(r.headers["location"]))
-    assert "opened as #8" in res.text, res.text
+    res = follow(c, idp, c.get(r.headers["location"]), fg)
+    assert "merged as" in res.text, res.text
     got = yaml.safe_load(opened(fg)[3])
     assert {n["id"]: n["name"] for n in got["inferenceNodes"]["nodes"]}[node["id"]] == "Renamed in the console"
     assert got["modelLifecycle"] == yaml.safe_load(site_ai_text())["modelLifecycle"]       # a node change leaves it

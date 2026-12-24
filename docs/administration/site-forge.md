@@ -240,13 +240,17 @@ one who can approve it.
   to the forge once, which registers them and puts them in `approvers`, and then
   they approve your pull request in the forge's pages or on Platform › Changes.
   The exception ends by itself once the team has a second member.
-- **Console steps, for a change the console can open.** Where a page offers
-  **Open as a change** or one of the other buttons listed under [Opening a change
-  from a page](#opening-a-change-from-a-page), use it instead of a branch: sign
-  in to the console as the admin, open **Platform › Changes**, open the change,
-  and choose **Approve and apply**. While you are the only member of `approvers`
-  (and `tockmoxUi.actions.changes.selfApproval` is not `never`), the approval goes
-  through and the merge commit ends in `Self-approved: sole approver`.
+- **Use the console where it has a page for the change.** The pages listed under
+  [Saving a change from a page](#opening-a-change-from-a-page) end in **Save**, which
+  is your approval: one step, with nobody else asked. An upgrade and a revert
+  wait on **Platform › Changes**, where you choose **Approve and apply**. While
+  you are the only member of `approvers`, that goes through and the merge commit
+  ends in `Self-approved: sole approver`. With
+  `tockmoxUi.actions.changes.selfApproval: never` neither works alone: every
+  change waits for a second person.
+- **Everything else is still a hand edit** that needs the second admin above. That
+  includes naming your first model in the gateway's `model_list`, the domain,
+  volume sizes and where alerts go.
 - **Whoever approves or signs in to the forge must be in the admin group.** The
   forge app is admin-only in Authentik, so a person outside the group cannot sign
   in at all, and so cannot approve.
@@ -284,7 +288,10 @@ applied changes are listed below with **Revert**.
 - **The forge decides, not the console.** Someone outside `approvers` who
   approves here is refused by the branch rule, and the page says so. A change
   that moved after you opened it is refused before anything is done.
-- **The person who asked for a change does not approve it.** Every change the
+- **On this page, the person who asked for a change does not approve it.** The
+  exception is **Save**, on the pages that have it: pressing Save is both asking and
+  approving, so no second person is asked
+  ([Saving a change from a page](#opening-a-change-from-a-page)). Every change the
   console opens, and every revert, records who asked for it
   (`Tockmox-Requested-By:`, their Authentik username), so the person is never
   hidden behind the change bot, and the merge commit carries `Requested-by:`
@@ -309,18 +316,31 @@ applied changes are listed below with **Revert**.
 - **While the forge does not answer**, the page reads **Changes paused** and
   offers nothing. Argo CD keeps running what is already applied.
 
-### Opening a change from a page
+<a id="opening-a-change-from-a-page"></a>
 
-**A page that renders a change can open it for you.** The models and
-inference-node pages offer **Open as a change** beside **Download it**, and
+### Saving a change from a page
+
+**A page that renders a change can save it for you.** The models and
+inference-node pages offer **Review and save** beside **Download it**.
 **Platform › Identity** offers **Make an administrator**, which adds a name to
-`sso.adminUsers`, **Platform › Capabilities** offers **Turn on** and **Turn
-off** for each capability and for Platform Management, **Platform › Overview**
-offers **Give to a role** for scheduled work with no owner, and **Platform ›
-Updates** offers **Open the upgrade as a change**. The confirm page shows the exact edit to the file on `main`
-before anything is opened; confirming opens it as the change bot, and it waits
-on Platform › Changes for an approval like any other. Nothing is applied until
-an administrator approves it.
+`sso.adminUsers`. **Platform › Capabilities** offers **Turn on** and **Turn
+off** for each capability and for Platform Management. **Platform › Overview**
+offers **Give to a role** for scheduled work with no owner. The confirm page
+shows the exact edit to the file on `main` before anything is written, and
+**Save** is the approval, as it is for
+[a setting](#changing-a-setting-from-the-console): the change is opened as the
+change bot, approved as you and merged, and Argo CD applies it within minutes.
+This is so however many approvers the site has, with one exception. **Make an
+administrator** hands out the right to approve, so it applies at once only when you
+are the only approver; with another one, the change waits on Platform › Changes for
+them. A site that wants two people for
+every change sets `tockmoxUi.actions.changes.selfApproval: never`; the button then
+reads **Propose**, and the change waits on Platform › Changes for someone else.
+
+**An upgrade takes two steps.** **Platform › Updates** offers **Open the upgrade
+as a change**, which waits on Platform › Changes for an approval, because its
+description lists what to do first (upgrade the built-in forge, take a backup).
+A **Revert** waits there too, so you read its diff before it is applied.
 
 - **Only what the page set changes.** The console edits the keys the change
   names (`modelLifecycle`, `inferenceNodes` and the gateway's rolling
@@ -336,7 +356,9 @@ an administrator approves it.
   the confirm page refuses and asks you to wait for the sync.
 - **Asking twice opens one change.** The same edit asked for again answers with
   the change already open. **Save** never approves a change it did not just open:
-  it stops and sends you to **Platform › Changes** to read that one first.
+  it stops and sends you to **Platform › Changes** to read that one first. It
+  stops the same way while another open change sets the same thing: a models
+  change waits until you decide the model watcher's open one.
 - **A capability is switched in the file every layer reads,** `global.yaml`.
   If a layer's own values file also sets that capability, the console refuses
   and names the file: that layer reads its own file after `global.yaml`, so the
@@ -395,7 +417,8 @@ pull request.
 - **Checked before anything is written.** A setting the console does not offer,
   a value it refuses (single sign-on off), a setting a layer's own values file
   also sets, or a file that changed since it was applied is refused, and nothing
-  is changed.
+  is changed. These are the console's own checks. The built-in forge runs no tests
+  of a change, so no others stand between a Save and your site.
 - **Recorded in git.** Each Save is a merge commit naming you (`Requested-by:`,
   `Approved-by:`, and `Approved-via: console save`, which tells a Save apart from
   an approval on Platform › Changes and from a sole approver's self-approval), in
@@ -412,7 +435,8 @@ pull request.
 - **Only what the catalog lists.** The settings the console can change are a
   list in the console's image: stable or provisional keys with a plain value, no
   secret, and no other page that owns them. In this release that is the eight
-  capability switches. Everything else is changed in the site repository.
+  capability switches. [Other pages](#opening-a-change-from-a-page) save the changes
+  they render. Everything else is changed in the site repository.
 - **Two people for every change.** Set
   `tockmoxUi.actions.changes.selfApproval: never` in the AI layer's values. Save
   then reads **Propose** before you click, and the change waits for another

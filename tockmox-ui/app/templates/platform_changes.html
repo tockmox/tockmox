@@ -6,7 +6,7 @@
     watcher and other bots. Read and done through tockmox-actions; the UI holds no forge credential. Approve and
     Decline act as YOU in the forge (its sign-in is Authentik's); the forge's branch rule is what decides. -#}
 <h1>Changes</h1>
-<p class="lede">Every change to this site waits here for a person: from the console, the model watcher and other bots. Approving records you as the approver and applies it; Argo CD picks it up within minutes. The site's forge enforces who may approve, not this page.</p>
+<p class="lede">Changes that wait for a person are here: an upgrade or a revert from the console, and what the model watcher and other bots propose. What you Save on a page is applied at once and listed below. Approving records you as the approver and applies it; Argo CD picks it up within minutes. The site's forge enforces who may approve, not this page.</p>
 {% if paused %}
 <div class="panel" role="status">{{ badge("warning", "Changes paused") }} <strong>The site's forge is not answering.</strong> Nothing can be approved, declined or reverted until it is back. Argo CD keeps running what is already applied.</div>
 {% elif err %}

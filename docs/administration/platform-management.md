@@ -50,8 +50,8 @@ tockmoxUi:
 Only administrators (`roles.adminGroup`) see it. With the switch off there is
 no route and no menu entry: `/platform` answers 404. With the console's
 `changes` actions on, **Platform › Capabilities** lists it under **Console
-features** and opens this change for you (**Turn on** or **Turn off**); it waits
-for an approval like any change
+features** and makes this change for you (**Turn on** or **Turn off**); your
+**Save** applies it
 ([site forge](site-forge.md#opening-a-change-from-a-page)).
 
 Optional keys under `config.features.platform`:
@@ -147,7 +147,7 @@ and the release notes folded by section).
   role it names. Work no role owns in a namespace under `siteNamespaces` is listed
   as a site application's own; anywhere else it is listed as **No owner**, so
   nothing scheduled is invisible. With the console's `changes` actions on, each one has
-  **Give to a role**, which opens a change adding it to `assign`.
+  **Give to a role**, which shows a change adding it to `assign`; your **Save** applies it.
 - **Planned and external.** Work a role will own but that is not deployed shows
   as **Planned**. Work that runs somewhere this page cannot see (another tool)
   can be listed as external; it is never shown healthy.

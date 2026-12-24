@@ -93,7 +93,7 @@ def test_the_wording_says_what_appears_and_what_goes():
     on = act.describe(act.intent("set-feature", {"feature": "platform", "enabled": True}, {}, "a"))
     off = act.describe(act.intent("set-feature", {"feature": "platform", "enabled": False}, {}, "a"))
     assert "tockmoxUi.config.features.platform.enabled" in on["effect"] and "Overview" in on["effect"]
-    assert "404" in off["effect"] and "turn Platform Management on again" in off["undo"]
+    assert "404" in off["effect"] and "Turn Platform Management on again" in off["undo"]
 
 
 # ---------------------------------------------------------------- assign-job

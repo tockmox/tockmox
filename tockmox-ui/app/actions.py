@@ -24,9 +24,10 @@ Kinds (`actions.<kind>.enabled`; off means absent, never a disabled button):
   changes     approve and apply, or decline, a change waiting on Platform > Changes, as the person's OWN forge identity
               (a second round trip, to the site's forge, whose sign-in is Authentik: the service exchanges its code
               for that person's token and uses it once), and revert an applied change by opening the opposite one as
-              the change bot; those three ask for a fresh sign-in. Open a change a page renders (models, inference
-              nodes) and add an administrator (sso.adminUsers, with a fresh sign-in) open one as the change bot, which
-              waits for an approval like any other. No forge admin credential is used anywhere
+              the change bot. Save a change a page renders (models, inference nodes, an administrator, a capability, a
+              console feature, a job's role): opened as the change bot, then approved and merged as the person. Each
+              asks for a fresh sign-in. An upgrade opens a change that waits for an approval, as a revert does. No
+              forge admin credential is used anywhere
   moveForge   Move to my own forge (Status > Site repository): check an empty repository elsewhere, move the site's
               whole history there and open the change that repoints Argo CD, then Finish once it is merged. Each run is
               bootstrap-forge's suspended <release>-move Job (install/forge-move.sh --in-cluster); the push credential
@@ -57,12 +58,12 @@ KINDS = {
     "approve-change": ("changes", "medium", True, "Approved and applied"),
     "decline-change": ("changes", "medium", True, "Declined"),
     "revert-change": ("changes", "medium", True, "Opened a revert of"),
-    "open-change": ("changes", "low", False, "Opened a change"),
-    "add-admin": ("changes", "medium", True, "Opened a change adding an administrator"),
+    "open-change": ("changes", "low", True, "Applied a change"),
+    "add-admin": ("changes", "medium", True, "Applied a change adding an administrator"),
     "set-capability": ("changes", "low", True, "Applied a change setting"),
     "bump-release": ("changes", "medium", True, "Opened a change upgrading Tockmox"),
-    "set-feature": ("changes", "low", False, "Opened a change setting"),
-    "assign-job": ("changes", "low", False, "Opened a change giving"),
+    "set-feature": ("changes", "low", True, "Applied a change setting"),
+    "assign-job": ("changes", "low", True, "Applied a change giving"),
     "move-forge": ("moveForge", "high", True, "Moved the site repository"),
 }
 SWITCHES = ("silence", "runJob", "argocd", "restart", "testAlert", "identity", "changes", "moveForge")
@@ -70,12 +71,17 @@ IDENTITY_KINDS = ("recovery-link", "add-member", "remove-member")
 CHANGE_KINDS = ("approve-change", "decline-change", "revert-change")
 # The kinds that act as the person in the forge: the UI takes the browser to the forge's own sign-in after the
 # identity provider's, and the service exchanges the code for that person's token. Revert opens a change as the bot,
-# and that change waits for an approval like any other. set-capability is Save: it opens the change as the bot, then
+# and that change waits for an approval like any other. SAVE_KINDS are Save: each opens the change as the bot, then
 # approves and merges it as the person, so the person's Save is the approval (a service or bearer token has no forge
 # sign-in and can still only propose). Save is step-up: the approval needs a sign-in from the last few minutes, as
 # Approve and apply does. On a site with changes.selfApproval: never, Save is Propose: the change opens and waits.
-FORGE_PERSON_KINDS = ("approve-change", "decline-change", "set-capability")
-# The kinds that OPEN a change as the change bot from a page that renders one; it waits for an approval like any other.
+# Not a Save: an upgrade, whose change lists what to do before it is approved, and a revert, whose diff is first shown
+# on Platform > Changes.
+# add-admin is Save only for a sole approver: it hands out the right to approve, so with another approver it waits.
+SOLE_KINDS = ("add-admin",)
+SAVE_KINDS = ("open-change", "add-admin", "set-capability", "set-feature", "assign-job")
+FORGE_PERSON_KINDS = ("approve-change", "decline-change") + SAVE_KINDS
+# The kinds that OPEN a change as the change bot from a page that renders one: a Save, or an upgrade, which waits.
 # open-change carries a draft the page staged with the service (its digest); add-admin is computed by the service from
 # what main says now.
 OPEN_KINDS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "assign-job")
@@ -505,6 +511,15 @@ def proposes(cfg: Config) -> bool:
     return cfg.changes_self_approval == "never"
 
 
+def _save_words(propose: bool, change: str) -> str:
+    """What Save (or Propose) does with a change, for the confirm panel's effect. change: what it sets, and where."""
+    if propose:
+        return (f"This site wants two people for every change, so Propose opens a change {change}, as the change bot, "
+                "and it waits on Platform > Changes for another approver. Nothing is applied until they approve it.")
+    return (f"Save opens a change {change}, as the change bot, then approves it as you and merges it, with Approved-by "
+            "and Approved-via: console save lines naming you in the history.")
+
+
 def capability_data(cap: str, en: bool) -> dict:
     """What turning a capability off does to saved data, for the confirm page, and the name to type before it goes
     ahead. Empty when turning on, and for a capability that stores nothing."""
@@ -608,20 +623,27 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
                 "effect": "Opens the opposite change: every file it changed goes back to what it was before. The "
                           "revert waits on Platform > Changes for an approval, like any change; nothing is applied yet.",
                 "undo": "Decline the revert."}
+    done = "Opened a change" if propose else "Applied a change"
+    undo = "Decline it on Platform > Changes." if propose else "Revert it from Platform > Changes."
     if k == "open-change":
         title = t.get("title") or "a change"
-        return {"title": "Open this as a change?", "summary": f"Opened a change: {title}", "target": title,
-                "effect": "Opens a change in the site's forge with exactly the edit shown, as the change bot. Nothing "
-                          "is applied: it waits on Platform > Changes for an administrator's approval, like any change.",
-                "undo": "Decline it on Platform > Changes."}
+        return {"title": "Propose this change?" if propose else "Save this change?",
+                "summary": f"{done}: {title}", "target": title,
+                "effect": _save_words(propose, "with exactly the edit shown")
+                          + ("" if propose else " Argo CD applies it within minutes."),
+                "undo": undo}
     if k == "add-admin":
         u = t.get("username", "")
-        return {"title": f"Make {u} an administrator?", "summary": f"Opened a change making {u} an administrator",
+        return {"title": f"Make {u} an administrator?", "summary": f"{done} making {u} an administrator",
                 "target": u,
-                "effect": f"Opens a change adding {u} to sso.adminUsers in the site's identity values. Nothing changes "
-                          f"until an administrator approves it; then Argo CD's next sync adds {u} to the admin group "
-                          f"(a name Authentik does not know yet is skipped and logged).",
-                "undo": f"Decline the change. Once applied, taking it out of sso.adminUsers does not remove {u} from "
+                "effect": (f"An administrator can approve changes, so this asks a second approver when there is one. A "
+                           f"change adding {u} to sso.adminUsers in the site's identity values opens as the change bot. If "
+                           "you are the only approver, your Save approves it and it merges. Otherwise it waits on "
+                           "Platform > Changes for another approver." if choosing and not propose else
+                           _save_words(propose, f"adding {u} to sso.adminUsers in the site's identity values"))
+                          + f" Argo CD's next sync {'after that ' if propose else ''}adds {u} to the admin group (a name "
+                          "Authentik does not know yet is skipped and logged).",
+                "undo": f"{undo} Taking the name out of sso.adminUsers does not remove {u} from "
                         "the admin group (the job only adds): remove them in Authentik's admin console as well."}
     if k == "set-capability":
         from .capabilities import CATALOG
@@ -651,26 +673,26 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         name = FEATURES.get(f, (f,))[0]
         word = "on" if en else "off"
         key = ".".join(FEATURES[f][1]) if f in FEATURES else f
-        return {"title": f"Turn {name} {word}?", "summary": f"Opened a change turning {name} {word}",
+        return {"title": f"Turn {name} {word}?", "summary": f"{done} turning {name} {word}",
                 "target": f"{key}: {str(en).lower()} in the AI layer's site values",
-                "effect": f"Opens a change setting only {key} to {str(en).lower()} in site/values/ai.yaml, as the change "
-                          "bot. Nothing changes until an administrator approves it; then Argo CD restarts the console "
+                "effect": _save_words(propose, f"setting only {key} to {str(en).lower()} in site/values/ai.yaml")
+                          + f" {'Then' if propose else 'Within minutes'} Argo CD restarts the console "
                           + ("with the Platform area (Overview, Organization, Schedule, and Cases and Specialists where "
                              "they are connected) for administrators." if en else
                              "without the Platform area: its pages answer 404 and leave the menu."),
-                "undo": f"Decline the change. Once applied, turn {name} {'off' if en else 'on'} again from Platform > "
-                        "Capabilities, which opens the opposite change."}
+                "undo": ("Decline the change. Once applied, turn" if propose else "Turn")
+                        + f" {name} {'off' if en else 'on'} again from Platform > Capabilities."}
     if k == "assign-job":
         job, role = t.get("job", ""), t.get("role", "")
         key = ".".join(ASSIGN_PATH)
-        return {"title": f"Give {job} to {role}?", "summary": f"Opened a change giving {job} to {role}",
+        return {"title": f"Give {job} to {role}?", "summary": f"{done} giving {job} to {role}",
                 "target": f"{key}.{job}: {role} in the AI layer's site values",
-                "effect": f"Opens a change setting only {key}.{job} to {role} in site/values/ai.yaml, as the change bot. "
-                          f"Nothing changes until an administrator approves it; then the console restarts and lists "
-                          f"{job} under {role}, whose numbers and schedule now count it. A tockmox.com/practice label on "
-                          "the workload still wins over this.",
-                "undo": f"Decline the change. Once applied, delete the {job} line under {key} in site/values/ai.yaml, "
-                        "and the job reads as having no owner again."}
+                "effect": _save_words(propose, f"setting only {key}.{job} to {role} in site/values/ai.yaml")
+                          + f" {'Then' if propose else 'Within minutes'} the console restarts and lists {job} "
+                          f"under {role}, whose numbers and schedule now count it. A tockmox.com/practice label on the "
+                          "workload still wins over this.",
+                "undo": undo if propose else f"Revert it from Platform > Changes, or delete the {job} line under {key} in "
+                        "site/values/ai.yaml; the job then reads as having no owner again."}
     if k == "bump-release":
         frm, to, bk = t.get("from", ""), t.get("to", ""), t.get("kind", "")
         hand = [c["label"] for c in t.get("preflight") or [] if c.get("manual")]

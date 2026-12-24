@@ -14,15 +14,18 @@
 Run from tockmox-ui/: python -m pytest tests/test_save_capability.py
 """
 import base64
+import itertools
 import sys
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import actions as act  # noqa: E402
+from app import forge as forge_mod  # noqa: E402
 from tests import test_actions as base  # noqa: E402
 from tests import test_changes as tc  # noqa: E402
 
@@ -123,6 +126,47 @@ def test_a_branch_the_forge_would_not_delete_does_not_stop_the_next_save(tmp_pat
         it, (code, out) = save(s, fg, enabled=on)
         assert code == 200, out
     assert len(fg.branches) == 3
+
+
+def merging(tmp_path, monkeypatch, answer):
+    """A Save against a forge whose merge calls go through answer(n, merge): n counts from 1, merge() merges."""
+    fg, count, tries = forge(), itertools.count(1), []
+    inner = fg.handler
+
+    def handler(req):
+        if not req.url.path.endswith("/merge"):
+            return inner(req)
+        tries.append(next(count))
+        return answer(tries[-1], lambda: inner(req))
+    fg.handler = handler
+    monkeypatch.setattr(forge_mod.time, "sleep", lambda s: None)
+    s, fg, _ = tc.service(tmp_path, fg)
+    it, (code, out) = save(s, fg)
+    return fg, tries, code, out
+
+
+def test_a_merge_whose_answer_was_lost_is_a_save_that_happened(tmp_path, monkeypatch):
+    def lost(n, merge):
+        merge()
+        raise httpx.ReadTimeout("lost")
+    fg, tries, code, out = merging(tmp_path, monkeypatch, lost)
+    assert code == 200 and out["result"] == "done" and out["mode"] == "save", out
+    assert "answer was lost" in out["detail"] and len(fg.merges) == 1 and tries == [1]
+    assert fg.pulls[max(fg.pulls)]["merged"] and fg.branches == {}
+    assert "enabled: true" in fg.files["main"][GLOBAL]
+
+
+def test_a_forge_still_checking_the_change_is_asked_again(tmp_path, monkeypatch):
+    busy = httpx.Response(405, json={"message": "Please try again later"})
+    fg, tries, code, out = merging(tmp_path, monkeypatch, lambda n, merge: merge() if n == 3 else busy)
+    assert code == 200 and tries == [1, 2, 3] and len(fg.merges) == 1, out
+
+
+@pytest.mark.parametrize("words,times", [("Please try again later", 11), ("Does not have enough approvals", 1)])
+def test_a_merge_that_stays_refused_ends_and_leaves_nothing_waiting(tmp_path, monkeypatch, words, times):
+    fg, tries, code, out = merging(tmp_path, monkeypatch, lambda n, merge: httpx.Response(405, json={"message": words}))
+    assert code == 403 and len(tries) == times and fg.merges == [], out
+    assert fg.pulls[max(fg.pulls)]["state"] == "closed" and fg.branches == {}
 
 
 def planned_branch(s, fg):

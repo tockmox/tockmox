@@ -96,7 +96,7 @@
 {% if unowned %}
 <section aria-labelledby="unowned">
   <h2 id="unowned">Scheduled work with no owner</h2>
-  <p class="muted">These run on the cluster but match no role. {% if assign_on %}<strong>Give to a role</strong> opens a change naming the job under <code>features.platform.assign</code> in the AI layer's values, which waits on Platform › Changes for an approval. {% endif %}A catalog pattern that matches the name, or a <code>tockmox.com/practice</code> label on the workload, does the same by hand.</p>
+  <p class="muted">These run on the cluster but match no role. {% if assign_on %}<strong>Give to a role</strong> shows a change naming the job under <code>features.platform.assign</code> in the AI layer's values, and your Save approves it. {% endif %}A catalog pattern that matches the name, or a <code>tockmox.com/practice</code> label on the workload, does the same by hand.</p>
   <ul class="plain">{% for x in unowned %}<li>{{ sched_badge(x.state, sched_words) }} <code>{{ x.namespace }}/{{ x.name }}</code> <span class="muted">· {{ x.cadence }}</span>
     {%- if assign_on %}
     <form class="inline" method="get" action="/actions/confirm"><input type="hidden" name="kind" value="assign-job"><input type="hidden" name="job" value="{{ x.name }}">

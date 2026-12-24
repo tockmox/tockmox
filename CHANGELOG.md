@@ -292,10 +292,12 @@ costs you, with the reasoning in the documentation rather than here.
   and the change waits on Platform › Changes for another approver. The upgrade
   waits there for an approval
   (docs/administration/site-forge.md, "Changing a setting from the console" and
-  "Opening a change from a page";
+  "Saving a change from a page";
   docs/deployment/upgrade.md, step 5). Before a capability that holds something you
   saved is turned off, the console says what stays and what is deleted, reminds you
-  to check your backup, and asks you to type the capability's name.
+  to check your backup, and asks you to type the capability's name. Each Save has
+  a branch of its own, deleted once its change is merged or closed, so the same
+  switch can be turned on, off and on again.
 
 - **Platform Management's switch and "Give to a role" from the console.** With
   `changes` on, **Platform › Capabilities** lists Platform Management under
@@ -304,8 +306,21 @@ costs you, with the reasoning in the documentation rather than here.
   key, `features.platform.assign` (job name to role id), gives scheduled work
   to a role ahead of the catalog's patterns, behind a `tockmox.com/practice`
   label; on **Platform › Overview**, each job with no owner has **Give to a
-  role**, which opens a change adding one entry. Both wait on Platform ›
-  Changes for an approval (docs/administration/platform-management.md).
+  role**, a change adding one entry. **Save** applies either
+  (docs/administration/platform-management.md).
+
+- **Save means saved on every console page that edits the site.** A models or
+  inference-node change (**Review and save**), **Make an administrator**,
+  Platform Management's switch and **Give to a role** no longer open a change you
+  then approve on another page: **Save** opens it, approves it as you and merges
+  it, as it does for a capability, after a sign-in from the last five minutes.
+  This holds on a site with several approvers too, except for **Make an
+  administrator**, which then waits for another approver. To keep two people for every
+  change, set `tockmoxUi.actions.changes.selfApproval: never`: the button reads
+  **Propose** and the change waits. An upgrade and a revert still wait on
+  Platform › Changes. An open change that is only behind `main` no longer blocks a
+  Save of a setting it does not touch (docs/administration/site-forge.md, "Saving
+  a change from a page").
 
 - **Approving the site's changes in the console (Platform › Changes).** On by
   default on a built-in-forge site (the installer now writes
