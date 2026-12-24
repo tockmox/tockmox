@@ -45,7 +45,8 @@ explains the rule. Leaving it empty keeps the 0.8.5 behaviour, so nothing breaks
 if you do not, but the hole stays open.
 
 **For 0.9.0, if Private AI is off in your site, check before you upgrade.** Your chats
-may still be there, and the upgrade would delete them. See
+may still be there. If you still use it or want to keep the chats, turn Private AI back
+on first. See
 [the steps](#private-ai-you-turned-off-earlier-check-before-you-upgrade-090).
 
 **For 0.9.0, decide where Authentik's database lives before you push the
@@ -975,7 +976,9 @@ longhorn:
 
 **Required if Private AI is off in your site.** That means `capabilities.aiPlane.enabled` is `false`, or both `apps.openWebui.enabled` and `apps.litellm.enabled` are `false`. Otherwise skip this section.
 
-On 0.8.7, with the Tockmox UI off, turning Private AI off did nothing: Argo CD refused to empty the layer, and the chat console kept running. 0.9.0 turns the Tockmox UI on, so the switch takes effect. The first sync deletes your chats and the model gateway's database.
+On 0.8.7, with the Tockmox UI off, turning Private AI off did nothing: Argo CD refused to empty the layer, and the chat console kept running. 0.9.0 turns the Tockmox UI on, so the switch takes effect. The first sync would delete your chats and the model gateway's database, so the layer stops before it changes anything ([what to do then](#a-layer-stopped-on-a-keep-data-job-090)). The steps below avoid that stop.
+
+**If Private AI is off during the upgrade, its databases later move to the new version with no backup first.** So turn it on before you upgrade if you want to keep it.
 
 1. **Before you upgrade,** see whether anything is left:
 
@@ -1007,9 +1010,9 @@ On 0.8.7, with the Tockmox UI off, turning Private AI off did nothing: Argo CD r
 
     Both lines must say `Prune=false`. If one says `<none>`, leave Private AI on: that sync has not finished. When both say it, you can turn Private AI off, and your chats and the database stay.
 
-**Not covered:** a volume or database you added yourself through a chart's `extraResources`, or by turning on Ollama or Pipelines. It gets no protection, so do not turn Private AI off again while you need it.
+**Not checked:** a volume or database you added yourself through a chart's `extraResources`, or by turning on Ollama or Pipelines. The layer does not stop for it, and it gets no protection of its own. Mark each one yourself **before you upgrade** with Private AI off, and before you turn it off later: `kubectl -n tockmox-ai annotate --overwrite pvc/YOUR_VOLUME_CLAIM argocd.argoproj.io/sync-options=Prune=false argocd.argoproj.io/compare-options=IgnoreExtraneous`. For a database, put `clusters.postgresql.cnpg.io/YOUR_DATABASE` in place of the volume.
 
-**Tested once,** on 2026-12-23, on a single-node test cluster, from 0.8.7 to a 0.9.0 pre-release. With these steps, a marked chat survived the upgrade, and survived turning Private AI off and on again. Without them, the upgrade deleted the chats' claim and the gateway's database within a minute.
+**Tested once,** on 2026-12-23, on a single-node test cluster, from 0.8.7 to a 0.9.0 pre-release. With these steps, a marked chat survived the upgrade, and survived turning Private AI off and on again. Without them, that pre-release deleted the chats' claim and the gateway's database within a minute. The stop was added after that, and tested on 2026-12-24 on two single-node test clusters. Both layers stopped, nothing was deleted, and the printed commands kept the chat, the gateway's keys and the saved workflow.
 
 **Did you already upgrade, and your chats are gone?** Do not reinstall, and delete nothing unless a step here tells you to. Your chats' volume is probably still there. A volume on the `longhorn` class that was made on 0.7.1 or later is kept when its claim is deleted, unless you changed `longhorn.persistence.reclaimPolicy`. An older one, or one on `local-path`, is not. If you use another storage class, step 1 below shows it.
 
@@ -1020,6 +1023,23 @@ On 0.8.7, with the Tockmox UI off, turning Private AI off did nothing: Argo CD r
 **Did you turn Private AI back on before you read this?** Then there is a new, empty claim. Keep Private AI on, or turn it on if it is off, and follow all five steps there instead. Pick the older volume, which reads `Released`. In step 4 the pod is `tockmox-ai-open-webui-0`. Chats written since then stay on the newer volume, which is kept too.
 
 The first way was tested in the same run, and the marked chat came back. The second way was not tested. The gateway's database starts empty, without its keys and spending. To get those back, see [the gateway's database](../operations/backup-restore.md#the-gateways-database-is-lost-or-damaged).
+
+### A layer stopped on a keep-data Job (0.9.0)
+
+**You are in this case if** the sync of `tockmox-ai` or `tockmox-devops` failed on a Job whose name ends in `-keep-data`. Private AI or Workflow automation is off, and going on would delete what it saved. Nothing in that layer was changed.
+
+On 0.8.7, turning Workflow automation off did nothing either: Argo CD refused to empty the layer. The first sync of 0.9.0 carries it out, and stops first if there are workflows that are not marked to be kept.
+
+The Job says what it found, and prints the command that keeps it:
+
+- Private AI: `kubectl -n tockmox-ai logs job/tockmox-ai-keep-data`
+- Workflow automation: `kubectl -n tockmox-devops logs job/tockmox-devops-keep-data`
+
+Then choose:
+
+- **To keep what you saved,** run the command it prints, then press **Sync** with **Prune** ticked on that application in Argo CD. The programs go and your data stays.
+- **To keep using it,** turn the capability on again.
+- **To delete it,** delete it yourself, then press **Sync** with **Prune** ticked.
 
 ### The restore-drill register moved out of the ConfigMap (0.9.0)
 

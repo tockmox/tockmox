@@ -1,0 +1,15 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+The one object of this layer that no switch removes. Argo CD refuses an automated
+sync that would delete everything an application has, so with Workflow automation
+off, which is alone here, all of it would keep running. With this object left it is
+not "everything" (tests/layer-never-empty).
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tockmox-devops-layer
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+data:
+  about: "Keeps this layer from being empty, so Argo CD can remove everything else in it. Holds no settings."

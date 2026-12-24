@@ -210,6 +210,8 @@ def test_every_capability_that_removes_something_saved_has_an_entry():
 
 def test_the_change_tells_a_second_approver_what_is_deleted(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
+    note = s._capability_plan("dataProtection", False)["summary"]
+    assert "Deleted: Every VolumeSnapshot and backup ObjectStore in the cluster" in note
     note = s._capability_plan("workflowAutomation", False)["summary"]
-    assert "Deleted: Every Workflow, CronWorkflow and workflow template in the cluster" in note
+    assert "Stays: Every Workflow, CronWorkflow and workflow template in the cluster" in note
     assert "Deleted:" not in s._capability_plan("hardwareTelemetry", True)["summary"]

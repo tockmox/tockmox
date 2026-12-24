@@ -212,6 +212,12 @@ argo-workflows:
     # installs the minified CRDs bundled in the chart (x-kubernetes-preserve-
     # unknown-fields), which need no egress. Set true to get the full schemas.
     full: false
+    # Turning workflow automation off must not delete these: with a definition goes
+    # every workflow of it in the cluster. Applied only while `full` is false
+    # (tests/layer-never-empty).
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false
+      argocd.argoproj.io/compare-options: IgnoreExtraneous
   # Metrics on, and a ServiceMonitor to scrape them ... the prerequisite the
   # Tockmox / Argo Workflows dashboard queries against. Static true rather
   # than capability-gated, the same accepted posture as Authentik's monitors

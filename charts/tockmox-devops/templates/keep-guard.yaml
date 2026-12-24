@@ -1,0 +1,14 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Stops a sync that would delete every workflow in the cluster while Workflow
+automation is switched off (tockmox.keepGuard). Deleting a definition deletes all
+objects of it. The other three definitions Argo Workflows ships hold only its own
+working records.
+*/ -}}
+{{- if not (include "tockmox.appEnabled" (dict "ctx" $ "app" "argoWorkflows")) }}
+{{- $crds := list -}}
+{{- range list "clusterworkflowtemplates" "cronworkflows" "workfloweventbindings" "workflows" "workflowtemplates" -}}
+{{- $crds = append $crds (dict "name" (printf "%s.argoproj.io" .) "resource" .) -}}
+{{- end }}
+{{ include "tockmox.keepGuard" (dict "ctx" $ "what" (list "Workflow automation") "crds" $crds) }}
+{{- end }}
