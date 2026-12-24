@@ -85,7 +85,7 @@ You can still open the applications behind it. These are three of them.
 | Recovery | Documented backup procedures, and scheduled restore tests for the model gateway database |
 | Self-check | A heartbeat that checks the monitoring and alert path |
 
-**Experimental in 0.9.0:** console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on. **Platform > Capabilities** in the console has the current list.
+**Experimental in 0.9.0:** console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on. **Platform > Settings** in the console has the current list.
 
 [What you get](docs/usage/what-you-get.md) lists every capability, what tests cover and what is still unproven.
 

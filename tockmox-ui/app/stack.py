@@ -626,9 +626,13 @@ def _lead(pv: PartView) -> str:
     if pv.state == UNKNOWN and not pv.wrong:
         return f"{pv.part.name} cannot be checked ({pv.reason.rstrip('.')})" if pv.reason else f"{pv.part.name} cannot be checked"
     w = pv.wrong[0]
-    detail = f" ({w['detail']})" if w.get("detail") else ""
+    if w.get("alert") and w.get("detail"):
+        # an alert's own words; its rule name is on Status
+        what, detail = w["detail"].strip().rstrip("."), ""
+    else:
+        what, detail = w["what"], f" ({w['detail']})" if w.get("detail") else ""
     verb = "has a problem" if pv.state == CRIT else ("cannot be checked" if pv.state == UNKNOWN else "needs a look")
-    return f"{pv.part.name} {verb}: {w['what']}{detail}"
+    return f"{pv.part.name} {verb}: {what}{detail}"
 
 
 def home(placed: Placed) -> dict:

@@ -88,6 +88,10 @@
 #       kept renders none of it. Its script is EXTRACTED and RUN against a stub
 #       kubectl: an empty list passes; a bundled volume refuses and names both
 #       ways out; an API error and an answer that is not a list both refuse.
+#   S19 every portal tile's icon is a file the brand server serves, the Tockmox
+#       tile shows the medallion, and the browser tab keeps the favicon. A
+#       meta_icon that names a missing file renders cleanly and shows a broken
+#       image.
 #   S5  tools/mint-secrets.sh --only sso mints the four sso files and nothing
 #       else, and refuses an unknown group.
 #   S11 the Authentik worker restarts onto a changed blueprint. The
@@ -333,6 +337,31 @@ open(sys.argv[1], "w").write(c["args"][0])
 # --- the render ---------------------------------------------------------------
 render() { helm template t "$@" 2>&1; }
 
+# S19: tile icons, on a FULL identity render with every tile on.
+s19_icons() { python3 - "$1" <<'PY'
+import re, sys, yaml
+served, tiles, favicon = set(), {}, None
+for d in re.split(r'(?m)^---\s*$', open(sys.argv[1]).read()):
+    if 'tockmox-brand-assets' in d and re.search(r'(?m)^kind: ConfigMap$', d):
+        served |= set((yaml.safe_load(d) or {}).get('data') or {})
+    app = None
+    for line in d.splitlines():
+        m = re.match(r'  tockmox-app-(\S+)\.yaml: \|', line)
+        if m:
+            app = m[1]
+        m = re.match(r'\s+(meta_icon|branding_favicon): "[^"]*/tockmox/logos/([^"/]+)"$', line)
+        if m and m[1] == 'meta_icon':
+            tiles[app] = m[2]
+        elif m:
+            favicon = m[2]
+missing = sorted(set(tiles.values()) - served)
+if missing:
+    print('  tile icons nothing serves: ' + ', '.join(missing), file=sys.stderr)
+sys.exit(not (len(tiles) > 1 and not missing and favicon in served
+              and tiles.get('tockmoxui') == 'tockmox-medallion.svg' and favicon == 'tockmox-favicon.svg'))
+PY
+}
+
 DB=(-f $CI --set apps.litellm.enabled=true --set modelGateway.database.backup.enabled=true)
 # The two keys an existing install sets to keep the bundled server.
 BUNDLED=(--set identity.database.enabled=false --set authentik.postgresql.enabled=true)
@@ -397,6 +426,8 @@ run_checks() {
   s18_hooks "$t/s8-default"   && ok "S18 the upgrade guard is a PreSync (and pre-install/pre-upgrade) hook with a list-only PVC Role" || fail "S18 upgrade guard hooks wrong"
   s18_none "$t/id-migrated"   && s18_none "$t/id-bundled" && ok "S18 bundledDataMigrated=true, or the bundled server kept, renders no guard" || fail "S18 guard rendered where it must not"
   s18_run "$t/s8-default"     && ok "S18 the guard's script passes an empty namespace, refuses a bundled volume naming both ways out, and refuses when it cannot see" || fail "S18 the guard's script does not refuse what it must"
+  render $IDC -f $CI -f ci/values-all-on.yaml > "$t/id-all-on"
+  s19_icons "$t/id-all-on"    && ok "S19 every tile's icon is a file the brand server serves; the Tockmox tile shows the medallion and the browser tab the favicon" || fail "S19 a tile icon is missing or wrong"
   s11_probe "$t/s8-default"   && ok "S11 the worker's postStart and liveness scripts restart it onto a changed or new blueprint in any mounted directory, and still fail on a failing healthcheck" || fail "S11 the worker does not restart onto a changed blueprint"
   s12_strategy "$t/s8-default" && ok "S12 the worker rolls with maxSurge 0 and maxUnavailable 100%, so an old worker never takes the new pod's blueprint discovery" || fail "S12 the worker can run beside its replacement during a rollout"
   s8_default "$t/s8-default"  && ok "S8 sso.adminUsers empty renders no admin-membership Job" || fail "S8 Job rendered at the default"
@@ -455,6 +486,7 @@ selftest() {
   render $OBC -f $CI -s templates/sso-env.yaml > "$t/ob"
   render $OBC -f $CI -s templates/sso-env.yaml --set sso.adminGroup=site-admins > "$t/obg"
   render $IDC -f $CI > "$t/s8d"
+  render $IDC -f $CI -f ci/values-all-on.yaml > "$t/ico"
   render $IDC -f $CI --set 'sso.adminUsers={alice,bob}' > "$t/s8"
   render $IDC -f $CI --set 'sso.adminUsers={alice,bob}' --set sso.adminGroup=site-admins > "$t/s8g"
   render $IDC -f $CI "${BUNDLED[@]}" > "$t/idb"
@@ -464,7 +496,7 @@ selftest() {
   # The unmutated inputs must pass, or "red" below proves nothing.
   s1_default "$t/id" && s1_override "$t/idh" && s2_default "$t/id" && s2_values "$t/ids" && s3_default "$t/ai" \
     && s8_default "$t/s8d" && s11_probe "$t/s8d" && s12_strategy "$t/s8d" && s10_majors "$t/idb" \
-    && s13_cnpg "$t/s8d" && s14_bundled "$t/idb" && s15_recovery "$t/idr" && s16_unbacked "$t/idoff" && s16_quiet "$t/idq" && s17_drill "$t/s8d" && s18_hooks "$t/s8d" && s18_run "$t/s8d" && s18_none "$t/idb" && s8_on "$t/s8" && s8_group "$t/s8g" && s9_default "$t/s8d" && s9_on "$t/s8" \
+    && s13_cnpg "$t/s8d" && s14_bundled "$t/idb" && s15_recovery "$t/idr" && s16_unbacked "$t/idoff" && s16_quiet "$t/idq" && s17_drill "$t/s8d" && s18_hooks "$t/s8d" && s18_run "$t/s8d" && s18_none "$t/idb" && s19_icons "$t/ico" && s8_on "$t/s8" && s8_group "$t/s8g" && s9_default "$t/s8d" && s9_on "$t/s8" \
     && s4_default "$t/db" && s4_recovery "$t/dbr" && s6_default "$t/ob" && s6_group "$t/obg" && s7_backed "$t/ai7" && s7_unbacked "$t/ai7off" && s7_quiet "$t/ai7q" || { echo "selftest: the unmutated renders do not pass; fix the tree first"; rm -rf "$t"; return 1; }
   # S1: the old behaviour, host ignored.
   sed 's#https://llm.int.example.com#https://chat.int.example.com#g' "$t/idh" > "$t/m"; red "S1 host override ignored" s1_override "$t/m"
@@ -565,6 +597,10 @@ selftest() {
   sed 's/^\( *\)exit 1$/\1exit 0/' "$t/s8d" > "$t/m"; red "S18 the guard never refuses" s18_run "$t/m"
   python3 -c 'import sys; s = open(sys.argv[1]).read(); a = "|| fail_blind \"$(printf '"'"'%s'"'"' \"$JSON\" | head -3)\""; assert a in s; print(s.replace(a, "|| JSON='"'"'{\"items\":[]}'"'"'"), end="")' "$t/s8d" > "$t/m"; red "S18 the guard reads an API refusal as an empty namespace" s18_run "$t/m"
   sed 's/,!cnpg.io\/cluster//' "$t/s8d" > "$t/m"; red "S18 the guard counts CNPG's own volumes" s18_run "$t/m"
+  sed 's#/tockmox-medallion.svg"#/tockmox-favicon.svg"#' "$t/ico" > "$t/m"; red "S19 the Tockmox tile back on the favicon" s19_icons "$t/m"
+  sed 's#^  tockmox-medallion.svg:#  renamed.svg:#' "$t/ico" > "$t/m"; red "S19 the medallion not served" s19_icons "$t/m"
+  sed 's#/app-grafana.svg"#/app-grafama.svg"#' "$t/ico" > "$t/m"; red "S19 a tile naming a file that does not exist" s19_icons "$t/m"
+  sed 's#^\( *branding_favicon: .*\)/tockmox-favicon.svg"#\1/tockmox-medallion.svg"#' "$t/ico" > "$t/m"; red "S19 the browser tab on the medallion" s19_icons "$t/m"
   # S5: the mint script with --only neutered must mint extra files. Run a mutated copy.
   mkdir -p "$t/tools"; sed 's/^want() {.*$/want() { return 0; }/' tools/mint-secrets.sh > "$t/tools/mint-secrets.sh"
   local bin; bin=$(mktemp -d); echo x > "$bin/cert.pem"

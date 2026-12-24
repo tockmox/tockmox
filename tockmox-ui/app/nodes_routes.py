@@ -22,8 +22,8 @@ import json
 import re
 
 import yaml
-from fastapi import Form, Request
-from fastapi.responses import PlainTextResponse, Response
+from fastapi import Form, HTTPException, Request
+from fastapi.responses import Response
 
 from . import deployments as dp
 from . import models as mdl
@@ -139,7 +139,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_nodes,
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         if ntype not in nm.CATALOG:
             return bad(request, u, "Unknown node type.")
         try:
@@ -179,7 +179,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_nodes,
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         if len(pasted) > MAX_PASTE:
             return render(request, "nodes_import.html", u, proposal=None, error="That is larger than 256 KB; paste only the model_list.")
         try:
@@ -294,7 +294,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_nodes,
             return deny
         form = await request.form()
         if not csrf_ok(u, str(form.get("csrf", ""))):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         raw = str(form.get("draft", ""))
         if not raw or len(raw) > MAX_DRAFT:
             return bad(request, u, "Nothing to change.")

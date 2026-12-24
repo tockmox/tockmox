@@ -3,7 +3,7 @@
 {% block title %}Start an evaluation{% endblock %}
 {% block main %}
 <h1>Start an evaluation{% if target %} for {{ target }}{% endif %}</h1>
-<p class="lede">Ask the REQ-0045 eval runner to compare <code>{{ cand.model }}</code>{% if inc %} against <code>{{ inc.model }}</code>{% else %} on its own (there is no current model to compare against){% endif %}. This page sends nothing: it gives you a request to commit, which the runner picks up and answers with one verdict record per run.</p>
+<p class="lede">Ask the evaluation runner to compare <code>{{ cand.model }}</code>{% if inc %} against <code>{{ inc.model }}</code>{% else %} on its own (there is no current model to compare against){% endif %}. This page sends nothing: it gives you a request to commit, which the runner picks up and answers with one verdict record per run.</p>
 {% if error %}<p>{{ badge("critical", "Not generated") }} {{ error }}</p>{% endif %}
 {% if request_text %}
 <section class="panel steps" aria-labelledby="r-h">
@@ -27,7 +27,7 @@
   <input id="target" name="target" type="text" value="{{ target }}" autocomplete="off" required>
   {% endif %}
   {% if move %}<p>{{ badge("warning", "Re-placement") }} The same model on both sides, moving from {{ move.from_node }} to {{ move.to_node }}. The class is <code>perf</code>, and the request names the move so the verdict can.</p>{% endif %}
-  <label for="klass">Workload class <span class="muted">(the REQ-0045 class; it decides the eval set and how many passes are needed)</span></label>
+  <label for="klass">Workload class <span class="muted">(it decides which test set is used and how many passes are needed)</span></label>
   <input id="klass" name="klass" type="text" list="classes" autocomplete="off" required{% if move %} value="perf"{% endif %}>
   <datalist id="classes">{% for c in classes %}<option value="{{ c }}">{% endfor %}</datalist>
   <label for="runs">Runs <span class="muted">(empty: as many as the class needs; {{ lc.required_passes }} by default)</span></label>

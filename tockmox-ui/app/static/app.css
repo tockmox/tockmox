@@ -65,7 +65,7 @@ label.check { font-weight: 400; display: flex; align-items: center; min-height: 
 .cands { list-style: none; padding: 0; margin: 0; } .cands li { border-top: 1px solid var(--tx-border); padding: .5rem 0; } .cands li p { margin: .2rem 0; }
 
 /* the footer's "new version" pill, and the documentation links. */
-.pill { display: inline-block; margin-left: .35rem; padding: 0 .5rem; border: 1px solid var(--tx-btn2-border); border-radius: 999px; background: none; font: inherit; cursor: pointer; color: var(--tx-link); font-weight: 600; text-decoration: none; }
+.pill { display: inline-block; white-space: nowrap; margin-left: .35rem; padding: 0 .5rem; border: 1px solid var(--tx-btn2-border); border-radius: 999px; background: none; font: inherit; cursor: pointer; color: var(--tx-link); font-weight: 600; text-decoration: none; }
 .pill:hover, .pill:focus-visible { background: var(--tx-btn2-bg-hover); color: var(--tx-btn2-text); }
 .docs-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: 0; margin: 0; list-style: none; font-size: var(--fs-1); }
 .docs-links a { display: inline-flex; align-items: center; gap: .45rem; }
@@ -650,3 +650,8 @@ details.menu-d { margin-top: 0; }
 .fp-note.fs-warning { border-color: var(--st-warning); } .fp-note.fs-critical { border-color: var(--st-critical); }
 /* a specialist's operations (platform_specialist.html): name, then what it does */
 .ops dt { font-weight: 600; margin-top: .5rem; } .ops dd { margin: 0 0 .25rem; }
+
+/* ------------------------------------------------------------ commands to copy (If something is down) */
+.cmd { margin: 1rem 0 0; }
+.cmd-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.cmd-head h3 { margin: 0; }

@@ -41,7 +41,7 @@ on again has not been tested on a cluster.
 
 This works on a site whose forge is built in. Otherwise, [edit the file](#turning-one-off).
 
-1. In the Tockmox console, open **Platform > Capabilities**.
+1. In the Tockmox console, open **Platform > Settings**.
 2. In the capability's row, select **Turn off** or **Turn on**.
 3. Read the confirm panel. For a switch that holds something you saved, it says what **Stays**, what is **Deleted** and what stops **While it is off**. The exact edit is there too.
 4. If it asks, type the capability's name as the page shows it. A wrong name changes nothing.
@@ -131,7 +131,7 @@ The block is closed, so a typo is refused rather than ignored ... see
 [the capabilities block is closed](#the-capabilities-block-is-closed).
 
 Set it in your site values, in the file every layer reads. On a site whose
-forge is built in, **Platform › Capabilities** in the console opens this change
+forge is built in, **Platform › Settings** in the console opens this change
 for you (**Turn off** or **Turn on**); single sign-on is the one it will not turn
 off.
 

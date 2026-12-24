@@ -107,3 +107,9 @@
    and findable, not competing with the content above them. */
 [data-md-color-scheme="slate"] .md-typeset sub { color: var(--tx-muted); }
 [data-md-color-scheme="slate"] .md-footer-meta { background-color: var(--tx-surface); }
+
+/* The page for an address that does not exist (docs/overrides/404.html). */
+.tx-notfound { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; padding: 1.5rem 0; }
+.tx-notfound img { width: 160px; height: 160px; flex: none; }
+.tx-notfound > div { flex: 1 1 14rem; min-width: 0; }
+.md-typeset .tx-notfound h1 { margin: 0 0 .5rem; }

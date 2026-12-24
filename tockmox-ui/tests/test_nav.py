@@ -16,7 +16,7 @@ def test_section_of_mappings():
     assert nav.section_of("/nodes") == "ai"
     assert nav.section_of("/nodes/abc") == "ai"
     assert nav.section_of("/platform") == "platform"
-    assert nav.section_of("/capabilities") == "platform"
+    assert nav.section_of("/platform/settings") == nav.section_of("/capabilities") == "platform"
     assert nav.section_of("/upgrade") == "platform"
     assert nav.section_of("/version") == "platform"
     assert nav.section_of("/tabs/posture") == "platform"
@@ -27,7 +27,7 @@ def test_section_of_mappings():
 
 def test_platform_home():
     assert nav.platform_home(True) == "/platform"
-    assert nav.platform_home(False) == "/capabilities"
+    assert nav.platform_home(False) == "/platform/settings"
 
 
 def test_sections_admin():
@@ -109,7 +109,7 @@ def test_rail_platform_configuration_order():
     class Tab:
         id, name = "posture", "Posture"
     conf = nav.rail("platform", is_admin=True, platform_on=False, admin_tabs=[Tab()], activity=True, identity=True, changes=True)[-1]
-    assert [i.label for i in conf.items] == ["Capabilities", "Settings", "Identity", "Updates", "Changes", "Site history",
+    assert [i.label for i in conf.items] == ["Settings", "Identity", "Updates", "Changes", "Site history",
                                              "Activity", "Posture"]
 
 

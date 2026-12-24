@@ -320,7 +320,7 @@ def test_with_the_lane_off_the_page_still_renders_the_change_to_download(tmp_pat
     c, csrf, idp, fg, _ = ui(tmp_path, actions=a)
     form = {"csrf": csrf, "cid": CANDS[0]["id"]}
     t = c.post("/models/propose", data=form).text
-    assert "Review and save" not in t and "Download it" in t and "Commit this to" in t
+    assert "Review and save" not in t and "Download it" in t and "your own Git server" in t
     r = c.post("/models/propose", data=dict(form, fmt="open"))
     assert r.status_code == 404 and "download the change instead" in r.text and fg.opened == []
     assert c.post("/models/propose", data=dict(form, fmt="yaml")).headers["content-type"].startswith("application/yaml")

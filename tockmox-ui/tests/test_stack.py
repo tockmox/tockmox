@@ -536,3 +536,16 @@ def test_home_with_a_real_fault_beside_it_is_not_softened(tmp_path):
     t = forge_home(tmp_path, ["tockmox-forge-admin"], {"labels": {"alertname": "KubePodCrashLooping", "severity": "critical",
                    "namespace": "tockmox-platform"}, "annotations": {"summary": "x"}})
     assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-critical"' in t
+
+
+@pytest.mark.parametrize("more, says", [
+    ([], "The platform is running."),                      # only the off-site copy left to set up: a warning, not theirs
+    ([{"labels": {"alertname": "KubePodCrashLooping", "severity": "critical", "namespace": "tockmox-platform"},
+       "annotations": {"summary": "x"}}], "Part of the platform has a problem."),
+])
+def test_home_for_a_member_says_only_what_concerns_them(tmp_path, monkeypatch, more, says):
+    monkeypatch.setitem(globals(), "adm", lambda tp, w, **kw: make_client(tp, w, groups=["tockmox-users"], **kw))
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], *more)
+    assert f'<h1 id="verdict-h">{says}</h1>' in t
+    assert "firing" not in t and "KubePodCrashLooping" not in t and "off-site" not in t
+    assert "tell an administrator" in t or "Your administrators can see" in t    # never a plain all-clear

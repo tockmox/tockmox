@@ -156,8 +156,8 @@ def test_the_capabilities_rail_item_warns_on_disagreement_and_is_unknown_without
 
     def item():
         c = admin(tmp_path, world, tweak=lambda d: d.update({"capabilities": CONF}))
-        rail = re.search(r'<nav class="rail".*?</nav>', c.get("/capabilities").text, re.S).group(0)
-        return re.search(r'<a href="/capabilities"[^>]*>.*?</a>', rail, re.S).group(0)
+        rail = re.search(r'<nav class="rail".*?</nav>', c.get("/platform/settings").text, re.S).group(0)
+        return re.search(r'<a href="/platform/settings"[^>]*>.*?</a>', rail, re.S).group(0)
     assert 'class="rs st-warning"' in item() and "not what is deployed" in item()
     world.down.add("kube")
     assert 'class="rs st-unknown"' in item() and "Argo CD did not answer" in item()

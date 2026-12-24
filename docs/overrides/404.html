@@ -1,0 +1,15 @@
+{% extends "main.html" %}
+
+{#
+  The page for an address that does not exist, on a published documentation site: the console's lost gnome, one
+  sentence and one next step. mkdocs renders it with links from the site root, because it answers at every depth.
+#}
+{% block content %}
+<div class="tx-notfound">
+  <img src="/assets/tockmox-pose-lost.svg" alt="" width="160" height="160">
+  <div>
+    <h1>There is no page at this address</h1>
+    <p>It may have moved to another place in a newer version. <a href="{{ nav.homepage.url | url }}">Start from the first page</a>, or search above.</p>
+  </div>
+</div>
+{% endblock %}

@@ -305,12 +305,12 @@ def test_a_rail_contribution_goes_into_platform_and_adds_no_section(tmp_path, wo
     assert re.search(r'<a href="[^"]+" aria-current="page">Platform</a>', nav)
     rl = rail(t)
     assert "Delivery" in rl and '<a href="/f/delivery/flow" aria-current="page">Flow</a>' in rl
-    assert "Capabilities" in rl                                                    # the built-in groups stay
+    assert "Settings" in rl                                                    # the built-in groups stay
     assert 'class="fmark"' not in t                                                # no marker without origin: private
 
 
 def test_a_feature_with_pages_is_not_also_a_tab(tmp_path, world):
-    t = client(tmp_path, world).get("/capabilities").text
+    t = client(tmp_path, world).get("/platform/settings").text
     assert "/tabs/delivery" not in t
 
 

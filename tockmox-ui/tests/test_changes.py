@@ -465,7 +465,7 @@ def test_a_forge_that_does_not_answer_reads_changes_paused(tmp_path):
 def test_approve_end_to_end_through_the_forge_sign_in_then_the_step_up(tmp_path):
     c, csrf, idp, fg, sent = wire(tmp_path)
     t = c.get(f"/actions/confirm?kind=approve-change&number=7&head={H1}").text
-    assert "Approve and apply #7?" in t and "as you" in t
+    assert "Approve and apply #7?" in t and "in your name" in t
     form = {k: v.replace("&#34;", '"').replace("&quot;", '"')
             for k, v in re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)"', t)}
     r = c.post("/actions/go", data=form)
@@ -504,3 +504,10 @@ def test_summary_drops_markup_and_trailers():
     assert forge_mod.summary_of("## Title\n\nFirst line\nsecond line.\n\nMore.\n\nTockmox-Origin: console") == \
         "First line second line."
     assert forge_mod.summary_of("Only a paragraph\nTockmox-Origin: console") == "Only a paragraph"
+
+
+def test_a_change_whose_diff_cannot_be_read_is_a_page_not_bare_text(tmp_path):
+    c, csrf, idp, fg, sent = wire(tmp_path)
+    r = c.get("/platform/changes/4242/diff")            # the forge has no such change
+    assert r.status_code == 502 and r.headers["content-type"].startswith("text/html")
+    assert 'class="mascot m160"' in r.text and "The change could not be shown" in r.text
