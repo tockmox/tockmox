@@ -15,24 +15,42 @@ tockmox:
 
 # Secrets
 
-Tockmox never holds your secrets. It ships templates; you seal your own.
+Tockmox keeps no passwords for you. You encrypt each one to your own cluster (this is called sealing), and only the sealed file goes into Git.
 
-> **From 0.7.0 the installer can do the whole sequence:**
-> `install/tockmox-install.sh bootstrap-secrets` installs or adopts the
-> sealed-secrets controller, exports its key encrypted, and runs
-> `mint-secrets.sh`. It is described in
-> [installation § Phase 2.5](../deployment/install.md#the-bootstrap-route-bootstrap-secrets),
-> and this page keeps the reference detail for both routes.
->
-> **There is a script for all of this: `./tools/mint-secrets.sh`.** It mints
-> every credential below, seals each to your cluster's key, writes them to
-> `secrets/`, and keeps the four cross-namespace pairs in step. It refuses to
-> overwrite, so it is safe to re-run after a partial attempt.
->
-> Read the rest of this page anyway if you want to know what each Secret is
-> for, or if you are minting one by hand. But do not paste ten blocks at 1am
-> when one command does it correctly. This is the longest manual step in the
-> install and the one most likely to go wrong quietly.
+## Choose
+
+| You want to | Do this |
+|---|---|
+| Create the passwords for a new installation | Run `install/tockmox-install.sh bootstrap-secrets` ([install](../deployment/install.md#the-bootstrap-route-bootstrap-secrets)). **Recommended** |
+| Mint them with the script alone, or only some of them | Run `./tools/mint-secrets.sh` ([Rotation](#rotation) explains `--only`) |
+| Add a password for your own application | [Sealing one](#sealing-one) |
+| Change a password | [Rotation](#rotation) |
+| Keep your cluster recoverable | [Back up the key](#back-up-the-controller-key-now). **Do this first** |
+
+**If you lose the controller key, every sealed secret in your repository is unreadable for good.**
+
+## Add or change one secret
+
+1. Check that `kubeseal` matches the controller ([how](#keep-kubeseal-at-the-controllers-version)).
+2. Run the command in [Sealing one](#sealing-one), with your names.
+3. Check the file as that part says. A failed seal leaves an empty file.
+4. Commit the `.sealed.yaml` file, and never the plain value.
+
+**Success condition:** the file holds one `SealedSecret`, and the pod that needs it starts.
+
+| What you see | Why | What to do |
+|---|---|---|
+| A pod shows `CreateContainerConfigError` | Its Secret is missing or did not seal | Read the Secret name in the message, then check [the list](#secrets-the-platform-expects-you-to-create) |
+| Argo CD shows `Synced` but pods wait | This is by design: Argo CD cannot see a missing Secret | As above |
+| Chat alone waits for `tockmox-openwebui-gateway` | The key is made after the first sync | [The console's gateway key](#the-consoles-model-gateway-key-is-minted-after-the-first-sync) |
+| `mint-secrets.sh` will not write a file | It never overwrites | Delete the file you want to replace, and run it again |
+| No alert reaches anyone | `tockmox-ntfy-auth` is missing | [Notifications](#notifications) |
+
+**Next:** [escrow the sealed-secrets key](../operations/sealed-secrets-key-escrow.md).
+
+## What the script does
+
+`./tools/mint-secrets.sh` mints every credential the platform expects, seals each to your cluster's key, writes them to `secrets/`, and keeps the four cross-namespace pairs in step. It refuses to overwrite, so it is safe to run again after a partial run. Read the rest of this page if you want to know what each Secret is for, or if you make one by hand. Making them all by hand is the longest manual step of an installation and the one most likely to go wrong without a message.
 
 ## How sealed secrets work
 
@@ -110,29 +128,6 @@ kubectl -n kube-system get deploy sealed-secrets \
 
 [Installation](../deployment/install.md#tools-this-page-needs-and-preparation-did-not-install)
 runs this as part of its tool check, before any credential is minted.
-
-## Where the controller chart comes from, and why it matters
-
-The install command is in
-[prepare a fresh cluster § install sealed-secrets](../deployment/fresh-install.md#7-install-sealed-secrets-with-your-own-key).
-Which source you install it from is not a preference, it is a version gap.
-
-Measured 2026-08-15:
-
-| Source | Chart | Controller |
-|---|---|---|
-| `oci://registry-1.docker.io/bitnamicharts/sealed-secrets` | 2.19.1 | **0.38.4** |
-| `https://charts.bitnami.com/bitnami` | 2.5.19 | 0.31.0 |
-| `https://bitnami-labs.github.io/sealed-secrets` | 404 | ... |
-
-The third answers 404 to `helm repo add`; the second resolves but is frozen
-several releases back, which matters more here than it would elsewhere: this
-controller holds the key every sealed secret in your site repository is
-encrypted to ([history](#history-the-sealed-secrets-chart-source)).
-
-Bitnami has been changing what its public catalogue carries. **Pin the chart
-version you install**, and mirror it if this deployment matters to you ...
-[air-gapped installation](../deployment/airgap.md) covers mirroring properly.
 
 ## Back up the controller key. Now.
 
@@ -215,7 +210,8 @@ credential is not an emergency; an unrotated credential nobody remembers exists
 is.
 
 **Minting only some of them.** `--only LIST` takes `authentik`, `sso`, `grafana`,
-`ntfy`, `litellm` or `apprise`, comma separated, and mints just those groups; a
+`openwebui`, `ntfy`, `litellm`, `apprise`, `tockmoxui`, `evalgateway` or
+`consoleactions`, comma separated, and mints just those groups; a
 group is its whole set of files, so `sso` is `sso.sealed.yaml` and its three
 per-console halves together. The pair check runs only for the groups you name,
 and an unknown name is refused before anything is written. A site that already
@@ -551,6 +547,29 @@ console's key:
 
 That is the scoping doing its job. If your console key returns 200 to any of
 the last two, it is the master key and you should revoke it.
+
+## Where the controller chart comes from, and why it matters
+
+The install command is in
+[prepare a fresh cluster § install sealed-secrets](../deployment/fresh-install.md#7-install-sealed-secrets-with-your-own-key).
+Which source you install it from is not a preference, it is a version gap.
+
+Measured 2026-08-15:
+
+| Source | Chart | Controller |
+|---|---|---|
+| `oci://registry-1.docker.io/bitnamicharts/sealed-secrets` | 2.19.1 | **0.38.4** |
+| `https://charts.bitnami.com/bitnami` | 2.5.19 | 0.31.0 |
+| `https://bitnami-labs.github.io/sealed-secrets` | 404 | ... |
+
+The third answers 404 to `helm repo add`; the second resolves but is frozen
+several releases back, which matters more here than it would elsewhere: this
+controller holds the key every sealed secret in your site repository is
+encrypted to ([history](#history-the-sealed-secrets-chart-source)).
+
+Bitnami has been changing what its public catalogue carries. **Pin the chart
+version you install**, and mirror it if this deployment matters to you ...
+[air-gapped installation](../deployment/airgap.md) covers mirroring properly.
 
 ## History and corrections
 

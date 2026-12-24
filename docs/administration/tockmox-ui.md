@@ -15,6 +15,192 @@ tockmox:
 
 # The Tockmox UI
 
+The Tockmox console is the web page where you see what is running and act on what is wrong.
+It is on by default. Open `tockmox.<internalDomain>` and sign in.
+Administrators are the members of `tockmox-admins`; other users see Home and their apps.
+
+**It never changes your settings by itself.** A change that Git owns becomes YAML that you commit,
+or a change that an administrator approves. Runtime actions go through a separate service
+([Taking action](#taking-action)).
+
+## Choose where to go
+
+| You want to | Open |
+|---|---|
+| Know whether everything is running | **Home** |
+| Find what is wrong | **Status** |
+| Add or check a model or a model server | **AI** |
+| Turn features on or off, see updates, approve changes | **Platform** |
+
+## Check your platform
+
+1. Open **Home**. Read the first sentence. **Everything is running.** means every part is OK.
+2. If it names a part, select its chip. The part opens on **Status**.
+3. Read what is wrong, then follow its Argo CD application, Grafana board or runbook link.
+4. Optional: in the part's drawer, under **Actions**, pick an action. A confirm panel says what will happen and how to undo it.
+5. Optional: in **Help**, select **Send a test alert to your phone**.
+
+**Success condition:** Home reads **Everything is running.** If you sent a test alert, it reaches your phone.
+Actions you take appear in **Platform > Activity**.
+
+| What you see | Why | What to do |
+|---|---|---|
+| **Running · 1 to set up** on a new installation | Something is not set up yet. Nothing is broken | Select it and read the item |
+| A part reads **Unknown** | Nothing reports on it, or its source did not answer. It does not mean OK | Open the part and read which source did not answer |
+| You silenced an alert and the part still shows a problem | A silence stops the phone, not the problem | Fix the cause |
+| No **Actions**, or no test alert | That action is off. Silences and the test alert need observability | See [Taking action](#taking-action) |
+| `CERTIFICATE_VERIFY_FAILED` in the log | The console does not trust the certificate | See [Trusting the Tockmox CA](#trusting-the-tockmox-ca) |
+
+**Next:** [updates](#the-update-check), [inference nodes](inference-nodes.md), [model lifecycle](model-lifecycle.md).
+Setting up or building the console image is under [The image](#the-image).
+
+This page covers using the console, then setting it up. What the console may
+reach, its alerts, its menus and its limits are in the
+[Tockmox UI reference](tockmox-ui-reference.md).
+
+## Home
+
+For administrators, Home opens with one sentence built from the same parts as
+Status: **Everything is running.** when every part is OK, or the worst part named
+with what is wrong with it ("Forgejo has a problem: forgejo-backup application
+(Synced · Degraded). Everything else is running."), with up to two chips that
+open those parts on Status. For the first 14 days of a built-in forge, when the
+only open item is an off-site copy that was never set up, Home reads **Your
+platform is up and running.** and lists that one item under it. Status still
+shows the warning, the alert still fires, and any other trouble brings the usual
+sentence back at once. Under it, **the stack strip**: one cell per band,
+bottom of the stack on the left, each with its state and how many of its parts
+are OK, linking to that band on Status, and Argo CD at the end. Then your apps.
+Members see the verdict for the platform and their apps, as before.
+
+## Status: the stack
+
+**Status** draws the platform as the stack it is. Your own applications are at
+the top, what you provide (the cluster nodes, any inference nodes) at the
+bottom, and the Tockmox layers in between, in the order Argo CD deploys them
+(the sync waves). Argo CD runs down the side, because it reconciles every band.
+
+Every signal the UI reads sits on exactly one **part**: an Argo CD application,
+a firing alert, a scrape target that stopped answering, a node that is not
+ready. So four signals about one failing backup make one part that needs a
+look, and the counts on Status, on the health pill and in the page summary are
+parts, not signals. A part's border and fill carry its worst state, always with
+its shape and, in the drawer and the list, its word.
+
+- **Open a part** to see what is wrong, what else was checked, which sources
+  answered and when, and where to go next (its Argo CD application, its Grafana
+  board, its runbook; a console that is not configured, or that you cannot
+  open, is not offered). The drawer has its own address, `/status/<part>`, so
+  you can link to it, and it works without JavaScript.
+- **List** shows the same parts as a table, worst first. **Only problems**
+  folds the OK parts in each band to a count.
+- **Unplaced**, at the top when it holds anything, collects signals no part
+  claims. Nothing is hidden for want of a rule.
+- **A part reads Unknown, never OK, when nothing reports on it** or when the
+  source it depends on did not answer. Without the Alertmanager heartbeat, for
+  example, every part judged by its alerts reads Unknown.
+- A band or part your install does not deploy (a layer you declined, Workflows
+  off) is absent. While Argo CD cannot be read, every band shows, as Unknown.
+
+Below the stack, **Sources, as read** folds what each source said, as before.
+
+**Heartbeats are not alerts.** `Watchdog` (Prometheus to Alertmanager) and
+`TockmoxHeartbeat` (the self-check to its off-cluster dead-man's switch) fire
+all the time on purpose. The status page shows each as **Alive** and never as a
+row in "Alerts firing", and neither counts toward the verdict.
+
+### How a signal finds its part
+
+The stack is data: `app/stack.yaml` in the UI image. In order:
+
+1. **An Argo CD application** goes to the part whose `apps` pattern matches its
+   name, else to the part that claims its Tockmox layer, else to its band's own
+   layer part. Any other application is one of your apps: it gets a part of its
+   own in **Site apps**, and an application whose name extends another's with a
+   dash joins it (`forgejo-backup` under `forgejo`).
+2. **An alert** goes to the part its `tockmox_component` label names, else to
+   the part whose `alerts` pattern matches its name, else by its `namespace`
+   (a site app claims the namespace it deploys to; each band claims its
+   layers' namespaces), else to Unplaced.
+3. **A scrape target** goes by its job pattern, then its namespace, else to
+   Metrics.
+4. **Nodes** and **inference nodes** go to their parts in Hosts.
+5. **An application open to every signed-in user** goes to **Open
+   applications** in the Identity band.
+
+To place an alert from your own rules, give it the label
+`tockmox_component: <part>`; the part names are the `id` values in
+`app/stack.yaml` (a site app's part is `site-<name>`).
+
+### Open applications
+
+The **Open applications** part, in the Identity band, names each Authentik
+application that any signed-in user can open because no group or user binding
+restricts it. The list comes from the identity layer: its
+`tockmox-open-applications` CronJob reads Authentik's database and writes the
+list to one ConfigMap, `tockmox-identity-open-applications` in the identity
+namespace, which the UI reads with the one `get` its Role allows. Each
+application is a warning, unless the site declared it open on purpose in the
+identity layer's `sso.access.everyone`; a declared one does not warn. The part
+reads **Unknown** with the reason when the ConfigMap is missing, has not been
+written yet, cannot be read, or holds a list older than
+`config.sources.openApplications.staleSeconds` (an hour by default).
+
+The source is on when the identity capability is on. To switch it off, and
+remove the part:
+
+```yaml
+# site/values/ai.yaml
+tockmoxUi:
+  config:
+    sources:
+      openApplications:
+        enabled: false
+```
+
+How to bind an application, and the identity layer's side, are in
+[identity](identity.md#applications-open-to-every-signed-in-user).
+
+### Extending it for your site
+
+Add `stack:` to the UI's configuration (`tockmoxUi.config.stack` in the AI
+layer's values). Parts added to an existing band by its `id` join it, and one
+with an existing part's `id` replaces it; a new band goes under Site apps.
+
+```yaml
+tockmoxUi:
+  config:
+    stack:
+      bands:
+        - id: platform
+          parts:
+            - id: dns
+              name: DNS
+              alerts: ["CoreDNS*"]
+              runbook: operations/troubleshooting.md
+        - id: addons
+          name: Add-ons
+          sub: installed on their own
+          parts:
+            - id: backup-target
+              name: Off-site backups
+              alerts: ["OffsiteBackup*"]
+              namespaces: [offsite-backup]
+```
+
+A part takes `id`, `name`, `apps`, `alerts`, `namespaces`, `jobs` (patterns,
+matched with `*` and `?`), `layer`, `source` (`nodes`, `inference_nodes`,
+`prometheus` or `apps`), `when` (`[layer, kind, name regex]`, to show the part
+only when that layer deploys that workload), `goto` (`app`: a console id from
+`apps`; `grafana`: a board UID), `runbook` (a page under `docs/`) and `about`.
+A malformed `stack:` stops the UI at start with the reason, rather than on the
+first visit to Status.
+
+## Set it up
+
+The rest of this page is for whoever runs the installation: which image runs,
+how to turn the console off or set it up by hand, and how to let it take action.
+
 The Tockmox UI is the admin console for [inference nodes](inference-nodes.md)
 and [model lifecycle](model-lifecycle.md). It shows each node's health, imports
 an existing gateway's routes, proposes and promotes models, and generates the
@@ -103,9 +289,8 @@ The image runs as user 65534 with a read-only root filesystem. The Dockerfile
 makes the copied tree world-readable, so a checkout with tight file modes still
 produces an image that can read its own code.
 
-The model watcher runs in this same image: name it in
-`modelLifecycle.watch.image` too when you turn the watcher on, and move both
-together on upgrade.
+The model watcher runs in this same image unless you name another in
+`modelLifecycle.watch.image`.
 
 Scan what you run, published or built: the findings move with the base image
 and the day it was built.
@@ -141,38 +326,6 @@ features). The chart fills in the rest: the Prometheus and Alertmanager
 addresses, the paths it mounts the secrets at, and the `inferenceNodes` and
 `modelLifecycle` blocks, so the UI reads the same values the gateway renders
 from.
-
-**The console tiles default to what this release turns on.** With `config.apps`
-unset, the chart renders one tile per console: Chat and the model gateway from
-the AI layer's own switches and hosts, Grafana, ntfy and Workflows from the
-capability switches every layer shares, each at its derived
-`<name>.<internalDomain>` host and with the shipped group mapping (Chat for
-everyone, Grafana for `tockmox-users` and admins, the rest for admins). The AI
-layer cannot see another layer's per-app override or renamed host, so a site
-that has either sets `config.apps` itself; set, the list is exactly yours.
-Every app needs `id`, `name`, `url`, and optionally `icon`, `description` and
-`groups` (`["*"]` is every signed-in user).
-
-**Documentation links.** The home page links the documentation site the
-platform layer publishes at `docs.<internalDomain>` (`config.site.docsUrl`
-overrides it), and the same docs in the source repository at the running
-release (`config.site.docsRepoUrl`, default `https://github.com/tockmox/tockmox`),
-which still opens when the platform is down or powered off.
-
-**The footer names the running Tockmox release**, read from the layers' Argo CD
-revision like the version page, and, for admins with the update check on, a
-"New version available" pill. On a commit rather than a tag it says so. It is reached at `tockmox.<internalDomain>` unless you set
-`tockmoxUi.ingress.host`, or turn the Ingress off with
-`tockmoxUi.ingress.enabled: false`.
-
-**Which Applications are the Tockmox layers** decides the running version the
-UI reports. Unset, `config.tockmoxRepo` means the Applications whose first
-source path is `charts/tockmox-<layer>`, whichever repository serves them, so a
-site that mirrors the product tree ([airgap](../deployment/airgap.md), section
-5) reads its version like one on github.com. Set
-`config.tockmoxRepo: https://forge.example/tockmox/tockmox` to match on one
-repository URL instead; with it set, a layer served from anywhere else reads
-"Version unknown" and the reason names the URL it was looking for.
 
 The UI needs two Secrets in the AI namespace:
 
@@ -289,43 +442,6 @@ cert-manager to issue the certificate, then exits so kubelet retries. Without
 it, every sign-in answered 503, "The identity provider did not answer" (0.8.0
 lab rehearsal).
 
-## What it may reach
-
-The pod carries `tockmox.com/isolated`, so the policy layer's namespace-wide
-allows skip it, ingress and egress alike, and its own NetworkPolicy is the whole
-of what it may do. It reaches nothing in its own namespace: not the model
-gateway, not Open WebUI.
-
-**In:** Traefik's pods, on 8080; Prometheus, on the metrics port 9464 (see
-[Its own failures](#its-own-failures-logs-metrics-alerts)). Nothing else in the
-cluster reaches it.
-
-**Out:**
-
-| To | When |
-|---|---|
-| DNS in `kube-system` | always |
-| the Kubernetes API, on 6443 | always: `tockmoxUi.networkPolicy.apiServer`, or `global.lanCIDR` when that is empty |
-| Prometheus and Alertmanager | always; the policy layer's `allow-from-tockmox-ui` admits it at the monitoring namespace's end |
-| Traefik's pods | always (the OIDC issuer is served through it; but see [When sign-in is unavailable](#when-sign-in-is-unavailable) if the issuer's name resolves to a LoadBalancer address) |
-| `inferenceNodes.probe.allowedCidrs` | **only when that list is set** (the probe is off by default) |
-| HTTPS to the internet, except private ranges | **only when `config.updateCheck.enabled` with an `https://` feed** (a feed mounted from a ConfigMap needs none) |
-| `tockmoxUi.networkPolicy.extraEgress` | whatever you add |
-
-With probing and the update check off, the UI cannot reach an inference node or
-the internet at all, and the render check holds that.
-
-**Kubernetes authority:** get and list on nodes, and on Argo CD applications in
-their namespace; with [Platform Management](platform-management.md) on, list on
-Argo CronWorkflows and Workflows as well; and `get` on one ConfigMap in the identity
-namespace, `tockmox-identity-open-applications`, through a Role and RoleBinding
-the identity layer renders ([Open applications](#open-applications)). No
-Secrets and no writes. The Role and RoleBinding for Argo CD applications live in
-the Argo CD namespace, so the Application that installs the AI layer must be
-allowed to create them there. With actions on, the UI also reaches the `tockmox-actions`
-pod on 8081, and nothing about its own authority changes
-([Taking action](#taking-action)).
-
 ### When sign-in is unavailable
 
 `/login` answers 503 "Sign-in is unavailable ... The identity provider did not
@@ -401,246 +517,6 @@ until it does, the check is for a feed you sign yourself.
 `tockmoxUi.updateFeed.configMap` to its name and `feedUrl` to
 `file:///feed/releases.json`. The NetworkPolicy then opens no HTTPS at all.
 
-## Its own failures: logs, metrics, alerts
-
-Every failure the UI catches is logged at WARNING on logger `tockmox_ui` (the
-stage or source, the exception class and its message; never a token, cookie or
-claim) and counted:
-
-| Metric | Labels | What |
-|---|---|---|
-| `tockmox_ui_oidc_failures_total` | `stage`: `discovery`, `token` | a sign-in step that failed |
-| `tockmox_ui_source_failures_total` | `source`: the status source's name | a read of a status source that failed |
-
-Every series exists at 0 from the pod's start, so `increase()` sees the first
-failure. The counters are served at `/metrics` on port 9464
-(`TOCKMOX_UI_METRICS_PORT`), **not** on the app port: the Ingress routes the
-whole app port to the UI's host, and `/metrics` there would be readable without
-signing in. The NetworkPolicy admits Prometheus to 9464 and nothing else.
-
-With the observability capability's `serviceMonitors` on, the chart adds a
-ServiceMonitor and two alerts:
-
-| Alert | Fires when |
-|---|---|
-| `TockmoxUISignInFailing` | any sign-in step failed in the last 15 minutes (for 5m), labelled by `stage` |
-| `TockmoxUIUnreachable` | Prometheus has had no healthy scrape of the UI for 10 minutes: the pod is gone or not Ready, or its policy no longer admits Prometheus |
-
-Source failures are counted but not alerted: the UI reads a source only when a
-page asks for it, so their rate measures page views as much as health. The
-status page and `/api/v1/status` already show a failing source as `unknown`.
-
-## Accessibility, and what has not been assessed
-
-The console's colours are checked against WCAG contrast in both themes
-(`tockmox-ui/tests/test_ui_kit.py`), and its tests assert the landmarks and
-labels a screen reader relies on, page by page. Those are design checks, not a
-conformance assessment: no audit with assistive technology has been run, and
-Tockmox publishes no VPAT or Accessibility Conformance Report. The chat console,
-Open WebUI, is an upstream project and its accessibility is its own
-([frontend posture](../frontend-posture.md)).
-
-## Finding your way around
-
-The top bar has four sections for administrators: **Home**, **Status**, **AI**
-and **Platform**. Everyone else sees Home, plus any feature a non-administrator
-may open. AI and Platform list their pages in a rail on the left (chips above
-the page on a narrow screen):
-
-| Section | Pages |
-|---|---|
-| AI | Models, Inbox, Budget, Profiles; Inference nodes |
-| Platform | Overview, Cases, Organization, Schedule and Specialists when Platform Management is on; Capabilities, Settings, Identity, Updates, Changes, Site history and Activity (Identity, Changes, Site history and Activity show when their actions are on), then the features you installed (such as Security posture) |
-
-The right-hand side of the bar holds three things:
-
-- **The health pill** (administrators): the worst state and how many parts
-  of the stack need a look, on every page, linking to Status. On a new
-  installation with nothing wrong it can read **Running · 1 to set up**.
-- **Help:** the documentation, the page of it that explains the page you are
-  on, what this build contains, the recovery page, a problem report, and
-  About. A dot on the button means a newer release is in the verified feed.
-- **Your account:** Appearance, your sign-in settings, Sign out.
-
-The site's name is in the browser tab title and the footer, not the bar. The
-running version is in the footer and on **Help › About**. The old `/version`
-page is **Platform › Updates** (`/platform/updates`); the old address
-redirects there.
-
-### Appearance
-
-Choose **System**, **Light** or **Dark** in your account menu. System follows
-your computer's setting and is the default. The choice is stored in this
-browser only (`localStorage`, key `tockmox-theme`), so another browser or a
-private window starts on System. The one script the UI loads,
-`/static/kit/shell.js`, applies the choice before the page is drawn and runs
-the header menus; it comes from the UI's own origin, like everything else.
-Without JavaScript the pages render dark, the menus still open, and the
-Appearance control is not shown.
-
-## Home
-
-For administrators, Home opens with one sentence built from the same parts as
-Status: **Everything is running.** when every part is OK, or the worst part named
-with what is wrong with it ("Forgejo has a problem: forgejo-backup application
-(Synced · Degraded). Everything else is running."), with up to two chips that
-open those parts on Status. For the first 14 days of a built-in forge, when the
-only open item is an off-site copy that was never set up, Home reads **Your
-platform is up and running.** and lists that one item under it. Status still
-shows the warning, the alert still fires, and any other trouble brings the usual
-sentence back at once. Under it, **the stack strip**: one cell per band,
-bottom of the stack on the left, each with its state and how many of its parts
-are OK, linking to that band on Status, and Argo CD at the end. Then your apps.
-Members see the verdict for the platform and their apps, as before.
-
-## Trends
-
-Status, AI › Models, AI › Inference nodes and Platform Management draw small
-trend panels from the same Prometheus the pages already read: on Status, the
-last 24 hours of alerts firing, scrape targets up, consoles reachable, the
-busiest node's memory, the fullest volume and the next certificate expiry; on
-AI, calls per day, latency, errors and hosted spend through the model gateway,
-and engines healthy and restarting per node; on Platform, the days since a
-restore drill passed. A part's drawer on Status shows its own last 7 days.
-
-- Each panel's title links to the Grafana board that explains it, when you can
-  open Grafana. The panels are drawn by the UI, not embedded, so no Grafana,
-  CSP or NetworkPolicy setting changes.
-- A query that fails or returns nothing reads **Unknown** with the reason,
-  never a flat line at zero.
-- The expressions live once, in `app/panels.yaml` in the image; the
-  **Tockmox / Status** board in Grafana is generated from the same file
-  ([monitoring](../operations/monitoring.md)).
-- Panels read Prometheus once a minute at most, at a coarse step (15 minutes for
-  24 hours, 2 hours for 7 days). Administrators only.
-
-## The mascot
-
-Tockmox the gnome appears at a few moments, one at a time: beside Home's
-sentence (thumbs-up when everything runs, puzzled when something does not), in
-the header of Status and Platform Management when nothing there is wrong, on About, on the sign-in page and on a page that does not exist. Never in
-the top bar, menus, tables, the rail, the drawer or a chart. The images are
-decoration (`alt=""`), served from the UI's own origin, and do not move when
-your system asks for reduced motion.
-
-## Status: the stack
-
-**Status** draws the platform as the stack it is. Your own applications are at
-the top, what you provide (the cluster nodes, any inference nodes) at the
-bottom, and the Tockmox layers in between, in the order Argo CD deploys them
-(the sync waves). Argo CD runs down the side, because it reconciles every band.
-
-Every signal the UI reads sits on exactly one **part**: an Argo CD application,
-a firing alert, a scrape target that stopped answering, a node that is not
-ready. So four signals about one failing backup make one part that needs a
-look, and the counts on Status, on the health pill and in the page summary are
-parts, not signals. A part's border and fill carry its worst state, always with
-its shape and, in the drawer and the list, its word.
-
-- **Open a part** to see what is wrong, what else was checked, which sources
-  answered and when, and where to go next (its Argo CD application, its Grafana
-  board, its runbook; a console that is not configured, or that you cannot
-  open, is not offered). The drawer has its own address, `/status/<part>`, so
-  you can link to it, and it works without JavaScript.
-- **List** shows the same parts as a table, worst first. **Only problems**
-  folds the OK parts in each band to a count.
-- **Unplaced**, at the top when it holds anything, collects signals no part
-  claims. Nothing is hidden for want of a rule.
-- **A part reads Unknown, never OK, when nothing reports on it** or when the
-  source it depends on did not answer. Without the Alertmanager heartbeat, for
-  example, every part judged by its alerts reads Unknown.
-- A band or part your install does not deploy (a layer you declined, Workflows
-  off) is absent. While Argo CD cannot be read, every band shows, as Unknown.
-
-Below the stack, **Sources, as read** folds what each source said, as before.
-
-### How a signal finds its part
-
-The stack is data: `app/stack.yaml` in the UI image. In order:
-
-1. **An Argo CD application** goes to the part whose `apps` pattern matches its
-   name, else to the part that claims its Tockmox layer, else to its band's own
-   layer part. Any other application is one of your apps: it gets a part of its
-   own in **Site apps**, and an application whose name extends another's with a
-   dash joins it (`forgejo-backup` under `forgejo`).
-2. **An alert** goes to the part its `tockmox_component` label names, else to
-   the part whose `alerts` pattern matches its name, else by its `namespace`
-   (a site app claims the namespace it deploys to; each band claims its
-   layers' namespaces), else to Unplaced.
-3. **A scrape target** goes by its job pattern, then its namespace, else to
-   Metrics.
-4. **Nodes** and **inference nodes** go to their parts in Hosts.
-5. **An application open to every signed-in user** goes to **Open
-   applications** in the Identity band.
-
-To place an alert from your own rules, give it the label
-`tockmox_component: <part>`; the part names are the `id` values in
-`app/stack.yaml` (a site app's part is `site-<name>`).
-
-### Open applications
-
-The **Open applications** part, in the Identity band, names each Authentik
-application that any signed-in user can open because no group or user binding
-restricts it. The list comes from the identity layer: its
-`tockmox-open-applications` CronJob reads Authentik's database and writes the
-list to one ConfigMap, `tockmox-identity-open-applications` in the identity
-namespace, which the UI reads with the one `get` its Role allows. Each
-application is a warning, unless the site declared it open on purpose in the
-identity layer's `sso.access.everyone`; a declared one does not warn. The part
-reads **Unknown** with the reason when the ConfigMap is missing, has not been
-written yet, cannot be read, or holds a list older than
-`config.sources.openApplications.staleSeconds` (an hour by default).
-
-The source is on when the identity capability is on. To switch it off, and
-remove the part:
-
-```yaml
-# site/values/ai.yaml
-tockmoxUi:
-  config:
-    sources:
-      openApplications:
-        enabled: false
-```
-
-How to bind an application, and the identity layer's side, are in
-[identity](identity.md#applications-open-to-every-signed-in-user).
-
-### Extending it for your site
-
-Add `stack:` to the UI's configuration (`tockmoxUi.config.stack` in the AI
-layer's values). Parts added to an existing band by its `id` join it, and one
-with an existing part's `id` replaces it; a new band goes under Site apps.
-
-```yaml
-tockmoxUi:
-  config:
-    stack:
-      bands:
-        - id: platform
-          parts:
-            - id: dns
-              name: DNS
-              alerts: ["CoreDNS*"]
-              runbook: operations/troubleshooting.md
-        - id: addons
-          name: Add-ons
-          sub: installed on their own
-          parts:
-            - id: backup-target
-              name: Off-site backups
-              alerts: ["OffsiteBackup*"]
-              namespaces: [offsite-backup]
-```
-
-A part takes `id`, `name`, `apps`, `alerts`, `namespaces`, `jobs` (patterns,
-matched with `*` and `?`), `layer`, `source` (`nodes`, `inference_nodes`,
-`prometheus` or `apps`), `when` (`[layer, kind, name regex]`, to show the part
-only when that layer deploys that workload), `goto` (`app`: a console id from
-`apps`; `grafana`: a board UID), `runbook` (a page under `docs/`) and `about`.
-A malformed `stack:` stops the UI at start with the reason, rather than on the
-first visit to Status.
-
 ## Taking action
 
 > **Experimental, new in 0.9.0.** Each kind is switched by
@@ -680,46 +556,10 @@ key, so a double click or a replayed confirmation does nothing twice. With the
 identity provider down nobody can sign in, so no action runs; the way in then is
 `kubectl` from an admin machine ([recovery](../operations/troubleshooting.md)).
 
-**What `tockmox-actions` holds**, one narrow grant per kind, all in
-`templates/tockmox-actions.yaml`:
-
-- Alertmanager's API, by NetworkPolicy, for silences and the test alert.
-- In each run-now namespace, `get` on the allowlisted CronJobs by name and
-  `create` on Jobs. The `tockmox-actions-jobs` admission policy admits a Job from
-  this identity only when it is owned by an allowlisted CronJob.
-- In each restart namespace, `get` and `patch` on the allowlisted workloads by
-  name. The `tockmox-actions-restart-*` admission policies refuse any change
-  from this identity but the pod template's `kubectl.kubernetes.io/restartedAt`
-  annotation.
-- With `identity` on, the API token of an Authentik service account whose own
-  permissions keep it to non-administrators and the user group
-  ([identity, "From the console"](identity.md#from-the-console)).
-- With `changes` on, the built-in forge's change bot's token (it opens changes
-  and cannot approve them) and the console's OAuth2 client secret, which acts
-  only as the person who signs in to the forge. No forge admin credential:
-  `tools/check-actions.py` fails the render if any pod in the AI layer names one.
-- `create` on ConfigMaps in its own namespace and `get`/`update` on its record,
-  `tockmox-actions-activity`, which **Activity** reads (the last 300 actions).
-- Only the UI pod may reach it.
-
-**What is still trusted, plainly:** a Job is created from its CronJob's own
-template, but the admission policy cannot compare the two, so a compromised
-`tockmox-actions` pod could run a pod of its choice in an allowlisted namespace,
-within that namespace's Pod Security level. Keep the run-now allowlist to
-namespaces you would trust with that.
-
-The built-in forge's namespace is held tighter, because it holds the forge's
-admin Secret and the identity that can repoint Argo CD. There a second policy,
-`tockmox-actions-forge-jobs`, admits a Job from `tockmox-actions` only as the
-move's own Job or in the off-site copy's own shape: no ServiceAccount of its
-own and no token, the copy script as its command, no environment read from a
-Secret, and no volume but the copy's script, Secret, CA and scratch space. With
-run-now off it admits nothing but a move. What is left there: the image is not
-pinned (it is your forge's own image, which this chart does not know), so a
-compromised `tockmox-actions` pod could run an image of its choice with the
-off-site copy's credentials, and with nothing else of that namespace. A CronJob
-of your own that you add to run-now in the forge's namespace must have that
-same shape, or its button is refused; put it in another namespace.
+**One thing stays trusted.** A compromised `tockmox-actions` pod could run a pod
+of its choice in an allowlisted namespace. Keep the run-now allowlist to
+namespaces you would trust with that
+([what it holds](tockmox-ui-reference.md#what-tockmox-actions-holds)).
 
 **Adding your own.** Name the namespace (it must exist: a Role is rendered
 there) and, so the button appears on the right part, the part's id:
@@ -807,38 +647,6 @@ service's log, which Loki keeps:
 Find them in Grafana's Explore with
 `{namespace="tockmox-ai", container="actions"} |= "tockmox.action"`.
 
-## The capabilities page
-
-`/capabilities` (admins) lists each capability, one switch for a whole story
-such as single sign-on or backups, with two facts beside it:
-
-- **Set to**: the switch as the AI layer resolves it from your site values. A
-  site may set `capabilities` in one layer's values file only, so this is the AI
-  layer's view.
-- **Deployed**: whether Argo CD reports the owning layer running the
-  capability's own workload (Authentik's server, the Prometheus, ntfy or the
-  alert bridge, Open WebUI or the gateway, Garage, the hardware exporters, the
-  Argo Workflows controller, the policy layer's NetworkPolicies), read from the
-  Applications' `status.resources`. No permission beyond the Applications the
-  UI already reads.
-
-A row where the two disagree is marked. A layer with no Application, or one
-Argo CD has not reconciled recently, reads **Unknown**, never "Not deployed".
-The page changes nothing: to turn a capability on or off, set
-`capabilities.<name>.enabled` in your site values and commit it.
-
-**Heartbeats are not alerts.** `Watchdog` (Prometheus to Alertmanager) and
-`TockmoxHeartbeat` (the self-check to its off-cluster dead-man's switch) fire
-all the time on purpose. The status page shows each as **Alive** and never as a
-row in "Alerts firing", and neither counts toward the verdict.
-
-## Platform Management
-
-An optional read-only page, `/platform`, that shows the platform's operations
-roles, the scheduled work each one owns and the numbers each one watches. Off by
-default; it adds one Kubernetes read when on. See
-[Platform Management](platform-management.md).
-
 ## The status API (provisional)
 
 `GET /api/v1/status` answers what the home and status pages show, as JSON, for
@@ -897,7 +705,7 @@ The response, schema `tockmox-status/1`:
 | `nodes` | array or `null` | Kubernetes nodes, each `{name, ready, version}` |
 | `alerts` | array or `null` | the alerts firing in Alertmanager, heartbeat included, each `{name, severity, namespace, summary, startsAt}`; an empty list without the heartbeat makes `sources.alertmanager` `unknown` |
 | `inferenceNodes` | array or `null` | with `inferenceNodes.nodes` set, each node's `{id, state, reason, checks: [{what, state, reason}], memory}` as the nodes page reads them from Prometheus; `null` when none is configured |
-| `capabilities` | array | added in 0.8.0-rc2: each capability's `{key, configured, deployed, agree, evidence}` as the [capabilities page](#the-capabilities-page) shows it; `configured` is `on`, `off` or `null`, `deployed` is `on`, `off` or `unknown` |
+| `capabilities` | array | added in 0.8.0-rc2: each capability's `{key, configured, deployed, agree, evidence}` as the [capabilities page](tockmox-ui-reference.md#the-capabilities-page) shows it; `configured` is `on`, `off` or `null`, `deployed` is `on`, `off` or `unknown` |
 
 Every `state` is one of `ok`, `warning`, `critical`, `unknown`. A healthy
 single-node install answers, cut down:
@@ -921,13 +729,6 @@ application, with `state: "unknown"`, `sources.apps.reason` saying it has
 stopped reconciling, `verdict: "unknown"` and no `version.version`. That case is
 held by `tockmox-ui/tests/test_status_api.py`, which also proves the 401, the
 403 and the 405s. The API has not yet been called on a lab install.
-
-## The watcher's report
-
-With `modelLifecycle.watch.enabled`, the UI mounts the watcher's report volume
-read-only and shows what is newer upstream. The watcher itself is a separate
-CronJob with its own, narrower policy; [model lifecycle](model-lifecycle.md)
-covers it.
 
 ## Upgrading
 
@@ -958,32 +759,6 @@ charts.
 Turning the watcher off keeps its report volume, and turning it on again goes on
 from the same report. To start from an empty one, delete the claim
 `tockmox-model-watch-report` while the watcher is off.
-
-## What is not certified here
-
-- **One lab, one node.** The chart, the image built from this directory and the
-  network policy were run on a single-node k3s lab on 2026-10-07 (17 of 17
-  checks, policy enforced). A multi-node cluster has not run it. The 2026-10-08
-  rehearsal (greenfield and an upgrade from 0.7.2) found sign-in failing on the
-  Tockmox CA, Prometheus and Alertmanager refused at the monitoring namespace,
-  and the UI reaching the model gateway; the trust bundle, the monitoring allow
-  and the isolated-pod exclusion above are the fixes, proven by render. Their
-  lab re-proof is pending.
-- **The report volume on more than one node.** The watcher writes the report
-  volume and the UI mounts it read-only. With the default
-  `modelLifecycle.watch.report.accessModes: [ReadWriteOnce]` the volume attaches
-  to one node, so with both on the chart requires the watcher onto the UI pod's
-  node and rolls the UI with `maxSurge: 0`, so the old pod releases the volume
-  before the new one starts. Not `Recreate`: Kubernetes refuses that change on a
-  running Deployment under server-side apply, and the AI layer stays OutOfSync
-  (0.8.0 lab rehearsal). Derived from the chart; not yet run on
-  a multi-node cluster. With `ReadWriteMany` neither is forced;
-  `ReadWriteOncePod` is refused, because two pods use the volume.
-- **An upgrade from one built image to the next** has not been run end to end;
-  the table above is derived from the chart and the application's source, not
-  measured.
-- **The build's dependencies are version ranges**, not pins, so two builds of
-  one tag can differ in their Python packages.
 
 <!-- tockmox:footer:begin -->
 

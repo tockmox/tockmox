@@ -162,6 +162,11 @@ no watcher and neither alert.
 
 ## Changing your site
 
+**For one change in the browser, follow [change a setting after the
+installation](changing-your-site.md).** It goes step by step, and covers the
+second account that approves. This section is for working in a clone, from a
+terminal.
+
 **Every change to `main` is a pull request an approver approves.** The branch
 rule refuses a direct push, from anyone. So where another page says to commit
 and push to your site repository, on the built-in forge you push a branch and
@@ -228,7 +233,8 @@ the console opened for you, whose author is the change bot. A pull request you
 opened from your own branch has you as its author, so with one admin it has no
 one who can approve it.
 
-- **Interim recommendation: add a second admin.** In Authentik, make a second
+- **Interim recommendation: add a second admin** ([step by
+  step](changing-your-site.md#1-get-a-second-approver--once)). In Authentik, make a second
   user a member of the admin group (`tockmox-admins` by default) and give them an
   email address ([why](#an-email-address-is-required-to-register)). They sign in
   to the forge once, which registers them and puts them in `approvers`, and then

@@ -15,7 +15,65 @@ tockmox:
 
 # Capabilities
 
+A capability is one switch for a whole feature, such as backups or single sign-on.
 Tockmox is a base platform plus **eight capabilities you can decline**.
+
+## Before you turn one off
+
+**Some things are deleted for good.** From 0.9.0 the volumes and databases stay. The console
+says what stays and what is deleted before you save, but it cannot tell whether you have a
+backup. The table is [what happens to your data](#what-happens-to-your-data). The four to
+watch:
+
+- **`dataProtection`** stops your backups, and deletes every `VolumeSnapshot` and backup
+  `ObjectStore` in the cluster, yours too.
+- **`observability`** deletes every `ServiceMonitor`, `PodMonitor`, `Probe` and
+  `PrometheusRule` in the cluster, yours too. No alert reaches you while it is off.
+- **`workflowAutomation`** deletes every `Workflow`, `CronWorkflow` and workflow template in
+  the cluster. Those in Git come back.
+- **`networkPolicy`** stores no data, but **every network policy Tockmox ships is removed**.
+  The console does not ask for its name first.
+
+**Copy anything you would miss to somewhere outside the cluster.** Turning a switch off and
+on again has not been tested on a cluster.
+
+## Turn one off or on in the console
+
+This works on a site whose forge is built in. Otherwise, [edit the file](#turning-one-off).
+
+1. In the Tockmox console, open **Platform > Capabilities**.
+2. In the capability's row, select **Turn off** or **Turn on**.
+3. Read the confirm panel. For a switch that holds something you saved, it says what **Stays**, what is **Deleted** and what stops **While it is off**. The exact edit is there too.
+4. If it asks, type the capability's name as the page shows it. A wrong name changes nothing.
+5. Select **Save**. **Save is the approval.** If it asks, sign in again. You must be in the approvers team.
+
+If the button reads **Propose**, another approver approves the change on **Platform > Changes**.
+The console will not turn off single sign-on. **Do not turn it off by hand either:**
+[nobody could sign in to approve turning it back on](identity.md#break-glass-deliberately).
+
+**In this release, turning off Workflow automation or single sign-on, or Private AI when the Tockmox UI is off, does nothing yet.** Argo CD refuses to empty a layer, and its programs keep running. Leave them on until the next release.
+
+**Success condition:** the row shows the change applied, and **Set to** and **Deployed** agree.
+
+| What you see | Why | What to do |
+|---|---|---|
+| A row is marked **Disagrees** | The switch and what runs do not match yet, or a component is pinned | Wait for Argo CD, then check [Overriding one component](#overriding-one-component) |
+| **Unknown** | Argo CD has not reported recently | Check Argo CD |
+| The render fails: a component is `true` but its capability is off | A component you pinned on belongs to a capability you declined | Remove the pin, or keep the capability |
+| The render succeeds and nothing changes | The name is wrong, or a component is pinned to `true` | Check the spelling and your values |
+
+## Find your way
+
+| I want to | Go to |
+|---|---|
+| See what the eight are and what each owns | [What ships](#what-ships) |
+| Turn one off in the file | [Turning one off](#turning-one-off) |
+| Keep one component while declining its capability | [Overriding one component](#overriding-one-component) |
+| Understand why an error refused my combination | [The combination that fails on purpose](#the-combination-that-fails-on-purpose) |
+| Extend this, or add a component to a capability | [How it works](#how-it-works-for-people-extending-it) |
+| Turn off a single component with no capability involved | [configuration § per-app toggles](configuration.md#per-app-toggles) |
+
+## What a capability is
 
 A **capability** is a functional story, not a piece of software. "Protect my
 data" is a capability. Garage, the Barman Cloud plugin and the CSI snapshot
@@ -25,15 +83,6 @@ it.
 
 So each capability is one switch, spanning whatever components it takes and
 whichever layers they live in.
-
-| I want to | Go to |
-|---|---|
-| See what the eight are and what each owns | [What ships](#what-ships) |
-| Turn one off | [Turning one off](#turning-one-off) |
-| Keep one component while declining its capability | [Overriding one component](#overriding-one-component) |
-| Understand why an error refused my combination | [The combination that fails on purpose](#the-combination-that-fails-on-purpose) |
-| Extend this, or add a component to a capability | [How it works](#how-it-works-for-people-extending-it) |
-| Turn off a single component with no capability involved | [configuration § per-app toggles](configuration.md#per-app-toggles) |
 
 ## Why you would turn one off
 
@@ -109,6 +158,10 @@ capabilities:
 ```
 
 That removes every component it owns, across every layer.
+
+**If your own values turn one of its parts on, remove that line first.** For example, with
+`apps.litellm.enabled: true` in `site/values/ai.yaml`, the AI layer refuses to sync while
+`aiPlane` is off ([why](#the-combination-that-fails-on-purpose)).
 
 **Success condition:** render the affected layers and confirm the object count
 drops. Reading the table below is not the check; running this is.

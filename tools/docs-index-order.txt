@@ -30,11 +30,15 @@ time-sync
 group: Already running
 upgrade
 upgrade-foundations
+group: Background
+fresh-install-notes
+install-notes
 
 [administration]
 steps: Start here
 configuration
 capabilities
+changing-your-site
 values-contract
 secrets
 group: Identity & trust
@@ -60,8 +64,10 @@ group: AI & inference — experimental
 inference-nodes
 ai-nodes
 model-lifecycle
+model-lifecycle-reference
 knowledge-mode
 tockmox-ui
+tockmox-ui-reference
 context-analyzer
 group: Platform assurance — experimental
 platform-management
@@ -82,6 +88,7 @@ uninstall
 group: First-time operator setup
 getting-started
 group: Everyday user
+getting-started-users
 ai-plane
 group: Know what is included
 what-you-get

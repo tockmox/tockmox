@@ -319,11 +319,15 @@ litellm:
         litellm_params:
           model: openai/<model-id-the-host-serves>
           api_base: http://<your-model-host>:<port>/v1
+          api_key: no-auth                  # keep it, even if the host wants no key
 ```
 
 `model_name` is what the console shows and what a client asks for. `model` is
 the `openai/` prefix plus the id your host serves, and `api_base` is that host's
-`/v1` address. If the host wants a key, add `api_key: os.environ/<NAME>`, which
+`/v1` address. A server that checks no key still needs the
+`api_key` line: without one, LiteLLM's `openai/` provider refuses to send the
+request (`The api_key client option must be set`). `no-auth` is a placeholder,
+not a secret. If the host wants a key, use `api_key: os.environ/<NAME>`, which
 reads the key from an environment variable on the gateway pod. How that variable
 gets into the pod is not covered on this page. Helm replaces a list wholesale,
 so write every model you want in the one `model_list` your site sets. The same
@@ -467,6 +471,7 @@ litellm:
         litellm_params:
           model: openai/<model-id>
           api_base: http://<your-model-host>:<port>/v1
+          api_key: no-auth                     # a placeholder; the host checks none
           tags: [restricted, internal, open]   # the classes it may serve
         model_info:
           endpoint_tier: local

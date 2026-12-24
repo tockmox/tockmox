@@ -15,9 +15,26 @@ tockmox:
 
 # What you get
 
-Honest inventory. Anything not built says so. Counts are from
-`helm template` with the CI values and are re-checked whenever this page
-changes.
+This page tells you what a Tockmox installation gives you, where to open it, and what is not built yet.
+Counts are from `helm template` with the CI values and are re-checked whenever this page changes.
+
+## Open it
+
+Replace `<internalDomain>` with your own domain.
+
+| To | Open | Sign in as |
+|---|---|---|
+| See what is running and what needs a look | `tockmox.<internalDomain>`, the Tockmox console | A member of `tockmox-admins` for the admin pages |
+| Chat with a model | `chat.<internalDomain>`, Open WebUI | A member of `tockmox-admins` or `tockmox-users` |
+| Read metrics and logs | `grafana.<internalDomain>` | The same two groups |
+| Manage users | `auth.<internalDomain>`, Authentik | An administrator |
+| Run scheduled jobs | `workflows.<internalDomain>`, Argo Workflows | The same two groups |
+
+**A new installation has no model in chat.** Add one first: see [the one decision](#the-one-decision-a-default-install-leaves-you).
+
+A console is missing if you declined its [capability](../administration/capabilities.md).
+
+**Next:** [the Tockmox console](../administration/tockmox-ui.md).
 
 ## Today ... nine layers, 639 rendered resources
 
@@ -45,8 +62,6 @@ That figure is a live-cluster measurement rather than a render, so it carries
 its date. The resource counts above are a render, and they are checked rather
 than re-typed: CI writes every layer's count to `build/render-counts.tsv` and
 `tools/doc-claims.txt` fails the build when a row here disagrees.
-Until 0.8.0 this sentence said they were "re-derived every release", while
-every row had drifted and the total read 528 against a render of 578.
 
 **The way in:** Grafana at `grafana.<internalDomain>`, Open WebUI at
 `chat.<internalDomain>`, Authentik at `auth.<internalDomain>`, Argo Workflows
@@ -84,19 +99,16 @@ and a rebuild path: [the built-in site forge](../administration/site-forge.md).
 [Install with no internet access](../deployment/airgap.md) says what it adds to
 a disconnected install.
 
-**Corrected 2026-09-03.** This list also carried the three Grafana boards that
-know Tockmox's own shapes ... the drill register, the storage contract, the
-alert-delivery path. All three shipped on 2026-08-19 and this page did not
-follow. **Eleven Tockmox-authored boards** ship: the Overview (health, capacity,
+**Eleven Tockmox-authored boards** ship: the Overview (health, capacity,
 AI spend and local share on one page), Status (the Tockmox UI's trends), Traefik, cert-manager, MetalLB,
 Authentik and Admission & Policy, plus Drill Register, Storage Contract, Alert
 Delivery and Argo Workflows ... alongside upstream's kubernetes-mixin set, each
-set in its own Grafana folder. See [monitoring](../operations/monitoring.md),
-which has been right about this all along. A twelfth, ArgoCD's, ships with
+set in its own Grafana folder. See [monitoring](../operations/monitoring.md).
+A twelfth, ArgoCD's, ships with
 `apps.argocdMonitoring` (on with observability), and reads "No data" on an ArgoCD
 installed without metrics.
 
-Two items formerly on this list shipped on 2026-08-19: **scheduled restore
+**Also shipped, so not missing:** **scheduled restore
 drills** (weekly, PASS/FAIL register, freshness-alerted, on by default with
 backups ... [backup-restore](../operations/backup-restore.md)) and **CSI
 volume snapshots** (the control plane arrives with `dataProtection` and the
@@ -125,8 +137,7 @@ now have bundles: every one of the eight namespaces the policy layer creates
 carries a default-deny policy, and 35 more open the paths that have to be open,
 plus the AI namespace's egress default-deny ... 48 NetworkPolicies in total. Seven of the eight deny ingress; the one in
 `tockmox-diagnostic` denies egress as well, because a read-only identity has
-nothing it needs to call out to. A gap this page confessed and then closed is worth saying out loud
-rather than quietly deleting.
+nothing it needs to call out to.
 
 If you run a registry, it lands in a namespace of your choosing and is yours to
 guard ... the policy layer ships an `apps.harbor_netpol` bundle, off by default,
@@ -243,6 +254,15 @@ that is public, auditable, and testable.
 - **Require an account.** Nothing to sign up for.
 - **Hold your secrets.** Sealed to your cluster's key.
 - **Stop working offline.** Degrades capability, not availability.
+
+## History and corrections
+
+What this page used to say. Nothing here is needed to follow the page.
+
+- Until 0.8.0 the layer table's note said the counts were "re-derived every release", while every row had drifted and the total read 528 against a render of 578.
+- Corrected 2026-09-03: "Not yet built" still listed three Grafana boards (the drill register, the storage contract, the alert-delivery path). All three shipped on 2026-08-19.
+- Scheduled restore drills and CSI volume snapshots were also on that list. Both shipped on 2026-08-19.
+- Earlier, unpublished versions named the platform and selfcheck namespaces as gaps with no NetworkPolicies. Both now have them. A gap this page confessed and then closed is worth saying out loud rather than quietly deleting.
 
 <!-- tockmox:footer:begin -->
 

@@ -27,7 +27,7 @@ Single sign-on across the shipped consoles, backed by Authentik, with OIDC as
 the protocol. The identity layer ships the wiring as blueprints; you supply the
 client secrets (see [secrets](secrets.md)).
 
-![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI and Argo Workflows; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Each console keeps a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
+![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI and Argo Workflows; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Those three keep a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
 
 **Text equivalent.** You reach the ingress over HTTPS from a machine that trusts the Tockmox CA ([TLS and trust](tls-and-trust.md)), and the ingress sends you to Authentik.
 Authentik is the OIDC provider for three shipped consoles: Grafana, Open WebUI
@@ -37,8 +37,8 @@ it signs in through Authentik too, with the admin group as its approvers. ntfy h
 has no OIDC, so Authentik signs nobody in to it
 ([below](#tiles-for-consoles-that-have-no-sso)). The two groups decide who reaches each
 console ([below](#two-groups-drive-every-role-mapping)), consoles with no sign-in of
-their own can sit behind [forward-auth](#consoles-behind-forward-auth), and every
-OIDC console keeps a [break-glass](#break-glass-deliberately) login.
+their own can sit behind [forward-auth](#consoles-behind-forward-auth), and each of
+those three consoles keeps a [break-glass](#break-glass-deliberately) login.
 
 ## Two groups drive every role mapping
 
@@ -134,7 +134,7 @@ Before 0.8.0, and on a site that sets its own `extraEnvFrom`, the two ways to
 close the window:
 
 1. **Sign in first, as a `tockmox-admins` member**, before you give anyone else
-   the chat address ([getting started, step 4](../usage/getting-started.md#4-sign-in-to-the-chat-console--required)).
+   the chat address ([getting started, step 5](../usage/getting-started.md#4-sign-in-to-the-chat-console--required)).
    Measured: administrator first, then a `tockmox-users` member, read `admin`,
    `user`, `user`.
 2. **Let Open WebUI create a local administrator before anyone arrives.** Open
@@ -541,15 +541,29 @@ All user management happens in Authentik, at `auth.<internalDomain>`, behind
 the **Admin interface** button: create the user, set credentials, add them to
 one of the two groups. **No per-app account creation.**
 
-**Every user needs an email address, and no two users may share one.** A user
-without one cannot sign in to Open WebUI, whose error reads "The email or
-password provided is incorrect. Please check for typos and try logging in again."
-(there is no password; sign-in is SSO), and Grafana has failed on it with "Login
-failed / InternalError". Two users with the same address are merged into one
-Open WebUI account, because Open WebUI merges accounts that sign in with the same
-email and Authentik does not enforce unique emails. The chart's merge-by-email
-setting is in the [values reference](../values.md). Why, with the measurements:
+**Every user needs an email address, and no two users may share one.** Authentik
+lets you leave the address blank or use one twice, so nothing stops you.
+
+| Console | A user with no email address |
+|---|---|
+| Open WebUI | Refuses, with "The email or password provided is incorrect. Please check for typos and try logging in again." Sign-in is SSO, so there is no password to correct |
+| Grafana | Signs the user in as Viewer, with the login from `preferred_username` (measured 2026-10-04 on a 0.7.1 rc4 lab install). On the 0.6.0 release candidate it failed with "Login failed" and "InternalError"; that is fixed |
+| Argo Workflows, Miniflux | Signed the user in on the 0.6.0 release candidate. Not measured again since |
+
+**Two users with the same address become one Open WebUI account.** The second
+person lands in the first person's account, with its role and its history. The
+chart's merge-by-email setting does this ([values reference](../values.md)).
+Anyone who can change their own email in Authentik could reach another account
+the same way, so check that your user-settings flow does not allow it (not
+verified here).
+
+The steps to create a user are in
 [getting started § 3](../usage/getting-started.md#3-make-yourself-a-real-user--required).
+Managing users needs `akadmin`, or another account you made an administrator of
+Authentik itself: `tockmox-admins` is not an administrator group in Authentik.
+
+**Applications you add yourself are not bound to the two groups** unless their
+own blueprint binds them, so any signed-in user can open them.
 
 Removing someone is removing their group membership or deactivating the user.
 Their next token refresh or login fails everywhere at once.
@@ -914,7 +928,18 @@ Local logins stay enabled alongside SSO:
 | Open WebUI | Email login |
 | Argo Workflows | Client token auth |
 
-**If Authentik is down you can still reach every console.** That is the point.
+**If Authentik is down, you can still sign in to these three.** Argo Workflows needs
+Authentik to start, so its token works only until its server restarts.
+
+**You cannot sign in to the Tockmox UI or the built-in forge.** Both accept only
+Authentik. So nobody can approve a change to your site either.
+
+**Do not turn single sign-on off** (`capabilities.identity.enabled: false`). Turning
+it on again is a change that somebody has to approve, and nobody could sign in to do
+it. The way back would be the
+[emergency merge](site-forge-recovery.md#emergency-only-merge-a-change-when-nobody-can-approve-it),
+which skips the review.
+
 Treat local credentials as sealed break-glass rather than daily drivers: they
 are outside the group model, so nothing about them shows up in a review of who
 has access.

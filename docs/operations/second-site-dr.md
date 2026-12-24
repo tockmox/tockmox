@@ -22,14 +22,30 @@ off the lost site.** This page is
 run at a different location, with each place that order needs a decision filled
 in. It needs no connection between the two sites, and none exists.
 
+**Use this page when** the whole cluster is gone, also when the new one is in the same
+place. **It has two routes, and they part at step 2:**
+
+| Your site repository was on | Do |
+|---|---|
+| **The built-in forge** (the default) | Step 1 here. Then [rebuild a lost cluster](../administration/site-forge-recovery.md#rebuild-a-lost-cluster) **in place of** steps 2, 3 and 4. Then steps 5, 6 and 7 here |
+| **A forge of your own** | All seven steps here |
+
+On the built-in forge, do not follow steps 2 to 4 here: the rebuild command does their work
+in one run, and applies the root itself.
+
+**Have in hand:** the sealing-key export (or the recovery kit) and what opens it, the site
+repository, the address and credentials of the off-site stores, and a new cluster.
+
 **What this is not.** It is not failover. Nothing replicates to the second site,
 nothing detects the first site's loss, and nothing switches traffic. It is a
 rebuild from backups, and its data loss is whatever the newest backup of each
 kind missed. Connecting two running Tockmox sites to each other is a different
 idea that is not built.
 
-**Nothing on this page has been run as one exercise.** Two of the five steps in
-the restore order it follows have never been run at all. Read [what is not
+**Only a part of this order has been run on a cluster.** On 2026-12-23, steps 1 and 5 and
+part of step 7 were run once for a site on the built-in forge, on one test cluster in the
+same place. With a forge of your own, nobody has run it, and nobody has restored the
+volumes this way. Read [what is not
 certified here](#what-is-not-certified-here) before you rely on it, and run the
 [readiness check](#before-the-disaster-the-readiness-check) today, while the
 first site still exists.
@@ -41,7 +57,7 @@ it survives the loss of the first site.
 
 | What | Survives site loss when | If it does not |
 |---|---|---|
-| **Configuration** (every Tockmox resource) | The site repository has a git remote that is not on the lost site and that the second site can reach | Nothing to restore from. GitOps is the manifest backup, and there is no other |
+| **Configuration** (every Tockmox resource) | The site repository has a git remote that is not on the lost site and that the second site can reach. **On the built-in forge** that is the [off-site copy](../administration/site-forge-recovery.md#what-is-kept-off-the-cluster), with the recovery kit | Nothing to restore from. GitOps is the manifest backup, and there is no other |
 | **Secrets** | The sealed-secrets controller key was exported, encrypted, to somewhere off the lost site, and the identity that opens the export is kept apart from it ([escrow](sealed-secrets-key-escrow.md)) | Every SealedSecret in the repository is unreadable noise. The key cannot be regenerated |
 | **The CA** | The CA's key is sealed into the site repository ([bring your own CA](../administration/bring-your-own-ca.md)), so the escrowed key brings it back | The second site mints a **new** CA with the same name and a different key. It works, and every machine that trusted the old CA now rejects every console until it trusts the new one |
 | **Databases** (the model gateway's, Authentik's on CloudNativePG) | The object store they archive to is not on the lost site, and its credentials are sealed in the repository | The shipped Garage runs in the cluster. A database archived only to it is lost with the cluster |
@@ -75,7 +91,10 @@ export ESCROW_DIR=YOUR_ESCROW_DIRECTORY
 test -d "$SITE_REPO/secrets" && echo "site repository found"
 ```
 
-**1. The site repository has a remote that is not on this site.**
+**1. The site repository has a remote that is not on this site.** **On the built-in
+forge, skip this block:** the forge is in the cluster, so its address does not survive.
+Run [the check of the copy and the kit](../administration/site-forge-recovery.md#check-the-copy-and-the-kit-without-a-cluster)
+instead.
 
 **WORKSTATION**
 
@@ -132,15 +151,29 @@ for it does not apply; its protection is the nightly dump in
 [backup-restore § 6](backup-restore.md#6-what-else-wants-backing-up), which
 writes to the same shipped store.
 
+**Write down the PostgreSQL image of each database,** and keep it with the key export. A
+backup restores only onto the same major version, and after the loss nothing in the
+cluster can tell you which one it was:
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first}"
+kubectl --context "$KUBE_CONTEXT" get cluster.postgresql.cnpg.io -A \
+  -o custom-columns=NS:.metadata.namespace,NAME:.metadata.name,IMAGE:.spec.imageName
+```
+
+**Success condition:** one image for each database, stored off this site.
+
 **4. Longhorn backs up to a target that survives, and backups exist.**
 
 **WORKSTATION**
 
 ```bash
 : "${KUBE_CONTEXT:?export KUBE_CONTEXT first}"
-kubectl --context "$KUBE_CONTEXT" -n longhorn-system get backuptargets.longhorn.io default \
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get backuptargets.longhorn.io default \
   -o jsonpath='{.spec.backupTargetURL}{"  available="}{.status.available}{"\n"}'
-kubectl --context "$KUBE_CONTEXT" -n longhorn-system get backups.longhorn.io --no-headers | wc -l
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get backups.longhorn.io --no-headers | wc -l
 ```
 
 **Success condition:** the target is an NFS or S3 address outside this site, it
@@ -181,7 +214,7 @@ site's hardware, sized by [sizing](../deployment/sizing.md). If the first site r
 three servers, the second does not have to; a single node is a valid, smaller
 site.
 
-Do **not** install ArgoCD or Tockmox in this step. Stop when the cluster is
+Do **not** install ArgoCD, sealed-secrets or Tockmox in this step. Stop when the cluster is
 ready and has exactly one default StorageClass.
 
 Point `KUBE_CONTEXT` at the **second** site now, and prove it is not the first:
@@ -203,6 +236,10 @@ does not print, stop: every command below names `--context`, and this is the
 check that it names the right one.
 
 ## 2. Install ArgoCD, then restore the sealed-secrets key before its controller ... Required
+
+**On the built-in forge, install ArgoCD and go to
+[rebuild a lost cluster](../administration/site-forge-recovery.md#rebuild-a-lost-cluster).**
+Steps 2 to 4 are for a forge of your own.
 
 Install ArgoCD as [the install path](../deployment/install.md) does. Then,
 **before** the sealed-secrets controller has ever started on this cluster, restore
@@ -236,8 +273,7 @@ gives the count).
 
 ## 3. Set the second site's values, and tell the databases to recover ... Required
 
-**This is the step the restore order does not say, and the order it happens in
-matters.** The chart's databases bootstrap empty (`initdb`) unless told to
+**The order matters here.** The chart's databases bootstrap empty (`initdb`) unless told to
 recover, and recovery runs once, at the cluster's first bootstrap. A cluster that
 has already started empty does nothing about a recovery setting added later. So
 the recovery settings go into the commit the second site first syncs from, before
@@ -258,6 +294,10 @@ addressPool:
   range: YOUR_SITE_B_ADDRESS_RANGE
 ```
 
+**Turn recovery on only for a database that archived outside the lost site.** One that
+archived to the shipped Garage has nothing left to recover from: leave its block out, and
+it starts empty.
+
 The model gateway's database and Authentik's both recover from the store they
 archived to, under the name they archived as, and write their own archive under
 a **new** name. The switches are `modelGateway.database.recovery.enabled` in the
@@ -268,9 +308,9 @@ off by default:
 # site/values/ai.yaml
 modelGateway:
   database:
+    imageName: YOUR_GATEWAY_POSTGRESQL_IMAGE
     recovery:
       enabled: true
-      objectStoreName: YOUR_OFFSITE_OBJECTSTORE_NAME
       serverName: tockmox-litellm-db
     backup:
       serverName: tockmox-litellm-db-r1
@@ -280,9 +320,9 @@ modelGateway:
 # site/values/identity.yaml
 identity:
   database:
+    imageName: YOUR_IDENTITY_POSTGRESQL_IMAGE
     recovery:
       enabled: true
-      objectStoreName: YOUR_OFFSITE_OBJECTSTORE_NAME
       serverName: tockmox-authentik-db
     backup:
       serverName: tockmox-authentik-db-r1
@@ -292,9 +332,16 @@ identity:
 its backups were written under. `serverName` under `backup` is a **new** name,
 because CloudNativePG refuses to archive into a path that already holds another
 cluster's backups; the chart refuses to render a recovery that would, and says
-which name to change. If your first site archived to a store you named, the
-`ObjectStore` and its sealed credentials are already in the repository and arrive
-with it.
+which name to change. `imageName` is the image from readiness check 3.
+
+**Which store it reads.** With no `recovery.objectStoreName`, each database recovers from
+the store its backups already name: the one the chart renders from
+`backup.objectStore.endpoint`, or your own in `backup.objectStoreName`. Set
+`recovery.objectStoreName` only to read from a different one. An `ObjectStore` you wrote
+yourself must reach the cluster too. In `apps/` it is applied last
+(`site-apps` is the last wave), so the database waits for it. If your ArgoCD holds each
+wave until the one before is healthy, it never arrives: apply that one file by hand after
+the platform layer is up.
 
 If the identity database was on the bundled PostgreSQL instead, there is no
 recovery switch: it comes back from the nightly dump
@@ -392,29 +439,35 @@ BackupTarget the first site used (the credentials Secret arrives sealed with the
 repository, and the target is Longhorn's `default` BackupTarget, which the site
 values name as `longhorn.defaultBackupStore.backupTarget`), then restore each
 volume you need under its original claim name, through the shipped
-`longhorn-backup` snapshot class, as the 2026-10-01 production migration did
-([backup-restore § what is not certified](backup-restore.md#what-is-not-certified-here)).
+`longhorn-backup` snapshot class.
 
 **WORKSTATION**
 
 ```bash
 : "${KUBE_CONTEXT:?export KUBE_CONTEXT first}"
-kubectl --context "$KUBE_CONTEXT" -n longhorn-system get backuptargets.longhorn.io default \
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get backuptargets.longhorn.io default \
   -o jsonpath='{.status.available}{"\n"}'
-kubectl --context "$KUBE_CONTEXT" -n longhorn-system get backups.longhorn.io \
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get backups.longhorn.io \
   -o custom-columns=NAME:.metadata.name,VOLUME:.status.volumeName,STATE:.status.state
 ```
 
 **Success condition:** the target reads `true`, and the backups the first site
 wrote are listed with state `Completed`.
 
-**Not covered:** how to hold a workload back from creating an empty claim while
-its volume is restored. A layer that syncs first creates its claims empty, and a
-volume restored under the same name has to replace that claim. The production
-migration restored volumes before any workload started; a root-driven site does
-not give you that gap for free. The route this page expects, deleting the empty
-claim and the pod that holds it and then restoring under the same name, has not
-been run.
+Then, for each volume, follow
+[restore a volume from a Longhorn backup](backup-restore.md#restore-a-volume-from-a-longhorn-backup).
+It restores under a temporary name, then hands the volume to the real claim.
+**Do not restore the volumes of a database** that recovered in step 5.
+
+**The layers have already made each claim, empty.** That is why the steps above replace the
+empty claim: nothing holds a workload back until its volume is restored. Whatever an
+application wrote in between is on the empty volume, which is kept. Use the applications
+only after their volumes are back.
+
+**Not run.** The 2026-10-01 production migration restored volumes before any workload
+started, which a site brought up from its root does not allow. Replacing the empty claim
+has not been run
+([backup-restore § what is not certified](backup-restore.md#what-is-not-certified-here)).
 
 ## 7. Cut over and close the loop ... Required
 
@@ -433,23 +486,26 @@ been run.
 - **Point backups at a fresh place.** The recovered databases archive under the
   new names from step 3. Confirm both read `ContinuousArchiving` `True` with the
   readiness check's third block, against the second site.
+- **Write down the new archive names** (`-r1`). The next recovery reads those, and archives
+  under another new name.
 - **Decide the first site's fate** before anything powers it on: wipe it, or
   rebuild it as the new second site. Powering it back on unchanged puts two
   clusters on one domain, one object store and one set of credentials.
 
 **Success condition:** a person signs in through Authentik at the unchanged
 hostname with no certificate warning, and the data they had before the loss is
-there. That is the check the card behind this page asked to be run once; it has
-not been.
+there. **This has not been run.**
 
 ## What is not certified here
 
-**This page has been written, not executed.** The execution of this runbook
-against a throwaway second cluster is a lab exercise that has not been run, and
+**Most of this page has been written, not executed.** The whole runbook has not been
+run against a second cluster, and
 this page says nothing about how long it takes: **the recovery time is
 unmeasured.** Until a run is dated here, treat every step as a plan.
 
-What the evidence does and does not cover, by step:
+What the evidence does and does not cover, by step. **The table leaves out the run of
+2026-12-23** described at the top of this page. That run rebuilt one cluster on the
+built-in forge, and both databases came back.
 
 | Step | Evidence |
 |---|---|

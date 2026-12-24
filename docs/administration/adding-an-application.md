@@ -1,25 +1,7 @@
 # Adding an application ... the full wiring, worked end to end
 
-This page adds a real application to a running Tockmox and wires it into
-everything the platform offers: its own namespace and network policy, a
-managed PostgreSQL with backups, an ingress hostname, single sign-on,
-Prometheus metrics, and a Grafana dashboard. The example is
-[Miniflux](https://miniflux.app) ... a small RSS reader chosen because it
-exercises every integration point (native OIDC, /metrics, needs a database)
-while staying one container. Substitute your app; the shape is the point.
-
-**How far this page is proven.** The Miniflux app it builds ran on two release
-candidates' lab installs, and its database is what the CNPG backup-health alert
-rule was written against. The page itself is not in the executed-docs harness,
-so an edit to it is not re-run as written; treat each step as a worked example
-and check its success condition on your own cluster.
-
-Everything here lives in **your site repository** under `apps/`. The
-installer generates a `site-apps` Application that syncs that directory, so
-a change reaching `main` is the deploy button: a `git push` on your own forge,
-an approved pull request on the built-in forge
-([changing your site](site-forge.md#changing-your-site)). Nothing below
-touches the Tockmox charts.
+This page adds your own application to Tockmox, with a database, a web address, single sign-on, metrics and alerts.
+The worked example is [Miniflux](https://miniflux.app), a small feed reader. Use your own names where it says `news` and `miniflux`.
 
 > **Only admins should add applications, and only ones they trust.** Argo CD
 > applies whatever is in `apps/` with full access to the cluster. A manifest
@@ -29,12 +11,39 @@ touches the Tockmox charts.
 > around an application. Read a manifest or chart before you add it, and limit
 > who can change `main`: on the built-in forge that takes an approval from the
 > admin group, and on your own forge it is whoever you let push or merge.
->
-> **How you add your own applications will change in 0.10.0.** They will get a
-> place of their own, apart from the platform. An application you add now will
-> need one documented step to move.
 
-To take an app back out, see [removing an application](removing-an-application.md).
+## Choose
+
+| You want | Follow |
+|---|---|
+| An application that runs on your cluster | The steps below. **Recommended** |
+| Only a launch tile for something that already runs elsewhere | [Card-only applications](#variant-card-only-applications) |
+
+## Add it
+
+You put files in your **site repository**, under `apps/`. Nothing here changes the Tockmox charts.
+
+1. Add the [namespace and network policy](#1-namespace--network-policy).
+2. Add the [database and its backups](#2-a-managed-database-cnpg-with-backups-from-day-one), if the application needs one.
+3. Add the [application](#3-the-application-consuming-everything-by-reference) and seal its secrets ([secrets](secrets.md#sealing-one)).
+4. Add the [web address](#4-the-way-in--ingress--dns), and add the name to your LAN DNS.
+5. Register [single sign-on](#5-single-sign-on). **Bind a group to it**, or everyone who can sign in can open it.
+6. Add [metrics](#6-metrics--a-dashboard) and [alerts](#7-alerts). Skip both if your site declines observability.
+7. Send the change to `main`: `git push` on your own forge, or an approved pull request on the built-in forge ([changing your site](site-forge.md#changing-your-site)).
+
+**Success condition:** every row of [the checklist](#the-checklist) passes.
+
+| What you see | Why | What to do |
+|---|---|---|
+| `site-apps` will not sync: "could not find monitoring.coreos.com/ServiceMonitor" | Your site declines observability | Remove the ServiceMonitor, and `METRICS_COLLECTOR` |
+| Every sign-in to the application is rejected | The provider has no grant types | Add `authorization_code` and `refresh_token` |
+| The blueprint shows `error` in Authentik | A binding has no group, for example | Use `!KeyOf` for the group, as in [step 5](#5-single-sign-on) |
+| Anyone signed in can open the application | No group is bound | Bind the groups ([step 5](#5-single-sign-on)) |
+| A tile is hidden but the address still opens | Hiding a tile protects nothing | Put forward-auth in front of the address |
+
+To take it out again, see [removing an application](removing-an-application.md).
+
+**Next:** [backup and restore](../operations/backup-restore.md), because a backup you never restored is untested.
 
 ## 0. The rules that keep upgrades free
 
@@ -475,6 +484,18 @@ provider-less Application is a menu entry, not a lock.
 | Metrics | ServiceMonitor | target `up` in Prometheus |
 | Alerts | PrometheusRule | rule visible in Prometheus |
 | Dashboard | labelled ConfigMap | appears in Grafana |
+
+## Proof and what changes next
+
+**How far this page is proven.** The Miniflux app it builds ran on two release
+candidates' lab installs, and its database is what the CNPG backup-health alert
+rule was written against. The page itself is not in the executed-docs harness,
+so an edit to it is not re-run as written; treat each step as a worked example
+and check its success condition on your own cluster.
+
+**How you add your own applications will change in 0.10.0.** They will get a
+place of their own, apart from the platform. An application you add now will
+need one documented step to move.
 
 <!-- tockmox:footer:begin -->
 

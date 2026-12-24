@@ -66,6 +66,13 @@ Then [sign in for the first time](../usage/getting-started.md).
 | [Upgrade to a new release](upgrade.md) | Move a running cluster from one Tockmox tag to the next: what to back up first, how to move the revision, how to prove every layer landed, and how to roll back |
 | [Upgrade ArgoCD and k3s](upgrade-foundations.md) | Upgrade the two things Tockmox runs on and does not ship: ArgoCD, connected and air-gapped, and k3s itself |
 
+### Background
+
+| Page | What it covers |
+|---|---|
+| [Why the fresh cluster is built this way](fresh-install-notes.md) | The reasons behind the steps for preparing a fresh cluster: the k3s options, the node settings, the version choices, and what was measured |
+| [Why the installation works this way](install-notes.md) | The reasons behind the installation steps: the site repository, the credentials, the network rules, what is normal in the first hour, and what was measured |
+
 <!-- tockmox:section-index:end -->
 
 <!-- tockmox:footer:begin -->

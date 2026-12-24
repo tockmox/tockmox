@@ -2,7 +2,7 @@
 okf_version: "0.2"
 type: HowTo
 title: "Sign in for the first time"
-description: "Your first hour after a green install: trust the CA, bootstrap Authentik, make yourself a real user, sign in, and send a message."
+description: "For the administrator, right after the installation: trust the certificate, create your account, open the Tockmox console, send a first chat message, and add your first user."
 tags: [getting-started, first-hour, authentik, sso, open-webui, private-ca]
 status: stable
 generated:
@@ -15,475 +15,368 @@ tockmox:
 
 # Sign in for the first time
 
-**Your first hour.** The install finished and every layer reports Healthy.
-Nothing works yet, and that is expected: **Tockmox ships no accounts and no
-models.** This page is the path from a green ArgoCD to a chat you can actually
-use.
+This page is for you, the administrator, right after the [installation](../deployment/install.md). At the end you have your own account, a bookmark to the Tockmox console, a first chat message, and your first user.
 
-**Do steps 1 and 2 straight after the install, before anyone else can reach the
-address.** Whoever opens Authentik's first-run screen first sets the
-administrator password ([step 2](#2-bootstrap-authentik--required)).
+**Setting up someone else's access?** Do this page first. Then send them to [start using Tockmox](getting-started-users.md), which is much shorter.
 
-**Three things are yours to supply**, each marked **YOU SUPPLY:** at the point
-you need it: your internal domain, a password for the break-glass administrator,
-and the details of the user you make for yourself. Everything else is a command
-to run or a screen to click, in order.
+**Do steps 1 and 2 as soon as you can.** Until you finish step 2, anyone who can reach the address can make themselves the administrator.
 
-**The order is not decorative.** Step 1 before step 2 because a certificate
-warning on the identity provider is a habit worth not forming. Step 2 before
-step 3 because a fresh Authentik has no administrator and every other console
-federates to it.
+**Time:** about 25 to 45 minutes. This is an estimate. A test walk by an automated tester took about 20.
 
 ## Before you begin
 
-| What you need | Why | How to check |
-|---|---|---|
-| A finished install, [settled](../deployment/install.md#the-readiness-bar) | Nothing below works against a half-synced cluster, and a missing Secret presents as a login failure | The readiness check in install.md, run **twice** at least three minutes apart, printing nothing both times |
-| `kubectl` against that cluster | Step 1 reads a Secret | `kubectl get nodes` |
-| A browser on a machine whose DNS resolves your console hostnames | Every step after the first is a browser step | `kubectl get ingress -A -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\n"}{end}'`, then `dig +short` one of them |
-| Your `global.internalDomain` | Every URL below is `<something>.<internalDomain>` | `export SITE_REPO=YOUR_SITE_REPO_PATH`, then `grep internalDomain "$SITE_REPO/site/values/global.yaml"` |
-| A model for chat to use | Chat has an empty model list without one, and step 5 cannot pass | `grep model_name "$SITE_REPO/site/values/ai.yaml"` prints a line that is not a comment. If it prints none, [name your first model](../deployment/install.md#1e-point-the-ai-plane-or-leave-it-unset), before you publish the site if you can |
-| A password manager | Step 2 creates the account that can lock you out of everything else | You have one open |
-
-**On the built-in forge with one admin, settle this before you publish or change
-your site.** You cannot approve a pull request you pushed yourself. See
-[if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin).
-
-**Estimate, not a measurement: 30 to 60 minutes**, most of it waiting for
-Authentik's first sync and reading screens you have not seen before.
-
-Everywhere below writes `YOUR_INTERNAL_DOMAIN`, substitute your
-`global.internalDomain`.
-
-## Where each command runs
-
-| Marked | Runs on |
+| What you need | How to check |
 |---|---|
-| **WORKSTATION** | Your own machine, against the cluster kubeconfig |
-| **CLIENT** | A shell on the machine you browse from. It may be the same machine as the workstation and it is still a separate pass, because the trust store being tested is that machine's |
-| **BROWSER** | A browser on a machine that trusts the CA from step 1 |
+| The installation page, done at least as far as [create the administrator password now](../deployment/install.md#create-the-administrator-password-now) | You were sent here from there |
+| A terminal with `kubectl` that reaches the cluster | `kubectl get nodes` |
+| A browser on a computer that can open your Tockmox addresses | `dig +short auth.YOUR_INTERNAL_DOMAIN` prints an address |
+| Your internal domain. **Replace `YOUR_INTERNAL_DOMAIN` with it, everywhere on this page** | It is in your settings, as `global.internalDomain` |
+| A password manager, open | You create two passwords |
 
-**No command block on this page contains a `#` comment line**, and that is
-enforced by CI: `INTERACTIVE_COMMENTS` is off in an interactive macOS zsh, so a
-pasted comment line returns `zsh: command not found: #`. Whatever those comments
-used to carry is now in the prose beside the block, where a copy button cannot
-take it.
+If you want to chat, you also need a model. You [named one](../deployment/install.md#1e-name-your-first-model--required-for-chat) during the installation. If not, see [if the model list is empty](#if-the-model-list-is-empty).
 
-## What you will have at the end
-
-The CA trusted on the machine you browse from, a break-glass administrator whose
-password is in your password manager, a normal user account of your own in a
-group, and a chat completion that came back from a model on your hardware.
-
-## Use `https`, not `http` ... Required, before any browser step
-
-Both schemes answer, which is the problem. **Over `http` the console renders,
-the model list populates, and a real chat completion succeeds ... and sign-on
-fails**, for a reason the browser reports as a generic provider error. It is the
-worst possible shape for a misconfiguration to take, and it costs an afternoon
-if you meet it in step 4 rather than here.
-
-Type `https://` into the address bar, and fix any bookmark that does not have
-it. The anatomy, and the related trap when you change `global.certIssuer`, are
-in
-[identity § reach the consoles over https](../administration/identity.md#reach-the-consoles-over-https-not-http).
-
-**Success condition ... WORKSTATION.** Every console Ingress lists a TLS Secret,
-which is what makes `https` the scheme to use:
-
-```bash
-kubectl get ingress -A \
-  -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\t"}{.spec.tls[*].secretName}{"\n"}{end}'
-```
-
-Every line has a second column. **A hostname with an empty second column is
-serving plain `http`**, and no amount of typing `https://` will change that ...
-go and finish [TLS and trust § step 1](../administration/tls-and-trust.md#1-point-globalcertissuer-at-an-issuer--required)
-first.
+The line above each command says where to run it: **WORKSTATION** is where you use `kubectl`, and **CLIENT** is the computer you browse from. They can be the same computer. **BROWSER** marks steps in the browser.
 
 ## 1. Trust the CA ... Required
 
-You are here: Install ✓ → **Trust CA** → Create admin → Create user → Sign in → Connect model → First chat
+You are here: Install ✓ → **Trust certificate** → Create administrator → Create account → Open console → First chat → Add a user
 
-Tockmox issues its own certificates from a private CA. Until that CA is in your
-trust store every console shows a browser warning, and worse, **some clients
-fail silently rather than warning.**
+Tockmox makes its own certificates. Your computer does not know them yet, so you tell it once to trust them.
 
-**WORKSTATION**
+**Do you use your own certificate issuer,** and not `tockmox-ca`? Then Tockmox's certificate is not the one to install. Skip numbers 2 to 6 below. If your browser still warns in step 2, install the certificate of **your** issuer instead: see [TLS and trust](../administration/tls-and-trust.md).
 
-```bash
-kubectl -n tockmox-platform get secret tockmox-ca-root \
-  -o jsonpath='{.data.ca\.crt}' | base64 -d > tockmox-ca.crt
-```
+**Do not click past a browser warning instead.** Pages would open, but chat replies would never arrive, with no error to explain it.
 
-Installing it differs per operating system and per browser, and each store is a
-separate pass. The per-OS commands, the uninstall command beside each one, and
-the check that asserts on the connection rather than on the absence of a warning
-are in [TLS and trust](../administration/tls-and-trust.md).
+1. Check that every address uses a certificate.
 
-**Do not click through the warning instead.** A click-through exception covers
-the page and not the WebSocket the chat console delivers replies over, so you
-get a console where every request succeeds and every reply hangs forever, with
-nothing anywhere naming the certificate. The full anatomy is in
-[TLS and trust § clicking through the browser warning is not a workaround](../administration/tls-and-trust.md#clicking-through-the-browser-warning-is-not-a-workaround).
+    **WORKSTATION**
 
-**Success condition ... CLIENT**, meaning a shell on the machine you will browse
-from. Run it there rather than on the workstation if they differ: the store this
-tests is the one that machine's `curl` consults, and the export on the first
-line is what makes the block self-contained on a machine that has none of your
-other variables.
+    ```bash
+    kubectl get ingress -A \
+      -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\t"}{.spec.tls[*].secretName}{"\n"}{end}'
+    ```
 
-```bash
-export INTERNAL_DOMAIN=YOUR_INTERNAL_DOMAIN
-curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' \
-  "https://grafana.$INTERNAL_DOMAIN/"
-```
+    **Success condition:** every line has a name in the second column. If one is empty, that address uses plain `http` and sign-in fails: see [TLS and trust](../administration/tls-and-trust.md#1-point-globalcertissuer-at-an-issuer--required).
 
-Prints `200 0`. A `curl` exit code of 60 means the CA is not in the store `curl`
-consulted, which is usually a different store from the one you installed into.
+2. Save the certificate to a file.
+
+    **WORKSTATION**
+
+    ```bash
+    kubectl -n tockmox-platform get secret tockmox-ca-root \
+      -o jsonpath='{.data.ca\.crt}' | base64 -d > tockmox-ca.crt
+    ```
+
+3. Get its fingerprint, and write it down: `openssl x509 -in tockmox-ca.crt -noout -subject -fingerprint -sha256`. The first line names `Tockmox local CA`. The fingerprint is how you recognise the same certificate on another computer.
+
+4. If you browse on a different computer, copy `tockmox-ca.crt` to it.
+
+5. On the computer you browse from, install it for your system:
+
+    | System | What to do, in the folder with the file |
+    |---|---|
+    | **macOS** (Safari, Chrome) | Run `security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" tockmox-ca.crt`, and enter your password |
+    | **Windows** (Edge, Chrome) | In PowerShell, run `Import-Certificate -FilePath .\tockmox-ca.crt -CertStoreLocation Cert:\CurrentUser\Root`, and confirm |
+    | **Debian or Ubuntu** | Run `sudo cp tockmox-ca.crt /usr/local/share/ca-certificates/tockmox-ca.crt`, then `sudo update-ca-certificates` |
+    | **Fedora, RHEL or Rocky** | Run `sudo cp tockmox-ca.crt /etc/pki/ca-trust/source/anchors/tockmox-ca.crt`, then `sudo update-ca-trust` |
+    | **Chrome or Chromium on Linux**, as well as the line above | Do the four steps in [Chrome on Linux](#chrome-on-linux) below |
+    | **Firefox**, on any system, as well | In **Settings > Privacy & Security > Certificates**, click **View Certificates**, then **Authorities > Import**. Choose the file, and select the box to trust it for websites |
+
+    [TLS and trust](../administration/tls-and-trust.md#4-install-the-ca-on-this-machine--conditional) has the details, and how to remove it again.
+
+6. Quit the browser completely, and open it again.
+
+7. Test it.
+
+    **CLIENT**
+
+    ```bash
+    export INTERNAL_DOMAIN=YOUR_INTERNAL_DOMAIN
+    curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' \
+      "https://grafana.$INTERNAL_DOMAIN/"
+    ```
+
+**Success condition:** the **second** number is `0`. That means your computer trusts the certificate. The first number is usually `302`, because Grafana sends you to the sign-in page, or `200`. It can be `503` while Grafana is still starting. On a Mac this command can fail although the browser is fine, because some versions of `curl` do not use the Mac's own list. In that case, the next step is the test: the page opens with no warning.
+
+### Chrome on Linux
+
+Chrome on Linux keeps its own list of certificates, so it needs these steps too. Run them as yourself, without `sudo`, in the folder with the file.
+
+1. Install the tool that edits the list. On Debian or Ubuntu: `sudo apt-get install -y libnss3-tools`. On Fedora, RHEL or Rocky: `sudo dnf install -y nss-tools`.
+2. See whether you have a list: `ls "$HOME/.pki/nssdb/cert9.db"`.
+
+    **Only if it says `No such file or directory`,** make an empty one. This is normal on a computer where Chrome has not run yet: `mkdir -p "$HOME/.pki/nssdb" && certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password`
+
+3. Add the certificate: `certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n "Tockmox local CA" -i tockmox-ca.crt`
+4. Check it: `certutil -d "sql:$HOME/.pki/nssdb" -L`
+
+**Success condition:** the list has `Tockmox local CA`. If number 3 says `SEC_ERROR_BAD_DATABASE`, there is no list yet: do number 2.
+
+Then go on with number 6 above: quit the browser completely, and open it again.
 
 ## 2. Bootstrap Authentik ... Required
 
-You are here: Install ✓ → Trust CA ✓ → **Create admin** → Create user → Sign in → Connect model → First chat
+You are here: Install ✓ → Trust certificate ✓ → **Create administrator** → Create account → Open console → First chat → Add a user
 
-**This is the step people miss.** A fresh Authentik has no administrator, and
-the consoles wired to it (Grafana, Open WebUI and Argo Workflows) federate to
-it. Until you do this, Grafana's login redirects into a provider that cannot
-authenticate anyone. Each of the three also keeps a local break-glass login
-that sits outside the group model, so nothing in Authentik shows who holds one
-([identity § break-glass](../administration/identity.md#break-glass-deliberately)).
+Authentik is the sign-in service. Everyone uses it to sign in to Tockmox. Its administrator is called `akadmin`.
 
-**BROWSER:** open `https://auth.YOUR_INTERNAL_DOMAIN/`. On a fresh install it
-redirects to `/setup`, which is Authentik's initial-configuration flow.
+**YOU SUPPLY:** a strong password, and an email address that no other user will have.
 
-> **Do this straight after the install.** The screen asks for no sign-in. The
-> first person to finish it sets the password of `akadmin`, the administrator of
-> everything that signs in through Authentik, and is signed in as it. Until you
-> have done it, anyone who can reach the address can do it instead. Once it is
-> done, the screen is closed to everyone else.
+**BROWSER**
 
-**YOU SUPPLY:** the password for the built-in `akadmin` account. Set it there,
-and **put it in your password manager before you leave the screen.** This is the
-account that can lock you out of everything else.
+1. Open `https://auth.YOUR_INTERNAL_DOMAIN/`. The other applications open from here, so this is the address to remember for now. A page opens with the title **Welcome to authentik!**
+2. In **Email**, enter the email address.
+3. In **Password** and **Password (repeat)**, enter the password. **Save it in your password manager now.** This account can lock you out of everything else.
+4. Leave **Base URL** as it is. It is the address you just opened.
+5. Click **Continue**.
 
-The screen also asks for an email address for `akadmin`, and for a base URL. Give
-an address that no other user will have. Leave the base URL as
-`https://auth.YOUR_INTERNAL_DOMAIN`.
+**Success condition:** you are signed in, and there is an **Admin interface** button at the top right. In a narrow window it reads **Admin**.
 
-**Success condition:** you can sign out and sign back in as `akadmin` with the
-password you just set, and the **Admin interface** button is present.
+The page also says **No Applications available**, with a button **Create a new application**. This is normal, and nothing is broken: `akadmin` manages users and has no applications of its own. Do not click the button. Your own account gets them in step 3.
 
-### If `/setup` does not appear ... Conditional
+**Did the installation page send you here? Go back to it now,** and continue with [the readiness bar](../deployment/install.md#the-readiness-bar). When it is finished, come back for step 3.
 
-**If** you get a normal login page instead of the setup flow, this instance has
-already been bootstrapped by something. **If it was not you, stop here:** someone
-else may have finished the setup first and hold the administrator password. Find
-out who before you add any user. **It was not Tockmox.** Checked against
-the 0.6.0 tree on 2026-09-01, nothing in this repository sets an initial
-administrator password: the `tockmox-authentik` Secret carries
-`AUTHENTIK_SECRET_KEY` and `AUTHENTIK_POSTGRESQL__PASSWORD` and nothing else,
-and neither `AUTHENTIK_BOOTSTRAP_PASSWORD` nor `AUTHENTIK_BOOTSTRAP_TOKEN`
-appears anywhere in the tree.
+<a id="if-setup-does-not-appear--conditional"></a>
 
-Confirm what your Secret actually holds before hunting for a password that is
-not there:
+### If you see a sign-in page instead ... Conditional
 
-**WORKSTATION** ... prints the key NAMES, never the values
+**If you see a normal sign-in page and not "Welcome to authentik!", and you did not set the password yourself, stop.** Someone else may have done it first and may control your sign-in service. Find out who before you add any user.
+
+Tockmox never sets this password. To check, list what its Secret holds. The command prints names, not values:
+
+**WORKSTATION**
 
 ```bash
 kubectl -n tockmox-authentik get secret tockmox-authentik \
   -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
 ```
 
-If it lists only the two names above,
-whoever bootstrapped this instance did so outside Tockmox and holds the
-password. The Secret inventory is in
-[secrets](../administration/secrets.md#secrets-the-platform-expects-you-to-create).
+**Success condition:** it lists `AUTHENTIK_SECRET_KEY` and `AUTHENTIK_POSTGRESQL__PASSWORD`, and nothing else. Then a person set the password on the setup screen, and not Tockmox.
 
 ## 3. Make yourself a real user ... Required
 
-You are here: Install ✓ → Trust CA ✓ → Create admin ✓ → **Create user** → Sign in → Connect model → First chat
+You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → **Create account** → Open console → First chat → Add a user
 
-**Do not use `akadmin` day to day.** It is the break-glass account, and an
-emergency account you log in with every morning is not an emergency account.
+Create your own account and use it every day. Keep `akadmin` for managing users, and for emergencies.
 
-**YOU SUPPLY:** your own username, email and password.
+**YOU SUPPLY:** a username, an email address and a password. The email address must be one that **no other user has**, `akadmin` included. It does not have to receive mail.
 
-**BROWSER**, in Authentik: **Directory → Users → New User**. Four things about
-this screen are not obvious. The last three were confirmed on 2026-08-18 against
-Authentik 2026.5.6:
+### Create your account
 
-- **Give the user an email address. Authentik lets you leave it blank, and the
-  consoles do not.** A user with no email cannot sign in to Open WebUI, which
-  reports **"The email or password provided is incorrect. Please check for typos
-  and try logging in again."** That message names a password, and there is no
-  password to get wrong, because sign-in is SSO. Do not go looking for a reset.
-  What the other consoles do with that user, as of 0.7.1 (measured 2026-10-04
-  on the 0.7.1 rc4 lab install): Grafana signs the user in as Viewer, with the
-  login taken from `preferred_username` (the `email || preferred_username`
-  attribute path). Argo Workflows and Miniflux signed the same user
-  in on the 0.6.0 release candidate; they were not re-measured on 0.7.1.
-  History: on the 0.6.0 release candidate (measured 2026-09-16) Grafana failed
-  the same user with **"Login failed"** and **"InternalError"** in the browser
-  and `unsuccessful response status code 404` from a `userinfo//emails` URL in
-  its log; that is fixed. Open WebUI still refuses. The address does not have
-  to receive mail, but Open WebUI needs it to be there.
-- **Never give two people the same email address.** Open WebUI merges accounts
-  that sign in with the same address, so the second person lands in the first
-  person's account, with its role and its history. Authentik does not enforce
-  unique addresses (measured: its user email field is neither unique nor
-  required), so nothing will stop you. The merge is the chart's
-  merge-by-email setting for Open WebUI; see the
-  [values reference](../values.md). Anyone who can edit their own email
-  in Authentik could do the same to themselves, so check that your user-settings
-  flow does not allow it (not verified here).
+**BROWSER**
 
-- **It asks for a user type first.** Pick **Internal User**. The radio button
-  looks pre-selected but is not, and **Next** stays disabled until you actually
-  click it.
-- **The new user does not appear in the list afterwards.** The default view is
-  the `Root` folder; created users land in **`users`**. Click that folder in the
-  left-hand tree and they are there.
-- **The password is not on the "Credentials / Tokens" tab.** It is
-  **Overview → Recovery → Set password**. The Credentials tab is for tokens and
-  MFA devices.
+1. At the top right, click **Admin interface**. A menu opens on the left.
+2. In the left menu, select **Directory > Users**. The list of users opens.
+3. Click **New User**.
+4. Select **Internal User**. If the next screen does not open by itself, click **Next**.
+5. In **Username**, enter your username.
+6. In **Display Name**, enter your name. Chat greets you with it. If you leave it empty, chat uses your email address.
+7. In **Email Address**, enter your email address. Authentik calls it optional, but chat sign-in fails without it. If two people share an address, chat gives them one account.
+8. Leave **Active** and **Path** as they are.
+9. Click **Create**. The window closes, and you are in the list.
 
-Then add yourself to a group: **Groups tab → Add to existing group**. Two groups
-ship with the identity layer, and every console keys its roles on these exact
-names:
+### Set your password
 
-| Group | Grafana | Open WebUI | Argo Workflows |
-|---|---|---|---|
-| `tockmox-admins` | Admin | admin | Full workflow control |
-| `tockmox-users` | Viewer | user | Read-only |
+1. In the list, click your username. Your page opens on the **Overview** tab.
+2. In the **User Info** card, under **Recovery**, click **Set password**.
+3. In **New Password**, enter your password, and save it in your password manager.
+4. Click **Set Password**.
 
-**The group is the authorisation, not a decoration on top of it.** The shipped
-identity layer binds Grafana, Open WebUI and Argo Workflows to both groups, so a
-user in neither group is **refused by Authentik** for all three: Authentik
-records a login but never authorizes an application, and no console receives
-the identity, so none of them signs the user in or maps a role. What each
-console would do with such a user (Open WebUI refuses at the callback, Grafana
-would sign them in as Viewer, Argo would give them no ServiceAccount) only
-applies if you turn the bindings off with `sso.access.enabled: false`. Apps you
-add yourself are not bound unless their own blueprint binds them. The
-environment variables behind the console behaviour, and the one case where
-arrival order does decide a role (the first Open WebUI account), are in
-[identity § the group is the authorisation](../administration/identity.md#the-group-is-the-authorisation-not-a-decoration-on-top-of-it).
+### Make your account an administrator
 
-**If the Groups or Users pane looks empty**, press **Refresh**. The list panes
-load lazily and render empty for a moment; the objects were in the database the
-whole time.
+The group decides what someone can open. A person in neither group cannot open any of these.
 
-**Success condition:** your user appears under the `users` folder, its email
-field holds an address that no other user holds, its Groups tab lists one of the
-two names above, and you have set its password.
+| Group | Tockmox console | Grafana | Open WebUI | Argo Workflows |
+|---|---|---|---|---|
+| `tockmox-admins` | Yes | Admin | admin | Full workflow control |
+| `tockmox-users` | No | Viewer | user | Read-only |
 
-## 4. Sign in to the chat console ... Required
+1. Stay on your own page, and click the **Groups** tab. If you left it, click your username in the list again.
+2. Click **Add to existing group**.
+3. Beside **Groups to add**, click **+**. A list of groups opens.
+4. Select the checkbox for `tockmox-admins`.
+5. Click **Confirm**, then click **Add Group**. The tab now lists `tockmox-admins`.
 
-You are here: Install ✓ → Trust CA ✓ → Create admin ✓ → Create user ✓ → **Sign in** → Connect model → First chat
+### Switch to your own account
 
-**BROWSER:** open `https://chat.YOUR_INTERNAL_DOMAIN/`.
+1. At the top right, click the picture with the small arrow, and select **Sign out current user**.
+2. Open `https://auth.YOUR_INTERNAL_DOMAIN/` again.
+3. Sign in with **your own** username and password.
 
-The console offers both a local login form and an SSO button. **Use SSO.** The
-local form exists because Open WebUI ships with it; accounts created there are
-invisible to Authentik and will not have the roles your groups grant.
+**Success condition:** you see a page of tiles, one of them named **Tockmox**, and there is **no** **Admin interface** button. You are now yourself, and you stay signed in as yourself from here on.
 
-![The chat console after SSO sign-in](../assets/getting-started/chat-home.jpg)
+### If something looks wrong
 
-**Success condition:** you land in the console signed in as your own user, and
-if you put yourself in `tockmox-admins` an admin panel is available.
+| What you see | Why | What to do |
+|---|---|---|
+| **Next** is greyed out | No user type is selected | Select **Internal User** |
+| Your account is not in the list, or a list is empty | It has not loaded yet | Click **Refresh** |
+| You cannot find where to set the password | **Credentials / Tokens** is for tokens and sign-in devices | Use **Set password** on the **Overview** tab |
+| You are signed in, but there are no tiles | Your account is in neither group, or the tiles are still being set up | Sign in as `akadmin` and check the **Groups** tab. Right after the installation, wait a few minutes |
 
-**If the SSO redirect 404s, or the provider says the client is unknown**,
-Authentik's blueprints have not applied yet. They arrive with the identity layer;
-give the sync a minute. Verified on a fresh install, the SSO button issues a
-`302` to:
+<a id="4-open-the-tockmox-console--required"></a>
 
-```
-https://auth.YOUR_INTERNAL_DOMAIN/application/o/authorize/
-  ?response_type=code
-  &client_id=tockmox-openwebui
-  &redirect_uri=https://chat.YOUR_INTERNAL_DOMAIN/oauth/oidc/callback
-  &scope=openid+email+profile
-  &state=...&nonce=...
-```
+## 4. Open the Tockmox console, and bookmark it ... Required
 
-**If the login dies after the provider, at the token step**, with an error
-mentioning certificate verification, that is the in-cluster trust store rather
-than yours:
-[troubleshooting](../operations/troubleshooting.md#sso-login-dies-at-the-token-step-with-a-certificate-verify-failure).
+You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → Create account ✓ → **Open console** → First chat → Add a user
+
+The Tockmox console is your starting point. It shows how the platform is doing, and it opens the other applications.
+
+**BROWSER**
+
+1. On the page of tiles, click **Tockmox**. The console opens in a new tab and signs you in.
+2. Bookmark this page. **Start here from now on.**
+
+**Success condition:** Home opens, with your name at the top right. It says one of these:
+
+| Home says | What it means |
+|---|---|
+| **Your platform is up and running.** One thing left to set up: an off-site copy of your site's settings. | All is well. This is normal on a new installation. You can [set up the copy](../deployment/install.md#optional-keep-a-copy-of-your-site-repository-elsewhere) later |
+| **Everything is running.** | All is well |
+| The name of a part, and what is wrong with it | Click the name to see more. In the first hour, a part may still be starting |
+
+The menu at the top has **Home**, **Status**, **AI** and **Platform**.
+
+Two things look like a fault, and are not:
+
+| Where | What you see | Why |
+|---|---|---|
+| **Help > Documentation**, and **Help for this page** | "The documentation for this Tockmox install has not been published yet", or a page that is not found | Tockmox shows its documentation from your own cluster, after you [publish it](../deployment/install.md#publish-the-product-documentation) with one command. Until then, read it in the folder `docs/` of your clone, or [on GitHub](https://github.com/tockmox/tockmox/tree/main/docs) |
+| **AI > Models** | "No inference node is recorded", 0 local models and "Catalog (0 entries)", although chat answers | That page lists the computers and models that you have **registered in the console**. A local model that you named by hand in `ai.yaml` works, and is not on that list. You do not have to register it. **Chat is the test of your model, not this page** |
+
+### If the console does not open
+
+Run `kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in its name.
+
+| What you see | Why | What to do |
+|---|---|---|
+| The page says `no available server`, and the pod is **not** `Running` | The console has not started | Look at the pod's `STATUS`. For `ImagePullBackOff` or `ErrImagePull`, see [a pod cannot get its image](../deployment/install.md#a-pod-cannot-get-its-image). For `ContainerCreating` or `Pending`, wait ten minutes. For anything else, see [if something fails](../deployment/install.md#if-something-fails) |
+| There is no such pod | The console is turned off, or has not been installed yet | Wait ten minutes. Then see the last lines of this part |
+| It says that sign-in is unavailable | The cluster cannot find your sign-in address | See [DNS](../administration/identity.md#dns-one-requirement-worth-knowing) |
+
+**You do not have to wait for it.** Go on to step 5, and open chat from the page of tiles at `https://auth.YOUR_INTERNAL_DOMAIN/` instead: click **Open WebUI**. Come back for the bookmark when the console runs.
+
+**If your site has no Tockmox console,** because it was turned off or made before 0.9.0, start from the Authentik tiles instead. You can [turn it on](../administration/tockmox-ui.md#turn-it-off-or-set-it-up-by-hand).
+
+<a id="4-sign-in-to-the-chat-console--required"></a>
 
 ## 5. Send a message ... Required
 
-You are here: Install ✓ → Trust CA ✓ → Create admin ✓ → Create user ✓ → Sign in ✓ → **Connect model** → **First chat**
+You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → Create account ✓ → Open console ✓ → **First chat** → Add a user
 
-Pick a model from the selector and send anything.
+**BROWSER**
 
-![The model selector on a site that has already been pointed at a model host: six models offered, one of them selected. A stock install lists none until you supply one](../assets/getting-started/chat-model-selector.jpg)
+1. On Home in the Tockmox console, click **Chat**. Chat is an application named Open WebUI. If the console is not running, click the **Open WebUI** tile in Authentik.
+2. If a sign-in page opens, click **Continue with Tockmox SSO**. Do not use the email and password fields. Accounts made there are separate, and do not get your group's access.
+3. If a **What's New** window opens, click **Okay, Let's Go!** at the bottom. It shows the release notes of the chat application, and only administrators see it.
+4. Check the model. Its name is in the message box, at the bottom right. If you have only one, it is already selected. Click the name to choose another.
+5. Enter a question, and press Enter. **The first answer can take a few minutes,** because the model server may have to load the model first. A blinking cursor is normal while you wait.
 
 ![A first reply, served by a local model through the gateway](../assets/getting-started/chat-first-reply.jpg)
 
-**Success condition:** a reply streams back and completes. **A cursor that
-blinks forever is step 1 unfinished** ...
-[clicking through the browser warning is not a workaround](../administration/tls-and-trust.md#clicking-through-the-browser-warning-is-not-a-workaround)
-explains why that failure names nothing.
+**Success condition:** an answer appears and finishes.
+
+| What you see | Why | What to do |
+|---|---|---|
+| An error with `The api_key client option must be set` | Your model has no `api_key` line. The model gateway needs one, even for a server that asks for no key | Add `api_key: no-auth` under the model's `litellm_params`, in `ai.yaml`, as in [name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat). [Change a setting after the installation](../administration/changing-your-site.md) shows how |
+| The message times out | The gateway may not reach your model server | Check that the address and port of the server are in `policy.yaml`: see [name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat), number 2 |
+| The cursor still blinks after five minutes | The browser does not trust the certificate | Do [step 1](#1-trust-the-ca--required) on this computer, for this browser. [Why nothing says so](../administration/tls-and-trust.md#clicking-through-the-browser-warning-is-not-a-workaround) |
+| Chat greets you as someone else | Chat keeps its own sign-in. Signing out of Authentik does not end it | Sign out inside chat, then sign in again. Or use a private window |
+| "The email or password provided is incorrect. Please check for typos and try logging in again." | Your account has no email address. The password is not the problem | Sign in to Authentik as `akadmin`, and add the address |
+| An error about a certificate, after you signed in | The cluster itself does not trust the certificate | See [troubleshooting](../operations/troubleshooting.md#sso-login-dies-at-the-token-step-with-a-certificate-verify-failure) |
+| A "not found" page, or "client unknown" | The sign-in service is still being set up | Wait a few minutes |
 
 ### If the model list is empty
 
-The console is working and the gateway has no models configured. That is
-**`litellm.proxy_config.model_list`** in your site's `ai.yaml`, not a console
-problem. **Not `modelGateway`**, which is a real key that holds only the
-gateway's database and will accept a model list without error and ignore it.
-[Name your first model](../deployment/install.md#1e-point-the-ai-plane-or-leave-it-unset)
-has a complete example, and the one extra entry a model server on your own
-network needs.
+Chat works, but it has no model yet. [Name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat) shows what to add. The setting is `litellm.proxy_config.model_list`, in your site's `ai.yaml`. **It is not `modelGateway`,** which accepts a model list and silently ignores it.
 
-**If your site is already published on the built-in forge, that edit is a pull
-request, and you cannot approve your own.** Nor can the Tockmox console add this
-first model for you. If you are the only admin:
+**If you already published your site on the built-in Git server,** this change needs the approval of a second account. The Tockmox console cannot add a first model for you either. [Add your first model](../administration/changing-your-site.md#example-add-your-first-model) takes you through all of it: the second account, the change, the approval and the check. Allow about 20 minutes.
 
-1. In Authentik, make a second user for yourself as in step 3, in
-   `tockmox-admins`, **with a different email address**.
-2. Sign in once to `https://forge.YOUR_INTERNAL_DOMAIN` as that user, in a
-   private browser window.
-3. Push the edit on a branch and open the pull request as your usual user
-   ([changing your site](../administration/site-forge.md#changing-your-site)).
-4. Approve and merge it as the second user. ArgoCD applies it within minutes.
+**If only other people have an empty list,** [let everyone see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
 
-**If the list is empty only for people in `tockmox-users`**, the models are there
-and not yet shared with them:
-[let everyone in the console see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
+## 6. Prepare other people's devices ... Before your first user
 
-### What just happened
+Your own computer trusts the certificate. Everyone else's shows a warning until you do the same there. Do this before you invite someone, so that a warning is not the first thing they see.
 
-Your prompt did **not** go to the model directly. It went to LiteLLM, the model
-gateway, which holds the only credential that can reach your inference host. The
-console authenticates to the gateway with a scoped virtual key that can list
-models and complete chats and nothing else.
+1. Copy `tockmox-ca.crt` to the device in a way you trust, such as a USB drive. The file is not secret, but **anyone who can swap it can pretend to be any website.**
+2. Compare its fingerprint with the one you wrote down in step 1.
+3. Install it with the table in [step 1](#1-trust-the-ca--required), number 5. Quit the browser, and open it again.
+4. Open `https://auth.YOUR_INTERNAL_DOMAIN/` on that device.
 
-That is the point of the gateway: compromise the console and the attacker gets a
-chat session, not your inference infrastructure. The measurement behind that
-sentence ... what the console's own key is allowed and refused ... is in
-[secrets § the console's model-gateway key](../administration/secrets.md#the-consoles-model-gateway-key-is-a-post-install-step).
+**Success condition:** the sign-in page opens with no warning.
 
-## 6. Look at the platform watching itself ... Optional
+Tell people what you installed. Their device now trusts every certificate that your Tockmox makes. These pages do not cover phones and tablets yet.
 
-What you get: the dashboards, and a first look at the alerting path. What you
-lose by skipping: nothing today, and no idea what normal looks like when
-something is wrong later.
+## 7. Add your first user
 
-**BROWSER:** open `https://grafana.YOUR_INTERNAL_DOMAIN/`. It redirects to
-`/login`; use the SSO button for the same reason as before.
+You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → Create account ✓ → Open console ✓ → First chat ✓ → **Add a user**
 
-![Grafana's login page with the Tockmox SSO button](../assets/getting-started/grafana-sso-login.jpg)
+Managing users is the one job that needs `akadmin`.
 
-![The dashboard list after discovery from labelled ConfigMaps, scrolled to the top: the upstream kubernetes-mixin boards. Shot before the boards moved into folders; today the Tockmox-authored boards sit in a Tockmox folder and the upstream ones in Kubernetes](../assets/getting-started/grafana-dashboards.jpg)
+**YOU SUPPLY:** the person's name, and an email address that nobody else has here.
 
-**Success condition:** you are signed in as your own user and the shipped
-dashboards are listed.
+**BROWSER**
 
-Three things worth knowing on day one:
+1. Open a **private window**, so that you stay signed in as yourself in the normal one.
+2. Open `https://auth.YOUR_INTERNAL_DOMAIN/`, and sign in as `akadmin`.
+3. Create the account as in [create your account](#create-your-account), with the person's username, name and email address.
+4. In the list, click their username, and then the **Groups** tab. Add them to **`tockmox-users`**, not to `tockmox-admins`.
+5. Click the **Overview** tab. In the **User Info** card, under **Recovery**, click **Create recovery link**. Leave the duration as it is, one day, and click **Create link**. The link is copied.
 
-- **Dashboards are ConfigMaps.** Anything labelled `grafana_dashboard: "1"` is
-  picked up automatically, which is how you add your own without touching
-  Grafana's database. See [customising](../administration/customising.md).
-- **Datasource discovery is scoped to the monitoring namespace** deliberately.
-  Anyone able to write a labelled ConfigMap anywhere else could otherwise point
-  Grafana at an endpoint of their choosing.
-- **Alerts route through Alertmanager to ntfy**, so they reach a phone rather
-  than an inbox nobody reads. That path needs the ntfy credentials from
-  [secrets](../administration/secrets.md); it is the one part of the alerting
-  chain that cannot be minted without them.
+    The person uses it to choose their own password, so you never know it. **Anyone who has the link can take over the account,** so send it privately.
 
-## 7. Open the Tockmox console ... Optional
+6. Close the private window.
 
-What you get: one place for the platform's health, its settings and the changes
-waiting for approval. What you lose by skipping: nothing, chat does not need it.
+Then send the person four things:
 
-**BROWSER:** open `https://tockmox.YOUR_INTERNAL_DOMAIN/` and sign in with the
-same user. It is a different console from chat, which is at `chat.`. Only members
-of `tockmox-admins` can open it.
+- the link;
+- **their username,** exactly as you entered it. They need it to sign in;
+- your address, `https://auth.YOUR_INTERNAL_DOMAIN/`;
+- the page [start using Tockmox](getting-started-users.md).
 
-**It is on by default since 0.9.0**, for a site the 0.9.0 installer made. A site
-made earlier or by hand needs a few values first, and the same page shows how to
-turn it off:
-[the Tockmox UI](../administration/tockmox-ui.md#turn-it-off-or-set-it-up-by-hand).
+**Success condition:** the person signs in, opens chat, and sees at least one model. If they see none, [let everyone see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
 
-**Success condition:** its home page opens and names you as signed in. If the
-address does not answer, check that its pod is running:
-`kubectl -n tockmox-ai get pods`. If the sign-in answers 503, the
-cluster itself cannot resolve `auth.YOUR_INTERNAL_DOMAIN`
-([identity § DNS](../administration/identity.md#dns-one-requirement-worth-knowing)).
+**To remove someone,** take them out of their group, or deactivate the account in Authentik. Applications they have open can keep working until that sign-in ends: see [day-to-day administration](../administration/identity.md#day-to-day-administration).
 
-## Daily use, once it is yours
+## Good to know
 
-| To do this | Do this | Why it is not `kubectl edit` |
-|---|---|---|
-| Add a model | Add an entry to `litellm.proxy_config.model_list` in your site repo's `ai.yaml` ([the shape](ai-plane.md#point-the-console-at-the-gateway)), commit, push (a pull request on the built-in forge: [changing your site](../administration/site-forge.md#changing-your-site)) | You never log into a server to add a model, and the change is reviewable in git |
-| Add a person | Create the user in Authentik, add them to a group | Removing them from the group removes their access everywhere at once |
-| Add your own application | Drop a manifest in your site repo's `apps/` directory; the `site-apps` Application syncs it. It is applied with full access to the cluster, so only admins should do this, and only with applications they trust | Worked example in [adding an application](../administration/adding-an-application.md), which also says what changes in 0.10.0 |
-| Change configuration | Always in the site repo | ArgoCD's `selfHeal` reverts live edits, which is the feature working. Why an in-cluster edit does not stick is in [architecture](../architecture.md#why-an-edit-made-in-the-cluster-does-not-stick) |
+**Your question did not go straight to the model.** It went through the model gateway, which holds the passwords for your models. Chat has only a limited key, so someone who breaks into chat does not reach your model server. See [the console's key](../administration/secrets.md#the-consoles-model-gateway-key-is-a-post-install-step).
 
-**When something looks wrong**, in this order: is the Application Synced, is the
-pod Running, does the pod's log say anything. Most first-week problems are a
-missing Secret, and the pod names the one it wants.
-[Troubleshooting](../operations/troubleshooting.md) has the failures that are
-not obvious.
+**You do not see other people's chats, unless you turn that on.** The chat keeps them closed to administrators, but it is not a wall. Tell your users which you chose. See [what a chat administrator can see](../administration/identity.md#what-a-chat-administrator-can-see-of-other-peoples-chats).
 
-## History and corrections
+**Each application keeps its own sign-in.** Signing out of Authentik does not sign you out of chat or Grafana. On a shared computer, sign out of each one, or use a private window. See [signing out](../administration/identity.md#signing-out).
 
-What the steps above used to say, and when it changed. Nothing here is needed to finish the page.
+**Change settings in your site repository, not in the cluster.** ArgoCD puts a change made in the cluster back. See [change a setting after the installation](../administration/changing-your-site.md).
 
-<a id="history-the-initial-password"></a>
-
-### The initial password
-
-This page said the initial password "came from your `tockmox-authentik`
-Secret" until 2026-09-01. It never did: anyone who went looking found two
-keys, neither of them a password, and had no way to tell whether that was a
-broken install or a wrong sentence. Checked against the 0.6.0 tree on
-2026-09-01, nothing in this repository sets an initial Authentik password; the
-`/setup` flow is the only way one comes to exist.
+**When something looks wrong,** open **Status** in the Tockmox console first. Then see [troubleshooting](../operations/troubleshooting.md).
 
 ## Next
 
-Four things worth reaching for once the basics are boring, in the order they pay
-off:
-
-| Do this | Where |
+| I want to | Go to |
 |---|---|
-| **Prove your backups**, by running a real restore into a new cluster | [backup and restore](../operations/backup-restore.md) |
-| **Decline what you do not want.** Every application has a switch and every capability is a group of them | [capabilities](../administration/capabilities.md) and [profiles](../deployment/profiles.md) |
-| **Point the AI plane at better hardware.** The gateway talks to any OpenAI-compatible endpoint, so moving the inference host is one value and no downtime for the console | [the AI plane](ai-plane.md) |
-| **Understand the self-check spine.** `tockmox-selfcheck` runs a heartbeat and alerts when monitoring itself goes quiet, which is the failure ordinary monitoring cannot report | [monitoring](../operations/monitoring.md) |
+| See the dashboards | On Home in the Tockmox console, click **Grafana** |
+| Get alerts on my phone | [Subscribe a device](../deployment/install.md#subscribe-a-device-or-every-alert-reaches-nobody) |
+| Prove that my backups work | [Backup and restore](../operations/backup-restore.md) |
+| Change a setting | [Change a setting after the installation](../administration/changing-your-site.md) |
+| Add or change a model | [The same page](../administration/changing-your-site.md#example-add-your-first-model), and [the AI plane](ai-plane.md#point-the-console-at-the-gateway) for more choices |
+| Turn off what I do not need | [Capabilities](../administration/capabilities.md) |
+| Add my own application | [Adding an application](../administration/adding-an-application.md) |
+| Know the routine work | [Day-2 operations](../operations/day-2.md) |
 
-## About the screenshots
+## History and corrections
 
-The images on this page were captured against a freshly installed cluster on
-**2026-08-19**, signed in over `https` with the CA trusted, as a
-`tockmox-admins` member whose only credential is the one Authentik identity.
-Argo Workflows, same session, same identity:
+Nothing here is needed to finish the page.
 
-![Argo Workflows after SSO, in the tockmox-devops namespace](../assets/getting-started/argo-workflows.jpg)
-
-**Still owed:** the `/setup` initial-configuration flow and the Authentik
-new-user screens. Both are only capturable during a fresh bootstrap, and the
-2026-08-19 install was bootstrapped server-side. They will come from the next
-greenfield run.
+- **2026-12-23, later:** a tester who knew nothing about Tockmox followed the page on clean machines. The certificate steps for Chrome on Linux, the help for a console that does not start, the missing `api_key` line and the username for a new user come from that walk.
+- **2026-12-23:** the page was rewritten after an administrator followed it on 0.9.0-rc3 and got stuck at a missing click on **Admin interface**. That walk also showed that a new user **does** appear in the list at once, which the page had denied, and that chat opens on a **What's New** window. The measurements that were here are in [identity](../administration/identity.md#day-to-day-administration).
+- **2026-09-01:** the page once said that the first password came from the `tockmox-authentik` Secret. It never did.
 
 ## What is not certified here
 
-The dated observations on this page ... the Authentik 2026.5.6 screens on
-2026-08-18, the group-versus-arrival-order result, the screenshots on 2026-08-19
-... are measurements from specific installs, and each carries its date.
-
-**They are not a claim that this page has been executed start to finish as
-written**, and step 2's setup flow in particular has not been walked since the
-2026-08-19 install, which arrived already bootstrapped. Its warning about who
-finishes that flow first is read from the source of Authentik 2026.8.7, not
-tested. Step 7 has not been checked on a clean 0.9.0 install. Documented procedures
-are verified by running them, not by reviewing them ... the
-[testing standard](../testing-standard.md) says which paths are covered and
-which are not yet.
+- The steps in Authentik were checked on 2026-12-23 against the source of version 2026.8.7. If this release installs a newer one, a name on the screen may differ. Creating a user, setting a password, joining a group and signing in to chat were done on a 0.9.0-rc3 installation, with an earlier version of this page.
+- Creating a recovery link, and a new user's first sign-in with it, were done on a 0.9.0 release candidate.
+- **Not yet done on an installation, as written here:** installing the certificate on Windows, macOS, Fedora or in Firefox. The steps for Chrome on Linux were run on Ubuntu, in parts.
+- The picture was taken on 2026-08-19, on a new installation.
 
 <!-- tockmox:footer:begin -->
 
