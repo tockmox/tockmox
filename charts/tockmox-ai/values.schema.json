@@ -666,6 +666,16 @@
               "description": "Whether Open WebUI administrators can open, search and export other people's chats (ENABLE_ADMIN_CHAT_ACCESS and ENABLE_ADMIN_EXPORT). Default false; upstream's default is true. docs/administration/identity.md lists what an administrator can still see. Restart the console after changing it."
             }
           }
+        },
+        "localSignUp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether people can make their own account on Open WebUI's login page while sso.enabled is true (ENABLE_SIGNUP). Default false: Authentik makes the accounts. SSO sign-in, existing local accounts and accounts an administrator adds still work. No effect with sso.enabled false. Restart the console after changing it."
+            }
+          }
         }
       },
       "x-tockmox-stability": "provisional",
@@ -680,7 +690,7 @@
       "properties": {
         "mergeAccountsByEmail": {
           "type": "boolean",
-          "description": "Open WebUI OAUTH_MERGE_ACCOUNTS_BY_EMAIL. Default true. Authentik does not enforce unique emails: two users sharing an address merge into one Open WebUI account."
+          "description": "Open WebUI OAUTH_MERGE_ACCOUNTS_BY_EMAIL. Default true; the installer writes false into a new site. Authentik does not enforce unique emails: with true, two users sharing an address merge into one Open WebUI account; with false, the second is refused."
         }
       }
     },

@@ -173,6 +173,23 @@ close the window:
 carry none of the roles a group grants. That form is the break-glass path below,
 not a second way to add people.
 
+**From 0.9.0, the chat console's own sign-up form is off while single sign-on is on.**
+Authentik makes the accounts. Before, the form could open again when the console
+restarted. Single sign-on, the local accounts you already have, and accounts an
+administrator adds in the console all still work. To let people sign up in the
+console itself, set this and then
+[restart the console](../deployment/upgrade.md#admin-settings-changes-reset-on-every-restart-and-upgrade):
+
+```yaml
+# site/values/ai.yaml
+openWebUI:
+  localSignUp:
+    enabled: true
+```
+
+**A site without Authentik** sets `sso.enabled: false`, and the form is then Open
+WebUI's own again. If such a site left `sso.enabled` on, set it to `false`.
+
 ### What a chat administrator can see of other people's chats
 
 From 0.9.0, the console no longer offers an administrator other people's chats, and
@@ -280,16 +297,21 @@ already registered. Set `subMode` to what the previous provider used (commonly
 `user_username`) before the first login. Changing it on a provider that already
 has logins changes every user's `sub`, so decide it once.
 
-Open WebUI has one more value, in the AI layer: `sso.mergeAccountsByEmail`
-(default `true`), which sets `OAUTH_MERGE_ACCOUNTS_BY_EMAIL`. With it on, an SSO
-login lands in the existing Open WebUI account that has the same email.
-**Authentik does not enforce unique emails**, so two Authentik users who share
-an address merge into one Open WebUI account on the second sign-in, with the
-first user's role and history; and anyone who can edit their own email in
-Authentik can reach another user's account the same way. Leave it `true` while
-you move local accounts onto SSO and control every address, then set `false`.
-With `false`, a login whose email matches an existing local account is refused
-rather than merged.
+Open WebUI has one more value, in the AI layer: `sso.mergeAccountsByEmail`, which
+sets `OAUTH_MERGE_ACCOUNTS_BY_EMAIL`. **From 0.9.0 the installer writes `false` into
+a new site. The chart's default stays `true`,** so an existing site changes only
+when you set it. It matters the first time someone signs in to chat through SSO;
+after that, chat knows them by their Authentik ID, not by their email.
+
+| Value | A first SSO sign-in with an email that chat already knows |
+|---|---|
+| `true` | Lands in the account that has that email, with its history. The role comes from the person's own groups. **Authentik does not enforce unique emails**, so two users who share an address share one chat account |
+| `false` | Is refused, with "This email is already registered" |
+
+Use `true` while you move local accounts onto SSO and control every address, then
+set `false`. With `false`, someone you delete and create again in Authentik is new
+to chat and is refused as well. An administrator then changes the email of the old
+chat account, or deletes it with its chats.
 
 ## The built-in forge: sign-in and approvers
 
@@ -550,12 +572,13 @@ lets you leave the address blank or use one twice, so nothing stops you.
 | Grafana | Signs the user in as Viewer, with the login from `preferred_username` (measured 2026-10-04 on a 0.7.1 rc4 lab install). On the 0.6.0 release candidate it failed with "Login failed" and "InternalError"; that is fixed |
 | Argo Workflows, Miniflux | Signed the user in on the 0.6.0 release candidate. Not measured again since |
 
-**Two users with the same address become one Open WebUI account.** The second
-person lands in the first person's account, with its role and its history. The
-chart's merge-by-email setting does this ([values reference](../values.md)).
-Anyone who can change their own email in Authentik could reach another account
-the same way, so check that your user-settings flow does not allow it (not
-verified here).
+**Two users with the same address cannot both use Open WebUI.** On a site made with
+0.9.0 or later, the second person is refused. On an older site, the second person
+lands in the first person's account, with its history. The value
+`sso.mergeAccountsByEmail` decides which:
+[SSO values that follow your site](#sso-values-that-follow-your-site).
+Authentik does not let people change their own email unless an administrator
+allows it (read in the source of Authentik 2026.8.7). Leave it that way.
 
 The steps to create a user are in
 [getting started § 3](../usage/getting-started.md#3-make-yourself-a-real-user--required).

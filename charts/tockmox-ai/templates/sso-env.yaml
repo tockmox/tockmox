@@ -28,6 +28,8 @@ stringData:
   # timeout on every evaluation install. This key is the difference.
   TOCKMOX_EXPECT_CA: {{ ternary "true" "false" (ne .Values.global.certIssuer "") | quote }}
   ENABLE_OAUTH_SIGNUP: "true"
+  {{- /* Said on every start: the console forgets it otherwise (persistent config is off). See openWebUI.localSignUp. */}}
+  ENABLE_SIGNUP: {{ ternary "true" "false" (eq (((.Values.openWebUI | default dict).localSignUp | default dict).enabled | default false) true) | quote }}
   OAUTH_PROVIDER_NAME: "Tockmox SSO"
   OAUTH_CLIENT_ID: {{ .Values.sso.clientId | quote }}
   OPENID_PROVIDER_URL: "{{ $scheme }}://{{ $authHost }}/application/o/{{ .Values.sso.clientId }}/.well-known/openid-configuration"

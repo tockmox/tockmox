@@ -1160,6 +1160,12 @@ tockmoxUi:
       issuer: ${SCHEME}://auth.${G_INT}/application/o/tockmox-ui
       clientId: tockmox-ui
       redirectUrl: ${SCHEME}://tockmox.${G_INT}/auth/callback
+
+# Two people with the same email address stay two people in the chat console: the
+# second one is refused, not merged. Set this to true only while you move existing
+# chat accounts onto single sign-on: docs/administration/identity.md
+sso:
+  mergeAccountsByEmail: false
 EOF
   fi
   # The built-in forge's alerts live in the observability layer: the

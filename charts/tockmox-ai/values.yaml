@@ -744,6 +744,14 @@ openWebUI:
     # administrator can still see. A site that sets open-webui.extraEnvFrom itself must keep the
     # tockmox-ai-openwebui-env entry, or upstream's "yes" is back.
     enabled: false
+  localSignUp:
+    # Whether people can make their own account on the console's login page while
+    # sso.enabled is true. False (default) renders ENABLE_SIGNUP=false into the SSO
+    # Secret: Authentik makes the accounts. Signing in through SSO, the local
+    # accounts that exist, and accounts an administrator adds in the console all
+    # still work. With sso.enabled false this renders nothing. A site's own
+    # ENABLE_SIGNUP in open-webui.extraEnvVars wins.
+    enabled: false
 
 # ---------------------------------------------------------------------------
 # Single sign-on (consumes the identity layer's Authentik). On by default and
@@ -772,7 +780,9 @@ sso:
   # same way. Keep it true if you migrate existing local accounts onto SSO and
   # you control every address; set false once accounts are migrated, or if
   # users can change their own email. With false, a login whose email matches
-  # an existing local account is refused rather than merged.
+  # an existing local account is refused rather than merged. The installer
+  # writes false into a NEW site's values; this default stays true, so an
+  # existing site changes only when you set it.
   mergeAccountsByEmail: true
 
 # ---------------------------------------------------------------------------

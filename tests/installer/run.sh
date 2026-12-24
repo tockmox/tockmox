@@ -242,6 +242,42 @@ assert_artifact \
   "diff -r '$SITE_I/tockmox-site' '$SITE_C/tockmox-site' >/dev/null 2>&1 && echo identical || diff -rq '$SITE_I/tockmox-site' '$SITE_C/tockmox-site' 2>&1 | head -5" \
   "identical"
 
+# ---------------------------------------------------------------------- I2b
+# A NEW site keeps two people with one email address apart in the chat console:
+# the installer writes sso.mergeAccountsByEmail: false. The chart's default stays
+# true, so an existing site changes only when its owner says so. The value is
+# read as YAML: the key must sit once, at the top level, or a later block wins.
+path_begin "I2b" "a new site turns merging by email off; an existing site is left alone"
+merge_value() { # ai.yaml
+  printf '%s' "python3 -c \"
+import re, sys, yaml
+t = open('$1').read()
+print(yaml.safe_load(t).get('sso', 'no sso block'), len(re.findall(r'(?m)^sso:', t)))\""
+}
+assert_artifact \
+  "I2b a new site's ai.yaml sets sso.mergeAccountsByEmail to false, in one sso block" \
+  "$(merge_value "$SITE_C/tockmox-site/site/values/ai.yaml")" \
+  "{'mergeAccountsByEmail': False} 1"
+assert_artifact \
+  "I2b the new site passes the installer's own lint" \
+  "bash '$INSTALLER' --lint '$SITE_C/tockmox-site' >/dev/null 2>&1 && echo clean || echo REFUSED" \
+  "clean"
+SITE_NI="$WORK/no-identity"
+mkdir -p "$SITE_NI"; { cat "$PARITY_CFG"; printf 'layers:\n  identity: false\n'; } > "$SITE_NI/tockmox.yaml"
+run_config "$SITE_NI" --config tockmox.yaml --no-cluster
+assert_artifact \
+  "I2b a site without the identity layer gets no sso block" \
+  "$(merge_value "$SITE_NI/tockmox-site/site/values/ai.yaml")" \
+  "no sso block 0"
+SITE_OWN="$WORK/own-value"
+mkdir -p "$SITE_OWN"; cp "$PARITY_CFG" "$SITE_OWN/tockmox.yaml"; cp -R "$SITE_C/tockmox-site" "$SITE_OWN/tockmox-site"
+printf 'sso:\n  mergeAccountsByEmail: true\n' > "$SITE_OWN/tockmox-site/site/values/ai.yaml"
+run_config "$SITE_OWN" --config tockmox.yaml --no-cluster
+assert_artifact \
+  "I2b running the installer again leaves an existing site's own value as it is" \
+  "echo $CONFIG_STATUS; cat '$SITE_OWN/tockmox-site/site/values/ai.yaml'" \
+  "$(printf '1\nsso:\n  mergeAccountsByEmail: true')"
+
 # ---------------------------------------------------------------------- I3
 path_begin "I3" "--no-cluster means do not check the cluster, even when one answers"
 stub_kubectl_reachable_without_argocd
