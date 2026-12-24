@@ -73,6 +73,14 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' 
        "form-action 'self'; frame-ancestors 'none'")
 
 
+def with_form_origins(csp: str, origins) -> str:
+    """csp with each of these origins (actions.web_origin) added to form-action, once; nothing else is widened."""
+    head, sep, rest = csp.partition("form-action ")
+    listed, end, tail = rest.partition(";")
+    new = [o for o in dict.fromkeys(origins) if o and o not in listed.split()]
+    return head + sep + " ".join([listed, *new]) + end + tail
+
+
 def csp_for(issuer: str, end_session: bool) -> str:
     """form-action 'self' also governs where a form's REDIRECT may go, and Sign out is a form
     whose answer is a 303 to the issuer's end-session endpoint. With 'self' alone the browser
@@ -127,7 +135,8 @@ class SecurityHeaders(BaseHTTPMiddleware):
         except Exception:  # noqa: BLE001 - a crash still gets every header (A10)
             resp = PlainTextResponse("Something went wrong. See /recovery.", status_code=500)
         h = resp.headers
-        h["Content-Security-Policy"] = self.csp
+        # a confirm page names where its own form is redirected to (actions_routes.confirm); no other page does
+        h["Content-Security-Policy"] = with_form_origins(self.csp, getattr(request.state, "form_origins", ()))
         h["X-Frame-Options"] = "DENY"
         h["X-Content-Type-Options"] = "nosniff"
         h["Referrer-Policy"] = "same-origin"
