@@ -1120,6 +1120,22 @@ costs you, with the reasoning in the documentation rather than here.
   0.8.7, the upgrade restarts the console by itself; coming from a 0.9.0 release
   candidate, restart it once.
 
+- **With single sign-on, the chat console's own sign-up form now stays off, and a new
+  site no longer joins chat accounts by email.** Open WebUI closes the form once it has
+  an administrator, but forgot that at a restart, so the form could open again. The
+  chart now sets it on every start. Single sign-on, existing local accounts and accounts
+  an administrator adds still work. The installer also writes
+  `sso.mergeAccountsByEmail: false` into a new site: a second person with an email that
+  chat already knows is refused instead of sharing the first person's account. The
+  chart's default stays `true`, so an existing site does not change. **Action, for every
+  upgrade:** in the chat console, open **Admin Panel**, then **Users**, and look for
+  accounts you do not recognise. The upgrade does not remove them. Delete the ones nobody
+  claims; an account's chats go with it. **Action, if people sign up in the console itself:** on a
+  site without Authentik, set `sso.enabled: false`; on a site with it, set
+  `openWebUI.localSignUp.enabled: true`. **Action, coming from a 0.9.0 release
+  candidate:** restart the console once; from 0.8.7 the upgrade does it. See
+  docs/administration/identity.md, "The first Open WebUI account is an administrator".
+
 - **The console greets a new installation with what works.** For a built-in
   forge's first 14 days, when the only open item is an off-site copy nobody has
   set up yet, Home says your platform is up and running and lists that one item.
@@ -1442,6 +1458,11 @@ costs you, with the reasoning in the documentation rather than here.
   PostgreSQL patch restart.
 
 ### Fixed
+
+- **Making the chat key by hand is gentler.** On the install page, the request for
+  the key now runs inside the model gateway's own pod, so the master key is no
+  longer read to your workstation or written into a new pod. The command that
+  stores the new key no longer puts it on a command line.
 
 - **Two commands on the install page are gentler.** The test alert now uses the
   token the alert server already holds, so it is no longer copied to your
