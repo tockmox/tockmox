@@ -194,7 +194,7 @@ If you set `modelLifecycle.productionKeys.defaultModels`, the key sees only thos
 
 ## Models for everyone
 
-Open WebUI shows a model to a person who is not an administrator only if access was granted. Models that come from the gateway have no grant. The command signs in as the first administrator that phase 2.5 created, and grants read access to everyone. It leaves out Open WebUI's own arena model.
+Open WebUI shows a model to a person who is not an administrator only if access was granted. Models that come from the gateway have no grant. The command signs in as the first administrator that phase 2.5 created, and grants read access to everyone on each model that has no saved settings yet. A model that already has settings keeps them, because the call that grants access replaces the whole access list. The command leaves out Open WebUI's own arena model.
 
 On a site **upgraded from 0.7.x**, chat already had accounts and never created that administrator, so the command stops with `STOP: the bootstrap administrator cannot sign in (HTTP 400)`. On a site made before 0.8.0 it says `STOP: no bootstrap administrator in this pod`. See [the first Open WebUI account](../administration/identity.md#the-first-open-webui-account-is-an-administrator).
 
