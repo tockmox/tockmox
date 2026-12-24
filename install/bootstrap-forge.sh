@@ -1088,7 +1088,7 @@ api() {
   local -a dat=()
   [[ -z "$d" ]] || dat=(-H 'Content-Type: application/json' --data-binary @-)
   body="$(printf '%s' "$d" | curl -sS -w '\n%{http_code}' -X "$m" -K <(curl_auth "$auth" "${SUDO_AS:-}") \
-          "${dat[@]}" "$API$p")" || body=$'\n000'
+          ${dat[@]+"${dat[@]}"} "$API$p")" || body=$'\n000'
   code="${body##*$'\n'}"; body="${body%$'\n'*}"
   printf '%s' "$code" > "$TMPD/http"
   case "$code" in 2*) : > "$TMPD/resp" ;; *) printf '%s' "$body" | head -c 400 > "$TMPD/resp" ;; esac
