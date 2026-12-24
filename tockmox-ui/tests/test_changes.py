@@ -60,6 +60,7 @@ class Forge:
         self.teams_readable = True          # the person's token can list the approvers team (self-approval check)
         self.codes = {}                     # code -> (login, challenge)
         self.down = False
+        self.branches = {}                  # name -> commit: the branches the bot made, until one is deleted
         self.files = {"main": {"site/values/models.yaml": "models: [a]\n", "README.md": "# site\n"},
                       M0: {"site/values/models.yaml": "models: [a]\n", "README.md": "# site\n"},
                       P0: {"site/values/models.yaml": "models: []\n", "README.md": "# site\n"}}
@@ -130,7 +131,7 @@ class Forge:
             b = json.loads(req.content)
             n = max(self.pulls) + 1
             self.pulls[n] = {"number": n, "title": b["title"], "body": b["body"], "state": "open", "merged": False,
-                             "user": {"login": me["login"]}, "head": {"sha": "f" * 40, "ref": b["head"]},
+                             "user": {"login": me["login"]}, "head": {"sha": self.branches.get(b["head"], "f" * 40), "ref": b["head"]},
                              "base": {"ref": b["base"]}}
             self.opened.append((me["login"], b))
             return httpx.Response(201, json=self.pulls[n])
@@ -163,6 +164,7 @@ class Forge:
                 return httpx.Response(405, json={"message": "Does not have enough approvals"})
             msg = b.get("MergeMessageField", "") if b.get("Do") == "merge" else ""      # squash drops it (measured)
             sha = M1
+            self.files["main"] = dict(self.files.get(x["head"]["sha"], self.files["main"]))    # what it merged is on main
             self.merges.append({"number": n, "by": me["login"], "do": b.get("Do"), "message": msg, "sha": sha})
             x.update(state="closed", merged=True, merge_commit_sha=sha, merged_at="2026-11-05T16:00:00Z",
                      merged_by={"login": me["login"], "full_name": me["full_name"]})
@@ -191,8 +193,20 @@ class Forge:
             return httpx.Response(200, json={"type": "file", "encoding": "base64", "content": b64(body), "sha": sha_of(body)})
         if p == base_ + "/contents" and m == "POST":
             b = json.loads(req.content)
+            if b["new_branch"] in self.branches:            # a branch outlives its change, merged or closed
+                return httpx.Response(422, json={"message": f"branch already exists [name: {b['new_branch']}]"})
             self.contents_posts.append((me["login"], b))
-            return httpx.Response(201, json={"commit": {"sha": "f" * 40}})
+            sha = sha_of(b["new_branch"])
+            self.branches[b["new_branch"]] = sha
+            tree = self.files[sha] = dict(self.files["main"])
+            for f in b["files"]:
+                tree[f["path"]] = base64.b64decode(f.get("content", "")).decode()
+                if f["operation"] == "delete":
+                    del tree[f["path"]]
+            return httpx.Response(201, json={"commit": {"sha": sha}})
+        mt = re.fullmatch(base_ + r"/branches/(.+)", p)
+        if mt and m == "DELETE":
+            return httpx.Response(204 if me["login"] == "tockmox-change-bot" and self.branches.pop(mt.group(1), None) else 404)
         return httpx.Response(404, json={"message": f"no {m} {p}"})
 
 

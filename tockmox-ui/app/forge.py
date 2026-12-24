@@ -25,6 +25,7 @@ import hashlib
 import logging
 import os
 import re
+import secrets
 
 import httpx
 
@@ -62,6 +63,12 @@ def summary_of(body: str) -> str:
         para.append(s)
     out = " ".join(para)
     return out[:400] + ("..." if len(out) > 400 else "")
+
+
+def _open_as(pulls: list, stem: str) -> dict | None:
+    """The open change the console made for this result, or None: its branch is the stem, or the stem and a suffix."""
+    return next((pr for pr in pulls if re.fullmatch(re.escape(stem) + "(-[0-9a-f]{8})?",
+                                                    str((pr.get("head") or {}).get("ref", "")))), None)
 
 
 def requester_of(pr: dict) -> str:
@@ -453,10 +460,26 @@ class Forge:
             head = str(opened.get("commit") or "")
             if not head:
                 raise act.Refused(f"the forge did not say which commit it made for #{number}, so it was not approved")
-            return self.approve(number, head, token, person, saving=True)
+            out = self.approve(number, head, token, person, saving=True)
         except (act.Refused, Paused):
             self._close(number, "Closed by the Tockmox console: the save could not be approved and merged.")
+            self._drop(str(opened.get("branch") or ""))
             raise
+        self._drop(str(opened.get("branch") or ""))
+        return out
+
+    def _drop(self, branch: str) -> None:
+        """Delete the branch a Save made, as the bot, once its change is merged or closed; the forge keeps the change and
+        its commit. Best effort: the next Save has a branch of its own name either way."""
+        if not branch.startswith("tockmox/"):
+            return
+        try:
+            with self._bot() as c:
+                if c.delete(f"/repos/{self.repo}/branches/{branch}").status_code < 300:
+                    return
+        except (httpx.HTTPError, act.Refused):
+            pass
+        log.warning("could not delete the branch %s", branch)
 
     def _close(self, number: int, why: str) -> None:
         """Close a change as the bot, with a comment. Best effort: the refusal that led here is what the person sees."""
@@ -630,12 +653,13 @@ class Forge:
         approval. Named for the result, like open_change, so asking twice opens nothing new."""
         digest = hashlib.sha256(b"".join(f["path"].encode() + b"\0" + f["after"].encode() + b"\0"
                                          for f in files)).hexdigest()
-        branch = f"tockmox/console-{slug}-{digest[:12]}"
+        stem = f"tockmox/console-{slug}-{digest[:12]}"
+        branch = f"{stem}-{secrets.token_hex(4)}"         # its own name each time: a branch outlives its change
         with self._bot() as c:
             r = self._get(c, f"/repos/{self.repo}/pulls", state="open", limit=LIST_MAX)
             if r.status_code >= 300:
                 raise self._refuse(r, "the list of changes")
-            same = next((pr for pr in r.json() or [] if (pr.get("head") or {}).get("ref") == branch), None)
+            same = _open_as(r.json() or [], stem)
             if same:
                 return {"ref": [f"#{same.get('number')}"], "number": same.get("number"),
                         "detail": f"already open as #{same.get('number')}; nothing new was opened"}
@@ -698,15 +722,17 @@ class Forge:
                     applied: str = "", requested: str = "") -> dict:
         """One commit on a new branch (as the change bot) that sets each (key path, value) in the one values file,
         leaving the rest of the file alone, and a change for it that waits for an approval. The branch is named for
-        the result, so asking twice for the same change opens nothing new: the answer names the one already open."""
+        the result, so asking twice while it is open opens nothing new (the answer names the one already open), and
+        with a suffix of its own, so the same result can be asked for again once that one is merged or closed."""
         plan = self.plan_change(path, edits, applied)
         digest = hashlib.sha256(path.encode() + b"\0" + plan["after"].encode()).hexdigest()
-        branch = f"tockmox/console-{slug}-{digest[:12]}"
+        stem = f"tockmox/console-{slug}-{digest[:12]}"
+        branch = f"{stem}-{secrets.token_hex(4)}"         # its own name each time: a branch outlives its change
         with self._bot() as c:
             r = self._get(c, f"/repos/{self.repo}/pulls", state="open", limit=LIST_MAX)
             if r.status_code >= 300:
                 raise self._refuse(r, "the list of changes")
-            same = next((pr for pr in r.json() or [] if (pr.get("head") or {}).get("ref") == branch), None)
+            same = _open_as(r.json() or [], stem)
             if same:
                 return {"ref": [f"#{same.get('number')}"], "number": same.get("number"), "existing": True,
                         "detail": f"already open as #{same.get('number')}; nothing new was opened"}
@@ -731,7 +757,7 @@ class Forge:
             if r.status_code >= 300:
                 raise self._refuse(r, "opening the change")
             new = r.json() or {}
-        return {"ref": [f"#{new.get('number')}"], "number": new.get("number"), "commit": made,
+        return {"ref": [f"#{new.get('number')}"], "number": new.get("number"), "commit": made, "branch": branch,
                 "detail": f"opened as #{new.get('number')}, waiting for an approval"}
 
     def _blob(self, c, path: str, ref: str) -> str:
