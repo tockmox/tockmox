@@ -97,7 +97,7 @@ Your workstation is the computer you type on. The commands are written for macOS
     If you already run a cluster, use its number in place of `1.36`. The [official instructions](https://kubernetes.io/docs/tasks/tools/) have more ways, and how to check the download.
 
 2. Choose how to get the other installation tools:
-    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On macOS, run `brew install age`; you have the others already. One more, `kubeseal`, has to match your cluster, so the installation page [installs it](install.md#install-kubeseal) when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
+    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page [installs it](install.md#install-kubeseal) when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
     - **Use the [install kit](install-kit.md):** one container that you build, with the installation tools except `dig`. It needs a container runtime, such as Docker or Podman.
 3. On macOS, let your terminal reach your local network. Select **System Settings > Privacy & Security > Local Network**, and turn on the switch for your terminal application. Then quit the terminal with Cmd-Q and open it again.
 

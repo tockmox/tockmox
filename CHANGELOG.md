@@ -1477,6 +1477,11 @@ costs you, with the reasoning in the documentation rather than here.
   The list of integration points for your own applications, planned for 0.9.0, is not
   in it (docs/administration/values-contract.md).
 
+- **The installer says when bash is too old.** macOS ships bash 3.2, and the installer
+  failed on it halfway. It now stops before it writes anything and prints the command
+  that installs a newer one. The prerequisites page lists bash for macOS
+  (docs/deployment/prerequisites.md).
+
 - **Turning a capability off no longer deletes your data.** Until now, turning off
   Private AI removed the chat console's volume and the model gateway's database,
   and turning off metrics or alerts removed Grafana's or ntfy's volume. Turning it

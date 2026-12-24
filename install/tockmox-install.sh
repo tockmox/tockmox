@@ -33,6 +33,13 @@
 # ============================================================================
 set -euo pipefail
 
+# macOS ships bash 3.2, and this installer needs a newer one: 3.2 stops on a here-document inside $(...) while the site
+# is written, and on an empty array while the forge is installed. Said here, before anything is written.
+if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
+  printf 'This installer needs bash 4.4 or newer, and this is bash %s.\nOn macOS: brew install bash, then open a new terminal and run the same command again.\nNothing was written.\n' "$BASH_VERSION" >&2
+  exit 1
+fi
+
 # MUST MATCH charts/tockmox-common/Chart.yaml. This is the fifth edit of the
 # version bump and it was missing from the list until 2026-09-01, so it read
 # 0.1.0 through two releases: every generated site file was stamped with a
