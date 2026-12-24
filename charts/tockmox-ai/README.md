@@ -17,21 +17,27 @@
 The local AI plane.
 
 Contains: Open WebUI (with its Redis), reachable at `chat.<internalDomain>`,
-pointed at a model host you run. No cloud backend by default, enforced in CI.
+pointed at the model gateway below. No cloud backend by default, enforced in CI.
 
-Also contains, OFF by default: the LiteLLM model gateway at
+Also contains, **on by default since 0.8.0**: the LiteLLM model gateway at
 `llm.<internalDomain>`, backed by a CloudNativePG `Cluster` this chart renders.
-It ships off because it needs two things only your site can supply ... a master
-key Secret you create and a model list naming hosts on your network. Turn it on
-with `apps.litellm.enabled`. Planned: a RAG index.
+It follows `capabilities.aiPlane` while `apps.litellm.enabled` is unset. It needs
+two Secrets, `tockmox-litellm` (the master key) and `tockmox-litellm-db` (the
+database login), and `tools/mint-secrets.sh` makes both by default. Its model list
+ships empty, so chat has no model until you name one.
+[The AI plane](../../docs/usage/ai-plane.md#point-the-console-at-the-gateway)
+says how to run without the gateway: that takes `apps.litellm.enabled: false` and
+one more setting. Planned: a RAG index.
 
 Deliberately thin and independently adoptable ... someone who wants a local AI
-plane and already has a platform should be able to take this layer alone. See
+plane and already has a platform should be able to take this layer alone. No
+release test runs it that way, and it still needs parts that other layers normally
+bring, such as the CloudNativePG operator. See
 [the AI plane](../../docs/usage/ai-plane.md).
 
 ![The Open WebUI console this layer deploys, on a fresh install after signing in through Tockmox SSO, with a model named local-chat selected from the gateway and no conversation started yet](../../docs/assets/getting-started/chat-home.jpg)
 
-![The LiteLLM admin panel at llm.<internalDomain>/ui on a fresh install with apps.litellm.enabled turned on, showing the Virtual Keys page with no keys issued yet ... the gateway is up and nothing has been granted access to it](../../docs/assets/getting-started/litellm-admin.jpg)
+![The LiteLLM admin panel at llm.<internalDomain>/ui on a fresh install, showing the Virtual Keys page with no keys issued yet ... the gateway is up and nothing has been granted access to it](../../docs/assets/getting-started/litellm-admin.jpg)
 
 ## Values
 

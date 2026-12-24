@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Tockmox UI. Tockmox publishes no image (ADR-0036); for 0.8.0 the site builds
-# this one (PA-S-5) and names it in the AI layer's tockmoxUi.image:
+# Tockmox UI. The project publishes this image for each release
+# (.github/workflows/ui-image.yaml). To run your own build, build it and name it in
+# the AI layer's tockmoxUi.image:
 #
 #   docker build -f tockmox-ui/Dockerfile -t <your-registry>/tockmox/tockmox-ui:<tag> .
 #

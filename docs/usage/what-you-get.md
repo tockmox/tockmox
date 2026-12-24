@@ -90,7 +90,9 @@ logins remain as break-glass. See [identity](../administration/identity.md).
 
 A retrieval index for the AI plane that your own applications can query.
 [Knowledge mode](../administration/knowledge-mode.md) is the console's own
-document Q&A, off by default and experimental; it is not that service.
+document Q&A, off by default and experimental; it is not that service. It is also not
+a confidentiality boundary: keep confidential documents out of it on a console that
+other people use.
 
 **The built-in forge has shipped and is not on this list.** `site.forge:
 built-in`, the installer's default, has it run a forge beside ArgoCD that holds

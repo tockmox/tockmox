@@ -39,10 +39,10 @@ if you are mirroring.
 ## Why it is a prerequisite and not a component
 
 A registry is something you need **before** Tockmox installs, not a capability
-Tockmox delivers. Source-only distribution means you build or mirror images
-yourself, and an air-gapped site must already have somewhere to mirror **into**
-before the first chart renders. A component that has to exist before the
-platform can install is a prerequisite by definition.
+Tockmox delivers. The only image Tockmox publishes is its
+console's, and an air-gapped site must already have somewhere to mirror every
+image **into** before the first chart renders. A component that has to exist
+before the platform can install is a prerequisite by definition.
 
 Harbor shipped in the `devops` layer through 0.1.0-dev and was removed for that
 reason, plus two practical ones:
@@ -93,11 +93,13 @@ taking.
 
 ## Why there is no offline image bundle
 
-Tockmox distributes **source, never binaries**. There is no single-artifact
-offline installer, and we do not claim one. That is a deliberate trade rather
-than an unfinished feature.
+Tockmox distributes its **source, and one container image**: the Tockmox
+console's, with the source of the copyleft packages in it attached to the
+release. There is no bundle of the other images and no single-artifact offline
+installer, and we do not claim one. That is a deliberate trade rather than an
+unfinished feature.
 
-Bundling container images would make Tockmox a distributor of other people's
+Bundling the other images would make Tockmox a distributor of other people's
 compiled software, and that pulls in the obligations of whatever licences those
 images carry. The argument does not depend on any particular image: it is
 enough that some of what a bundle would contain is strong copyleft. Grafana and

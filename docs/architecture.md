@@ -472,11 +472,12 @@ values keys (`stable`, `provisional`, `experimental`) rather than freezing the
 interface whole ... the disclosure, and what each tier promises, is in
 [configuration § pre-1.0 stability](administration/configuration.md#pre-10-stability).
 
-**The proof is about a fresh install, not about a transition.** The release gate
-builds the new version on an untouched cluster. It does not exercise moving a
-running cluster from the previous tag to this one, which is why
+**The proof is a fresh install and one upgrade, on one small lab.** The release
+procedure builds the new version on an untouched cluster, and separately moves a
+lab from the previous release to the new one. Neither has your data, your
+settings or your number of nodes, which is why
 [upgrading](deployment/upgrade.md) is a procedure with a backup step rather than
-a one-line edit.
+a one-line edit. Each release's notes say which of the two ran.
 
 ## Known architectural limits
 
@@ -490,7 +491,7 @@ reading the whole page.
 | Cluster-scoped objects outlive the layer that installed them, and break the next install | [Below](#cluster-scoped-state-outlives-the-layer-that-installed-it) |
 | The cluster-admin guardrail denies with an error that does not name it | [Trust boundaries](#the-cluster-admin-guardrail-denies-without-saying-so) |
 | The Pod Security gate is rendered and evaluated, not observed at admission | [Pod Security](#pod-security-which-namespaces-refuse-a-pod-and-why-the-others-cannot) |
-| The release gate proves a fresh install, not the move from the previous tag | [Revision channels](#revision-channels) |
+| The upgrade test moves one single-node lab from the previous release, not a cluster like yours | [Revision channels](#revision-channels) |
 | Egress is contained only for the AI namespace and the diagnostic one; namespaces you create get no policy | [What you get § network containment](usage/what-you-get.md#network-containment) |
 | Time comes from below Kubernetes, and drift surfaces as errors that never name the clock | [Time](#time-is-the-external-with-no-diagram-box-and-the-worst-symptoms) |
 

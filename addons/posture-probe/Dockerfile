@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Security Posture Probe image. Tockmox distributes source, never images
+# Security Posture Probe image. Tockmox publishes no image of it
 # (ADR-0036): the site builds this and names it in the chart's `image` value.
 #
 #   docker build -t <your-registry>/tockmox/posture-probe:0.1.0 addons/posture-probe

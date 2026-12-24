@@ -25,7 +25,7 @@ with six things done differently. It is not a separate procedure. They do
 site diverges. Everything else, including the whole of Phase 3, is unchanged.
 
 **Say this second, because it sets expectations correctly:** Tockmox
-distributes source, never binaries. **There is no single-artifact offline
+distributes its source and one container image, the Tockmox console's. **There is no single-artifact offline
 installer and the project does not claim one.** If the operator is expecting a
 bundle to copy across, tell them now rather than at the transfer.
 

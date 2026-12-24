@@ -15,12 +15,18 @@ tockmox:
 
 # Third-party software and licenses
 
-Tockmox is Helm charts, an installer and documentation. The platform it
-deploys is other people's software, unmodified, pulled from each project's own
-registry at install time. Tockmox distributes source and configuration only
-... no third-party binary ships in this repository ... so each deployed
-component is governed by its own license, between you and that project. This
-page is disclosure, not legal advice: the linked upstream license is
+Tockmox is Helm charts, an installer, documentation and its own console. The
+rest of the platform it deploys is other people's software, unmodified, pulled
+from each project's own registry at install time. No third-party binary ships in
+this repository, so each of those components is governed by its own license,
+between you and that project.
+
+**One exception: the Tockmox console's image.** Tockmox publishes it, and it
+contains other people's packages. The source of the copyleft packages in it is
+attached to the same release, with a manifest that names each package and its
+license.
+
+This page is disclosure, not legal advice: the linked upstream license is
 authoritative, and if a license matters to your deployment, read it there.
 
 The authoritative list of what a default install pulls is

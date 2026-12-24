@@ -33,7 +33,7 @@ virtual machine on SUSE Harvester, on x86_64.** "Gated" means that a release gat
 
 | Row | What it means | What you can rely on |
 |---|---|---|
-| **Gated** | The release gate runs this shape on the exact commit that becomes the release. The gate report names it | A defect on this shape is one the release process is built to catch |
+| **Gated** | A release gate runs on this shape before every release. The gate report names it | A defect on this shape is one the release process is built to catch |
 | **Documented, not gated** | Pages describe how to deploy it, written from failures the project has met. No release gate runs it | The instructions are expected to work. Nothing proves them again at each release, so you may be the one to find an outdated step |
 | **Neither** | No page gives instructions, or a page says it is untested or unsupported. No gate runs it | Nothing. It may work, but this project has not shown that it does |
 
@@ -43,7 +43,7 @@ virtual machine on SUSE Harvester, on x86_64.** "Gated" means that a release gat
 
 | Row | Shape | What backs it | Read |
 |---|---|---|---|
-| **Gated** | **Single node, openSUSE MicroOS, k3s, a KubeVirt virtual machine on SUSE Harvester, x86_64**, sized as the [reference tier](sizing.md#reference) (8 cores, 24 GB) | A new install and the upgrade from the previous release, run on the release commit before every tag, on one lab. The latest gate report is attached to each release | [Prepare a fresh cluster](fresh-install.md) with the one-node and MicroOS commands, and [the Harvester section](virtual-machines.md#suse-harvester) |
+| **Gated** | **Single node, openSUSE MicroOS, k3s, a KubeVirt virtual machine on SUSE Harvester, x86_64**, sized as the [reference tier](sizing.md#reference) (8 cores, 24 GB) | The release procedure asks for a new install and an upgrade from the previous release, on one lab, before a final tag. A small patch may need only the upgrade. The gate report attached to each release says which ran | [Prepare a fresh cluster](fresh-install.md) with the one-node and MicroOS commands, and [the Harvester section](virtual-machines.md#suse-harvester) |
 | **Documented, not gated** | **Three-node k3s with embedded etcd, the [HA tier](sizing.md#ha)**, with or without added workers | A written procedure and node-loss test. The maintainer's production cluster runs the charts on three control-plane nodes among six, which is use and not a gate | [Prepare a fresh cluster](fresh-install.md#3-choose-your-cluster-shape), then [the API endpoint](../administration/api-endpoint.md) |
 | **Documented, not gated** | **Single node on a conventional Linux** (Debian, Ubuntu, RHEL or Rocky, SLES or Leap), or on bare metal such as a mini PC | Package steps for each OS. The [executed-docs harness](../testing-standard.md) runs preparation paths on an Ubuntu guest, which tests a page and is not a release gate. Tockmox is developed only on MicroOS | [Prepare a fresh cluster](fresh-install.md#2-install-the-storage-packages-on-every-node), [hardware platforms](hardware-platforms.md) |
 | **Documented, not gated** | **A Kubernetes cluster you already run**, 1.30 or newer | Six checks. They have not been run against a cluster the project does not control | [Prepare a cluster you already have](existing-cluster.md) |

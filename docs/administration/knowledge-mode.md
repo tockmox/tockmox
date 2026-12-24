@@ -22,7 +22,9 @@ Knowledge base in step with a git repository. It is off by default and
 experimental in this release.
 
 It is **console state**. It leaves with the console, nothing else in Tockmox
-depends on it, and it holds **public or internal material only**. That is the
+depends on it, and it holds **public or internal material only**, because it is
+[not a confidentiality boundary](#what-it-is-and-is-not) between the people who
+share a console. That is the
 one named exception to [the frontend posture](../frontend-posture.md): Tockmox
 configures a console feature for you, and does not build on it.
 

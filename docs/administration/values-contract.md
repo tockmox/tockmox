@@ -448,8 +448,8 @@ points that [adding an application](adding-an-application.md) teaches are
 documented as the way to wire an app today, and they are not promised beyond the
 values contract. They can move in a minor release without a migration note.
 
-Listing those integration points with a tier each, and a gate that catches
-drift, is planned for 0.9.0. Until it lands, treat anything not reached through a
+A list of those integration points with a tier each, and a gate that catches
+drift, was planned for 0.9.0. It is not in 0.9.0 and has no date yet. Until it lands, treat anything not reached through a
 `stable` key as something to re-check at every upgrade.
 
 ## The built-in forge's interface is `stable` too

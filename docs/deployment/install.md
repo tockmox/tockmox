@@ -390,6 +390,8 @@ kubectl --context="$KUBE_CONTEXT" -n tockmox-platform get configmap \
 
     Without this, nothing reports an error, and chat messages time out.
 
+    **If you use only local models,** also add `providerAllow: []` there, on the line above `extraEgress:` and with the same indent. The model gateway can then reach nothing outside the AI namespace except the cluster's DNS and the servers you list. This does not make the site offline: [other parts can still connect out](../usage/what-you-get.md#network-containment).
+
 **For a hosted provider,** which means that conversations leave your network:
 
 1. In `ai.yaml`, use the first block above, with these changes: leave out `api_base`, set `model: <provider>/<model>`, and change the last line to `api_key: os.environ/PROVIDER_KEY`. Directly under `litellm:`, add `environmentSecrets: [my-provider-key]`.
