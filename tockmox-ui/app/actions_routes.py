@@ -168,8 +168,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         registered); {} when there is none or the service did not answer."""
         code, j = service_get("/v1/changes")
         si = j.get("sign_in") if code == 200 else None
-        return si if isinstance(si, dict) and si.get("authorize_url", "").startswith(("https://", "http://")) \
-            and si.get("client_id") else {}
+        return si if isinstance(si, dict) and act.web_origin(si.get("authorize_url", "")) and si.get("client_id") else {}
 
     def change_row(number: int, applied: bool = False) -> dict:
         code, j = service_get("/v1/changes")
@@ -314,10 +313,13 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             return deny
         if not cfg.on(kind):
             return nope(request, u, "That action is not turned on here.")
+        sign_in = {}
         try:
             target, back, _ = target_for(request, u, kind, request.query_params)
             draft = {"hours": 4, "reason": "-"} if kind == "silence" else {"hours": 24} if kind == "recovery-link" else {}
-            if kind in act.FORGE_PERSON_KINDS and not (forge_sign_in() and forge_redirect):
+            if kind in act.FORGE_PERSON_KINDS:
+                sign_in = forge_sign_in()
+            if kind in act.FORGE_PERSON_KINDS and not (sign_in and forge_redirect):
                 raise act.Refused("the console has no sign-in to the site forge configured (actions.changes.oauth)")
             it = act.check(cfg, act.intent(kind, target, draft, u.sub))
             preview = None
@@ -332,6 +334,9 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         # set-capability: the service says whether this site's Save is the approval or a Propose that waits
         propose = kind == "set-capability" and (preview or {}).get("save") == "propose"
         d = act.describe(it, fmt_time=site_time, choosing=True, propose=propose)
+        # The form's answer is a redirect to the forge's sign-in (to_forge) and then the identity provider's (to_idp).
+        # A browser holds both to this page's form-action, and Chrome drops one it does not list without a word.
+        request.state.form_origins = (act.web_origin(sign_in.get("authorize_url", "")), act.web_origin(s.oidc_issuer))
         return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
                       preview=preview, propose=propose,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,

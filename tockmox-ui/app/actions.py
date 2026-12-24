@@ -131,6 +131,18 @@ USERNAME = re.compile(r"[^\x00-\x1f\x7f]{1,150}")   # Authentik's usernames: any
 GROUP_NAME = re.compile(r"[^\s][^\n]{0,79}")
 
 
+# A plain http(s) address: scheme, host (a name or a bracketed IPv6 address) and port, then a path without a space.
+WEB_ADDRESS = re.compile(r"(https?://(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,252}|\[[0-9A-Fa-f:.]{2,45}\])(?::[0-9]{1,5})?)"
+                         r"(?:[/?#][\x21-\x7e]*)?")
+
+
+def web_origin(url: str) -> str:
+    """The origin of a plain http(s) address, or "" for anything else: no user, wildcard, quote, comma, semicolon or
+    space can be in it, so in a Content-Security-Policy it is one source and never another directive."""
+    m = WEB_ADDRESS.fullmatch(str(url or ""))
+    return m.group(1) if m else ""
+
+
 class Refused(ValueError):
     """An intent this side will not carry out, with the reason in words.
 
