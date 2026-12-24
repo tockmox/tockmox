@@ -236,6 +236,8 @@ diagnosis here.
 | `values don't meet the specifications of the schema` | A required value is missing or the wrong type | [configuration](../administration/configuration.md) |
 | `namespaces "x" not found` | A namespace the policy layer did not create | [namespaces "tockmox-x" not found](#namespaces-tockmox-x-not-found) |
 | `Failed last sync attempt to [...]`, as a `SyncError` condition | The last sync of this revision failed, and automated sync will not try it again | [A failed sync stays pinned to its revision](#a-failed-sync-stays-pinned-to-its-revision) |
+| `auto-sync will wipe out all resources`, as a `SyncError` condition | You turned off the last thing in this layer, and Argo CD refuses to empty it. Everything in it keeps running | [Which switches do this](../administration/capabilities.md#turn-one-off-or-on-in-the-console). On `tockmox-crds`, nothing to do: its definitions stay on purpose |
+| A failed sync on a Job whose name ends in `-keep-data` | Something is turned off, and going on would delete what it saved. Nothing in this layer was changed | [Read what the Job found](../deployment/upgrade.md#a-layer-stopped-on-a-keep-data-job-090) |
 | The operation phase is `Running` and stays there | The sync itself is wedged | [The first platform sync wedges](#the-first-platform-sync-wedges) |
 
 **Conditional, and worth ruling out before assuming a defect:** if your push

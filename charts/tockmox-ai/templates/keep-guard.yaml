@@ -1,0 +1,27 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Stops a sync that would delete the chats or the gateway's database of a Private AI
+that is switched off (tockmox.keepGuard). Every volume, database and backup store
+this layer renders with what Tockmox ships is listed; tests/layer-never-empty checks
+that. What a site adds through a subchart is not.
+*/ -}}
+{{- $what := list -}}
+{{- $look := list -}}
+{{- if not (include "tockmox.appEnabled" (dict "ctx" $ "app" "openWebui")) -}}
+{{- $what = append $what "the chat console" -}}
+{{- $look = append $look (dict "resource" "persistentvolumeclaims" "args" "-l app.kubernetes.io/component=open-webui") -}}
+{{- end -}}
+{{- if not (include "tockmox.appEnabled" (dict "ctx" $ "app" "litellm")) -}}
+{{- $db := .Values.modelGateway.database -}}
+{{- $what = append $what "the model gateway" -}}
+{{- $look = append $look (dict "resource" "clusters.postgresql.cnpg.io" "args" $db.name) -}}
+{{- $look = append $look (dict "resource" "objectstores.barmancloud.cnpg.io" "args" $db.backup.objectStore.name) -}}
+{{- end -}}
+{{- if not (include "tockmox.capabilityEnabled" (dict "ctx" $ "capability" "aiPlane")) -}}
+{{- $what = list "Private AI" -}}
+{{- $look = append $look (dict "resource" "clusters.postgresql.cnpg.io" "args" .Values.contextAnalyzer.database.name) -}}
+{{- $look = append $look (dict "resource" "persistentvolumeclaims" "args" "tockmox-eval-runner-status tockmox-model-watch-report") -}}
+{{- end -}}
+{{- if $look }}
+{{ include "tockmox.keepGuard" (dict "ctx" $ "what" $what "look" $look) }}
+{{- end }}

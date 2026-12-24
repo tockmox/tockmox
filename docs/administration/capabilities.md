@@ -51,7 +51,11 @@ If the button reads **Propose**, another approver approves the change on **Platf
 The console will not turn off single sign-on. **Do not turn it off by hand either:**
 [nobody could sign in to approve turning it back on](identity.md#break-glass-deliberately).
 
-**In this release, turning off Workflow automation or single sign-on, or Private AI when the Tockmox UI is off, does nothing yet.** Argo CD refuses to empty a layer, and its programs keep running. Leave them on until the next release.
+**In this release, some switches do nothing yet, or leave something running.** Argo CD refuses to empty a layer, so its programs keep running:
+
+- **Single sign-on,** and **Private AI** when the Tockmox UI is off. Leave them on until the next release.
+- **Metrics, logs and alerts,** and **Alerts that reach a person.** You can turn off either one. Turning off the second one as well does nothing.
+- **Metrics, logs and alerts** also leaves one small program running, the blackbox exporter.
 
 **Success condition:** the row shows the change applied, and **Set to** and **Deployed** agree.
 
@@ -205,21 +209,26 @@ databases below stay, and turning it on again finds them as they were.
 | Turned off | Stays | Deleted |
 |---|---|---|
 | `aiPlane` | Chats, accounts and uploaded files; the model gateway's database with its keys and budgets | Nothing you saved |
-| `observability` | Grafana's dashboards and users, also when they are in PostgreSQL; stored metrics and logs | Every `ServiceMonitor`, `PodMonitor`, `Probe` and `PrometheusRule` in the cluster, yours too |
+| `observability` | Grafana's dashboards and users, also when they are in PostgreSQL; stored metrics and logs; your own `ServiceMonitor`, `PodMonitor`, `Probe` and `PrometheusRule` objects, with nothing reading them | Tockmox's own monitors and rules, which come back |
 | `notifications` | ntfy's stored messages | Nothing you saved |
 | `identity` | Authentik's database: users, groups, passwords | Nothing you saved |
 | `dataProtection` | The volumes of the backup store | Every `VolumeSnapshot` and backup `ObjectStore` in the cluster, yours too. Backups stop |
-| `workflowAutomation` | Nothing | Every `Workflow`, `CronWorkflow` and workflow template in the cluster. Those in Git come back |
+| `workflowAutomation` | Every `Workflow`, `CronWorkflow` and workflow template, with nothing running them | Nothing you saved |
 
 `hardwareTelemetry` and `networkPolicy` store nothing.
 
 **Take a backup first if you would miss it.** This is read from the charts and
-from Argo CD's own source, and checked on the render. Turning each one off and on
-again on a cluster is not yet tested.
+from Argo CD's own source, and checked on the render. Private AI and Workflow
+automation were also turned off and on again on a test cluster on 2026-12-24, and
+kept their data. The others are not yet tested on a cluster.
 
 **It protects you from the first sync of 0.9.0 on.** On an older release, or if you
 turn a capability off in the same change as the upgrade, Argo CD deletes the
-volumes and databases as well.
+volumes and databases as well. `aiPlane` and `workflowAutomation` are safer: from 0.9.0
+their layer stops before it deletes anything unprotected, and
+[says how to keep it](../deployment/upgrade.md#a-layer-stopped-on-a-keep-data-job-090).
+It does not check volumes and databases that you added yourself through a chart's
+`extraResources`, or by turning on Ollama or Pipelines.
 
 **What stays keeps using room.** A database that stays also keeps running. To
 delete it for good, turn the capability off and then delete what is left. This
@@ -379,7 +388,8 @@ That renders in every layer; the coherence guard below does not apply to
 `serviceMonitors`, because the component is the point and the capability is what
 you declined. It was refused until 2026-10-03, which contradicted the capability
 text in every layer's values. You bring the operator and its CRDs:
-`tockmox-crds` still renders nothing with the capability off. The monitors
+`tockmox-crds` still renders nothing with the capability off, and leaves in place
+any CRDs it installed before. The monitors
 vendored subcharts write (cert-manager, MetalLB, Traefik, Longhorn, CNPG, kured,
 the snapshot controller, authentik) stay on, which is what you want here.
 `tools/check-capability-monitors.sh` asserts the route renders in all nine layers.

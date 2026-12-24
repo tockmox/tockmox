@@ -24,12 +24,14 @@ costs you, with the reasoning in the documentation rather than here.
   disconnected site mirrors the image first
   (docs/deployment/upgrade.md, "The Tockmox UI turns on, on upgrade to 0.9.0").
 
-- **Breaking: a Private AI you turned off on 0.8 is now really removed, with its chats.**
-  On 0.8.7 that switch did nothing while the Tockmox UI was off. 0.9.0 turns the UI on,
-  so the first sync deletes the chats and the model gateway's database. **Action, if
-  Private AI is off in your site:** check whether anything is left before you upgrade
-  (docs/deployment/upgrade.md, "Private AI you turned off earlier: check before you
-  upgrade").
+- **Breaking: a Private AI you turned off on 0.8 is now really removed.** On 0.8.7 that
+  switch did nothing while the Tockmox UI was off, and 0.9.0 turns the UI on. If the
+  chats or the model gateway's database are still there and not protected, the AI layer
+  stops before it deletes them, and prints the command that keeps them. It does not check
+  volumes you added yourself. **Action, if Private AI is off in your site:** check
+  whether anything is left. If you still use it or want to keep the chats, turn Private
+  AI back on before you upgrade (docs/deployment/upgrade.md, "Private AI you turned off
+  earlier: check before you upgrade").
 
 - **Breaking: the installer's default is the built-in forge.** `site.forge` now
   defaults to `built-in`, in a config file that omits it and at the interactive
@@ -1447,10 +1449,17 @@ costs you, with the reasoning in the documentation rather than here.
   on again started empty. Now the volumes and databases stay, and are found again.
   A database that stays keeps running; docs/administration/capabilities.md says how
   to delete it for good. **Still deleted:** turning off backups removes every
-  `VolumeSnapshot` and backup `ObjectStore` in the cluster, and turning off workflow
-  automation removes every workflow that is not in Git. **Action:** do not turn a
+  `VolumeSnapshot` and backup `ObjectStore` in the cluster. **Action:** do not turn a
   capability off in the same change as this upgrade; the protection starts with the
   first sync of 0.9.0.
+
+- **Turning Workflow automation off now works.** It changed nothing before: Argo CD
+  refuses to empty an application, and everything kept running. The programs now go and
+  your workflows stay. Turning off metrics, logs and alerts no longer risks your own
+  `ServiceMonitor` and `PrometheusRule` objects: the definitions they need stay.
+  **Action, only if you turned Workflow automation off before:** this upgrade removes
+  it. If workflows are left, `tockmox-devops` stops first and prints the command that
+  keeps them.
 
 - **ntfy v2.38.4, from v2.36.0 in 0.8.7.** Upstream marks v2.38.1 to v2.38.4 as
   security releases. In the way Tockmox runs ntfy, two fixes matter: a client can no
@@ -1974,9 +1983,10 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - **The steps that keep k3s from making `local-path` a default StorageClass again
   after a restart were skipped for this release.** They last ran on
   2026-09-04, on 0.6.0 (docs/administration/storage.md, "Making it durable").
-- **Turning off Workflow automation or single sign-on, or Private AI when the
-  Tockmox UI is off, does nothing yet.** Argo CD refuses to empty a layer, and its
-  programs keep running. Leave them on until the next release.
+- **Turning off single sign-on, or Private AI when the Tockmox UI is off, does
+  nothing yet.** Argo CD refuses to empty a layer, and its programs keep running. Leave
+  them on until the next release. If you turn off both the metrics and the alerts that
+  reach a person, the second switch does nothing either.
 - **By default, your backups stay inside the cluster.** If you lose the whole cluster,
   you lose the databases and the chats with it, until you point the backups at storage
   somewhere else. The off-site copy of your site repository holds your settings, not
