@@ -24,11 +24,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app import actions as act  # noqa: E402
 from tests import test_actions as base  # noqa: E402
 from tests import test_changes as tc  # noqa: E402
+from tests import test_console_features as cf  # noqa: E402
+from tests import test_open_change as oc  # noqa: E402
 
 FORGE, IDP = "https://forge.int.example.com", "https://auth.int.example.com"
 ME = next(iter(tc.Forge().approvers))
 PAGES = {"approve-change": f"number=7&head={tc.H1}", "decline-change": f"number=7&head={tc.H1}",
-         "set-capability": "capability=hardwareTelemetry&enabled=true"}
+         "set-capability": "capability=hardwareTelemetry&enabled=true", "add-admin": "username=riley",
+         "set-feature": "feature=platform&enabled=true", "assign-job": "job=mystery-thing&role=continuity"}
 
 
 def form_action(r) -> list[str]:
@@ -37,12 +40,12 @@ def form_action(r) -> list[str]:
     return lists[0]
 
 
-def console(tmp_path, end_session=True, oauth=None):
+def console(tmp_path, end_session=True, oauth=None, extra=None):
     fg = tc.Forge()
     fg.files["main"]["site/values/global.yaml"] = "capabilities:\n  hardwareTelemetry:\n    enabled: false\n"
     a = tc.actions_on(tmp_path)
     a["changes"]["oauth"].update(oauth or {})
-    c, *_ = base.console(tmp_path, actions=a, forge=fg.handler)
+    c, *_ = base.console(tmp_path, actions=a, forge=fg.handler, extra=extra)
     if not end_session:
         doc = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.example.yaml").read_text())
         c, *_ = base.console(tmp_path, actions=a, forge=fg.handler, extra={"oidc": dict(
@@ -57,9 +60,22 @@ def origin(url: str) -> str:
 
 @pytest.mark.parametrize("kind", PAGES)
 def test_every_hop_of_the_form_is_one_the_page_allows(tmp_path, kind):
-    assert set(PAGES) == set(act.FORGE_PERSON_KINDS)
-    c, fg = console(tmp_path)
-    r = c.get(f"/actions/confirm?kind={kind}&{PAGES[kind]}")
+    assert set(PAGES) | {"open-change"} == set(act.FORGE_PERSON_KINDS)
+    c, fg = console(tmp_path, extra=cf.features_with_platform() if kind == "assign-job" else None)
+    if kind == "assign-job":
+        c.app.state.platform["unowned"] = lambda: ["mystery-thing"]
+    hops(c, fg, c.get(f"/actions/confirm?kind={kind}&{PAGES[kind]}"))
+
+
+def test_every_hop_of_a_models_change_is_one_its_page_allows(tmp_path):
+    c, csrf, _, fg, _ = oc.ui(tmp_path)
+    r = c.post("/models/propose", data={"csrf": csrf, "cid": oc.CANDS[0]["id"], "fmt": "open"})
+    assert r.headers["location"].startswith("/actions/confirm?kind=open-change"), "inside the console, so always allowed"
+    hops(c, fg, c.get(r.headers["location"]))
+
+
+def hops(c, fg, r):
+    """Press the page's button and hold each place the browser is sent to against the page's own policy."""
     assert r.status_code == 200, r.text[:500]
     allowed = form_action(r)
     assert sorted(allowed) == sorted(["'self'", FORGE, IDP])

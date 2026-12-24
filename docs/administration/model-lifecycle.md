@@ -35,12 +35,12 @@ once to test it, and once to serve it. Nothing changes by itself.
 
 1. In the Tockmox console, open **AI > Inbox**.
 2. Open the row and read the fit, the licence and the size.
-3. Select **Admit for evaluation**. Then select **Open as a change**, or **Download it** and commit it. Approving it is the first approval.
+3. Select **Admit for evaluation**. Then select **Review and save**, and **Save** on the next page. Or select **Download it** and commit it. Saving it is the first approval.
 4. Wait for the test result. Follow it on the model's candidate page.
 5. When **Needs you** on **AI > Models** says the candidate is ready, select **Promote**.
-6. Read the change, then open or commit it the same way. Approving it is the second approval.
+6. Read the change, then save or commit it the same way. Saving it is the second approval.
 
-**Before you merge a promotion:** the chart does not check that the tests passed. See [Promoting](#promoting).
+**Before you save a promotion:** the chart does not check that the tests passed. See [Promoting](#promoting).
 If the change removes an older generation, move its callers first.
 
 **Success condition:** the alias on **AI > Models** shows the new model, marked **Serving** (local) or **Promoted** (hosted).

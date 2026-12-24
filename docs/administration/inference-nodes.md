@@ -32,7 +32,7 @@ Ollama and mlx-lm have no login, so limit their port to the gateway.
 2. Allow the gateway to reach the node, in `site/values/policy.yaml` ([the rule](#allow-the-gateway-to-reach-the-node)).
 3. In the Tockmox console, open **AI > Inference nodes** and select **Add a node**. Follow the pages for your kind of machine.
 4. If the last page names Secrets, create them first ([Engines that need a token](#engines-that-need-a-token)).
-5. Select **Open as a change**, or **Download it** and commit it yourself.
+5. Select **Review and save**, and **Save** on the next page. Or select **Download it** and commit it yourself.
 6. If the render refuses and prints an annotation value, set it in the same commit ([why](#the-two-rolling-annotations)).
 
 If your gateway already serves this node, select **Import from the gateway** on the **Inference nodes** page instead of **Add a node**.

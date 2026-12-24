@@ -474,7 +474,7 @@ change. It makes exactly the edit below, as one change waiting for an approval,
 and lists in its description what only you can check (steps 1 and 2, and steps
 3 and 4 for the kinds of bump that need them). Do those before you approve, then
 carry on at step 6
-([site forge, "Opening a change from a page"](../administration/site-forge.md#opening-a-change-from-a-page)).
+([site forge, "Saving a change from a page"](../administration/site-forge.md#opening-a-change-from-a-page)).
 
 **WORKSTATION ... SITE REPO**
 

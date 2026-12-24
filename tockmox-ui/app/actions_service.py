@@ -13,7 +13,7 @@ layer's reconciler has granted it (never an administrator), and change membershi
 
 API (reachable from the UI pod only, by NetworkPolicy):
   POST /v1/intents   {"intent": {...}, "id_token": "...", "forge": {"code", "verifier", "redirect_uri"}}
-                     carry out one intent; 200 with the result. "forge" only for approve-change and decline-change:
+                     carry out one intent; 200 with the result. "forge" only for approve, decline and the Save kinds:
                      the forge sign-in's code, which this service exchanges for that person's own forge token
   GET  /v1/changes   the changes waiting on the site forge, and the last applied (changes on only); 503 "paused"
                      when the forge does not answer
@@ -840,49 +840,32 @@ class Service:
         diff = "".join(difflib.unified_diff(plan["before"].splitlines(True), plan["after"].splitlines(True),
                                             f"a/{plan['path']}", f"b/{plan['path']}", n=3))
         out = {"path": plan["path"], "title": pl["title"], "diff": diff[:200_000], "cut": len(diff) > 200_000}
-        if kind == "set-capability":             # the panel's button, known before the click: Save, or Propose
+        if kind in act.SAVE_KINDS:               # the panel's button, known before the click: Save, or Propose
             out["save"] = "propose" if act.proposes(self.cfg) else "save"
         return out
 
     def _open(self, it, who, claims=None):
-        if it["kind"] == "bump-release":
-            try:
-                b = self._bump(it["target"])
-                return self.forge.open_files(b["files"], b["title"], b["summary"], who, b["slug"],
-                                             requested=_username(claims))
-            except Paused as e:
-                raise act.Refused("the forge stopped answering; nothing was opened") from e
-        pl = self.change_plan(it["kind"], it["target"])
+        """The upgrade: the change opens as the bot and waits for an approval."""
         try:
-            return self.forge.open_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"],
-                                          pl["applied"], requested=_username(claims))
+            b = self._bump(it["target"])
+            return self.forge.open_files(b["files"], b["title"], b["summary"], who, b["slug"],
+                                         requested=_username(claims))
         except Paused as e:
             raise act.Refused("the forge stopped answering; nothing was opened") from e
 
-    def do_open_change(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def do_add_admin(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def _settings_checks(self, key: str, value, pl: dict) -> None:
-        """The checks behind a Save that need the forge, before anything is written: the key is in the catalog and
-        the value is not in its never (check 2), and no open change from anyone else touches the key (check 5). The
-        same change asked for again (the console's own branch for this result) is another change to a Save, which
-        approves only what it opens itself; where Save is Propose it is answered with the one already open."""
-        from . import settings as st
-        st.saveable(key, value)
-        try:
-            touching = self.forge.touching(pl["path"], [key.split(".")])[key]
-        except Paused as e:
-            raise act.Refused("the site forge is not answering, so nothing can be saved now") from e
+    def _uncontested(self, pl: dict) -> None:
+        """Before a Save writes anything: no open change from anyone else touches a key it sets. The same change asked
+        for again (the console's own branch for this result) is another change to a Save, which approves only what it
+        opens itself; where Save is Propose it is answered with the one already open."""
+        touching = self.forge.touching(pl["path"], [list(p) for p, _ in pl["edits"]])
         mine = f"tockmox/console-{pl['slug']}-"
-        others = [p for p in touching
-                  if not (act.proposes(self.cfg) and p["branch"].startswith(mine) and p["value"] == value)]
-        if others:
-            p = others[0]
-            raise act.Refused(f"#{p['number']} ({p['title']}) already proposes a change to {key}; approve or decline "
-                              "it on Platform > Changes first, then save again. Nothing was written")
+        for path, value in pl["edits"]:
+            key = ".".join(path)
+            for p in touching[key]:
+                if act.proposes(self.cfg) and p["branch"].startswith(mine) and p["value"] == value:
+                    continue
+                raise act.Refused(f"#{p['number']} ({p['title']}) already proposes a change to {key}; approve or decline "
+                                  "it on Platform > Changes first, then save again. Nothing was written")
 
     def settings_state(self) -> dict:
         """Platform > Settings: for each catalog key, its value on main and where it was set, the open changes that
@@ -925,17 +908,21 @@ class Service:
                                         "by": last.get("merged_by", ""), "title": last.get("title", "")}
         return {"rows": rows, "base": base, "save": "propose" if act.proposes(self.cfg) else "save"}
 
-    def do_set_capability(self, it, who, claims=None, forge=None):
+    def _save(self, it, who, claims=None, forge=None):
         """Save: the change is opened as the bot and approved and merged as the person who signed in to the forge.
         No person's forge sign-in (a service or bearer token) is refused here, before anything is opened. On a site
         with selfApproval: never, Save is Propose: the same person opens the change as the bot and it waits for
-        another approver; nothing is approved."""
-        tok, me = self._person(it, claims or {}, forge)
-        pl = self.change_plan(it["kind"], it["target"])
-        t = it["target"]
-        self._settings_checks(f"capabilities.{t.get('capability', '')}.enabled", t.get("enabled"), pl)
+        another approver; nothing is approved. So is making an administrator, unless this person is the only approver."""
         try:
-            if act.proposes(self.cfg):
+            tok, me = self._person(it, claims or {}, forge)
+            pl = self.change_plan(it["kind"], it["target"])
+            if it["kind"] == "set-capability":           # the catalog's own rule: a key in it, a value not in its never
+                from . import settings as st
+                for path, value in pl["edits"]:
+                    st.saveable(".".join(path), value)
+            self._uncontested(pl)
+            sole = it["kind"] in act.SOLE_KINDS
+            if act.proposes(self.cfg) or (sole and not self.forge.only_approver(tok, me)):
                 with self.forge._bot() as c:
                     bot = self.forge.bot_login(c)
                 if not me.get("login") or me["login"].lower() == bot.lower():
@@ -944,17 +931,14 @@ class Service:
                                              pl["applied"], requested=_username(claims))
                 return dict(res, mode="propose")
             return dict(self.forge.save_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"],
-                                               tok, me, requested=_username(claims)), mode="save")
+                                               tok, me, requested=_username(claims), applied=pl["applied"], sole=sole),
+                        mode="save")
         except Paused as e:
             raise act.Refused("the forge stopped answering; look at Platform > Changes before saving again") from e
 
+    do_open_change = do_add_admin = do_set_capability = do_set_feature = do_assign_job = _save
+
     def do_bump_release(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def do_set_feature(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def do_assign_job(self, it, who, claims=None):
         return self._open(it, who, claims)
 
     # ------------------------------------------------------------ Move to my own forge
@@ -1133,7 +1117,7 @@ class Service:
                 raise act.Refused("this action is already running; its result will be in Activity")
             self.audit(it, sub, who, "repeat", prior.get("ref") or [], "already " + str(prior.get("result")))
             return 200, dict(prior, repeat=True)
-        d = act.describe(it, fmt_time=_iso, propose=it["kind"] == "set-capability" and act.proposes(self.cfg))
+        d = act.describe(it, fmt_time=_iso, propose=it["kind"] in act.SAVE_KINDS and act.proposes(self.cfg))
         row = {"key": it["key"], "nonce": nonce, "at": now, "sub": sub, "who": who, "kind": it["kind"],
                "target": it["target"], "summary": d["summary"], "result": "running", "detail": "", "ref": [],
                "until": None}
@@ -1159,8 +1143,10 @@ class Service:
             self._finish(dict(row, result="failed", detail=reason[:300]))
             raise
         row = dict(row, result="done", detail=res.get("detail", ""), ref=res.get("ref") or [], until=res.get("until"))
-        if res.get("mode"):                      # set-capability: save (merged as the person) or propose (it waits)
+        if res.get("mode"):                      # a Save kind: save (merged as the person) or propose (it waits)
             row["mode"] = res["mode"]
+            if res["mode"] == "propose":
+                row["summary"] = act.describe(it, fmt_time=_iso, propose=True)["summary"]
         self.audit(it, sub, who, "done", row["ref"], row["detail"])
         self._finish(row)
         if res.get("secret"):                    # to the person who asked, once: never the record, the log or a replay

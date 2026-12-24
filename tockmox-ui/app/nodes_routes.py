@@ -350,7 +350,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_nodes,
             names = [n.name for n in add.nodes] + [r.alias for r in add.routes]
             title = ("Inference nodes: " + ", ".join(names))[:200] if names else "Inference nodes"
             sec = sorted({e.auth_secret for n in add.nodes for e in n.endpoints if e.auth_secret})
-            summary = (f"{title}." + (f"\n\nBefore approving, create {'this Secret' if len(sec) == 1 else 'these Secrets'} "
+            summary = (f"{title}." + (f"\n\nBefore it is applied, create {'this Secret' if len(sec) == 1 else 'these Secrets'} "
                                       f"in the AI namespace, each holding the engine's token under the key token: "
                                       + ", ".join(sec) + "." if sec else ""))
             return request.app.state.open_change(request, u, "nodes", title, summary, [
