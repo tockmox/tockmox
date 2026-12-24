@@ -96,6 +96,35 @@ def test_a_merge_the_forge_refuses_closes_the_change_save_opened(tmp_path):
     assert s.activity.find(it["key"])["result"] == "failed"
 
 
+def test_on_off_and_on_again_is_three_saves(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge())
+    for n, on in enumerate((True, False, True), 1):
+        it, (code, out) = save(s, fg, enabled=on)
+        assert code == 200 and out["result"] == "done", (n, out)
+        assert len(fg.merges) == n and fg.branches == {}, "its branch goes once it is merged"
+    assert "hardwareTelemetry:\n    enabled: true" in fg.files["main"][GLOBAL]
+    assert len({b["new_branch"] for _, b in fg.contents_posts}) == 3
+
+
+def test_a_save_that_failed_can_be_tried_again(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge())
+    fg.approvers = set()
+    it, (code, out) = save(s, fg)
+    assert code == 403 and fg.branches == {}, "a closed Save leaves no branch"
+    fg.approvers = tc.Forge().approvers
+    it, (code, out) = save(s, fg)
+    assert code == 200 and len(fg.merges) == 1, out
+
+
+def test_a_branch_the_forge_would_not_delete_does_not_stop_the_next_save(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge())
+    s.forge._drop = lambda branch: None
+    for on in (True, False, True):
+        it, (code, out) = save(s, fg, enabled=on)
+        assert code == 200, out
+    assert len(fg.branches) == 3
+
+
 def planned_branch(s, fg):
     """The branch name a Save of this change gives, read from a Save on another copy of the same site."""
     save(s, fg)
