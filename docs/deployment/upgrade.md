@@ -1410,7 +1410,8 @@ restarts it. API keys are the one people meet: turned on in Admin Settings,
 they answer `403 Use of API key is not enabled` after the upgrade, although the
 keys, chats and users are all intact. Set what you need to keep through values
 instead. For API keys that is `openWebUI.apiKeys.enabled: true`, then restart
-the console. See
+the console:
+`kubectl -n tockmox-ai rollout restart statefulset/tockmox-ai-open-webui`. See
 [Admin Settings changes reset on every restart](../administration/knowledge-mode.md#admin-settings-changes-reset-on-every-restart-api-keys-among-them).
 
 ## Roll back

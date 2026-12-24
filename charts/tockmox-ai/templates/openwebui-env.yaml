@@ -4,9 +4,11 @@
 # because the subchart's own templates cannot read this chart's values. The
 # console runs with ENABLE_PERSISTENT_CONFIG=False, so a switch turned on in
 # Admin Settings is gone at the next restart. Read through the optional
-# `extraEnvFrom` entry, so with nothing enabled nothing is rendered and the
-# console is exactly what it was.
-{{- if and (include "tockmox.appEnabled" (dict "ctx" $ "app" "openWebui")) (($.Values.openWebUI | default dict).apiKeys | default dict).enabled }}
+# `extraEnvFrom` entry. The two admin switches are always written, because
+# upstream reads a missing one as "administrators can open everybody's chats".
+{{- if include "tockmox.appEnabled" (dict "ctx" $ "app" "openWebui") }}
+{{- $ow := $.Values.openWebUI | default dict }}
+{{- $adminChats := ternary "true" "false" (eq (($ow.adminChatAccess | default dict).enabled | default false) true) }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -14,5 +16,9 @@ metadata:
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
 data:
+  ENABLE_ADMIN_CHAT_ACCESS: {{ $adminChats | quote }}
+  ENABLE_ADMIN_EXPORT: {{ $adminChats | quote }}
+  {{- if ($ow.apiKeys | default dict).enabled }}
   ENABLE_API_KEYS: "true"
+  {{- end }}
 {{- end }}

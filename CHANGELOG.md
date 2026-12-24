@@ -1075,6 +1075,18 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Changed
 
+- **The chat console no longer offers administrators other people's chats.** Open
+  WebUI lets every administrator open, search and export everybody's chats. Tockmox
+  now closes those direct ways, on new installations and on upgrades. It is not a
+  wall: a determined administrator still has other ways in, and
+  docs/administration/identity.md lists them. **Action, if your administrators need
+  the old way,** or used the console's export as a backup: set
+  `openWebUI.adminChatAccess.enabled: true` and restart the console. **Action, if you
+  set `open-webui.extraEnvFrom` yourself:** add the ConfigMap
+  `tockmox-ai-openwebui-env` to your list, or nothing changes for you. Coming from
+  0.8.7, the upgrade restarts the console by itself; coming from a 0.9.0 release
+  candidate, restart it once.
+
 - **The console greets a new installation with what works.** For a built-in
   forge's first 14 days, when the only open item is an off-site copy nobody has
   set up yet, Home says your platform is up and running and lists that one item.

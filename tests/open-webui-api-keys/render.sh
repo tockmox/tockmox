@@ -54,8 +54,8 @@ for c in containers:
     if mode == "off":
         if env.get("ENABLE_API_KEYS") not in (None, "False", "false"):
             errs.append("ENABLE_API_KEYS is %r by default" % env.get("ENABLE_API_KEYS"))
-        if cms:
-            errs.append("the ConfigMap renders by default")
+        if any("ENABLE_API_KEYS" in (c.get("data") or {}) for c in cms):
+            errs.append("the ConfigMap sets ENABLE_API_KEYS by default")
     else:
         if NAME not in refs:
             errs.append("the console does not read ConfigMap %s through envFrom" % NAME)
