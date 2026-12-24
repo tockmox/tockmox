@@ -3,7 +3,7 @@
 {% block title %}{% if ok %}Done{% else %}Not done{% endif %}{% endblock %}
 {% block main %}
 <section class="panel confirm" aria-labelledby="result-h">
-  <h1 id="result-h">{% if ok %}{{ badge("ok", "Done") }} {{ (out.summary if out else "") or (d.summary if d else "Done") }}{% else %}{{ badge("warning", "Not done") }} {{ d.summary if d else "The action" }} did not happen{% endif %}</h1>
+  <h1 id="result-h">{% if ok %}{{ badge("ok", "Done") }} {{ (out.summary if out else "") or (d.summary if d else "Done") }}{% else %}{{ badge("warning", "Not done") }} {{ (d.title | replace("?", "")) if d else "The action" }}{% endif %}</h1>
   {% if ok %}
   {#- The lab walk (2026-11-01): silences read "until 2026-11-01T22:25:27.000Z · <two raw ids>". Words and the site's
       zone instead; a ref only when the detail does not already name it, and never a silence id (Loki keeps them). -#}

@@ -514,10 +514,9 @@ def proposes(cfg: Config) -> bool:
 def _save_words(propose: bool, change: str) -> str:
     """What Save (or Propose) does with a change, for the confirm panel's effect. change: what it sets, and where."""
     if propose:
-        return (f"This site wants two people for every change, so Propose opens a change {change}, as the change bot, "
-                "and it waits on Platform > Changes for another approver. Nothing is applied until they approve it.")
-    return (f"Save opens a change {change}, as the change bot, then approves it as you and merges it, with Approved-by "
-            "and Approved-via: console save lines naming you in the history.")
+        return (f"This site wants two people for every change. This one, {change}, waits on Platform > Changes for "
+                "another approver. Nothing is applied until they approve it.")
+    return f"Saves the change, {change}. It takes effect within minutes."
 
 
 def capability_data(cap: str, en: bool) -> dict:
@@ -609,17 +608,16 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         n, title = t.get("number"), t.get("title") or f"change #{t.get('number')}"
         if k == "approve-change":
             return {"title": f"Approve and apply #{n}?", "summary": f"Approved and applied #{n}: {title}",
-                    "target": f"#{n} {title}, at commit {str(t.get('head', ''))[:7]}",
-                    "effect": "Your approval is recorded in the site's forge as you, and the change merges with an "
-                              "Approved-by line naming you in the history. Argo CD applies it within minutes. Only the "
-                              "commit you were shown is approved: if the change moved since, nothing is done.",
+                    "target": f"#{n} {title}",
+                    "effect": "The change is approved in your name and takes effect within minutes. Only what you were "
+                              "shown is approved: if someone edited the change since, nothing is done.",
                     "undo": "Revert it from Platform > Changes: that opens the opposite change, which waits for an approval."}
         if k == "decline-change":
             return {"title": f"Decline #{n}?", "summary": f"Declined #{n}: {title}", "target": f"#{n} {title}",
-                    "effect": "The change is closed in the site's forge as you, with your reason. Nothing is applied.",
-                    "undo": "Reopen it in the forge, or ask for it again."}
+                    "effect": "The change is closed in your name, with your reason. Nothing is applied.",
+                    "undo": "Ask for the change again."}
         return {"title": f"Revert #{n}?", "summary": f"Opened a revert of #{n}: {title}",
-                "target": f"#{n} {title}, applied as commit {str(t.get('merge', ''))[:7]}",
+                "target": f"#{n} {title}",
                 "effect": "Opens the opposite change: every file it changed goes back to what it was before. The "
                           "revert waits on Platform > Changes for an approval, like any change; nothing is applied yet.",
                 "undo": "Decline the revert."}
@@ -629,20 +627,17 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         title = t.get("title") or "a change"
         return {"title": "Propose this change?" if propose else "Save this change?",
                 "summary": f"{done}: {title}", "target": title,
-                "effect": _save_words(propose, "with exactly the edit shown")
-                          + ("" if propose else " Argo CD applies it within minutes."),
+                "effect": _save_words(propose, "exactly the edit shown"),
                 "undo": undo}
     if k == "add-admin":
         u = t.get("username", "")
         return {"title": f"Make {u} an administrator?", "summary": f"{done} making {u} an administrator",
                 "target": u,
-                "effect": (f"An administrator can approve changes, so this asks a second approver when there is one. A "
-                           f"change adding {u} to sso.adminUsers in the site's identity values opens as the change bot. If "
-                           "you are the only approver, your Save approves it and it merges. Otherwise it waits on "
-                           "Platform > Changes for another approver." if choosing and not propose else
-                           _save_words(propose, f"adding {u} to sso.adminUsers in the site's identity values"))
-                          + f" Argo CD's next sync {'after that ' if propose else ''}adds {u} to the admin group (a name "
-                          "Authentik does not know yet is skipped and logged).",
+                "effect": (f"An administrator can approve changes, so this asks a second approver when there is one. "
+                           "If you are the only approver, saving approves it. Otherwise it waits on Platform > Changes "
+                           "for another approver." if choosing and not propose else
+                           _save_words(propose, f"making {u} an administrator"))
+                          + f" {u} must have an account already: a name the sign-in service does not know is skipped.",
                 "undo": f"{undo} Taking the name out of sso.adminUsers does not remove {u} from "
                         "the admin group (the job only adds): remove them in Authentik's admin console as well."}
     if k == "set-capability":
@@ -655,40 +650,36 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         data = capability_data(cap, en)
         if propose:
             return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Opened a change turning {name} {word}",
-                    "target": f"{key}: {str(en).lower()} in the site values every layer reads",
-                    "effect": f"This site wants two people for every change, so Propose opens a change setting only "
-                              f"{key} to {str(en).lower()} in site/values/global.yaml, as the change bot, and it waits "
-                              "on Platform > Changes for another approver. Nothing is applied until they approve it.",
+                    "target": name,
+                    "effect": f"Asks to turn {name} {word}. The change waits on Platform > Changes until another "
+                              "administrator approves it. Nothing changes before that.",
                     "undo": "Decline it on Platform > Changes."}
         return {**data, "title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
-                "target": f"{key}: {str(en).lower()} in the site values every layer reads",
-                "effect": f"Save opens a change setting only {key} to {str(en).lower()} in "
-                          f"site/values/global.yaml, as the change bot, then approves it as you and merges it, with "
-                          f"Approved-by and Approved-via: console save lines naming you in the history. Argo CD "
-                          f"{'adds' if en else 'removes'} what {name} owns within minutes, across every layer: {comps}.",
-                "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Capabilities, or revert the change "
-                        "from Platform > Changes."}
+                "target": name,
+                "effect": f"Your change is saved, and within minutes the platform {'adds' if en else 'removes'} {comps}.",
+                "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Settings, or press Revert "
+                        "next to this change on Platform > Changes."}
     if k == "set-feature":
         f, en = t.get("feature", ""), bool(t.get("enabled"))
         name = FEATURES.get(f, (f,))[0]
         word = "on" if en else "off"
         key = ".".join(FEATURES[f][1]) if f in FEATURES else f
         return {"title": f"Turn {name} {word}?", "summary": f"{done} turning {name} {word}",
-                "target": f"{key}: {str(en).lower()} in the AI layer's site values",
-                "effect": _save_words(propose, f"setting only {key} to {str(en).lower()} in site/values/ai.yaml")
-                          + f" {'Then' if propose else 'Within minutes'} Argo CD restarts the console "
+                "target": name,
+                "effect": _save_words(propose, f"turning {name} {word}")
+                          + f" {'Then' if propose else 'As it does,'} the console restarts "
                           + ("with the Platform area (Overview, Organization, Schedule, and Cases and Specialists where "
                              "they are connected) for administrators." if en else
                              "without the Platform area: its pages answer 404 and leave the menu."),
                 "undo": ("Decline the change. Once applied, turn" if propose else "Turn")
-                        + f" {name} {'off' if en else 'on'} again from Platform > Capabilities."}
+                        + f" {name} {'off' if en else 'on'} again from Platform > Settings."}
     if k == "assign-job":
         job, role = t.get("job", ""), t.get("role", "")
         key = ".".join(ASSIGN_PATH)
         return {"title": f"Give {job} to {role}?", "summary": f"{done} giving {job} to {role}",
-                "target": f"{key}.{job}: {role} in the AI layer's site values",
-                "effect": _save_words(propose, f"setting only {key}.{job} to {role} in site/values/ai.yaml")
-                          + f" {'Then' if propose else 'Within minutes'} the console restarts and lists {job} "
+                "target": job,
+                "effect": _save_words(propose, f"giving {job} to {role}")
+                          + f" {'Then' if propose else 'As it does,'} the console restarts and lists {job} "
                           f"under {role}, whose numbers and schedule now count it. A tockmox.com/practice label on the "
                           "workload still wins over this.",
                 "undo": undo if propose else f"Revert it from Platform > Changes, or delete the {job} line under {key} in "

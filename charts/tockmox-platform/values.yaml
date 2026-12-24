@@ -1156,9 +1156,9 @@ garage:
     # site whose content must not be public should leave `ingress` false.
     #
     # THE DOCS BUCKET STARTS WITH A PLACEHOLDER. The `docs` entry has no content,
-    # so nothing fills its bucket by itself. The bootstrap Job uploads a one-page
+    # so nothing fills its bucket by itself. The bootstrap Job uploads a
     # placeholder (ConfigMap tockmox-garage-docs-placeholder) into it ONLY WHEN
-    # THE BUCKET HOLDS NO OBJECT, so the Ingress answers with a page that names
+    # THE BUCKET HOLDS NOTHING ELSE, so the Ingress answers with a page that names
     # the publish command instead of 404. tools/publish-docs.sh replaces it.
     #
     # CARRIED DATA. The bootstrap Job reads before it writes: a bucket, alias or

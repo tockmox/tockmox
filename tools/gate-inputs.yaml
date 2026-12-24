@@ -274,6 +274,23 @@ gates:
   tools/check-garage-block-size.sh:
     - '@render'
     - tools/check-garage-block-size.sh
+  # 2 s and 4 s
+  tests/garage-bootstrap/docs-placeholder.sh:
+    - '@render'
+    - docs/assets/tockmox-lockup-horizontal-ink.svg
+    - docs/assets/tockmox-lockup-horizontal-white.svg
+    - docs/assets/tockmox-pose-lost.svg
+    - tests/garage-bootstrap/docs-placeholder.sh
+    - tockmox-ui/app/static/mascot/
+    - ui-kit/static/fonts/
+  tests/garage-bootstrap/docs-placeholder.sh --selftest:
+    - '@render'
+    - docs/assets/tockmox-lockup-horizontal-ink.svg
+    - docs/assets/tockmox-lockup-horizontal-white.svg
+    - docs/assets/tockmox-pose-lost.svg
+    - tests/garage-bootstrap/docs-placeholder.sh
+    - tockmox-ui/app/static/mascot/
+    - ui-kit/static/fonts/
   # 6 s and 13 s (2026-11-09, one run each)
   tests/garage-bootstrap/key-rotation.sh:
     - '@render'

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Platform > Capabilities, Console features; and Platform > Overview, Give to a role.
+"""Platform > Settings, Console features; and Platform > Overview, Give to a role.
 
   set-feature   Platform Management turned on or off as one key in the AI layer's values
                 (tockmoxUi.config.features.platform.enabled), the rest of the file kept; main already saying it opens
@@ -92,7 +92,7 @@ def test_check_refuses_what_is_not_a_known_feature_on_or_off(tmp_path, t):
 def test_the_wording_says_what_appears_and_what_goes():
     on = act.describe(act.intent("set-feature", {"feature": "platform", "enabled": True}, {}, "a"))
     off = act.describe(act.intent("set-feature", {"feature": "platform", "enabled": False}, {}, "a"))
-    assert "tockmoxUi.config.features.platform.enabled" in on["effect"] and "Overview" in on["effect"]
+    assert "turning Platform Management on" in on["effect"] and "Overview" in on["effect"]
     assert "404" in off["effect"] and "Turn Platform Management on again" in off["undo"]
 
 
@@ -150,7 +150,7 @@ def features_with_platform():
 
 def test_capabilities_lists_platform_management_with_its_switch(tmp_path):
     c, *_ = base.console(tmp_path, actions=tc.actions_on(tmp_path), forge=forge().handler)
-    t = c.get("/capabilities").text
+    t = c.get("/platform/settings").text
     assert "Console features" in t and "Platform Management" in t
     assert "kind=set-feature&amp;feature=platform&amp;enabled=true" in t
     r = c.get("/actions/confirm?kind=set-feature&feature=platform&enabled=true")
@@ -159,12 +159,12 @@ def test_capabilities_lists_platform_management_with_its_switch(tmp_path):
 
 def test_with_platform_on_the_switch_turns_it_off(tmp_path):
     c, *_ = base.console(tmp_path, actions=tc.actions_on(tmp_path), forge=forge().handler, extra=features_with_platform())
-    assert "kind=set-feature&amp;feature=platform&amp;enabled=false" in c.get("/capabilities").text
+    assert "kind=set-feature&amp;feature=platform&amp;enabled=false" in c.get("/platform/settings").text
 
 
 def test_with_changes_off_there_is_no_switch(tmp_path):
     c, *_ = base.console(tmp_path)
-    t = c.get("/capabilities").text
+    t = c.get("/platform/settings").text
     assert "Platform Management" in t and "kind=set-feature" not in t
 
 

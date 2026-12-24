@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Platform > Capabilities: Save is the approval for the eight capability switches.
+"""Platform > Settings: Save is the approval for the eight capability switches.
 
   save     the confirm panel's Save opens the change as the change bot, approves it as the signed-in person and merges
            it: one change commit by the bot, one merge commit whose Approved-by names the person, and the row says it

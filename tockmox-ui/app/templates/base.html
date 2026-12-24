@@ -33,7 +33,6 @@
         <div class="menu">
           <a href="{{ shell.docs_home }}" rel="noopener" target="_blank">Documentation<span class="visually-hidden"> (opens in a new tab)</span></a>
           {% if shell.help_href %}<a href="{{ shell.help_href }}" rel="noopener" target="_blank">Help for this page<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
-          <a href="/about#notes">What's in this build</a>
           <a href="/recovery">If something is down</a>
           {% if shell.test_alert %}<a href="/actions/confirm?kind=test-alert&amp;back={{ path | urlencode }}">Send a test alert to your phone</a>{% endif %}
           <a href="{{ shell.report_href }}" rel="noopener" target="_blank">Report a problem<span class="visually-hidden"> (opens in a new tab)</span></a>
@@ -63,7 +62,7 @@
   {% set gm = marks[0] if marks | length == 1 and marks[0] else None %}
   <span class="rh">{{ g.heading }}{% if gm == "Private" %}{{ lock() }}{% elif gm %}<span class="fmark">{{ gm }}</span>{% endif %}</span>
   {% for it in g.items %}
-  <a href="{{ it.href }}"{% if shell.rail_item and it.href == shell.rail_item.href %} aria-current="page"{% endif %}>{{ it.label }}{% if it.marker and not gm %}{% if it.marker == "Private" %}{{ lock() }}{% else %}<span class="fmark">{{ it.marker }}</span>{% endif %}{% endif %}{% if it.count %}<span class="n">{{ it.count }}</span>{% endif %}{% if it.state %}<span class="rs st-{{ it.state }}">{{ state_icon(it.state) }}<span class="visually-hidden">: {% if it.label == "Capabilities" %}{{ "unknown, Argo CD did not answer" if it.state == "unknown" else "a configured capability is not what is deployed" }}{% else %}{{ it.state }}{% endif %}</span></span>{% endif %}</a>
+  <a href="{{ it.href }}"{% if shell.rail_item and it.href == shell.rail_item.href %} aria-current="page"{% endif %}>{{ it.label }}{% if it.marker and not gm %}{% if it.marker == "Private" %}{{ lock() }}{% else %}<span class="fmark">{{ it.marker }}</span>{% endif %}{% endif %}{% if it.count %}<span class="n">{{ it.count }}</span>{% endif %}{% if it.state %}<span class="rs st-{{ it.state }}">{{ state_icon(it.state) }}<span class="visually-hidden">: {% if it.label == "Settings" %}{{ "unknown, Argo CD did not answer" if it.state == "unknown" else "a configured capability is not what is deployed" }}{% else %}{{ it.state }}{% endif %}</span></span>{% endif %}</a>
   {% endfor %}
   {% endfor %}
 </nav>

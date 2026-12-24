@@ -205,6 +205,9 @@ UI config, so the pages have one source. With no list the key is absent, which t
 {{- $_ := set $acts "url" (printf "http://tockmox-actions.%s.svc:8081" .Release.Namespace) -}}
 {{- $_ := set $cfg "actions" $acts -}}
 {{- end -}}
+{{- /* Where this install runs, for the commands on the console's "If something is down" page. A copy in values would
+    drift from the release's own namespace, so the chart writes it. */ -}}
+{{- $_ := set $cfg "namespaces" (dict "console" .Release.Namespace "identity" ($ns.identity | default "tockmox-authentik") "monitoring" $monNs) -}}
 {{- $cfgText := $cfg | toYaml -}}
 {{- $api := $np.apiServer | default list -}}
 {{- if and (not $api) ((.Values.global | default dict).lanCIDR) -}}

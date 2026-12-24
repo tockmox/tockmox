@@ -16,8 +16,8 @@
   {% if d.data %}<p class="confirm-note"><strong>Check your backup first.</strong> This page cannot tell whether you have one.</p>{% endif %}
   {% if preview %}
   {#- the exact edit the change makes, against main now: the rest of the file stays as it is -#}
-  <details open>
-    <summary>The exact change to <code>{{ preview.path }}</code>{% if preview.cut %} (cut: it is longer than the page shows){% endif %}</summary>
+  <details{% if kind in ("open-change", "bump-release", "approve-change") %} open{% endif %}>
+    <summary>The exact change to <code>{{ preview.path }}</code>{% if preview.cut %} (shortened: it is longer than the page shows){% endif %}</summary>
     <pre class="diff" tabindex="0" aria-label="Diff of {{ preview.path }}">{{ preview.diff }}</pre>
   </details>
   {% endif %}
@@ -66,12 +66,12 @@
     <label for="type_name">Type <strong>{{ d.type_name }}</strong> to go on</label>
     <input id="type_name" name="type_name" required maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false">
     {% endif %}
-    {% if sole and not propose %}<p class="confirm-note"><strong>This can take a second person.</strong> With another approver, the change waits on Platform &gt; Changes for one of them. If you are the only one, saving approves it as you.</p>
-    {% elif saving and not propose %}<p class="confirm-note"><strong>Saving approves this change as you.</strong> Nobody else is asked, and you do not approve a pull request: the change is opened, approved by you and merged in one step. Before it writes, the console checks the value and that nothing else is changing the same setting. The site's Git server runs no tests of its own, so nothing else checks it.</p>
-    {% elif saving %}<p class="confirm-note"><strong>This site wants two people for every change.</strong> Propose opens the change, and it waits on Platform &gt; Changes for another approver.</p>{% endif %}
-    {% if saving or kind in ("approve-change", "decline-change") %}<p class="confirm-note"><strong>This goes through the site's forge as you.</strong> Your browser visits the forge's sign-in (Authentik's, so usually no prompt) and comes back, so the forge records you, not the console, as the one who {{ "declined" if kind == "decline-change" else "asked for" if propose else "approved" }} it.</p>{% endif %}
-    {% if by_hand %}<p class="confirm-note"><strong>If this is your own pull request,</strong> the forge does not take your approval on it. When you are the only approver, the change bot opens the same commit again, you approve that one, and yours is closed with a pointer to it.</p>{% endif %}
-    {% if step_up %}<p class="confirm-note"><strong>You may be asked to sign in again.</strong> This action needs a sign-in from the last {{ max_age_min }} minutes. If yours is older, Authentik asks for it, and then you come straight back to the result.</p>
+    {% if sole and not propose %}<p class="confirm-note"><strong>This can take a second person.</strong> With another approver, the change waits on Platform &gt; Changes for one of them. If you are the only one, saving approves it.</p>
+    {% elif saving and not propose %}<p class="confirm-note"><strong>Saving approves this change in your name.</strong> Nobody else is asked. The console checks the value, and that nobody else is changing the same setting, before it saves. No other tests run before the change goes live.</p>
+    {% elif saving %}<p class="confirm-note"><strong>This site wants two people for every change.</strong> Yours waits on Platform &gt; Changes for another approver.</p>{% endif %}
+    {% if saving or kind in ("approve-change", "decline-change") %}<p class="muted small">The history will name you as the person who {{ "declined" if kind == "decline-change" else "asked for" if propose else "approved" }} it.</p>{% endif %}
+    {% if by_hand %}<p class="confirm-note"><strong>If this is your own pull request</strong> and you are the only approver, the Git server does not let you approve it. The console opens the same change again for you to approve, and closes yours with a link to the new one.</p>{% endif %}
+    {% if step_up %}<p class="confirm-note"><strong>You may be asked to sign in again.</strong> This action needs a sign-in from the last {{ max_age_min }} minutes. If yours is older, you sign in again and then come straight back to the result.</p>
     {% else %}<p class="muted small">Confirming passes through your sign-in, so the action carries your name.</p>{% endif %}
     <p class="muted small">It lands in <a href="/platform/activity">Activity</a>.</p>
     <p class="confirm-acts"><button class="btn" type="submit">{{ ("Propose" if propose else "Save") if saving else d.title | replace("?", "") }}</button> <a class="btn-ghost" href="{{ back }}">Cancel</a></p>

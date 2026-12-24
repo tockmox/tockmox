@@ -9,6 +9,8 @@
    2. After load: the Appearance control (System / Light / Dark) and the header menus (<details>):
       Escape or a click elsewhere closes an open menu and returns focus to its button.
    3. Arrow keys within a [data-roving] list of links.
+   4. Copy buttons (kit 0.4.2): <button data-copy="id" hidden> copies the text of the element with that id
+      and says so. It stays hidden without JavaScript or without clipboard access.
    Every storage access is wrapped: a blocked store means "follow the system", never an error. */
 (function () {
   "use strict";
@@ -99,6 +101,21 @@
         }
       }
     });
+    var copies = window.navigator.clipboard ? document.querySelectorAll("[data-copy]") : [];
+    for (var m = 0; m < copies.length; m++) {
+      copies[m].hidden = false;
+      copies[m].addEventListener("click", function (ev) {
+        var b = ev.currentTarget, src = document.getElementById(b.getAttribute("data-copy"));
+        if (!src || b.hasAttribute("data-copied")) { return; }
+        window.navigator.clipboard.writeText(src.textContent.trim()).then(function () {
+          var was = b.innerHTML;
+          b.setAttribute("data-copied", "");
+          b.setAttribute("aria-live", "polite");
+          b.textContent = "Copied";
+          window.setTimeout(function () { b.innerHTML = was; b.removeAttribute("data-copied"); }, 2000);
+        }, function () { /* refused: the text can still be selected */ });
+      });
+    }
     document.addEventListener("keydown", function (ev) {
       if (ev.key !== "Escape") { return; }
       var open = document.querySelector("details.menu-d[open]");

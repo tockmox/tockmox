@@ -1044,7 +1044,7 @@ kubectl --context="$KUBE_CONTEXT" get validatingadmissionpolicy
 
 1. **On MicroOS, turn automatic updates back on,** unless you already did. Run this on every node, over SSH: `sudo systemctl enable --now transactional-update.timer rebootmgr.service`. Then check it with `systemctl is-enabled transactional-update.timer`, which prints `enabled`. A machine that never updates is a risk of its own.
 2. [Move your backups to a safe place](#move-your-backups-to-a-safe-place), if you have not yet.
-3. Optional, and useful: [publish the product documentation](#publish-the-product-documentation). It takes one command. Until you do, **Help** in the Tockmox console opens a page that says the documentation has not been published yet.
+3. Optional, and useful: [publish the product documentation](#publish-the-product-documentation). It takes one command. Until you do, **Help** in the Tockmox console opens the same pages on GitHub, which needs internet access.
 
 **The installation is finished.** Go on to [sign in for the first time](../usage/getting-started.md#3-make-yourself-a-real-user--required). You already did its first two steps.
 
@@ -1052,7 +1052,7 @@ kubectl --context="$KUBE_CONTEXT" get validatingadmissionpolicy
 
 ### Publish the product documentation
 
-Tockmox can show these pages at `docs.` and your internal domain, even without internet access. **Help** in the Tockmox console opens them there. Until you publish them, that address says "The documentation for this Tockmox install has not been published yet". It names another script; use the command below.
+Tockmox can show these pages at `docs.` and your internal domain, even without internet access. **Help** in the Tockmox console then opens them there, after a minute or two. Until you publish them, **Help** opens the same pages on GitHub, and the `docs.` address says "The documentation is not on this site yet".
 
 Wait until `tockmox-platform` says `Healthy`. This needs **Python 3.11 or newer**: check with `python3 --version`. On Debian or Ubuntu, first run `sudo apt-get install -y python3-venv`. **On Ubuntu 22.04,** which has Python 3.10, run `sudo apt-get install -y python3.11 python3.11-venv` instead, and write `python3.11 -m venv` in place of `python3 -m venv` in the block.
 

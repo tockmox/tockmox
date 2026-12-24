@@ -337,7 +337,7 @@ applied changes are listed below with **Revert**.
 **A page that renders a change can save it for you.** The models and
 inference-node pages offer **Review and save** beside **Download it**.
 **Platform › Identity** offers **Make an administrator**, which adds a name to
-`sso.adminUsers`. **Platform › Capabilities** offers **Turn on** and **Turn
+`sso.adminUsers`. **Platform › Settings** offers **Turn on** and **Turn
 off** for each capability and for Platform Management. **Platform › Overview**
 offers **Give to a role** for scheduled work with no owner. The confirm page
 shows the exact edit to the file on `main` before anything is written, and
@@ -414,11 +414,10 @@ Forgejo 15.0.11.
 ### Changing a setting from the console
 
 **On a site whose forge is built in, choosing a setting and clicking Save is the
-approval.** Platform › Settings lists every setting the console can change, by
-section, with its value and where it was set (**Default**, the values file, or
-**Managed in git**), the last change made to it in the console, and any open
-change that proposes it. The pages a setting affects, such as Platform ›
-Capabilities, show the same switch in place. **Turn on** or **Turn off** opens
+approval.** Platform › Settings lists every setting the console can change, with
+its value, what is running now, the last change made to it in the console, and any
+open change that proposes it. **Show where these are set**, at the foot of the page,
+lists each setting's name and the file that sets it. **Turn on** or **Turn off** opens
 the Save panel. Save checks the value, opens the change in
 the site repository as the change bot, approves it as you and merges it, and
 Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
@@ -443,8 +442,9 @@ pull request.
   switch, and a Save of it is refused with nothing written: approve or decline the
   change on Platform › Changes first.
 - **Settings changed by hand** in the site repository show their new value after
-  the next sync. A setting a layer's own values file also sets reads **Managed in
-  git**, names the file, and is changed there: that layer reads its own file
+  the next sync. A setting a layer's own values file also sets reads **Set by
+  hand**, is listed with its file under **Show where these are set**, and is
+  changed there: that layer reads its own file
   after `global.yaml`.
 - **Only what the catalog lists.** The settings the console can change are a
   list in the console's image: stable or provisional keys with a plain value, no
@@ -457,7 +457,8 @@ pull request.
   approver; nothing is opened only to be refused.
 - **On your own forge**, the change kinds are off, so Platform › Settings is
   read-only and shows what the AI layer resolved; make the change in your
-  repository, or move the site to the built-in forge.
+  repository. To change settings from the console, move the site to the built-in
+  forge.
 
 ## Where its settings live
 

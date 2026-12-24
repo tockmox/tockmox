@@ -184,7 +184,7 @@ model = "{{ alias }}"{{ " " * 4 }}# floating: today {{ now.generation or family.
   {% if revert.ok %}
   <form method="post" action="/models/a/{{ alias|urlencode }}/revert">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <p>This generates a change that points <code>{{ alias }}</code> back at <code>{{ prev.model }}</code> and marks <code>{{ live.model }}</code> rejected with your reason. Nothing changes until you commit it.</p>
+    <p>This generates a change that points <code>{{ alias }}</code> back at <code>{{ prev.model }}</code> and marks <code>{{ live.model }}</code> rejected with your reason. You see the change first; nothing changes until you save it.</p>
     <label for="reason">Why <span class="muted">(recorded on the demoted build)</span></label>
     <input id="reason" name="reason" type="text" value="{{ reason }}" autocomplete="off" required maxlength="400">
     <button class="btn" type="submit">Generate the revert</button>

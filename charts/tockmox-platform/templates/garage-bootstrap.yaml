@@ -818,12 +818,14 @@ spec:
                   fi
                 fi
 {{- if $hasPlaceholder }}
-                # The docs site's placeholder page, ONLY into an empty bucket
-                # (garage-web-placeholder.yaml says why). Best effort
-                # and never fatal, like step 9: this Job is a PostSync hook.
-                # "Empty" means the listing has no object at all, so published
-                # docs, the publish script's version marker or anything an
-                # operator put there all keep it from being overwritten.
+                # The docs site's placeholder, ONLY into a bucket that is empty
+                # or holds nothing but an earlier placeholder of ours, so an
+                # upgrade brings the newer pages (garage-web-placeholder.yaml
+                # says why). Best effort and never fatal, like step 9: this Job
+                # is a PostSync hook. One object we did not write (published
+                # docs, the publish script's version marker, anything an
+                # operator put there), or an index.html without our title,
+                # keeps the bucket from being touched.
                 if [ "$splace" = "true" ] && [ "$swriter" = "true" ]; then
                   printf '[default]\ns3 =\n  addressing_style = path\n' > /tmp/aws-config
                   export AWS_CONFIG_FILE=/tmp/aws-config AWS_DEFAULT_REGION="$REGION" \
@@ -832,18 +834,42 @@ spec:
                   AWS_SECRET_ACCESS_KEY=$(kubectl -n "$NS" get secret "tockmox-garage-site-$sname" -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
                   export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
                   S3EP="http://${SVC}.${NS}.svc:3900"
-                  if COUNT=$(aws s3api list-objects-v2 --bucket "$shost" --max-items 1 --endpoint-url "$S3EP" --query 'length(Contents || `[]`)' --output text 2>&1); then
-                    if [ "$COUNT" = "0" ]; then
-                      if aws s3 cp /placeholder/index.html "s3://$shost/$sindex" --content-type 'text/html; charset=utf-8' --no-progress --endpoint-url "$S3EP" >/dev/null 2>&1; then
-                        say "  bucket empty: uploaded the placeholder page as $sindex"
+                  if KEYS=$(aws s3api list-objects-v2 --bucket "$shost" --max-items 50 --endpoint-url "$S3EP" --query 'Contents[].Key' --output text 2>&1); then
+                    OURS=true
+                    [ "$KEYS" = "None" ] && KEYS=""
+                    for k in $KEYS; do
+                      case "$k" in "$sindex"|404.html|_placeholder/*) ;; *) OURS=false ;; esac
+                    done
+                    # No first page beside our parts: an earlier upload was cut short, so it is done again.
+                    HALF=false
+                    case " $(echo $KEYS) " in *" $sindex "*) ;; *" _placeholder/"*) HALF=true ;; esac
+                    if [ -n "$KEYS" ] && $OURS && ! $HALF; then
+                      aws s3 cp "s3://$shost/$sindex" - --endpoint-url "$S3EP" 2>/dev/null \
+                        | grep -F '<title>Tockmox documentation: not published yet</title>' >/dev/null || OURS=false
+                    fi
+                    if $OURS; then
+                      UP=true
+                      # The parts first and the first page last, so a page never shows without them.
+                      for f in /placeholder/*.css /placeholder/*.svg /placeholder/404.html /placeholder/index.html; do
+                        n=$(basename "$f")
+                        case "$n" in
+                          index.html) key="$sindex";       ct='text/html; charset=utf-8' ;;
+                          *.html)     key="$n";              ct='text/html; charset=utf-8' ;;
+                          *.css)      key="_placeholder/$n"; ct='text/css; charset=utf-8' ;;
+                          *)          key="_placeholder/$n"; ct='image/svg+xml' ;;
+                        esac
+                        aws s3 cp "$f" "s3://$shost/$key" --content-type "$ct" --no-progress --endpoint-url "$S3EP" >/dev/null 2>&1 || { UP=false; break; }
+                      done
+                      if $UP; then
+                        say "  docs not published yet: uploaded the placeholder pages"
                       else
-                        say "  WARN: could not upload the placeholder page to $shost; the site answers 404 until tools/publish-docs.sh runs"
+                        say "  WARN: could not upload the placeholder pages to $shost; the site may answer a bare 404 until tools/publish-docs.sh runs"
                       fi
                     else
                       say "  bucket has content, leaving it (no placeholder)"
                     fi
                   else
-                    say "  WARN: could not list $shost ($COUNT); no placeholder uploaded"
+                    say "  WARN: could not list $shost ($KEYS); no placeholder uploaded"
                   fi
                   unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
                 fi

@@ -165,7 +165,7 @@ def test_the_page_says_how_a_pull_request_opened_by_hand_is_approved(tmp_path):
     t = html.unescape(c.get("/platform/changes").text)
     assert t.count("If it is yours and you are the only approver") == 1, "on #8, not on the bot's #7"
     t = html.unescape(c.get(f"/actions/confirm?kind=approve-change&number=8&head={tc.H2}").text)
-    assert "+      - model_name: local-chat" in t and "opens the same commit again" in t
+    assert "+      - model_name: local-chat" in t and "opens the same change again" in t
     assert "opens the same commit again" not in c.get(f"/actions/confirm?kind=approve-change&number=7&head={tc.H1}").text
     assert untouched(fg)
 

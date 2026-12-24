@@ -64,7 +64,7 @@ def view(state: dict | None, jobs: list | None, alerts: list | None, now: float,
                         "can be approved until it is back."}
     elif main.get("sha"):
         repo = {"state": "ok", "word": "Answering",
-                "text": f"main is at {main['sha'][:7]}" + (f", made {_mins(now - main_t)} ago" if main_t else "") + "."}
+                "text": f"The last change was made {_mins(now - main_t)} ago." if main_t else "The history can be read."}
     else:
         repo = {"state": "unknown", "word": "Unknown",
                 "text": "The forge's main could not be read" + (f": {st['main_error']}" if st.get("main_error") else ".")}

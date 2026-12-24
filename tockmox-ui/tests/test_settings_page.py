@@ -9,7 +9,7 @@
             which is Managed in git), the open changes that touch it, and the last Save of it
   proposal  a Save is refused, with nothing opened, while another open change touches the same key
   page      every catalog key by section, with its value and where it was set; Turn on and Turn off open the same
-            Save panel as Platform > Capabilities and come back here; a row managed in git has no switch
+            Save panel and come back here; a row managed in git has no switch; /capabilities, the old address, leads here
   external  on a site whose forge is not the built-in one, the page is read-only and says where to change it
 
 Run from tockmox-ui/: python -m pytest tests/test_settings_page.py
@@ -202,8 +202,8 @@ def test_the_page_lists_every_catalog_key_with_its_value_and_where_it_was_set(tm
     t = r.text
     for e in st.CATALOG:
         assert e.label in t and e.key in t
-    assert "Default" in t and "Managed in git" in t and "site/values/policy.yaml" in t
-    assert ("kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true&amp;back=/platform/settings"
+    assert "Default" in t and "Set by hand" in t and "site/values/policy.yaml" in t
+    assert ("kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true"
             in t)
     assert "capability=networkPolicy&amp;enabled" not in t, "a row managed in git has no switch"
     assert "capability=identity&amp;enabled=false" not in t
@@ -237,5 +237,29 @@ def test_on_another_forge_the_page_is_read_only_and_says_where_to_change_it(tmp_
     assert r.status_code == 200, r.text[:500]
     t = r.text
     assert "set-capability" not in t
-    assert "your own forge" in t and "built-in forge" in t
+    assert "the site's files on your Git server" in t and "built-in forge" not in t
     assert "Hardware telemetry" in t
+
+
+def test_the_old_address_leads_to_settings_and_keeps_its_query(tmp_path):
+    c, _ = page(tmp_path)
+    r = c.get("/capabilities?a=b", follow_redirects=False)
+    assert r.status_code == 308 and r.headers["location"] == "/platform/settings?a=b"
+    r = c.get("/actions/confirm?kind=set-capability&capability=hardwareTelemetry&enabled=true&back=/capabilities")
+    assert r.status_code == 200, "an old link's way back still works, through the redirect"
+
+
+def test_one_page_has_the_switches_what_runs_who_changed_a_row_and_the_console_features(tmp_path):
+    c, fg = page(tmp_path)
+    t = c.get("/platform/settings").text
+    assert "<h1>Settings</h1>" in t and "<title>Settings" in t and "<h1>Capabilities</h1>" not in t
+    for x in ("Set to", "Deployed", "Turn on", "Console features", "Show where these are set"):
+        assert x in t, x
+
+
+def test_when_the_service_does_not_answer_the_page_shows_what_it_knows_and_offers_no_switch(tmp_path):
+    c, _ = page(tmp_path)
+    s = c.app.state.settings_state
+    c.app.state.settings_state = lambda: dict(s(), rows={}, paused=True)
+    t = c.get("/platform/settings").text
+    assert "Changes paused" in t and "Single sign-on" in t and "kind=set-" not in t

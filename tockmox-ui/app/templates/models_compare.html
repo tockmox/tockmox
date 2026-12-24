@@ -27,7 +27,7 @@
   {% if rj.offered %}
   <form method="post" action="/models/v/{{ v.run_id|urlencode }}/reject">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <p>This comparison came out {{ c.word|lower }}. Rejecting generates a change that takes <code>{{ rj.alias_next }}</code> off the eval gateway, so its node frees the memory, and marks <code>{{ rj.model }}</code> rejected with your reason, so the watcher does not offer this build again. A newer revision is a new candidate. Nothing changes until you commit it.</p>
+    <p>This comparison came out {{ c.word|lower }}. Rejecting generates a change that takes <code>{{ rj.alias_next }}</code> off the eval gateway, so its node frees the memory, and marks <code>{{ rj.model }}</code> rejected with your reason, so the watcher does not offer this build again. A newer revision is a new candidate. You see the change first; nothing changes until you save it.</p>
     <label for="reason">Why <span class="muted">(required, recorded on the catalog entry)</span></label>
     <input id="reason" name="reason" type="text" value="{{ reason }}" autocomplete="off" required maxlength="400">
     <button class="btn" type="submit">Generate the rejection</button>

@@ -26,8 +26,10 @@ The chart serves the product's own documentation this way, on by default, at
 documentation**: the only image it publishes is the Tockmox console's. So the docs bucket is not filled by the
 cluster. You fill it, once after the install and again after each upgrade, by
 running `tools/publish-docs.sh` from your checkout of this repository at the
-tag you deployed. Until you do, the docs host shows a one-page placeholder that
-names that command. [Publishing the product documentation](#publishing-the-product-documentation)
+tag you deployed. Until you do, the docs host shows a placeholder: one page that
+names that command, and one for every address that does not exist. The Tockmox
+console does not send people there: its Help links open the public repository,
+at the version you run, until the marker of a publish is on the docs host. [Publishing the product documentation](#publishing-the-product-documentation)
 is the procedure.
 
 **Read [What is not certified here](#what-is-not-certified-here) before relying
@@ -45,10 +47,11 @@ install renders:
   access on, made by the `tockmox-garage-bootstrap` Job;
 - a writer key for that bucket only, in the Secret `tockmox-garage-site-docs`,
   which `tools/publish-docs.sh` uses;
-- a ConfigMap `tockmox-garage-docs-placeholder` holding a one-page placeholder,
-  which the bootstrap Job uploads to the bucket **only when the bucket holds no
-  object at all** (so it never overwrites published documentation, and a
-  re-run of the bootstrap Job after an upgrade leaves the docs alone);
+- a ConfigMap `tockmox-garage-docs-placeholder` holding the placeholder: two pages
+  and the logo, pictures and font they use. The bootstrap Job uploads it **only
+  when the bucket is empty or holds nothing but an earlier placeholder** (so it
+  never overwrites published documentation, and a re-run of the bootstrap Job
+  after an upgrade leaves the docs alone);
 - an Ingress `garage-web-docs` for `docs.<global.internalDomain>` routed to the
   Service port 3902, and, when `global.certIssuer` is set, the Certificate that
   cert-manager issues for its `tls` block.
@@ -215,8 +218,9 @@ exists is never overwritten, and its key is not minted again. A grant that canno
 be made because the Secret names a key this Garage does not know is logged as a
 warning and skipped, so the Job still finishes. What does fail the Job is a
 site it cannot leave serving: a bucket it cannot find or create, or one whose
-website flag it cannot turn on. A bucket that already holds any object, for
-example documents an earlier install published, gets no placeholder. This has
+website flag it cannot turn on. A bucket that already holds anything but
+an earlier placeholder, for example documents an earlier install published, gets
+no placeholder. This has
 been checked by running the rendered decision logic against stubbed admin calls,
 not against a Garage.
 

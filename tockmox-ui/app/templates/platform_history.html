@@ -6,9 +6,9 @@
     copy holds it, and whether the last rebuild drill passed. Read through tockmox-actions and Prometheus; the words
     for a missing or behind copy and an overdue drill are the alerts' own, so the page and the phone agree. -#}
 <h1>Site history</h1>
-<p class="lede">Every change to this site is a commit in its built-in forge. Here is where that history lives, whether its off-site copy holds it, and whether the last rebuild from that copy worked.</p>
+<p class="lede">Every change to this site is kept, so you can go back or rebuild. This page shows where the history is kept, whether a copy exists somewhere else, and whether a rebuild from that copy has been tested.</p>
 {% if err %}
-<p class="panel quiet">{{ badge("unknown", "Unknown") }} The forge's side could not be read: {{ err }}. That is not the same as there being no history.</p>
+<p class="panel quiet">{{ badge("unknown", "Unknown") }} The history could not be read: {{ err }}. That is not the same as there being no history.</p>
 {% endif %}
 {% if not v.sources.alerts %}<p class="muted small">Alertmanager did not answer, so the alerts below may be missing from this page.</p>{% endif %}
 
@@ -16,9 +16,9 @@
   <h2 id="h-repo">Where it lives {{ badge(v.repo.state, v.repo.word) }}</h2>
   <p>{{ v.repo.text }}</p>
   <dl class="confirm-facts">
-    {% if st.in_cluster %}<dt>Address Argo CD reads</dt><dd><code>{{ st.in_cluster }}</code></dd>{% endif %}
+    {% if st.in_cluster %}<dt>Address</dt><dd><code>{{ st.in_cluster }}</code></dd>{% endif %}
     {% if st.main and st.main.message %}<dt>Last change</dt><dd>{{ st.main.message }}</dd>{% endif %}
-    {% if st.web and st.repo %}<dt>In the forge</dt><dd><a href="{{ st.web }}/{{ st.repo }}">Open the repository (advanced)</a></dd>{% endif %}
+    {% if st.web and st.repo %}<dt>For experts</dt><dd><a href="{{ st.web }}/{{ st.repo }}">Open it on the Git server</a></dd>{% endif %}
   </dl>
 </section>
 
@@ -30,7 +30,7 @@
   {% elif v.offsite.destination %}
   <dl class="confirm-facts">
     <dt>Destination</dt><dd>{{ v.offsite.how }}: <code>{{ v.offsite.destination }}</code></dd>
-    <dt>Copied by</dt><dd>the CronJob <code>{{ ns }}/{{ v.offsite.name }}</code>, every minute; it succeeds only when the destination holds main</dd>
+    <dt>Copied by</dt><dd>a job that runs every minute (<code>{{ ns }}/{{ v.offsite.name }}</code>)</dd>
   </dl>
   {% endif %}
   <div class="row-acts">
@@ -39,7 +39,7 @@
   <form method="post" action="/actions/site-copy" class="row-acts">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
     <button class="pill" type="submit">Download a copy</button>
-    <span class="muted small">main as one file with its SHA-256, for a rebuild from media on a disconnected site</span>
+    <span class="muted small">one file with the whole history, to rebuild this site without a network</span>
   </form>
 </section>
 
@@ -55,16 +55,16 @@
 <section aria-labelledby="h-applied">
 <h2 id="h-applied">Recently applied</h2>
 {% if not applied %}
-<p class="panel quiet">No change has been applied through the forge yet, or the forge did not answer.</p>
+<p class="panel quiet">No changes yet, or the history could not be read.</p>
 {% else %}
 <div class="table-wrap" tabindex="0" role="region" aria-labelledby="hist-cap">
 <table>
-  <caption id="hist-cap">The last {{ applied | length }} applied, newest first. Who approved each is in its merge commit.</caption>
-  <thead><tr><th scope="col">Change</th><th scope="col">Applied</th><th scope="col">Merged by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+  <caption id="hist-cap">The last {{ applied | length }} applied, newest first.</caption>
+  <thead><tr><th scope="col">Change</th><th scope="col">Applied</th><th scope="col">Applied by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
   <tbody>
   {% for c in applied %}
   <tr><th scope="row">#{{ c.number }} {{ c.title }}</th>
-    <td>{% if c.merged_at %}<time datetime="{{ c.merged_at }}">{{ c.merged_at[:16] | replace("T", " ") }}</time>{% endif %} <code>{{ c.merge[:7] }}</code></td>
+    <td>{% if c.merged_at %}<time datetime="{{ c.merged_at }}">{{ c.merged_at[:16] | replace("T", " ") }}</time>{% endif %}</td>
     <td>{{ c.merged_by or "?" }}</td>
     <td><a class="pill" href="/actions/confirm?kind=revert-change&amp;number={{ c.number }}">Revert</a></td></tr>
   {% endfor %}
