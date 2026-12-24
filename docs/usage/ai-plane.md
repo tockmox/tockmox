@@ -16,7 +16,9 @@ tockmox:
 # The AI plane
 
 Running language models on hardware you own, with a normal chat interface, so
-that using AI does not have to mean sending your data somewhere else.
+that using AI does not have to mean sending your data somewhere else. A model of
+your own does not cut the installation off from the internet: other parts can still
+connect out ([network containment](what-you-get.md#network-containment)).
 
 | I want to | Go to |
 |---|---|
@@ -684,6 +686,11 @@ of forgetting is a request that times out in the gateway, not an error naming a
 policy. A backup pointed at your own object store, rather than the shipped one,
 needs `aiEgress.cnpg.extraEgress` for the same reason.
 
+**If you use only local models,** set `aiEgress.litellm.providerAllow: []` in
+`site/values/policy.yaml`. The model gateway can then reach nothing outside
+the AI namespace except the cluster's DNS and the servers you list in `extraEgress`. This does not make the site
+offline: [other parts can still connect out](what-you-get.md#network-containment).
+
 **Measured on a 0.8.0 lab install (household-sso, 2026-10-06), with these
 rules on:** the gateway's CNPG Cluster reported healthy and archived WAL to the
 shipped Garage; an on-demand `Backup` completed; the weekly restore drill,
@@ -857,7 +864,7 @@ password in a values file.
 **Why `tockmox-ai` is a separate chart.** Deliberately thin and independently
 adoptable. Someone who wants a local AI plane and has their own platform should
 be able to take this layer alone, without inheriting opinions about storage or
-ingress.
+ingress. No release test runs it that way.
 
 ## The honest boundary
 

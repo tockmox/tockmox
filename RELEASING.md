@@ -810,8 +810,8 @@ lands, is in [operator gates](docs/development/releasing-operator-gates.md).
 
 - **Greenfield release gate on the lab cluster** ("The release gate" above).
   Evidence: the signed gate report attached to the Release alongside
-  `images.txt`. It does not yet walk an upgrade from the preceding tag
-  ([ROADMAP.md](ROADMAP.md)).
+  `images.txt`. The [upgrade leg](#the-upgrade-legs-standing-assertions) from the
+  previous release is separate, and the report says which of the two ran.
   [`tests/executed-docs/INVENTORY.md`](tests/executed-docs/INVENTORY.md) row C2
   records the one script in it CI cannot run.
 - **Air-gap re-proof.** Each release repeats the disconnected install or says in

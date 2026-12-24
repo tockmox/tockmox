@@ -41,8 +41,9 @@ the uplink was cut, and three images had been added to the mirror by hand;
 disconnected install has been watched for longer than the install itself. See
 [what is not certified here](#what-is-not-certified-here).
 
-Tockmox distributes **source, never binaries**. There is no single-artifact
-offline installer and we do not claim one. Why that is a deliberate trade, and
+Tockmox distributes its **source, and one container image**: the Tockmox
+console's. There is no offline image bundle and no single-artifact offline
+installer, and we do not claim one. Why that is a deliberate trade, and
 what it buys you, is in
 [registry § why there is no offline image bundle](registry.md#why-there-is-no-offline-image-bundle).
 
@@ -978,8 +979,8 @@ you have not built the cluster yet, then [installation](install.md), and use
 the [what changes, and where](#what-changes-and-where) table above as you go.
 
 **The documentation site is one more step, and the only one that needs a
-toolchain.** The product docs are not in any image (Tockmox publishes none,
-ADR-0036); `tools/publish-docs.sh` builds them from your checkout and uploads them
+toolchain.** The product docs are not in any image;
+`tools/publish-docs.sh` builds them from your checkout and uploads them
 through a pod made from `alpine/k8s`, an image you already mirrored for the
 bootstrap Job. The build needs the pinned MkDocs packages in
 `docs-site/requirements.txt`, which a dark site cannot `pip install`. So on a

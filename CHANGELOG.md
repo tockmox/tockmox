@@ -1449,6 +1449,13 @@ costs you, with the reasoning in the documentation rather than here.
   models that have no saved settings, and leaves the access list of every other
   model as it is; run again, it no longer replaces a list you set yourself.
 
+- **Several pages said things that were no longer true.** The AI layer's page said the
+  model gateway is off by default; it has been on since 0.8.0. The air-gap and registry
+  pages said Tockmox publishes no image; it publishes the console's. Four pages said
+  that upgrades are not tested; each 0.8 release was upgraded from the one before it.
+  The list of integration points for your own applications, planned for 0.9.0, is not
+  in it (docs/administration/values-contract.md).
+
 - **Turning a capability off no longer deletes your data.** Until now, turning off
   Private AI removed the chat console's volume and the model gateway's database,
   and turning off metrics or alerts removed Grafana's or ntfy's volume. Turning it
@@ -1994,8 +2001,9 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
   them on until the next release. If you turn off both the metrics and the alerts that
   reach a person, the second switch does nothing either.
 - **By default, your backups stay inside the cluster.** If you lose the whole cluster,
-  you lose the databases and the chats with it, until you point the backups at storage
-  somewhere else. The off-site copy of your site repository holds your settings, not
+  you lose the databases and the chats with it. To keep them, point the backups at
+  storage somewhere else, and back up the chats yourself: nothing does it for you. The
+  off-site copy of your site repository holds your settings, not
   this data (docs/operations/backup-restore.md).
 - **Two of the project's own upgrade checks once disagreed, and the cause was not
   found.** They read which revision each layer runs. The final release was not held

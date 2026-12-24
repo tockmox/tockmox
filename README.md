@@ -22,9 +22,11 @@
 
 **Your own AI platform, on hardware you control.**
 
-Tockmox gives you private AI chat and one place to manage the models behind it. You can use models on your own hardware, hosted models, or both. A request goes to a hosted model only if you set that up.
+Tockmox gives you private AI chat and one place to manage the models behind it. You can use models on your own hardware, hosted models, or both. A request goes to a hosted model only if you set that up. Private does not mean cut off from the internet: parts of Tockmox can still connect out, and [network containment](docs/usage/what-you-get.md#network-containment) says which.
 
 Around the chat, Tockmox installs what a small team needs to run it properly: single sign-on, storage, certificates, monitoring, alerts, backups and network rules. Git records every change to the platform's configuration.
+
+A default installation keeps its backups inside the cluster and does not back up your chats. **If you lose the whole cluster, you lose your chats and databases with it.** [What comes back, and what you can do about it](docs/operations/backup-restore.md#if-the-whole-cluster-is-gone).
 
 **Start here:** [Get started](#get-started) · [What you need](docs/deployment/prerequisites.md) · [All documentation](docs/README.md)
 
@@ -41,7 +43,7 @@ Around the chat, Tockmox installs what a small team needs to run it properly: si
 
 Tockmox is for people and small teams. It is pre-1.0, with one maintainer and limited [support](SUPPORT.md). [Project status](docs/project-status.md) says what is proven today, and [Why Tockmox?](docs/why-tockmox.md) explains the tradeoffs.
 
-## See it
+## The console
 
 The Tockmox console brings the everyday questions about your AI and your platform into one place. It is on by default since 0.9.0.
 
@@ -53,14 +55,7 @@ The Tockmox console brings the everyday questions about your AI and your platfor
 | **Inference nodes** | The machines that run your local models |
 | **Platform** | Which capabilities are on, and their release status |
 
-<!-- SCREENSHOT: Home, show the full console page with platform health and what needs attention. -->
-<!-- SCREENSHOT: Models inbox, show the full page with demo data. -->
-<!-- SCREENSHOT: Budget, show the full page with demo data. -->
-<!-- SCREENSHOT: AI nodes, show the full page with demo data. -->
-<!-- SCREENSHOT: Platform, show the capabilities overview and its release markers. -->
-<!-- SCREENSHOT: Service Desk, show the full page with demo data. -->
-
-You can still open every application behind it.
+You can still open the applications behind it. These are three of them.
 
 **Private chat, in Open WebUI:**
 

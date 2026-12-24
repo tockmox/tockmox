@@ -23,8 +23,7 @@ content image, a CronJob that fills the bucket from it.
 
 The chart serves the product's own documentation this way, on by default, at
 `docs.<global.internalDomain>`. **Tockmox publishes no container image of the
-documentation** (ADR-0036: the project ships source and build recipes, never
-images or other compiled artifacts). So the docs bucket is not filled by the
+documentation**: the only image it publishes is the Tockmox console's. So the docs bucket is not filled by the
 cluster. You fill it, once after the install and again after each upgrade, by
 running `tools/publish-docs.sh` from your checkout of this repository at the
 tag you deployed. Until you do, the docs host shows a one-page placeholder that

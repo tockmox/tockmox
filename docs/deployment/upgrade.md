@@ -1422,7 +1422,7 @@ measured the failure and the leave-it-alone path, not the move.
 
 **After the `tockmox-platform` Application is `Synced` and `Healthy` at the new
 revision, publish the product documentation from a checkout at the new tag.** The
-docs are not in a container image (Tockmox publishes none, ADR-0036) and no
+docs are not in a container image and no
 Application carries them; `tools/publish-docs.sh` builds them from your checkout
 and copies them into the docs bucket through a short-lived pod. Until you run
 it, the docs site serves the previous version (or, on a cluster that never had
@@ -1683,13 +1683,16 @@ did not contain the fix you thought it did, and this was never the problem.
 
 ## What is not certified here
 
-**No release-to-release upgrade of a Tockmox cluster has been executed against
-this page as written.** What is verified is narrower and worth stating exactly:
+**This page has not been executed from top to bottom as written.** What is
+verified is narrower and worth stating exactly:
 
-- **Every release passes a deploy proof on a cluster that has never been touched
-  by hand before it gets a tag.** That is a claim about a fresh install of the
-  new version, not about the transition from the previous one. The mechanism is
-  in [architecture § revision channels](../architecture.md#revision-channels).
+- **Every 0.8 release was upgraded from the release before it** (for 0.8.0, the
+  last private one), on one single-node lab: the revision pins moved, every layer converged, and checksums
+  in two databases matched afterwards. That run does not cover your settings,
+  several nodes or most skipped releases. "How this release was tested" in the
+  [changelog](../../CHANGELOG.md) says what was run for each one. Read it for the
+  release you are moving to. How a release is proven is in
+  [architecture § revision channels](../architecture.md#revision-channels).
 - **The StatefulSet block was observed on a live cluster on 2026-08-18**, and
   that date and scope are stated where the claim appears.
 - **Going back was not tested**, neither by changing the revision nor by the full

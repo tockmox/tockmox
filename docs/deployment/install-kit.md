@@ -28,9 +28,8 @@ second installer. Use it when you would rather not install and version-match
 six tools, or when your workstation is a Mac whose bash and BSD tools the
 native route has to work around.
 
-**Tockmox publishes no image.** You build the kit on your own machine from the
-release's source, like everything else Tockmox distributes
-([why](../why-tockmox.md)).
+**Tockmox publishes no image of the kit.** You build it on your own machine from
+the release's source.
 
 ## Before you begin
 

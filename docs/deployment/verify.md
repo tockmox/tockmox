@@ -115,7 +115,7 @@ Check the archive that is **attached** to the release. The "Source code" archive
 
 ## 3. Read the deployment SBOM
 
-**Optional.** An SBOM is a list of parts. This one, `sbom.cdx.json`, names every container image and upstream chart in a default installation, with versions. It does not prove that your copy is genuine. Step 1 does that.
+**Optional.** An SBOM is a list of parts. This one, `sbom.cdx.json`, names every container image and upstream chart in a default installation, with versions. **It does not list the software inside those images.** It also does not prove that your copy is genuine. Step 1 does that.
 
 Run this in your clone:
 
@@ -127,7 +127,7 @@ python3 -c "import json; b=json.load(open('sbom.cdx.json')); \
 
 **Success condition:** it prints a number of components, then a name and version. The version matches your release. The number changes with each release.
 
-The list stops at images and charts. What is inside each image is for the project that builds it to say. [Third-party licenses](../third-party-licenses.md) has the readable version, with licenses.
+What is inside each image is for the project that builds it to say. [Third-party licenses](../third-party-licenses.md) has the readable version, with licenses.
 
 ## 4. Verify the gate report
 
