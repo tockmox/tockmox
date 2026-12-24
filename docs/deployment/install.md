@@ -1188,15 +1188,17 @@ To rebuild a lost cluster from a key backup, use `--mode recover`: see [escrow t
 
     ```bash
     : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-    MK=$(kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-litellm \
-           -o jsonpath='{.data.masterkey}' | base64 -d)
-    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai run gwkey --rm -it --restart=Never \
-      --image=alpine/k8s:1.31.3 -- sh -c "
-        sleep 12
-        curl -s -X POST http://tockmox-ai-litellm:4000/key/generate \
-          -H 'Authorization: Bearer $MK' -H 'Content-Type: application/json' \
-          -d '{\"key_alias\":\"open-webui\"}'"
-    unset MK
+    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai exec -i deploy/tockmox-ai-litellm -- python3 - <<'PY'
+    import json, os, urllib.error, urllib.request
+    req = urllib.request.Request("http://127.0.0.1:4000/key/generate",
+        data=json.dumps({"key_alias": "open-webui"}).encode(),
+        headers={"Content-Type": "application/json",
+                 "Authorization": "Bearer " + os.environ["PROXY_MASTER_KEY"]})
+    try:
+        print(urllib.request.urlopen(req, timeout=30).read().decode())
+    except urllib.error.HTTPError as e:
+        raise SystemExit("HTTP %d: %s" % (e.code, e.read().decode()))
+    PY
     ```
 
 3. **YOU SUPPLY:** copy the value after `"key":` from the answer. The next command asks for it and does not show it.
@@ -1208,8 +1210,8 @@ To rebuild a lost cluster from a key backup, use `--mode recover`: see [escrow t
     printf 'gateway key (sk-...): '; read -rs GW_KEY; echo
     printf 'bytes read: %s\n' "$(printf '%s' "$GW_KEY" | wc -c | tr -d ' ')"
     [ -n "$GW_KEY" ] || echo "STOP: nothing was read, no Secret will be created"
-    [ -n "$GW_KEY" ] && kubectl --context="$KUBE_CONTEXT" -n tockmox-ai create secret generic \
-      tockmox-openwebui-gateway --from-literal=api-key="$GW_KEY"
+    [ -n "$GW_KEY" ] && printf '%s' "$GW_KEY" | kubectl --context="$KUBE_CONTEXT" -n tockmox-ai \
+      create secret generic tockmox-openwebui-gateway --from-file=api-key=/dev/stdin
     unset GW_KEY
     ```
 
