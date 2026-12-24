@@ -164,7 +164,7 @@ no watcher and neither alert.
 
 **For one change in the browser, follow [change a setting after the
 installation](changing-your-site.md).** It goes step by step, and covers the
-second account that approves. This section is for working in a clone, from a
+approval. This section is for working in a clone, from a
 terminal.
 
 **Every change to `main` is a pull request an approver approves.** The branch
@@ -225,15 +225,27 @@ end; the branch rule they meet is tested on the lab.
 
 ### If you are the only admin
 
-**A branch you push yourself cannot be merged by you alone.** The branch rule
-needs one approval from the `approvers` team, and Forgejo does not let the
-author of a pull request approve it. The sole-approver exception described under
-[Approving in the console](#approving-in-the-console) applies only to a change
-the console opened for you, whose author is the change bot. A pull request you
-opened from your own branch has you as its author, so with one admin it has no
-one who can approve it.
+**Approve your own pull request in the console, not in the forge.** The branch
+rule needs one approval from the `approvers` team, and Forgejo does not let the
+author of a pull request approve it. So the forge's own page refuses you, and the
+console does it this way:
 
-- **Interim recommendation: add a second admin** ([step by
+1. Push your branch and open the pull request, as in
+   [Changing your site](#changing-your-site).
+2. In the console, open **Platform › Changes**. Your pull request is listed as
+   opened by hand, with its exact diff.
+3. Choose **Approve and apply**, read the diff once more, and confirm.
+
+The change bot opens the same commit again as its own pull request, you approve
+that one, it merges, and yours is closed with a pointer to it. No new commit is
+made. The merge commit names you as the one who asked and the one who approved,
+and ends in `Self-approved: sole approver`. It works only while you are the only
+member of `approvers`, and never with
+`tockmoxUi.actions.changes.selfApproval: never`: then someone else approves.
+If the merge is refused, the copy is closed and yours stays open.
+
+- **A second admin is still worth having,** so that somebody else reads a change
+  and you are not the only way in ([step by
   step](changing-your-site.md#1-get-a-second-approver--once)). In Authentik, make a second
   user a member of the admin group (`tockmox-admins` by default) and give them an
   email address ([why](#an-email-address-is-required-to-register)). They sign in
@@ -248,7 +260,7 @@ one who can approve it.
   ends in `Self-approved: sole approver`. With
   `tockmoxUi.actions.changes.selfApproval: never` neither works alone: every
   change waits for a second person.
-- **Everything else is still a hand edit** that needs the second admin above. That
+- **Everything else is still a hand edit,** approved with the steps above. That
   includes naming your first model in the gateway's `model_list`, the domain,
   volume sizes and where alerts go.
 - **Whoever approves or signs in to the forge must be in the admin group.** The
@@ -301,7 +313,9 @@ applied changes are listed below with **Revert**.
   change with no one to approve it, so the approval goes through, the merge
   commit ends in `Self-approved: sole approver`, and Recently applied shows the
   change with a **Self-approved** badge. Adding a second approver ends the
-  exception by itself. `tockmoxUi.actions.changes.selfApproval: never` refuses
+  exception by itself. A pull request you opened from your own branch follows the
+  same rule ([if you are the only admin](#if-you-are-the-only-admin)).
+  `tockmoxUi.actions.changes.selfApproval: never` refuses
   even then; the default is `sole-approver-only`. When the console cannot read
   who is in `approvers`, it refuses rather than guess. The forge's own pages do
   not apply this rule, because the change bot, not you, is the change's author
@@ -387,15 +401,15 @@ A **Revert** waits there too, so you read its diff before it is applied.
 **It is on wherever the console is,** on a site whose forge is built in: the
 installer writes `siteForge: built-in` into `global.yaml`, and the AI layer reads
 it. `bootstrap-forge` writes the two Secrets the page needs into the AI layer's
-namespace: `tockmox-forge-actions-bot` (the bot's token) and
+namespace: `tockmox-forge-actions-bot` (the bot's name and token) and
 `tockmox-forge-console-oauth` (the console's OAuth2 application, which sends
 people back to `tockmox.<your internal domain>`; `--console-host` if yours is
 another). To turn the page off, set `tockmoxUi.actions.changes.enabled: false`
 in the AI layer's values, in the `tockmoxUi` block you already have.
 
-The approval round trip through the forge's sign-in is tested against a stand-in
-forge that models what was measured on Forgejo 15.0.11; it has not yet been run
-end to end on a lab site.
+The round trip through the forge's sign-in, for **Save**, **Approve and apply** and
+**Decline**, has been run end to end in Chrome on a single-node lab site with
+Forgejo 15.0.11.
 
 ### Changing a setting from the console
 

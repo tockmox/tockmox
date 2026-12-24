@@ -236,6 +236,12 @@ def check_changes(docs) -> list:
     dep = next((d for d, _ in _pods(docs) if d["kind"] == "Deployment" and d["metadata"]["name"] == "tockmox-actions"), None)
     if dep is None or not set(FORGE_SECRETS) <= _secrets_of(dep["spec"]["template"]["spec"]):
         errs.append("8: changes are on but tockmox-actions does not mount the bot's token and the OAuth2 client")
+    else:
+        # the bot's name comes from the same Secret: its token may not ask the forge who it is
+        keys = {i.get("key") for v in dep["spec"]["template"]["spec"].get("volumes") or []
+                if (v.get("secret") or {}).get("secretName") == FORGE_SECRETS[0] for i in v["secret"].get("items") or []}
+        if keys != {"token", "username"}:
+            errs.append(f"8: tockmox-actions mounts {sorted(keys)} of {FORGE_SECRETS[0]}, not its token and username")
     ui = next((d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "tockmox-ui"), None)
     uich = (((yaml.safe_load((ui or {}).get("data", {}).get("config.yaml", "")) or {}).get("actions") or {}).get("changes")) or {}
     if uich != {"enabled": True}:
@@ -550,6 +556,11 @@ def selftest(docs) -> int:
         x = next(y for y in d if y["kind"] == "Deployment" and y["metadata"]["name"] == "tockmox-actions")
         x["spec"]["template"]["spec"]["volumes"].append({"name": "a", "secret": {"secretName": "tockmox-forge-admin"}})
 
+    def bot_nameless(d):
+        x = next(y for y in d if y["kind"] == "Deployment" and y["metadata"]["name"] == "tockmox-actions")
+        v = next(v for v in x["spec"]["template"]["spec"]["volumes"] if v["name"] == "forge-bot")
+        v["secret"]["items"] = [i for i in v["secret"]["items"] if i["key"] != "username"]
+
     def ui_oauth(d):
         x = next(y for y in d if y["kind"] == "Deployment" and y["metadata"]["name"] == "tockmox-ui")
         x["spec"]["template"]["spec"].setdefault("volumes", []).append({"name": "o", "secret": {"secretName": "tockmox-forge-console-oauth"}})
@@ -567,6 +578,7 @@ def selftest(docs) -> int:
                    for t in r.get("to") or []):
                 r.pop("ports")
     planted("tockmox-actions mounts the forge's admin Secret", actions_admin, check_changes, "8:")
+    planted("tockmox-actions does not mount the bot's name", bot_nameless, check_changes, "8: tockmox-actions mounts")
     planted("the UI mounts the console's OAuth2 client", ui_oauth, check_changes, "8:")
     planted("the UI's config carries the client secret file", ui_config_secret, check_changes, "8:")
     planted("tockmox-actions may reach every port of the forge", forge_wide, check_changes, "8:")

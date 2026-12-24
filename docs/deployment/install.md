@@ -355,7 +355,7 @@ kubectl --context="$KUBE_CONTEXT" -n tockmox-platform get configmap \
 
 ### 1e. Name your first model ... Required for chat
 
-**Do this now if you want chat.** Chat has no models until you name one. On the built-in Git server, the same change needs a second account after you publish: see [change a setting after the installation](../administration/changing-your-site.md).
+**Do this now if you want chat.** Chat has no models until you name one. On the built-in Git server, the same change needs a pull request and an approval after you publish: see [change a setting after the installation](../administration/changing-your-site.md).
 
 **For a model server on your network** (llama.cpp, LM Studio, vLLM or similar):
 
@@ -644,7 +644,7 @@ Then check that the backup opens: `age -d -i "$HOME/tockmox-backup/age-identity.
 
 **Only with the built-in Git server, the default.** On your own Git server, go to [phase 3](#phase-3--apply).
 
-**Stop for a moment if you are the only administrator.** After this step, a change you push yourself needs someone else's approval. Finish [step 1e](#1e-name-your-first-model--required-for-chat) first if you want chat, and read [if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin).
+**Stop for a moment if you are the only administrator.** After this step, a change you push yourself needs an approval, which you give in the Tockmox console. Finish [step 1e](#1e-name-your-first-model--required-for-chat) first if you want chat, and read [if you are the only admin](../administration/site-forge.md#if-you-are-the-only-admin).
 
 1. See what will happen. This changes nothing.
 

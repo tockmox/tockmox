@@ -28,7 +28,7 @@ The two experimental groups at the end are not covered by the stable values cont
 |---|---|---|
 | 1 | [Configuration values](configuration.md) | Every value Tockmox asks you to supply, what it does, whether it is required, and what happens if you leave it empty |
 | 2 | [Capabilities](capabilities.md) | The eight functional stories a Tockmox deployment can decline, what each one owns, and how the capability switch resolves against a component switch |
-| 3 | [Change a setting after the installation](changing-your-site.md) | Change your site on the built-in Git server, step by step: edit a file in the browser, have a second account approve it, and check that it took effect |
+| 3 | [Change a setting after the installation](changing-your-site.md) | Change your site on the built-in Git server, step by step: edit a file in the browser, get it approved, and check that it took effect |
 | 4 | [The values contract](values-contract.md) | Which values keys are covered by the version number, which are not, and what counts as a breaking change |
 | 5 | [Secrets](secrets.md) | Sealing secrets to your own cluster key, where the sealed-secrets controller chart comes from, backing up the key, and the Secrets the platform expects you to create |
 

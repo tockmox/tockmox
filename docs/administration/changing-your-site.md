@@ -2,7 +2,7 @@
 okf_version: "0.2"
 type: HowTo
 title: "Change a setting after the installation"
-description: "Change your site on the built-in Git server, step by step: edit a file in the browser, have a second account approve it, and check that it took effect."
+description: "Change your site on the built-in Git server, step by step: edit a file in the browser, get it approved, and check that it took effect."
 tags: [site-repository, changes, approvals, forge, pull-request, models]
 status: stable
 generated:
@@ -17,16 +17,20 @@ tockmox:
 
 Your settings live in your site repository, on a Git server that Tockmox runs for you. This page shows how to change one in the browser. You need no Git commands.
 
-**Every change on this page needs two accounts:** one asks for it, and another approves it. So every change made on this page gets a second look before it takes effect. If you are the only administrator, you make a second account for yourself, once.
+**Every change on this page is approved before it takes effect:**
 
-**Time:** about 20 to 30 minutes the first time, because you make the second account. After that, about 10. A test walk took 16 minutes the first time. The rest is an estimate of your reading.
+- **Are you the only administrator?** You approve your own change in the Tockmox console. You need no second account, so skip step 1, **unless the console is not running.** Then you need a second account to approve the repair, so do step 1.
+- **Is there another administrator?** One of you asks for the change, and the other approves it. So every change made on this page gets a second look before it takes effect.
+
+**Time:** about 20 minutes the first time, and about 10 after that. A test walk, which included making the second account, took 16 minutes. The rest is an estimate.
 
 ## Choose how to change it
 
 | You want to | Use |
 |---|---|
 | Turn a whole capability on or off, such as monitoring | The Tockmox console: **Platform > Settings**. You click **Save**, and no second account is needed. See [changing a setting from the console](site-forge.md#changing-a-setting-from-the-console) |
-| Change anything else, such as adding a model | **This page** |
+| Add an inference node, or admit or promote a model in **AI > Models** | The Tockmox console: **Review and save** on that page, then **Save**. If the page offers only **Download it**, use this page |
+| Change anything else, such as naming your first model | **This page** |
 | Change many files, or work in your own editor | A clone on your computer: see [changing your site from a terminal](site-forge.md#changing-your-site). The approval is the same |
 
 **Do you keep your site on your own Git server,** and not the built-in one? Then this page is not for you. Commit and push to `main` there, by that server's own rules.
@@ -37,12 +41,16 @@ Your settings live in your site repository, on a Git server that Tockmox runs fo
 |---|---|
 | The Git server's sign-in is connected | You did [this step](../deployment/install.md#connect-the-built-in-forges-sign-in) of the installation |
 | Your own account, in the `tockmox-admins` group | You made it when you [signed in for the first time](../usage/getting-started.md#3-make-yourself-a-real-user--required) |
-| A second account in `tockmox-admins`, with a **different email address** | Step 1 makes it |
+| Only if someone else approves: a second account in `tockmox-admins`, with a **different email address** | Step 1 makes it |
 | A computer that trusts the certificate | `https://auth.YOUR_INTERNAL_DOMAIN/` opens with no warning |
 
 **Replace `YOUR_INTERNAL_DOMAIN`** with your internal domain, everywhere on this page.
 
 ## 1. Get a second approver ... Once
+
+**Skip this step if you are the only administrator and want to stay so.** A second approver is still worth having: somebody else reads your changes, and you are not the only way in. Once there is one, you can no longer approve your own changes.
+
+**Did you make a second account earlier?** Then you have a second approver. Keep using it, or take it out of `tockmox-admins` **and** out of the `approvers` team on the Git server. [Removing an approver](identity.md#the-built-in-forge-sign-in-and-approvers) shows how.
 
 **Is there another administrator who can approve your changes?** Ask them to do numbers 4 to 6 on their own computer. Then go to step 2.
 
@@ -94,7 +102,19 @@ You now see a page named **New pull request**, which compares your draft with `m
 
 ## 4. Approve it
 
-You cannot approve your own request. That is the point of the second account.
+### If you are the only administrator
+
+Approve it in the console. The Git server's own page refuses you, because you wrote the change.
+
+1. Open `https://tockmox.YOUR_INTERNAL_DOMAIN/`, and select **Platform > Changes**. Your request is listed as opened by hand.
+2. Click **Approve and apply**.
+3. Read the change once more, and click **Approve and apply #** with its number. You may have to sign in again.
+
+**Success condition:** the page says that it was merged. The console opened the same change again under a new number, so your own request says that it is closed. Go to step 5.
+
+### If there is a second approver
+
+You cannot approve your own request.
 
 1. In the **private window**, as the second account, open `https://forge.YOUR_INTERNAL_DOMAIN/tockmox/site/pulls`, and click the request.
 2. Click the **Files changed** tab, and read the change.
@@ -124,10 +144,10 @@ ArgoCD applies the change by itself, usually within minutes.
 
 This is the whole path for one common change: chat works, but it has no model.
 
-1. Make sure that you have [a second approver](#1-get-a-second-approver--once).
+1. **Only if someone else approves your changes:** make sure that you have [a second approver](#1-get-a-second-approver--once).
 2. Edit `site/values/ai.yaml` as in [step 2](#2-edit-the-file). Add the first block from [name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat), with your own values. **Keep the `api_key` line, although your server needs no key.** Save it as a new draft, and open the pull request.
 3. **For a model server on your network,** edit `site/values/policy.yaml` in the **same** request, as in [step 3](#3-ask-for-approval), number 2. Add the second block from that page. Without it, chat messages time out.
-4. Approve and merge it as [the second account](#4-approve-it).
+4. [Approve it](#4-approve-it).
 5. Wait five minutes, and then until `tockmox-ai` and `tockmox-policy` say `Synced` and `Healthy`.
 6. As yourself, reload chat, select your model and ask it something.
 7. [Let everyone see the model](../deployment/install.md#let-everyone-in-the-console-see-the-models). Until you do, only administrators see it.
@@ -143,17 +163,19 @@ This is the whole path for one common change: chat works, but it has no model.
 | The Git server shows the wrong account | The browser was still signed in as someone else | Sign out of the Git server **and** of `https://auth.YOUR_INTERNAL_DOMAIN/`, and sign in again. Or use a new private window |
 | **Complete new account**, right after you sign in | The account has no email address in Authentik | Add one there as `akadmin`, and sign in to the Git server again |
 | You are refused at sign-in | The account is not in `tockmox-admins` | Add it to the group, and sign in again |
-| **Approve** is missing, or cannot be clicked | You are signed in as the person who made the request | Use the second account |
+| **Approve** is missing, or cannot be clicked | You are signed in as the person who made the request | As the only administrator, approve it in the console: **Platform > Changes**. Otherwise use the second account |
 | **Create merge commit** is red, with "(When checks succeed)" | There is no approval yet, or the change was edited after it | Approve it, or approve it again, as the second account |
+| The console says `you asked for #N, so someone else in the approvers team must approve it` | There is another approver, or the site wants two people for every change | Approve it with the other account |
 | It is merged, but nothing changes | ArgoCD has not read it yet, or the file has a mistake | Wait ten minutes. Then run `kubectl -n argocd describe application tockmox-ai`, with the name of your part. Read the message under `Conditions` |
 
 ## Why it works this way
 
-`main` is what your cluster runs. The Git server refuses a direct change to it, from anyone, and asks for one approval from an administrator who did not write the change. [The built-in site forge](site-forge.md#who-can-approve-a-change) explains the rule and its limits.
+`main` is what your cluster runs. The Git server refuses a direct change to it, from anyone, and asks for one approval from an administrator who did not write the change. For an only administrator, the console opens the same change again under its own name, so that you can approve it. [The built-in site forge](site-forge.md#who-can-approve-a-change) explains the rule and its limits.
 
 ## What is not certified here
 
 - A tester followed this page on a 0.9.0 release candidate, with a change in two files: a second model, and a line in `policy.yaml`. The names of the buttons were compared with that installation, which runs Forgejo 15.0.11.
+- The approval in the console, for an only administrator, was run by a script in Chrome on a test installation of this release. No person has followed those steps yet.
 - Nobody has followed the example "add your first model" as written here. Undoing a change was not tested either.
 
 ## Next
