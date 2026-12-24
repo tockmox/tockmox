@@ -13,7 +13,7 @@ dependencies:
   version: 42.4.3
 - name: longhorn
   repository: https://charts.longhorn.io
-  version: 1.13.0
+  version: 1.13.1
 - name: cloudnative-pg
   repository: oci://ghcr.io/cloudnative-pg/charts
   version: 0.29.2
@@ -26,5 +26,5 @@ dependencies:
 - name: snapshot-controller
   repository: https://piraeus.io/helm-charts/
   version: 5.4.1
-digest: sha256:cf231d97719b9027598c773790f97fa6dfe563118481af4ca1c70b5dee79c150
-generated: "2026-12-23T11:52:34.942238703-06:00"
+digest: sha256:e7aa9649b198e7c32192edcd27f42cff05986a5542513a6de480d6bd52c2ccbe
+generated: "2026-12-23T12:10:18.228190312-06:00"

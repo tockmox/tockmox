@@ -600,11 +600,11 @@ kubectl --context="$KUBE_CONTEXT" -n tockmox-platform get configmap \
 The first prints `3`. The second lists `replica-soft-anti-affinity: false`.
 
 > **Unverified against a running cluster.** The two commands read objects the
-> Longhorn 1.13.0 chart templates from exactly these values, which is a claim
-> about the chart source in this tree, not a recorded run. `defaultSettings` is
-> Longhorn's *default* setting mechanism, so on a cluster where Longhorn has
-> already started once, changing it may not move the live Setting. Read the
-> ConfigMap and then read the live value before believing either.
+> Longhorn 1.13.1 chart templates from exactly these values, which is a claim
+> about the chart source in this tree, not a recorded run. By Longhorn 1.13.1's
+> source, a value you change in `defaultSettings` also replaces the live setting
+> on a cluster where Longhorn already runs. We have not watched that happen, so
+> read the live setting too.
 
 <a id="1e-point-the-ai-plane-or-leave-it-unset"></a>
 
@@ -2133,8 +2133,8 @@ it. Specifically, and stated rather than left for you to discover:
 - **The Longhorn replica-count success conditions in
   [1d](#1d-set-the-longhorn-replica-counts--three-or-more-nodes-only) are
   derived from the chart source in this tree, not from a run.** In particular,
-  whether `defaultSettings` moves a live Longhorn Setting on a cluster where
-  Longhorn has already started is untested here.
+  that `defaultSettings` moves a live Longhorn setting on a cluster where
+  Longhorn already runs is read from Longhorn's source, not tested here.
 - **The installer's printed strings are quoted from
   `install/tockmox-install.sh`.** They are a claim about the source,
   and they will drift if the script's output changes.
