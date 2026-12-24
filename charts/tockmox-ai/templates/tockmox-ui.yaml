@@ -385,6 +385,12 @@ spec:
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9464 }
+          # A Save that changes the console's own settings restarts it. The old pod is told to stop while the ingress
+          # may still send to it for a moment, and those pages got 502, or 504 after 30 seconds. So it answers for five
+          # seconds more. The kubelet does the waiting (on by default from Kubernetes 1.30, the oldest supported).
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
