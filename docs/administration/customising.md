@@ -32,6 +32,22 @@ The shape of the same decision as a diagram, plus why rung 3 is designed to
 break noisily, is in
 [architecture § the customisation ladder](../architecture.md#the-customisation-ladder).
 
+## Make a change
+
+1. Pick the lowest rung in the table above that does what you need.
+2. Do the checks in [Before you begin](#before-you-begin).
+3. Follow that rung's part below, and check its success condition before you push.
+4. Commit the change to your site repository. **Do not edit the cluster**: Argo CD puts it back.
+
+**Success condition:** the rung's own check passes, and Argo CD shows the application `Synced`.
+
+| What you see | Why | What to do |
+|---|---|---|
+| Lint fails and quotes a name such as `apps.open_webui` | The key is misspelt | Use the chart's spelling, here `apps.openWebui` |
+| It renders cleanly and nothing changes | A real component name on the wrong layer | Read the names from that layer's `values.yaml` |
+| The check prints the old value | Your file is not read, or the key path is wrong | Fix the path before you commit |
+| Your edit in the cluster disappears | Argo CD `selfHeal` reverts it | [The thing that does not work](#the-thing-that-does-not-work) |
+
 ## Before you begin
 
 | What you need | Why | How to check |

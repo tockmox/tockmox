@@ -15,170 +15,83 @@ tockmox:
 
 # Tockmox documentation
 
-Tockmox documentation is organized around two questions:
+New here? Follow the path below, in order. The pages tell you how to check that each step worked, and where to go next.
 
-1. What are you trying to do?
-2. How deep do you need to go?
+## Install Tockmox for the first time
 
-If this is your first visit, use the task table below. If you already know the platform, jump directly to [Deployment](deployment/README.md), [Administration](administration/README.md), [Operations](operations/README.md), [Usage](usage/README.md) or [Reference](#reference).
+| Step | Page | What you do | Time |
+|---|---|---|---|
+| 1 | [Prerequisites](deployment/prerequisites.md) | Collect the hardware, tools and settings you need | Depends on what you have |
+| 2 | [Prepare a fresh cluster](deployment/fresh-install.md) | Build a Kubernetes cluster. Already run one? [Check it instead](deployment/existing-cluster.md) | 30 to 60 minutes for one machine |
+| 3 | [Verify what you downloaded](deployment/verify.md) | Check that your copy of Tockmox is genuine | 5 minutes |
+| 4 | [Install Tockmox](deployment/install.md) | Generate your settings, publish them and start the installation | 45 to 75 minutes |
+| 5 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 25 to 45 minutes |
 
-## What are you trying to do?
+The times are estimates for a person who reads along.
 
-| I want to… | Start here |
+Do the steps in order, because several depend on the one before. Before you buy or build a machine, look at [deployment shapes](deployment/deployment-shapes.md): one shape is tested for every release.
+
+**Did someone else install it, and give you an account?** You only need [start using Tockmox](usage/getting-started-users.md).
+
+After your first chat, read [Day-2 operations](operations/day-2.md) for the routine work.
+
+## Find a page by task
+
+| I want to | Go to |
 |---|---|
 | Decide whether Tockmox is for me | [Why Tockmox?](why-tockmox.md) |
-| Understand how the system works | [Architecture](architecture.md) |
-| Install Tockmox | [Prerequisites](deployment/prerequisites.md) |
-| See which deployment shapes a release gate runs | [Deployment shapes](deployment/deployment-shapes.md) |
-| Build a new cluster for it | [Prepare a fresh cluster](deployment/fresh-install.md) |
-| Install it on an existing cluster | [Prepare a cluster you already have](deployment/existing-cluster.md) |
-| Finish a new installation | [Install Tockmox](deployment/install.md) |
-| Sign in and send my first message | [Sign in for the first time](usage/getting-started.md) |
 | See exactly what Tockmox provides | [What you get](usage/what-you-get.md) |
-| Configure models and the AI plane | [The AI plane](usage/ai-plane.md) |
-| Change how Tockmox is configured | [Administration](administration/README.md) |
-| Operate a running installation | [Operations](operations/README.md) |
-| Fix something broken | [Troubleshooting](operations/troubleshooting.md) |
-| Upgrade Tockmox | [Upgrade to a new release](deployment/upgrade.md) |
-| Run without internet access | [Air-gapped operation](deployment/airgap.md) |
-| Back up and prove I can restore | [Backup and restore](operations/backup-restore.md) |
+| Understand how the system works | [Architecture](architecture.md) |
+| Connect a model, or change models | [The AI plane](usage/ai-plane.md) |
+| Change a setting, or add my first model later | [Change a setting after the installation](administration/changing-your-site.md) |
+| See everything I can configure | [Administration](administration/README.md) |
 | Add my own application | [Adding an application](administration/adding-an-application.md) |
+| Look after a running installation | [Operations](operations/README.md) |
+| Fix something broken | [Troubleshooting](operations/troubleshooting.md) |
+| Back up, and prove I can restore | [Backup and restore](operations/backup-restore.md) |
+| Upgrade Tockmox | [Upgrade to a new release](deployment/upgrade.md) |
+| Install without internet access | [Install with no internet access](deployment/airgap.md) |
 | Use a coding agent with the repository | [Working with a coding agent](usage/working-with-an-agent.md) |
 | Contribute to Tockmox | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 
-## New installation path
+## Browse by area
 
-For most people, the shortest path through the documentation is:
-
-[Prerequisites](deployment/prerequisites.md)
-
-↓
-
-[Prepare a fresh cluster](deployment/fresh-install.md) or [prepare your existing cluster](deployment/existing-cluster.md)
-(only [one deployment shape](deployment/deployment-shapes.md) is run by a release gate)
-
-↓
-
-[Install Tockmox](deployment/install.md)
-
-↓
-
-[Sign in for the first time](usage/getting-started.md)
-
-↓
-
-[Configure your model](usage/ai-plane.md)
-
-↓
-
-Read [Day-2 operations](operations/day-2.md)
-
-The individual guides contain the checks and success conditions. Do not skip ahead when a guide tells you the order matters.
-
-## Documentation by area
-
-### Deployment
-
-Everything from choosing hardware through installation and upgrades.
-
-Start: [Deployment index](deployment/README.md)
-
-Use this section for:
-
-- prerequisites;
-- hardware and sizing;
-- fresh and existing clusters;
-- virtual machines;
-- profiles;
-- installation;
-- disconnected environments;
-- verification;
-- upgrades.
-
-### Using Tockmox
-
-The path from a healthy installation to actually using the platform.
-
-Start: [Usage index](usage/README.md)
-
-Use this section for:
-
-- first sign-in;
-- the capability inventory;
-- chat and model routing;
-- working with a coding agent.
-
-### Administration
-
-Configuration and intentional change.
-
-Start: [Administration index](administration/README.md)
-
-Use this section for:
-
-- configuration values and compatibility;
-- capabilities;
-- secrets;
-- identity and TLS;
-- storage and networking;
-- external integrations;
-- customization;
-- adding and removing applications;
-- experimental inference and platform-management features.
-
-### Operations
-
-Keeping a running installation healthy and recoverable.
-
-Start: [Operations index](operations/README.md)
-
-Use this section for:
-
-- routine Day-2 work;
-- monitoring and alerting;
-- troubleshooting;
-- backup and restore;
-- sealed-secrets key escrow;
-- security scans;
-- uninstalling.
-
-## Understand the design
-
-| Page | Read it when… |
+| Area | What is in it |
 |---|---|
-| [Why Tockmox?](why-tockmox.md) | You are deciding whether owning this infrastructure solves a problem you actually have |
-| [Architecture](architecture.md) | You want to understand the repositories, layers, dependencies, trust boundaries and GitOps model |
+| [Deployment](deployment/README.md) | Hardware, preparing a cluster, installing, special environments and upgrades |
+| [Usage](usage/README.md) | First sign-in, chat, models and what is included |
+| [Administration](administration/README.md) | Settings, secrets, sign-in, certificates, storage, networking and your own applications |
+| [Operations](operations/README.md) | Routine work, monitoring, troubleshooting, backups and uninstalling |
+
+## Read about the design
+
+| Page | Read it when |
+|---|---|
+| [Why Tockmox?](why-tockmox.md) | You are deciding whether owning this infrastructure solves a problem you have |
+| [Architecture](architecture.md) | You want the repositories, layers, dependencies and trust boundaries |
 | [Project status](project-status.md) | You want the detailed answer to "how mature is this?" |
-| [About Tockmox](about.md) | You want the project's origin, maintainer story and the gnome |
+| [About Tockmox](about.md) | You want the project's origin, the maintainer's story and the gnome |
 
 ## Reference
 
-Reference pages answer a specific question rather than form a reading path.
-
 | Page | Use it for |
 |---|---|
-| [Values](values.md) | The complete values surface |
-| [Frontend posture](frontend-posture.md) | Open WebUI's role, boundaries and license posture |
-| [Alternatives register](alternatives.md) | Why each default component was chosen and which alternatives were considered |
+| [Values](values.md) | Where the complete list of settings lives |
+| [Frontend posture](frontend-posture.md) | Open WebUI's role, limits and license |
+| [Alternatives register](alternatives.md) | Why each default component was chosen, and what else was considered |
 | [Third-party licenses](third-party-licenses.md) | Licenses and important upstream caveats |
 
-## Working on Tockmox
+## Work on Tockmox
 
-Contributor-facing documentation is intentionally separate from operator documentation.
+Start with [CONTRIBUTING.md](../CONTRIBUTING.md). The [development documentation](development/contributing-background.md) covers release gates, contribution rules, testing and documentation conventions. Coding agents start with [AGENTS.md](../AGENTS.md).
 
-Start with [CONTRIBUTING.md](../CONTRIBUTING.md).
+## How to read these pages
 
-The [development documentation](development/contributing-background.md) contains the background behind release gates, contribution rules, testing and documentation conventions. Coding agents should start with [AGENTS.md](../AGENTS.md) and [Working with a coding agent](usage/working-with-an-agent.md).
+- **Run commands as printed.** On the setup pages, the line above a command says which machine to run it on.
+- **Check the success condition.** A command that finishes has not always worked. The success condition says what you should see.
+- **Limits are stated.** If a procedure was never run exactly as written, or a feature is experimental or not built yet, the page says so.
 
-## How to read these docs
-
-Commands and captured output are intended to be executable evidence, not pseudocode.
-
-Where a procedure has a success condition, use it. Completing the command is not the same as proving the result.
-
-Where a claim has not been executed exactly as documented, the page says so. Where something is experimental or not yet built, the page says that too.
-
-If documentation describes a capability that does not exist, or claims evidence that cannot be found, treat that as a documentation bug.
+If a page describes something that does not exist, or claims evidence you cannot find, treat that as a bug in the documentation.
 
 <!-- tockmox:footer:begin -->
 

@@ -15,34 +15,189 @@ tockmox:
 
 # Monitoring
 
-## Intended stack
+Tockmox watches itself and sends alerts to your phone. Set up the phone first.
+The rest of this page explains what is watched and how to change it.
 
-Prometheus for metrics, Loki for logs, Grafana to look at both, Alertmanager to
-tell you when to care.
+## Get alerts on your phone
 
-## The principle: a status must not be able to lie
+The app is **ntfy**, on Android or iOS. It talks to your own server.
 
-Two health axes, always both:
+1. On your workstation, run `kubectl -n tockmox-monitoring get secret tockmox-ntfy-auth`.
+   If it is missing, [create it](../administration/secrets.md#notifications).
+   Until it exists, no alert reaches anybody.
+2. On your phone, if your installation uses its own certificate authority (the
+   default), [make the phone trust it](../administration/tls-and-trust.md#3-choose-the-trust-scope--required).
+3. In the ntfy app, add the topic `alerts` on the server
+   `https://ntfy.<yourdomain>`. Sign in as `you`, with the password you chose when
+   the Secret was made.
+4. On an iPhone, decide whether to use the public relay
+   ([why](#how-an-alert-reaches-you)). Without it, lock-screen notifications do
+   not arrive.
+5. In the Tockmox console, select **Send a test alert to your phone**.
 
-**Is the subject healthy?** The obvious one.
+**Success condition:** a `TockmoxTestAlert` notification arrives on your phone.
 
-**Is the checker alive?** The one people forget.
+| What you see | Why | What to do |
+|---|---|---|
+| No alert at all | `tockmox-ntfy-auth` is missing | [Create it](../administration/secrets.md#notifications) |
+| The app cannot connect | The phone does not trust the certificate, or cannot reach your network | [Trust the CA](../administration/tls-and-trust.md#3-choose-the-trust-scope--required) and check the phone is on your network |
+| The password is refused | It differs from the one typed when the Secret was made | Delete both halves of the Secret and make it again ([secrets](../administration/secrets.md#notifications)) |
+| No test alert button | The test alert is off, or observability is off | See [taking action](../administration/tockmox-ui.md#taking-action) |
 
-If a check stops running, its subject renders **not-green**, never green.
-Absence and staleness are failures, not the absence of a failure. A dashboard
-that goes green because monitoring broke is worse than no dashboard, because it
-actively misleads you.
+## Where to look
 
-## Deterministic first, AI on exception
+Open Grafana at `grafana.<internalDomain>`, then the **Tockmox / Overview** board.
+It reads OK only when no critical or warning alert fires and the alert pipeline
+is alive. When it reads **Unknown**, the pipeline is down.
 
-Routine monitoring never invokes a model. Checks run on a schedule, fan in to a
-deterministic healthy-or-not decision, and only an exception escalates to
-anything intelligent.
+**Next:** run a [restore drill](backup-restore.md#if-you-need-to-restore-now)
+before you need one.
 
-A platform whose health monitoring depends on an AI being up has a circular
-dependency at precisely the worst moment. Determinism at the base means the
-platform can tell you it is broken even when the clever parts are the broken
-part.
+## How an alert reaches you
+
+Alertmanager decides *when* to tell you. Getting the message to a human is a
+separate hop, and it is the one that is usually missing:
+
+```
+Prometheus ──▶ Alertmanager ──▶ alert bridge ──▶ ntfy ──▶ your phone
+                                      └────────▶ Apprise ──▶ email, Slack, …
+```
+
+![The alert path. Workloads expose metrics that Prometheus scrapes, and pod logs go through Alloy to Loki; Grafana shows both. Prometheus sends firing alerts to Alertmanager, which posts them to the alert bridge, which publishes them to ntfy, where a subscribed phone receives them. Apprise, off by default, fans out to email or chat. On iOS an optional relay through ntfy.sh, off by default, lets a wakeup and the topic name leave your network. Every 15 minutes the self-check heartbeat posts an alert to Alertmanager that travels the same path, and TockmoxSelfCheckStale fires if it stops succeeding. The bridge publishes its own delivery health as metrics, and Alertmanager's Watchdog goes to a null receiver rather than the phone.](../diagrams/rendered/alert-path.svg)
+
+**Text equivalent.** The block above is the delivery path. The heartbeat is the
+`tockmox-heartbeat` CronJob in the selfcheck layer, every 15 minutes by
+default; it posts to Alertmanager's API, so it proves the path from
+Alertmanager onwards, and `TockmoxSelfCheckStale` fires when its last success
+goes stale. [Watching the watcher](#watching-the-watcher) covers the bridge's own
+metrics; the iOS relay and Apprise are below.
+
+The bridge exists because neither sink speaks Alertmanager's webhook envelope.
+Alertmanager posts `{"alerts":[…],"status":…}`; ntfy wants the text in the body
+with `Title`/`Priority`/`Tags` as headers, and Apprise rejects any payload
+without a `body` field. A standard-library bridge translates between them, with
+no dependencies to install at container start, so a mirrored image works
+unchanged in an air-gapped cluster.
+
+**ntfy ships on by default.** It is the only push path that reaches a phone
+without a third party holding your messages. Subscribe at
+`ntfy.<yourdomain>`, or with the ntfy app on Android or iOS.
+
+**ntfy runs as one replica, deliberately.** It keeps its message cache and auth
+database in SQLite on a ReadWriteOnce volume, which two pods cannot share, so
+the Deployment uses the `Recreate` strategy and there is no replicas value. The
+alert bridge in front of it runs two replicas; ntfy itself is unavailable while
+its pod restarts or its node drains. `TockmoxNtfyDown` fires after ten minutes
+of that, and `TockmoxNotificationSinkDown` fires from the bridge's side.
+
+**iOS needs one extra decision.** Apple requires APNs and a self-hosted server
+cannot talk to APNs, so lock-screen notifications need
+`notifications.ntfy.upstreamBaseURL: "https://ntfy.sh"`. Only a wakeup and the
+topic *name* transit that relay; the message body is fetched from your server.
+It is off by default, because it is the one setting in the observability layer
+that causes any traffic to leave your network.
+
+**Apprise is off by default** and fans out to every service Apprise supports
+once you give it URLs. It stays off until you do: an Apprise with no
+destinations accepts every alert, delivers none of them, and reports healthy
+while it does.
+
+Each line of the Apprise Secret is `tockmox=<url>`, and the bridge notifies that
+tag. Apprise has been proven on its own as the chart runs it. It has not yet been
+run on a cluster.
+
+### The one thing you must do
+
+ntfy defaults to `deny-all`, so until you create the `tockmox-ntfy-auth` Secret
+nothing can publish or subscribe. That is deliberate ... an alert stream anyone
+who can reach the Service can read and forge is not a default worth having.
+See [secrets.md](../administration/secrets.md) for the exact commands.
+
+### Watching the watcher
+
+You cannot page somebody to tell them that paging is broken. So the bridge
+publishes its own delivery health as metrics that Prometheus scrapes, and three
+rules render the failure on a dashboard ... a surface that survives the
+notification path being dead:
+
+| Alert | Fires when | Usually means |
+|---|---|---|
+| `TockmoxNotificationSinkDown` | the sink has not answered for 10 minutes | ntfy is down, does not resolve, or is refused by a NetworkPolicy |
+| `TockmoxNotificationDeliveryFailing` | the sink is answering but refusing messages | the publish token is missing, or lacks write access on the topic |
+| `TockmoxNotificationBridgeAbsent` | no `tockmox_notify_*` series exist at all | the bridge is gone, or Prometheus stopped scraping it |
+
+The third one matters most and is the easiest to leave out. A deleted
+Deployment and a healthy quiet system look identical from the metrics side, so
+absence is alerted explicitly rather than inferred.
+
+**Reachable is not authorised, and the first row is not the one you want.**
+ntfy answers `/v1/health` without credentials, so `tockmox_notify_sink_up`
+reads `1` on a bridge holding no token and publishing nothing ... which is
+exactly what it did throughout a 37-failure window on 2026-09-10.
+`TockmoxNotificationSinkDown` stays quiet in that case and
+`TockmoxNotificationDeliveryFailing` is the one that fires. Check
+`tockmox_notify_token_present` first when deliveries are being refused: `0`
+means the bridge has no bearer token, and on the shipped `deny-all` posture
+that alone is enough to deliver nothing.
+
+The token is read from a mounted Secret on every send rather than from the
+environment at startup, so it is picked up without a restart when
+`tockmox-ntfy-auth` is created and again when it is rotated. Expect the gauge
+to flip within about a minute of either, not instantly.
+
+### Renaming the monitoring namespace
+
+Alertmanager's configuration is a static values block ... Helm cannot template a
+values file ... so the bridge's address is written out literally under
+`kube-prometheus-stack.alertmanager.config`. Change `namespaces.monitoring` and
+that string goes stale, and Alertmanager then posts into a name that does not
+resolve, silently, forever.
+
+The chart therefore compares that literal against the Service it actually
+creates and **refuses to render** when they disagree, printing the corrected
+block. A deliberately invalid render beats a deliberately silent one.
+
+## What Tockmox itself alerts on
+
+Beyond the kube-prometheus-stack defaults, the layers ship their own rules
+where the defaults cannot see. Pointers, not restatements ... each rule's
+reasoning lives as comments beside its expression:
+
+| Group | Watches | Lives in |
+|---|---|---|
+| Platform storage | Longhorn capacity past the scheduling cliff; a volume faulted (duty-cycle, because a wedged volume flaps); a volume stuck attaching (the shape faulted alone cannot see) | `tockmox-platform` |
+| Certificates | expiry with renewal margin | `tockmox-platform` |
+| Restore drill | no PASS in 15 days; drill never ran at all; the most recent drill failed | `tockmox-ai`, beside the drill |
+| Resilient profile (only while `global.resilience.profile` is `resilient`) | `TockmoxResilientDrillAbsent`: the drill CronJob does not exist or is suspended, 30 minutes, which is the one case the three rules above cannot see because a disabled drill renders none of them. `TockmoxResilientNoPassingDrill`: no drill Job has ever succeeded, 30 minutes, so a fresh install carries it until the first drill passes instead of waiting out the first schedule slot. Both read kube-state-metrics' view of the drill CronJob and its Jobs, never the drill register. What to do: [the resilient profile](../deployment/profiles.md#the-resilient-profile--optional) | `tockmox-ai` and `tockmox-authentik`, `templates/resilience-alerts.yaml` |
+| Console key | `TockmoxConsoleKeyRejected`: the newest run of the console-key check was answered 401 or 403 by the model gateway and no later run passed. The uptime probe carries no key and cannot see this; the restore drill's newest-failure-against-newest-success shape, so one passing run clears it. A gateway that does not answer is left out by the Job's failure reason. What to do: [ai-plane](../usage/ai-plane.md#when-the-gateway-rejects-the-consoles-key) | `tockmox-ai`, beside the check |
+| Failed Jobs | `KubeJobFailed` is upstream's rule (warning, a failed Job that still exists after 15 minutes), re-shipped with the console-key check's Jobs left out: that check keeps 24 failed Jobs on purpose, so the owning alert can read the newest rejection, and the upstream rule fired one copy per kept Job beside it (five at once on the lab). Every other Job's failure fires it as before. `defaultRules.disabled.KubeJobFailed` is the switch; false brings the upstream copy back, never both | `tockmox-observability` (`templates/kube-job-failed.yaml`) |
+| WAL archiving | `TockmoxWalArchiveBacklog`: WAL segments waiting to be archived, more than 3 for 15 minutes. The one CNPG backup metric that still reports under the barman-cloud plugin; the last-backup-age metrics read 0 there and would fire forever | `tockmox-ai`, beside the database |
+| CNPG instances and scrape targets | `TockmoxCNPGInstancesNotReady`: fewer ready instances than the Cluster asks for, 15 minutes, including the case where no instance is ready and the ready count is absent. Kubernetes' replica-mismatch alerts cannot see a CloudNativePG cluster, because the operator manages the instance Pods itself. `TockmoxCNPGScrapeTargetAbsent`: a Cluster exists and no `up` series exists for job `<namespace>/<cluster name>`, 30 minutes. The cluster reads healthy throughout, so only the missing target says its metrics are not collected. A hibernated cluster fires the first; a PodMonitor not named after its Cluster fires the second | `tockmox-observability` (`templates/cnpg-rules.yaml`), reading kube-state-metrics' view of the Cluster |
+| Alert pack: logs and metrics volume | `TockmoxLokiNotIngesting`: no log line reached Loki for 15 minutes, by rate or by the series being gone. It measures the pipeline and never a pod, so a Loki pod that is deleted and recreated every two minutes cannot reset it. `TockmoxLokiIngestionCollapsed`: the 15-minute rate is under a tenth of the 6-hour baseline for 30 minutes, the partial break the first cannot see. `TockmoxPrometheusTSDBVolumeTroughRising`: the 3-day minimum fill of the Prometheus volume is above 82%. A metrics volume ramps and is cut back by retention, so an instantaneous "90% full" line is true for minutes at the apex and never fires; a rising trough is the leak. 82% suits the shipped 40GiB retention on a 50Gi volume; raise `alertPack.prometheusTsdb.troughThreshold` with `retentionSize`. `TockmoxPersistentVolumeFillingUp` stays, for every other volume | `tockmox-observability` (`templates/alert-pack.yaml`) |
+| Alert pack: model gateway (off by default) | `TockmoxLiteLLMDown`, `TockmoxLiteLLMMetricsAbsent` (the gateway is gone or was never scraped), `TockmoxLiteLLMHighErrorRate` (non-2xx share per model) and `TockmoxLiteLLMHighLatencyP95` (frontier models, with a sample floor). They read the gateway's `/metrics`, which nothing scrapes by default, so `alertPack.litellm.enabled` is `false` until the `prometheus` callback and a scrape of the Service exist; switched on without them, `TockmoxLiteLLMMetricsAbsent` fires rather than the rules sitting quiet | `tockmox-observability` (`templates/alert-pack.yaml`) |
+| Notification path | the bridge's own delivery health, alerting on its own failure | `tockmox-observability` |
+| Self-check | the heartbeat that proves the whole alerting chain, end to end | `tockmox-selfcheck` |
+
+### Why the restore drill is itself alerted on
+
+A green backup job proves an upload happened. Only a restore proves a backup,
+and only a *scheduled* restore proves it still works next month. So the weekly
+drill writes a dated PASS or FAIL row as an object in the
+`tockmox-drill-register` bucket and reads it back, and three rules watch the
+drill's Jobs rather than the databases:
+
+| Alert | Fires when | Why it exists separately |
+|---|---|---|
+| `TockmoxRestoreDrillStale` | no PASS in 15 days | Two missed weekly cycles. One slot lost to a maintenance window stays silent; two never does |
+| `TockmoxRestoreDrillNeverRan` | no drill Job has ever completed, and the CronJob has passed a slot: scheduled over 26h ago, or its next scheduled time more than an hour gone | A freshness rule alone cannot see a drill that was never scheduled ... absence and health look identical from the metrics side. Keyed on the CronJob's own schedule, so a fresh install is silent until its first slot has come and gone (until 0.8.0 it fired for up to six days on every new install) |
+| `TockmoxRestoreDrillFailed` | the most recent drill ran and did not PASS, or could not write its row and read it back (a drill that cannot record its verdict exits non-zero, whatever the restore found) | The other two see a drill that stopped or never started; neither sees one that ran and failed, and a failed drill that pages nobody is worse than no drill. Clears on the next PASS rather than when the failed Job is garbage-collected |
+
+All three are stated in `charts/tockmox-ai/values.yaml` beside the
+`restoreDrill` block; the rules render from
+`charts/tockmox-ai/templates/restore-drill.yaml`. The argument for drilling on
+a schedule at all, and the register's first three rows on the reference
+install, are in
+[backup and restore](backup-restore.md#5-restore-the-part-everyone-skips-until-it-matters--required).
 
 ## Dashboards: what ships, honestly
 
@@ -146,285 +301,6 @@ labelled `grafana_dashboard: "1"` is discovered. Add the annotation
 `grafana_folder: <Name>` to file it in a folder of your own (`Site`, say);
 without it the board lands in General. Match a UID to replace an upstream
 board. See [customising.md](../administration/customising.md).
-
-## What Tockmox itself alerts on
-
-Beyond the kube-prometheus-stack defaults, the layers ship their own rules
-where the defaults cannot see. Pointers, not restatements ... each rule's
-reasoning lives as comments beside its expression:
-
-| Group | Watches | Lives in |
-|---|---|---|
-| Platform storage | Longhorn capacity past the scheduling cliff; a volume faulted (duty-cycle, because a wedged volume flaps); a volume stuck attaching (the shape faulted alone cannot see) | `tockmox-platform` |
-| Certificates | expiry with renewal margin | `tockmox-platform` |
-| Restore drill | no PASS in 15 days; drill never ran at all; the most recent drill failed | `tockmox-ai`, beside the drill |
-| Resilient profile (only while `global.resilience.profile` is `resilient`) | `TockmoxResilientDrillAbsent`: the drill CronJob does not exist or is suspended, 30 minutes, which is the one case the three rules above cannot see because a disabled drill renders none of them. `TockmoxResilientNoPassingDrill`: no drill Job has ever succeeded, 30 minutes, so a fresh install carries it until the first drill passes instead of waiting out the first schedule slot. Both read kube-state-metrics' view of the drill CronJob and its Jobs, never the drill register. What to do: [the resilient profile](../deployment/profiles.md#the-resilient-profile--optional) | `tockmox-ai` and `tockmox-authentik`, `templates/resilience-alerts.yaml` |
-| Console key | `TockmoxConsoleKeyRejected`: the newest run of the console-key check was answered 401 or 403 by the model gateway and no later run passed. The uptime probe carries no key and cannot see this; the restore drill's newest-failure-against-newest-success shape, so one passing run clears it. A gateway that does not answer is left out by the Job's failure reason. What to do: [ai-plane](../usage/ai-plane.md#when-the-gateway-rejects-the-consoles-key) | `tockmox-ai`, beside the check |
-| Failed Jobs | `KubeJobFailed` is upstream's rule (warning, a failed Job that still exists after 15 minutes), re-shipped with the console-key check's Jobs left out: that check keeps 24 failed Jobs on purpose, so the owning alert can read the newest rejection, and the upstream rule fired one copy per kept Job beside it (five at once on the lab). Every other Job's failure fires it as before. `defaultRules.disabled.KubeJobFailed` is the switch; false brings the upstream copy back, never both | `tockmox-observability` (`templates/kube-job-failed.yaml`) |
-| WAL archiving | `TockmoxWalArchiveBacklog`: WAL segments waiting to be archived, more than 3 for 15 minutes. The one CNPG backup metric that still reports under the barman-cloud plugin; the last-backup-age metrics read 0 there and would fire forever | `tockmox-ai`, beside the database |
-| CNPG instances and scrape targets | `TockmoxCNPGInstancesNotReady`: fewer ready instances than the Cluster asks for, 15 minutes, including the case where no instance is ready and the ready count is absent. Kubernetes' replica-mismatch alerts cannot see a CloudNativePG cluster, because the operator manages the instance Pods itself. `TockmoxCNPGScrapeTargetAbsent`: a Cluster exists and no `up` series exists for job `<namespace>/<cluster name>`, 30 minutes. The cluster reads healthy throughout, so only the missing target says its metrics are not collected. A hibernated cluster fires the first; a PodMonitor not named after its Cluster fires the second | `tockmox-observability` (`templates/cnpg-rules.yaml`), reading kube-state-metrics' view of the Cluster |
-| Alert pack: logs and metrics volume | `TockmoxLokiNotIngesting`: no log line reached Loki for 15 minutes, by rate or by the series being gone. It measures the pipeline and never a pod, so a Loki pod that is deleted and recreated every two minutes cannot reset it. `TockmoxLokiIngestionCollapsed`: the 15-minute rate is under a tenth of the 6-hour baseline for 30 minutes, the partial break the first cannot see. `TockmoxPrometheusTSDBVolumeTroughRising`: the 3-day minimum fill of the Prometheus volume is above 82%. A metrics volume ramps and is cut back by retention, so an instantaneous "90% full" line is true for minutes at the apex and never fires; a rising trough is the leak. 82% suits the shipped 40GiB retention on a 50Gi volume; raise `alertPack.prometheusTsdb.troughThreshold` with `retentionSize`. `TockmoxPersistentVolumeFillingUp` stays, for every other volume | `tockmox-observability` (`templates/alert-pack.yaml`) |
-| Alert pack: model gateway (off by default) | `TockmoxLiteLLMDown`, `TockmoxLiteLLMMetricsAbsent` (the gateway is gone or was never scraped), `TockmoxLiteLLMHighErrorRate` (non-2xx share per model) and `TockmoxLiteLLMHighLatencyP95` (frontier models, with a sample floor). They read the gateway's `/metrics`, which nothing scrapes by default, so `alertPack.litellm.enabled` is `false` until the `prometheus` callback and a scrape of the Service exist; switched on without them, `TockmoxLiteLLMMetricsAbsent` fires rather than the rules sitting quiet | `tockmox-observability` (`templates/alert-pack.yaml`) |
-| Notification path | the bridge's own delivery health, alerting on its own failure | `tockmox-observability` |
-| Self-check | the heartbeat that proves the whole alerting chain, end to end | `tockmox-selfcheck` |
-
-### Why the restore drill is itself alerted on
-
-A green backup job proves an upload happened. Only a restore proves a backup,
-and only a *scheduled* restore proves it still works next month. So the weekly
-drill writes a dated PASS or FAIL row as an object in the
-`tockmox-drill-register` bucket and reads it back, and three rules watch the
-drill's Jobs rather than the databases:
-
-| Alert | Fires when | Why it exists separately |
-|---|---|---|
-| `TockmoxRestoreDrillStale` | no PASS in 15 days | Two missed weekly cycles. One slot lost to a maintenance window stays silent; two never does |
-| `TockmoxRestoreDrillNeverRan` | no drill Job has ever completed, and the CronJob has passed a slot: scheduled over 26h ago, or its next scheduled time more than an hour gone | A freshness rule alone cannot see a drill that was never scheduled ... absence and health look identical from the metrics side. Keyed on the CronJob's own schedule, so a fresh install is silent until its first slot has come and gone (until 0.8.0 it fired for up to six days on every new install) |
-| `TockmoxRestoreDrillFailed` | the most recent drill ran and did not PASS, or could not write its row and read it back (a drill that cannot record its verdict exits non-zero, whatever the restore found) | The other two see a drill that stopped or never started; neither sees one that ran and failed, and a failed drill that pages nobody is worse than no drill. Clears on the next PASS rather than when the failed Job is garbage-collected |
-
-All three are stated in `charts/tockmox-ai/values.yaml` beside the
-`restoreDrill` block; the rules render from
-`charts/tockmox-ai/templates/restore-drill.yaml`. The argument for drilling on
-a schedule at all, and the register's first three rows on the reference
-install, are in
-[backup and restore](backup-restore.md#5-restore-the-part-everyone-skips-until-it-matters--required).
-
-## How an alert reaches you
-
-Alertmanager decides *when* to tell you. Getting the message to a human is a
-separate hop, and it is the one that is usually missing:
-
-```
-Prometheus ──▶ Alertmanager ──▶ alert bridge ──▶ ntfy ──▶ your phone
-                                      └────────▶ Apprise ──▶ email, Slack, …
-```
-
-![The alert path. Workloads expose metrics that Prometheus scrapes, and pod logs go through Alloy to Loki; Grafana shows both. Prometheus sends firing alerts to Alertmanager, which posts them to the alert bridge, which publishes them to ntfy, where a subscribed phone receives them. Apprise, off by default, fans out to email or chat. On iOS an optional relay through ntfy.sh, off by default, lets a wakeup and the topic name leave your network. Every 15 minutes the self-check heartbeat posts an alert to Alertmanager that travels the same path, and TockmoxSelfCheckStale fires if it stops succeeding. The bridge publishes its own delivery health as metrics, and Alertmanager's Watchdog goes to a null receiver rather than the phone.](../diagrams/rendered/alert-path.svg)
-
-**Text equivalent.** The block above is the delivery path. The heartbeat is the
-`tockmox-heartbeat` CronJob in the selfcheck layer, every 15 minutes by
-default; it posts to Alertmanager's API, so it proves the path from
-Alertmanager onwards, and `TockmoxSelfCheckStale` fires when its last success
-goes stale. [Watching the watcher](#watching-the-watcher) covers the bridge's own
-metrics; the iOS relay and Apprise are below.
-
-The bridge exists because neither sink speaks Alertmanager's webhook envelope.
-Alertmanager posts `{"alerts":[…],"status":…}`; ntfy wants the text in the body
-with `Title`/`Priority`/`Tags` as headers, and Apprise rejects any payload
-without a `body` field. A standard-library bridge translates between them, with
-no dependencies to install at container start, so a mirrored image works
-unchanged in an air-gapped cluster.
-
-**ntfy ships on by default.** It is the only push path that reaches a phone
-without a third party holding your messages. Subscribe at
-`ntfy.<yourdomain>`, or with the ntfy app on Android or iOS.
-
-**ntfy runs as one replica, deliberately.** It keeps its message cache and auth
-database in SQLite on a ReadWriteOnce volume, which two pods cannot share, so
-the Deployment uses the `Recreate` strategy and there is no replicas value. The
-alert bridge in front of it runs two replicas; ntfy itself is unavailable while
-its pod restarts or its node drains. `TockmoxNtfyDown` fires after ten minutes
-of that, and `TockmoxNotificationSinkDown` fires from the bridge's side.
-
-**iOS needs one extra decision.** Apple requires APNs and a self-hosted server
-cannot talk to APNs, so lock-screen notifications need
-`notifications.ntfy.upstreamBaseURL: "https://ntfy.sh"`. Only a wakeup and the
-topic *name* transit that relay; the message body is fetched from your server.
-It is off by default, because it is the one setting in the observability layer
-that causes any traffic to leave your network.
-
-**Apprise is off by default** and fans out to every service Apprise supports
-once you give it URLs. It stays off until you do: an Apprise with no
-destinations accepts every alert, delivers none of them, and reports healthy
-while it does.
-
-**Until 0.8.0-rc2 the Apprise path never delivered**. The config was
-mounted as `tockmox.txt`, and Apprise's simple mode reads only `.cfg` or `.yml`,
-so Apprise 1.5.4 answered every alert `204` and sent nothing while the bridge
-counted it delivered. The chart now mounts `tockmox.cfg` read-only, locks the
-config (no reading the URLs back, no adding to them), binds IPv4 only, and runs
-Apprise 2.0.1 on a read-only root with `/tmp` as its only writable path. Each
-line of the Secret is `tockmox=<url>`, and the bridge notifies that tag. Proven
-with Apprise 2.0.1 run as the chart runs it (uid 1000, read-only root and
-config): `/status` 200, a tagged notify delivered to a local listener, `/get`
-and `/add` refused 403. Not yet run on a cluster.
-
-### The one thing you must do
-
-ntfy defaults to `deny-all`, so until you create the `tockmox-ntfy-auth` Secret
-nothing can publish or subscribe. That is deliberate ... an alert stream anyone
-who can reach the Service can read and forge is not a default worth having.
-See [secrets.md](../administration/secrets.md) for the exact commands.
-
-### Watching the watcher
-
-You cannot page somebody to tell them that paging is broken. So the bridge
-publishes its own delivery health as metrics that Prometheus scrapes, and three
-rules render the failure on a dashboard ... a surface that survives the
-notification path being dead:
-
-| Alert | Fires when | Usually means |
-|---|---|---|
-| `TockmoxNotificationSinkDown` | the sink has not answered for 10 minutes | ntfy is down, does not resolve, or is refused by a NetworkPolicy |
-| `TockmoxNotificationDeliveryFailing` | the sink is answering but refusing messages | the publish token is missing, or lacks write access on the topic |
-| `TockmoxNotificationBridgeAbsent` | no `tockmox_notify_*` series exist at all | the bridge is gone, or Prometheus stopped scraping it |
-
-The third one matters most and is the easiest to leave out. A deleted
-Deployment and a healthy quiet system look identical from the metrics side, so
-absence is alerted explicitly rather than inferred.
-
-**Reachable is not authorised, and the first row is not the one you want.**
-ntfy answers `/v1/health` without credentials, so `tockmox_notify_sink_up`
-reads `1` on a bridge holding no token and publishing nothing ... which is
-exactly what it did throughout a 37-failure window on 2026-09-10.
-`TockmoxNotificationSinkDown` stays quiet in that case and
-`TockmoxNotificationDeliveryFailing` is the one that fires. Check
-`tockmox_notify_token_present` first when deliveries are being refused: `0`
-means the bridge has no bearer token, and on the shipped `deny-all` posture
-that alone is enough to deliver nothing.
-
-The token is read from a mounted Secret on every send rather than from the
-environment at startup, so it is picked up without a restart when
-`tockmox-ntfy-auth` is created and again when it is rotated. Expect the gauge
-to flip within about a minute of either, not instantly.
-
-### Renaming the monitoring namespace
-
-Alertmanager's configuration is a static values block ... Helm cannot template a
-values file ... so the bridge's address is written out literally under
-`kube-prometheus-stack.alertmanager.config`. Change `namespaces.monitoring` and
-that string goes stale, and Alertmanager then posts into a name that does not
-resolve, silently, forever.
-
-The chart therefore compares that literal against the Service it actually
-creates and **refuses to render** when they disagree, printing the corrected
-block. A deliberately invalid render beats a deliberately silent one.
-
-## Two Prometheus replicas and `ALERTS`
-
-Tockmox sets no `prometheusSpec.replicas`, so a default install runs **one**
-Prometheus (upstream's default) and nothing here applies. A site that raises it
-to two has a problem that is easy to miss, because round-robin across replicas
-is harmless for scraped series and wrong for alerts. Both replicas scrape the
-same targets, so a metric query returns the same data from either. `ALERTS` is
-not scraped data. Each replica evaluates the rules itself and keeps its own
-`for:` clock, which starts when that replica started. Two replicas restarted
-minutes or hours apart (a node reboot wave does exactly that) can answer the
-same instant query with `firing` from one and `pending` from the other.
-
-The Prometheus Service (`tockmox-observability-kube-prometheus`) selects
-both pods and, by upstream default, has `sessionAffinity: None`, so each request
-lands on whichever replica kube-proxy picks. Everything in the cluster that
-reads `ALERTS` through it gets a coin flip: kured's reboot gate
-(`prometheusUrl`), a script, a Grafana panel. A gate that polls repeatedly
-against two backends that disagree proceeds as soon as either says clear.
-
-The chart will not render two Prometheus replicas with the Service left at
-`sessionAffinity: None`. `preflight.yaml` fails the render and prints the values
-block below to paste; at one replica nothing changes and nothing is asked.
-Affinity keeps a consumer on one replica, it does not make the replicas agree.
-
-Tockmox offers two mechanisms, both pass-throughs to values that already exist,
-and neither is on by default. Pick by what you need the guarantee to be. The
-render check accepts any `sessionAffinity` value, so choosing the second
-mechanism means setting it anyway, or running one replica.
-
-**Session affinity on the Service.** Set it in your values:
-
-```yaml
-kube-prometheus-stack:
-  prometheus:
-    prometheusSpec:
-      replicas: 2
-    service:
-      sessionAffinity: ClientIP
-      sessionAffinityConfig:
-        clientIP:
-          timeoutSeconds: 10800
-```
-
-Each client IP is then sent to the same replica for as long as that replica is
-an endpoint, and for `timeoutSeconds` after its last connection. What that
-guarantees: one consumer (one kured pod, one script run from one pod) stops
-flip-flopping, and when its replica goes away it fails over to the other instead
-of getting errors. What it does not: two different consumers can be pinned to
-different replicas and still disagree with each other; the pin moves when the
-replica restarts, and the new replica's `for:` clocks may differ; and a client
-behind NAT, a node or an ingress controller shares one source IP with everything
-else behind it. It also does nothing at one replica.
-
-**Point the consumer at one pod.** The operator creates a headless Service,
-`prometheus-operated`, and each pod resolves under it, so a consumer can use
-`http://prometheus-tockmox-observability-kube-prometheus-0.prometheus-operated.<monitoring-namespace>.svc:9090`
-(the pod name is `prometheus-` plus the Prometheus object's name, which takes
-the Argo Application's name, `tockmox-observability`; read the real one from
-`kubectl get pods`). Every consumer given this URL gets the same
-replica's answer, which is the strongest guarantee of the three. The cost is
-availability: while that pod is down the consumer gets errors, and kured treats
-an error as "do not reboot". Use it for a reader whose failure is harmless, not
-for the reboot gate.
-
-A Thanos or VictoriaMetrics layer in front of the pair is outside this chart.
-Note that deduplicating layers choose one series per label set. `alertstate` is
-part of that set, so a `pending` and a `firing` series from two replicas can
-both survive, and "deterministic" is not the same as "safe" for a gate.
-
-To check a live install, query the Service from one pod several times and
-compare, as in `tools/check-platform-seams.sh` S10 for the render and the lab
-steps for the behaviour.
-
-## The reboot gate: which alerts hold a kured reboot
-
-kured can hold a node reboot while chosen alerts are firing. Tockmox ships
-`kured.configuration.prometheusUrl` and `alertFilterRegexp` empty, so the gate
-is off until a site sets both. This section is what to set, and how the list
-stays honest.
-
-```yaml
-kured:
-  configuration:
-    prometheusUrl: http://tockmox-observability-kube-prometheus.<monitoring-namespace>.svc:9090
-    alertFilterRegexp: "^(KubeDaemonSetNotScheduled|KubeDeploymentReplicasMismatch|KubeNodeNotReady|KubeNodeReadinessFlapping|KubeNodeUnreachable|KubePdbNotEnoughHealthyPods|KubeStatefulSetReplicasMismatch|KubeletDown|TockmoxCNPGClusterNotHealthy|TockmoxCNPGInstancesNotReady|TockmoxLonghornStorageFull|TockmoxLonghornVolumeDegraded|TockmoxLonghornVolumeFaulted|TockmoxLonghornVolumeStuckAttaching|etcdInsufficientMembers|etcdMembersDown|etcdNoLeader)$"
-    alertFilterMatchOnly: true
-    alertFiringOnly: true
-```
-
-Set `alertFilterMatchOnly: true`. Without it kured reads the expression as a
-list of alerts to **ignore**, which inverts the gate. The Service name is the
-Prometheus Service from [two Prometheus replicas](#two-prometheus-replicas-and-alerts)
-above; read the real one with `kubectl get svc -n <monitoring-namespace>`.
-
-**What the regexp is built from.** One decision per alert Tockmox authors,
-`block` or `pass`, in `tools/kured-gate.txt`, plus the upstream
-kube-prometheus-stack alerts the gate names (node readiness, PodDisruptionBudgets,
-replica shortfalls, etcd quorum). `./tools/check-kured-gate.sh --print-regexp`
-prints the regexp those decisions imply; the line above is that output. A
-`block` means a firing alert says the cluster has lost redundancy, quorum or
-capacity that a drain would spend. The decisions are the project's, not facts:
-a site that disagrees overrides `alertFilterRegexp` in its own values, and
-should keep any alert of its own that matters in the list.
-
-**Why a list file and a check.** The gate is an inclusion list, so an alert
-that is not on it never holds a reboot and nothing reports that. The check,
-`tools/check-kured-gate.sh`, fails the build when a Tockmox alert has no
-decision, when a decision names an alert that no longer renders, when an
-upstream alert on the list has been renamed, and when the regexp above is not
-the one the decisions imply. A rule can carry its decision itself instead, as
-the annotation `kured_gate: block` or `kured_gate: pass` (an annotation name
-cannot contain a dot or a slash). The check does not see a site's own rules:
-a site that wants the same guarantee needs the same check over its own rules.
-
-**What kured does with the answer.** Read from the kured 1.23.0 source, not run
-here: it asks the Prometheus URL for the instant query `ALERTS` on every poll,
-keeps the series whose `alertname` matches (and, with `alertFiringOnly`, whose
-`alertstate` is `firing`), and holds the reboot if any remain. A query error
-also holds the reboot. Two things follow. With `alertFiringOnly: true` an alert
-that is still `pending` holds nothing, which is exactly what two Prometheus
-replicas with different `for:` clocks disagree about; `alertFiringOnly: false`
-makes a pending alert hold the reboot too, at the cost of holding for every
-alert that is merely pending (a Longhorn volume rebuilding after the previous
-node's reboot is the usual one). And because Alertmanager does not serve
-`/api/v1/query`, the URL has to be a Prometheus, not Alertmanager.
 
 ## Grafana on CloudNativePG, and more than one Grafana
 
@@ -559,6 +435,161 @@ target, with value `1`. The `job` label defaults to the ScrapeConfig's name
 unless you set one. Not verified here: which namespaces Prometheus watches for
 ScrapeConfigs on your install; if yours is ignored, check that first.
 
+## Two Prometheus replicas and `ALERTS`
+
+Tockmox sets no `prometheusSpec.replicas`, so a default install runs **one**
+Prometheus (upstream's default) and nothing here applies. A site that raises it
+to two has a problem that is easy to miss, because round-robin across replicas
+is harmless for scraped series and wrong for alerts. Both replicas scrape the
+same targets, so a metric query returns the same data from either. `ALERTS` is
+not scraped data. Each replica evaluates the rules itself and keeps its own
+`for:` clock, which starts when that replica started. Two replicas restarted
+minutes or hours apart (a node reboot wave does exactly that) can answer the
+same instant query with `firing` from one and `pending` from the other.
+
+The Prometheus Service (`tockmox-observability-kube-prometheus`) selects
+both pods and, by upstream default, has `sessionAffinity: None`, so each request
+lands on whichever replica kube-proxy picks. Everything in the cluster that
+reads `ALERTS` through it gets a coin flip: kured's reboot gate
+(`prometheusUrl`), a script, a Grafana panel. A gate that polls repeatedly
+against two backends that disagree proceeds as soon as either says clear.
+
+The chart will not render two Prometheus replicas with the Service left at
+`sessionAffinity: None`. `preflight.yaml` fails the render and prints the values
+block below to paste; at one replica nothing changes and nothing is asked.
+Affinity keeps a consumer on one replica, it does not make the replicas agree.
+
+Tockmox offers two mechanisms, both pass-throughs to values that already exist,
+and neither is on by default. Pick by what you need the guarantee to be. The
+render check accepts any `sessionAffinity` value, so choosing the second
+mechanism means setting it anyway, or running one replica.
+
+**Session affinity on the Service.** Set it in your values:
+
+```yaml
+kube-prometheus-stack:
+  prometheus:
+    prometheusSpec:
+      replicas: 2
+    service:
+      sessionAffinity: ClientIP
+      sessionAffinityConfig:
+        clientIP:
+          timeoutSeconds: 10800
+```
+
+Each client IP is then sent to the same replica for as long as that replica is
+an endpoint, and for `timeoutSeconds` after its last connection. What that
+guarantees: one consumer (one kured pod, one script run from one pod) stops
+flip-flopping, and when its replica goes away it fails over to the other instead
+of getting errors. What it does not: two different consumers can be pinned to
+different replicas and still disagree with each other; the pin moves when the
+replica restarts, and the new replica's `for:` clocks may differ; and a client
+behind NAT, a node or an ingress controller shares one source IP with everything
+else behind it. It also does nothing at one replica.
+
+**Point the consumer at one pod.** The operator creates a headless Service,
+`prometheus-operated`, and each pod resolves under it, so a consumer can use
+`http://prometheus-tockmox-observability-kube-prometheus-0.prometheus-operated.<monitoring-namespace>.svc:9090`
+(the pod name is `prometheus-` plus the Prometheus object's name, which takes
+the Argo Application's name, `tockmox-observability`; read the real one from
+`kubectl get pods`). Every consumer given this URL gets the same
+replica's answer, which is the strongest guarantee of the three. The cost is
+availability: while that pod is down the consumer gets errors, and kured treats
+an error as "do not reboot". Use it for a reader whose failure is harmless, not
+for the reboot gate.
+
+A Thanos or VictoriaMetrics layer in front of the pair is outside this chart.
+Note that deduplicating layers choose one series per label set. `alertstate` is
+part of that set, so a `pending` and a `firing` series from two replicas can
+both survive, and "deterministic" is not the same as "safe" for a gate.
+
+To check a live install, query the Service from one pod several times and
+compare, as in `tools/check-platform-seams.sh` S10 for the render and the lab
+steps for the behaviour.
+
+## The reboot gate: which alerts hold a kured reboot
+
+kured can hold a node reboot while chosen alerts are firing. Tockmox ships
+`kured.configuration.prometheusUrl` and `alertFilterRegexp` empty, so the gate
+is off until a site sets both. This section is what to set, and how the list
+stays honest.
+
+```yaml
+kured:
+  configuration:
+    prometheusUrl: http://tockmox-observability-kube-prometheus.<monitoring-namespace>.svc:9090
+    alertFilterRegexp: "^(KubeDaemonSetNotScheduled|KubeDeploymentReplicasMismatch|KubeNodeNotReady|KubeNodeReadinessFlapping|KubeNodeUnreachable|KubePdbNotEnoughHealthyPods|KubeStatefulSetReplicasMismatch|KubeletDown|TockmoxCNPGClusterNotHealthy|TockmoxCNPGInstancesNotReady|TockmoxLonghornStorageFull|TockmoxLonghornVolumeDegraded|TockmoxLonghornVolumeFaulted|TockmoxLonghornVolumeStuckAttaching|etcdInsufficientMembers|etcdMembersDown|etcdNoLeader)$"
+    alertFilterMatchOnly: true
+    alertFiringOnly: true
+```
+
+Set `alertFilterMatchOnly: true`. Without it kured reads the expression as a
+list of alerts to **ignore**, which inverts the gate. The Service name is the
+Prometheus Service from [two Prometheus replicas](#two-prometheus-replicas-and-alerts)
+above; read the real one with `kubectl get svc -n <monitoring-namespace>`.
+
+**What the regexp is built from.** One decision per alert Tockmox authors,
+`block` or `pass`, in `tools/kured-gate.txt`, plus the upstream
+kube-prometheus-stack alerts the gate names (node readiness, PodDisruptionBudgets,
+replica shortfalls, etcd quorum). `./tools/check-kured-gate.sh --print-regexp`
+prints the regexp those decisions imply; the line above is that output. A
+`block` means a firing alert says the cluster has lost redundancy, quorum or
+capacity that a drain would spend. The decisions are the project's, not facts:
+a site that disagrees overrides `alertFilterRegexp` in its own values, and
+should keep any alert of its own that matters in the list.
+
+**Why a list file and a check.** The gate is an inclusion list, so an alert
+that is not on it never holds a reboot and nothing reports that. The check,
+`tools/check-kured-gate.sh`, fails the build when a Tockmox alert has no
+decision, when a decision names an alert that no longer renders, when an
+upstream alert on the list has been renamed, and when the regexp above is not
+the one the decisions imply. A rule can carry its decision itself instead, as
+the annotation `kured_gate: block` or `kured_gate: pass` (an annotation name
+cannot contain a dot or a slash). The check does not see a site's own rules:
+a site that wants the same guarantee needs the same check over its own rules.
+
+**What kured does with the answer.** Read from the kured 1.23.0 source, not run
+here: it asks the Prometheus URL for the instant query `ALERTS` on every poll,
+keeps the series whose `alertname` matches (and, with `alertFiringOnly`, whose
+`alertstate` is `firing`), and holds the reboot if any remain. A query error
+also holds the reboot. Two things follow. With `alertFiringOnly: true` an alert
+that is still `pending` holds nothing, which is exactly what two Prometheus
+replicas with different `for:` clocks disagree about; `alertFiringOnly: false`
+makes a pending alert hold the reboot too, at the cost of holding for every
+alert that is merely pending (a Longhorn volume rebuilding after the previous
+node's reboot is the usual one). And because Alertmanager does not serve
+`/api/v1/query`, the URL has to be a Prometheus, not Alertmanager.
+
+## Intended stack
+
+Prometheus for metrics, Loki for logs, Grafana to look at both, Alertmanager to
+tell you when to care.
+
+## The principle: a status must not be able to lie
+
+Two health axes, always both:
+
+**Is the subject healthy?** The obvious one.
+
+**Is the checker alive?** The one people forget.
+
+If a check stops running, its subject renders **not-green**, never green.
+Absence and staleness are failures, not the absence of a failure. A dashboard
+that goes green because monitoring broke is worse than no dashboard, because it
+actively misleads you.
+
+## Deterministic first, AI on exception
+
+Routine monitoring never invokes a model. Checks run on a schedule, fan in to a
+deterministic healthy-or-not decision, and only an exception escalates to
+anything intelligent.
+
+A platform whose health monitoring depends on an AI being up has a circular
+dependency at precisely the worst moment. Determinism at the base means the
+platform can tell you it is broken even when the clever parts are the broken
+part.
+
 ## Alert philosophy
 
 An alert that fires when nothing is wrong trains you to ignore alerts. An alert
@@ -582,6 +613,19 @@ over an hour of real fault. The answer is a duty cycle
 (`avg_over_time(...) > threshold`), which scores a steady fault at 1.0, the
 flapping fault at 0.1, and an ordinary transient at ~0.02. Both Longhorn
 volume rules use this form.
+
+## History and corrections
+
+**Until 0.8.0-rc2 the Apprise path never delivered**. The config was
+mounted as `tockmox.txt`, and Apprise's simple mode reads only `.cfg` or `.yml`,
+so Apprise 1.5.4 answered every alert `204` and sent nothing while the bridge
+counted it delivered. The chart now mounts `tockmox.cfg` read-only, locks the
+config (no reading the URLs back, no adding to them), binds IPv4 only, and runs
+Apprise 2.0.1 on a read-only root with `/tmp` as its only writable path. Each
+line of the Secret is `tockmox=<url>`, and the bridge notifies that tag. Proven
+with Apprise 2.0.1 run as the chart runs it (uid 1000, read-only root and
+config): `/status` 200, a tagged notify delivered to a local listener, `/get`
+and `/add` refused 403. Not yet run on a cluster.
 
 <!-- tockmox:footer:begin -->
 

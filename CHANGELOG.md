@@ -24,6 +24,13 @@ costs you, with the reasoning in the documentation rather than here.
   disconnected site mirrors the image first
   (docs/deployment/upgrade.md, "The Tockmox UI turns on, on upgrade to 0.9.0").
 
+- **Breaking: a Private AI you turned off on 0.8 is now really removed, with its chats.**
+  On 0.8.7 that switch did nothing while the Tockmox UI was off. 0.9.0 turns the UI on,
+  so the first sync deletes the chats and the model gateway's database. **Action, if
+  Private AI is off in your site:** check whether anything is left before you upgrade
+  (docs/deployment/upgrade.md, "Private AI you turned off earlier: check before you
+  upgrade").
+
 - **Breaking: the installer's default is the built-in forge.** `site.forge` now
   defaults to `built-in`, in a config file that omits it and at the interactive
   prompt, and the install pages lead with that route: there is no repository to
@@ -1943,8 +1950,13 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - **The steps that keep k3s from making `local-path` a default StorageClass again
   after a restart were skipped for this release.** They last ran on
   2026-09-04, on 0.6.0 (docs/administration/storage.md, "Making it durable").
-- **Two things after an upgrade from 0.8 were not tested:** opening a chat made
-  before it, and using a gateway key made before it. Check both on your site.
+- **Turning off Workflow automation or single sign-on, or Private AI when the
+  Tockmox UI is off, does nothing yet.** Argo CD refuses to empty a layer, and its
+  programs keep running. Leave them on until the next release.
+- **By default, your backups stay inside the cluster.** If you lose the whole cluster,
+  you lose the databases and the chats with it, until you point the backups at storage
+  somewhere else. The off-site copy of your site repository holds your settings, not
+  this data (docs/operations/backup-restore.md).
 - **Two of the project's own upgrade checks once disagreed, and the cause was not
   found.** They read which revision each layer runs. The final release was not held
   for it.

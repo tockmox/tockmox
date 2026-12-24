@@ -15,16 +15,48 @@ tockmox:
 
 # Inference nodes
 
+A model server is a machine outside the cluster that runs models, such as a Mac Studio or a GPU workstation.
+Tockmox calls it an **inference node**. This page tells the model gateway about yours.
+
+**Before you begin**, set up the machine and its firewall ([external integrations](external-integrations.md)).
+Ollama and mlx-lm have no login, so limit their port to the gateway.
+
+> **Experimental, and off by default.** The values keys below may change
+> before they are marked stable; an upgrade that changes them says so in the
+> release notes. With `inferenceNodes.render.enabled: false` (the default) the
+> chart renders exactly what it rendered before.
+
+## Add a node
+
+1. Turn on route rendering, once ([Turning it on](#turning-it-on)).
+2. Allow the gateway to reach the node, in `site/values/policy.yaml` ([the rule](#allow-the-gateway-to-reach-the-node)).
+3. In the Tockmox console, open **AI > Inference nodes** and select **Add a node**. Follow the pages for your kind of machine.
+4. If the last page names Secrets, create them first ([Engines that need a token](#engines-that-need-a-token)).
+5. Select **Open as a change**, or **Download it** and commit it yourself.
+6. If the render refuses and prints an annotation value, set it in the same commit ([why](#the-two-rolling-annotations)).
+
+If your gateway already serves this node, select **Import from the gateway** on the **Inference nodes** page instead of **Add a node**.
+To write the YAML by hand, use [Values reference](#values-reference).
+
+**Success condition:** after Argo CD syncs, the node's page lists your route and its endpoint answers.
+
+| What you see | Why | What to do |
+|---|---|---|
+| Every request fails with "Connection error" | No egress rule for the node | Add it to `aiEgress.litellm.extraEgress` in `site/values/policy.yaml` |
+| The render refuses an Ollama route | It has no `num_ctx` | Set `params.num_ctx` ([Context length](#context-length)) |
+| The render refuses the type or engine | The name is not in the list | Use `openai-compatible` for one that is not listed |
+| The render passes and the first request fails | The model id is wrong. The chart does not check it | Copy the id the engine reports |
+| A node reads **Unknown** | No measurement yet, or monitoring is off. It does not mean healthy | Check `inferenceNodes.monitoring.enabled`, the exporters and the firewall ([Monitoring](#monitoring-the-nodes)) |
+
+**Next:** [model lifecycle](model-lifecycle.md), to try a new model safely.
+
+## About inference nodes
+
 Most of the hardware that is good at running models is not a Kubernetes node: a
 Mac Studio, a DGX Spark, a workstation with an RTX card. Tockmox calls these
 **inference nodes**. The [external integrations](external-integrations.md) page
 covers setting one up on the network. This page covers telling the model gateway
 about it.
-
-> **Experimental in 0.8.0, and off by default.** The values keys below may change
-> before they are marked stable; an upgrade that changes them says so in the
-> release notes. With `inferenceNodes.render.enabled: false` (the default) the
-> chart renders exactly what it rendered before.
 
 ## What it replaces
 
@@ -90,6 +122,27 @@ litellm:
 
 `podAnnotations` is a map, so Helm merges it across values files: keep these
 two beside whatever else your site sets there.
+
+### Allow the gateway to reach the node
+
+**The gateways need a path to the node.** The AI namespace is default-deny for
+egress, so each node's address and engine ports go in the policy layer's
+`aiEgress.litellm.extraEgress` (an [upgrade](../deployment/upgrade.md) from
+0.6.x names it too). The production gateway and the
+[eval gateway](model-lifecycle.md) share that rule, so one entry serves both.
+The key is read by the policy layer, so it goes in `site/values/policy.yaml`,
+not `ai.yaml`, and each entry is a NetworkPolicy egress rule as the API server
+takes it (`to` and `ports`), not the `{cidr, ports}` shape `providerAllow`
+uses; the render refuses the wrong shape:
+
+```yaml
+# site/values/policy.yaml
+aiEgress:
+  litellm:
+    extraEgress:
+      - to: [{ipBlock: {cidr: 192.0.2.10/32}}]      # the node, by address
+        ports: [{protocol: TCP, port: 11434}]       # one per engine port
+```
 
 ## Values reference
 
@@ -185,25 +238,6 @@ the render refuses any other name, for the same reason as the type.
   of its own when both run on one Mac.
 
 None of the three serves a rerank API through the gateway.
-
-**The gateways need a path to the node.** The AI namespace is default-deny for
-egress, so each node's address and engine ports go in the policy layer's
-`aiEgress.litellm.extraEgress` (an [upgrade](../deployment/upgrade.md) from
-0.6.x names it too). The production gateway and the
-[eval gateway](model-lifecycle.md) share that rule, so one entry serves both.
-The key is read by the policy layer, so it goes in `site/values/policy.yaml`,
-not `ai.yaml`, and each entry is a NetworkPolicy egress rule as the API server
-takes it (`to` and `ports`), not the `{cidr, ports}` shape `providerAllow`
-uses; the render refuses the wrong shape:
-
-```yaml
-# site/values/policy.yaml
-aiEgress:
-  litellm:
-    extraEgress:
-      - to: [{ipBlock: {cidr: 192.0.2.10/32}}]      # the node, by address
-        ports: [{protocol: TCP, port: 11434}]       # one per engine port
-```
 
 ## Context length
 
@@ -303,7 +337,7 @@ The same page holds the **build check**: the build each pinned model is held at
 in git, against the build the node serves, per route. Build drift moved here from
 the Models page, next to the build it is about; the Models page shows only a
 short state per deployment and a Needs-you row when a node has drifted. See
-[the build on the node](model-lifecycle.md#the-build-on-the-node).
+[the build on the node](model-lifecycle-reference.md#the-build-on-the-node).
 
 The tunings are read from the route, never from the engine:
 

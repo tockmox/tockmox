@@ -15,10 +15,46 @@ tockmox:
 
 # Rebuilding from the off-site copy
 
-**A site on the built-in forge can be rebuilt with one command, from two things
-you keep off the cluster: the off-site copy and the recovery kit.** This page says
-what each holds, what watches them, what a rebuild can still lose, and how to run
-the rebuild and the smaller forge repair. What the forge is:
+The built-in forge is the Git server that holds your site's settings. If the cluster or the forge is lost,
+you rebuild from two things kept off the cluster: **the off-site copy** and **the recovery kit**.
+
+**This brings back your settings and review history, not your applications' data.**
+For data, see [backup and restore](../operations/backup-restore.md).
+
+## Choose
+
+| What happened | Do this |
+|---|---|
+| Nothing yet. You want to be ready | [Check the copy and the kit](#check-the-copy-and-the-kit-without-a-cluster) |
+| The cluster is gone | [Rebuild a lost cluster](#rebuild-a-lost-cluster) |
+| The cluster runs, and nobody can approve a change (sign-in is down) | [Emergency only: merge a change when nobody can approve it](#emergency-only-merge-a-change-when-nobody-can-approve-it) |
+| The cluster runs, but the forge is gone | [Repair only the forge](#repair-only-the-forge). **It deletes every other repository in the forge**, and stops to ask for an extra flag if there are any |
+| A quarter has passed | [The drill](#rehearse-the-rebuild-the-drill), on a throwaway cluster |
+
+## Get ready
+
+1. Keep the recovery kit away from the cluster **and** away from the off-site copy.
+2. Keep what opens the kit (your age key or passphrase) somewhere safe.
+3. Set the values in [Set these once](#set-these-once).
+4. Run the [check](#check-the-copy-and-the-kit-without-a-cluster). It changes nothing.
+
+**Success condition:** the check reports `kit opened`, and the commit it names is one you know.
+
+| What you see | Why | What to do |
+|---|---|---|
+| `TockmoxSiteRepositoryNoOffsiteCopy` | There is no off-site copy | Set one up ([install](../deployment/install.md#publish-to-the-built-in-forge)) |
+| `TockmoxSiteRepositoryCopyBehind` | The copy is more than 15 minutes behind | Check the off-site job and its destination |
+| `TockmoxSiteRebuildDrillOverdue` | The drill failed or is due | Run [the drill](#rehearse-the-rebuild-the-drill) |
+| The check refuses the passphrase, bundle or checksum | The kit or copy is not usable as given | Fix it now, before you need it |
+| Every layer shows `ComparisonError` | The forge is not answering | If its volume is intact, restart it. If its claim is gone, [look for a kept volume](../operations/backup-restore.md#a-volume-was-deleted) first. If it is lost, [repair](#repair-only-the-forge) |
+| `HTTP 400` from a bucket, although the credentials are right | Your `curl` is too old to sign the request the way some stores need. Seen with curl 7.81 on Ubuntu 22.04 | Use a computer with a newer `curl`, or fetch the copy with another S3 tool and use [a copy on media](#the-copy-and-the-dump-on-media). Which `curl` is new enough was not tested |
+| `--site-out ... already exists` | An earlier check or rebuild left its checked-out copy there | Name a new directory. Nothing was installed |
+
+After a rebuild or a repair, **keep the new recovery kit**. See the step's success condition.
+
+## About this page
+
+What the forge is:
 [the built-in site forge](site-forge.md). Setting the copy up:
 [install § publish to the built-in forge](../deployment/install.md#publish-to-the-built-in-forge).
 
@@ -120,7 +156,9 @@ and touches no cluster.
 ```
 
 **Success condition:** it reports the copy's `main` (commit, subject, age and
-commit count) and `kit opened`, and changes nothing. A copy older than
+commit count) and `kit opened`, and changes nothing on any cluster. **It leaves the site
+checked out in `./tockmox-site-restored`.** A later run refuses a directory that exists,
+so delete this one after a routine check. In a real rebuild, keep it: you edit it. A copy older than
 `--max-age-hours` (default 24) is called out by its age. **Every refusal comes
 here, before any cluster is touched:** a wrong passphrase, a corrupt bundle, a
 checksum that does not match, or a site generated for another forge.
@@ -132,16 +170,211 @@ you rebuild, check that the `main` commit it reports is one you know.
 
 ## Rebuild a lost cluster
 
-**When:** the cluster is gone, and you have a new one with ArgoCD installed and
-nothing else (prepare it as in [prepare a fresh cluster](../deployment/fresh-install.md),
-up to and including ArgoCD).
+**Run once, on 2026-12-23,** on a single-node test cluster whose machine and disk were
+deleted first. The site came from a copy on media, and both databases from an S3 store
+outside the cluster. Every marked row and every account came back. The chats did not: their
+volume had no backup outside the cluster. **Not tested:** reading the copy straight from a
+bucket, restoring volumes, and a second site on another network.
 
-The same command as the check above, with `--context` and without `--dry-run`. It
-opens the kit, restores your sealing key **before** the sealed-secrets controller
-starts (so every sealed file in the copy still opens), installs the forge and seeds
-it from the copy, creates the branch rule, teams and sign-in again, restores the
-review history from the latest forge dump, and applies the root Application. Every Application already names the forge's in-cluster address,
-which is the same on every cluster, so no URL is rewritten.
+**Use this when** the cluster is gone and your site was on the built-in forge.
+
+**Have in hand:**
+
+- a new cluster with ArgoCD installed and **nothing else**: follow
+  [prepare a fresh cluster](../deployment/fresh-install.md) up to and including
+  section 6, and stop before section 7;
+- the off-site copy's address and credentials, the recovery kit, and what opens the kit;
+- a Tockmox checkout at the revision your site runs;
+- for each database that archived **outside** the lost cluster, the PostgreSQL image it
+  ran ([readiness check 3](../operations/second-site-dr.md#before-the-disaster-the-readiness-check)).
+
+**The rebuild command applies `bootstrap/root.yaml` itself.** From that moment each
+database starts, and one that starts empty cannot be told to recover later. So the
+recovery settings go into the copy **before** you rebuild. Steps 2 to 5 do that.
+
+**1. Check the copy and the kit.** Set the values in [Set these once](#set-these-once), then
+run [the check](#check-the-copy-and-the-kit-without-a-cluster). It leaves your site in
+`./tockmox-site-restored`.
+
+**Success condition:** `kit opened`, and a commit you know. Write its age down: later steps
+make a newer commit, so only this run tells you how old your settings are.
+
+**2. Decide whether each database can recover.** Look at where it archived:
+
+**WORKSTATION**
+
+```bash
+grep -n -E 'endpoint:|objectStoreName:|serverName:|destinationPath:' \
+  ./tockmox-site-restored/site/values/ai.yaml ./tockmox-site-restored/site/values/identity.yaml
+```
+
+| What you see | What to do |
+|---|---|
+| An `endpoint` outside the lost cluster, or an `objectStoreName` whose store is outside it | It can recover. Go on with step 3 for that database |
+| Nothing, or an address containing `tockmox-garage` | Its archive was in the lost cluster and is gone. **Leave recovery off.** It starts empty |
+
+If no database can recover and your network is unchanged, go to step 6 and use the
+[short form](#the-short-form-no-database-to-recover).
+
+**3. Turn recovery on in the copy.** Edit the files under
+`./tockmox-site-restored/site/values/`. Merge these into the blocks that are there: a
+second `modelGateway:` or `identity:` at the left margin would replace the first.
+**YOU SUPPLY:** the PostgreSQL images. Leave out a database that cannot recover.
+
+```yaml
+# site/values/ai.yaml
+modelGateway:
+  database:
+    imageName: YOUR_GATEWAY_POSTGRESQL_IMAGE
+    recovery:
+      enabled: true
+      serverName: tockmox-litellm-db
+    backup:
+      serverName: tockmox-litellm-db-r1
+```
+
+```yaml
+# site/values/identity.yaml
+identity:
+  database:
+    imageName: YOUR_IDENTITY_POSTGRESQL_IMAGE
+    recovery:
+      enabled: true
+      serverName: tockmox-authentik-db
+    backup:
+      serverName: tockmox-authentik-db-r1
+```
+
+- `recovery.serverName` is the name the lost database archived under. That is its
+  `backup.serverName` if step 2 printed one, else the cluster's name, as above.
+- `backup.serverName` must be **new**. The chart refuses the old one.
+- **If you do not know a database's image, leave its `imageName` out.** The gateway's then
+  takes the operator's default, and Authentik's the one the chart names. If the recovery
+  fails and its log names an incompatible version, set the right image, delete that
+  `Cluster`, and let ArgoCD make it again. The archive is only read.
+- If the network changed, set `addressPool.range`, `global.lanCIDR` and the
+  [node gateway addresses](../deployment/install.md#1f-name-each-nodes-gateway-address-for-the-policy-layer)
+  now too.
+
+**4. Check that the settings render as a recovery.** The first line fetches the charts'
+parts and needs the internet.
+
+**WORKSTATION**
+
+```bash
+: "${TOCKMOX:?export TOCKMOX first, see Set these once}"
+"$TOCKMOX/tools/helm-deps.sh"
+for layer in ai identity; do
+  helm template t "$TOCKMOX/charts/tockmox-$layer" \
+    -f ./tockmox-site-restored/site/values/global.yaml \
+    -f "./tockmox-site-restored/site/values/$layer.yaml" \
+    | grep -E '^    (recovery|initdb):$' | sed "s/^/$layer /"
+done
+```
+
+**Success condition:** each database you are recovering prints `recovery:`. `initdb:` means
+it would start empty: fix step 3 before you go on. Nothing after this point can.
+
+**5. Commit it, and pack the copy again** with a checksum beside it:
+
+**WORKSTATION**
+
+```bash
+git -C ./tockmox-site-restored diff --stat
+git -C ./tockmox-site-restored add -A site/values
+git -C ./tockmox-site-restored -c user.name="Site recovery" -c user.email="recovery@localhost.invalid" \
+  commit -m "Recover the databases on this rebuild"
+git -C ./tockmox-site-restored bundle create "$PWD/site-recovery.bundle" HEAD refs/heads/main
+openssl dgst -sha256 -r site-recovery.bundle > site-recovery.bundle.sha256
+cat site-recovery.bundle.sha256
+```
+
+**Success condition:** the `diff` names only the files you edited, and the last line starts
+with 64 letters and digits.
+
+**Optional: bring the review history too.** This route does not read the forge dump from
+the destination by itself. For a bucket, fetch it first, and add
+`--dump ./forge-dump.tar.gz` to the command in step 6. If you set a prefix or a region for
+the bucket, use them here. Without it the rebuild warns and goes on, and the old dump
+stays in the bucket.
+
+**WORKSTATION**
+
+```bash
+: "${S3_ENDPOINT:?export S3_ENDPOINT first, see Set these once}"
+: "${S3_BUCKET:?export S3_BUCKET first, see Set these once}"
+: "${S3_CREDENTIALS:?export S3_CREDENTIALS first, see Set these once}"
+fetch_copy() {
+  printf 'user = "%s:%s"\n' "$(sed -n 1p "$S3_CREDENTIALS")" "$(sed -n 2p "$S3_CREDENTIALS")" \
+    | curl -fsS -K - --aws-sigv4 "aws:amz:us-east-1:s3" -o "$2" "$S3_ENDPOINT/$S3_BUCKET/$1"
+}
+fetch_copy latest-dump latest-dump \
+  && DUMP_KEY="$(awk '$1=="dump"{print $2; exit}' latest-dump)" \
+  && fetch_copy "$DUMP_KEY" forge-dump.tar.gz \
+  && fetch_copy "$DUMP_KEY.sha256" forge-dump.tar.gz.sha256 \
+  && ls -l forge-dump.tar.gz forge-dump.tar.gz.sha256
+```
+
+**Success condition:** both files are listed. A `404` means the bucket holds no dump: go on
+without it.
+
+**6. Rebuild from the edited copy.** It opens the kit, restores your sealing key **before**
+the sealed-secrets controller starts, installs the forge and seeds it from the copy,
+creates the branch rule, teams and sign-in again, and applies the root Application. The
+off-site flags are still needed: they set the new forge's own copy up.
+
+**WORKSTATION**
+
+```bash
+: "${TOCKMOX:?export TOCKMOX first, see Set these once}"
+: "${S3_ENDPOINT:?export S3_ENDPOINT first, see Set these once}"
+: "${KIT:?export KIT first, see Set these once}"
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first: the context of the NEW cluster}"
+"$TOCKMOX/install/tockmox-install.sh" --restore-from file:./site-recovery.bundle \
+  --offsite-s3-endpoint "$S3_ENDPOINT" --offsite-s3-bucket "$S3_BUCKET" \
+  --offsite-s3-credentials "$S3_CREDENTIALS" \
+  --kit "$KIT" --age-identity "$AGE_IDENTITY" \
+  --kit-out "$HOME/tockmox-backup/tockmox-recovery-kit-new.tar.age" \
+  --site-out ./tockmox-site-rebuilt \
+  --context "$KUBE_CONTEXT"
+```
+
+**Success condition:** it ends with `rebuilt from the copy at <commit> (<age>)`, and that
+commit is the one you made in step 5. Then ArgoCD syncs the layers from the new forge
+([install § watch the waves](../deployment/install.md#3c-watch-the-waves)).
+
+**For a minute or two the databases say `Cluster cannot proceed to reconciliation due to an
+unknown plugin being required`.** That is normal: the backup program is still starting.
+
+**It writes a new recovery kit** (`--kit-out`): the new forge has new secrets, so the old
+kit no longer opens it. Keep the new one as you kept the old.
+
+**7. Prove each database came back with its data,** with
+[second location, step 5](../operations/second-site-dr.md#5-prove-the-databases-came-back-with-their-data--required).
+A database that started empty reports healthy too.
+
+**8. Finish.**
+
+1. Once `tockmox-identity` is `Healthy`,
+   [connect the forge's sign-in](../deployment/install.md#connect-the-built-in-forges-sign-in).
+2. Restore the volumes you have backups for
+   ([second location, step 6](../operations/second-site-dr.md#6-restore-the-volumes--conditional)).
+3. Do [cut over and close the loop](../operations/second-site-dr.md#7-cut-over-and-close-the-loop--required):
+   DNS, trust in the platform's CA, a new sealing-key export, and the old cluster's fate.
+4. Leave the recovery settings in place. **For the next loss,** the archives are under the
+   `-r1` names.
+
+**What you lose:** see [what a rebuild can lose](#what-a-rebuild-can-lose) for your settings
+and review history. Each database loses what its archive had not received, or everything if
+its archive was in the cluster. Volumes come back only from a Longhorn backup kept outside
+the cluster.
+
+### The short form: no database to recover
+
+Only when step 2 found no database that can recover. **Every database starts empty.** It
+reads the copy from the destination, and restores the review history from the latest forge
+dump by itself. Every Application already names the forge's in-cluster address, which is
+the same on every cluster, so no URL is rewritten.
 
 **WORKSTATION**
 
@@ -155,18 +388,31 @@ which is the same on every cluster, so no URL is rewritten.
   --offsite-s3-credentials "$S3_CREDENTIALS" \
   --kit "$KIT" --age-identity "$AGE_IDENTITY" \
   --kit-out "$HOME/tockmox-backup/tockmox-recovery-kit-new.tar.age" \
-  --site-out ./tockmox-site-restored \
+  --site-out ./tockmox-site-rebuilt \
   --context "$KUBE_CONTEXT"
 ```
 
-**Success condition:** it ends with `rebuilt from the copy at <commit> (<age>)`,
-and ArgoCD syncs the layers from the new forge
-([install § watch the waves](../deployment/install.md#3c-watch-the-waves)).
-**It writes a new recovery kit** (`--kit-out`): the new forge has new secrets, so
-the old kit no longer opens it. Keep the new one as you kept the old, and set the
-off-site copy up for the new forge, which the rebuild does with the same flags.
-Once `tockmox-identity` is `Healthy`, connect the forge's sign-in as on a fresh
-install ([install § connect the built-in forge's sign-in](../deployment/install.md#connect-the-built-in-forges-sign-in)).
+Its success condition is step 6's, with the commit that step 1 reported. Then do step 8.
+
+### No off-site copy, but you have a clone
+
+A clone of the site, or the directory the installer wrote, can stand in for the copy if you
+also hold the sealing-key backup (`sealed-secrets-key.enc`) and what opens it. You lose
+every change merged after the clone was last updated.
+
+1. Make the edits in step 3 in the clone, on `main`, and commit them.
+2. Restore the key
+   ([escrow § restore onto a rebuilt cluster](../operations/sealed-secrets-key-escrow.md#6-restore-onto-a-rebuilt-cluster--conditional)).
+3. Run `bootstrap-forge` as on a first installation
+   ([install § publish to the built-in forge](../deployment/install.md#publish-to-the-built-in-forge)),
+   with a new `--kit-out` name. Give it an off-site destination this time.
+4. Apply the root ([install § 3a](../deployment/install.md#3a-apply-the-root-application)),
+   then go on with steps 7 and 8 above.
+
+**With neither a copy nor a clone, or without the sealing key, the site cannot be rebuilt.**
+Install again from the start.
+
+### The copy and the dump on media
 
 **A copy carried in on media** (a disconnected site, or a bucket you cannot reach):
 `--restore-from file:PATH` in place of `offsite` and the destination flags. The
@@ -185,7 +431,9 @@ review history the same way.
 ## Repair only the forge
 
 **When:** the cluster runs and the forge does not, because its volume or the node
-it sat on was lost. ArgoCD shows `ComparisonError` on every layer, and your apps
+it sat on was lost. **If only its claim was deleted and the volume was on the `longhorn`
+class, the volume may still be there:** [reattach it](../operations/backup-restore.md#a-volume-was-deleted)
+instead, and nothing is lost. ArgoCD shows `ComparisonError` on every layer, and your apps
 keep running.
 
 `repair-forge` reinstalls **only** the forge, seeds it from the copy and gives
@@ -230,6 +478,76 @@ charts repository again after the repair
 **If the forge is dead and its volume is still there,** the repair cannot list
 what the volume holds, so `--force` alone stops too. When you accept losing
 everything on the volume, give both `--force` and `--delete-other-repos`.
+
+## Emergency only: merge a change when nobody can approve it
+
+**Use this only in an emergency, during a recovery,** when a change must reach `main` and no approver can
+sign in: Authentik's database is down, or you are the only admin and need your own change
+merged. It uses the forge administrator's credential, which can merge past the branch rule.
+**It skips the review that protects your site,** so read your change twice. The merge stays
+in the history.
+
+**Have in hand:** `kubectl` access to the cluster, and the forge running.
+
+**1. Open a way to the forge and clone the site.** This does not use Authentik. Keep this
+terminal open until step 3.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-forge port-forward svc/tockmox-forge-http 3000:3000 >/dev/null 2>&1 &
+FORGE_FORWARD=$!
+sleep 3
+FORGE_PASS="$(kubectl --context "$KUBE_CONTEXT" -n tockmox-forge get secret tockmox-forge-admin -o jsonpath='{.data.password}' | base64 -d)"
+forge_git() {
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
+  GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'tockmox-admin:%s' "$FORGE_PASS" | base64 | tr -d '\n')" git "$@"
+}
+forge_git clone http://127.0.0.1:3000/tockmox/site.git "$HOME/tockmox-site-recovery"
+git -C "$HOME/tockmox-site-recovery" switch -c recovery
+```
+
+**Success condition:** the clone finishes, and git reports the new branch `recovery`.
+
+**2. Make the change** in `$HOME/tockmox-site-recovery`, as the page that sent you here
+says. Then read what you are about to merge:
+
+**WORKSTATION**
+
+```bash
+git -C "$HOME/tockmox-site-recovery" add -A
+git -C "$HOME/tockmox-site-recovery" diff --cached
+git -C "$HOME/tockmox-site-recovery" -c user.name="Site recovery" -c user.email="recovery@localhost.invalid" \
+  commit -m "Recovery change, merged by the forge administrator"
+```
+
+**3. Push it, open the pull request and merge it.**
+
+**WORKSTATION**
+
+```bash
+forge_api() { curl -sS -K <(printf 'user = "tockmox-admin:%s"\n' "$FORGE_PASS") -H 'Content-Type: application/json' "$@"; }
+forge_git -C "$HOME/tockmox-site-recovery" push origin recovery
+PR="$(forge_api -X POST -d '{"title":"Recovery change","head":"recovery","base":"main"}' \
+  http://127.0.0.1:3000/api/v1/repos/tockmox/site/pulls | grep -o '"number":[0-9]*' | head -1 | cut -d: -f2)"
+echo "pull request: $PR"
+sleep 5
+forge_api -o /dev/null -w '%{http_code}\n' -X POST -d '{"Do":"merge","force_merge":true,"delete_branch_after_merge":true}' \
+  "http://127.0.0.1:3000/api/v1/repos/tockmox/site/pulls/$PR/merge"
+unset FORGE_PASS
+kill "$FORGE_FORWARD"
+```
+
+**Success condition:** a pull request number, then `200`. ArgoCD applies the change within
+minutes. `000` means the forge did not answer, so the change may or may not be merged. For
+any number but `200`, look at the newest commit on `main` before you try again: run step 1
+with a new folder name, then `git -C YOUR_NEW_FOLDER log -1 origin/main`.
+
+**Run once on a cluster,** on 2026-12-23, on a new installation of a 0.9.0 pre-release: the
+merge returned `200`, and the change was live about three and a half minutes later.
+
+When sign-in works again, read the merged change in the forge with a second person.
 
 ## Rehearse the rebuild: the drill
 
@@ -276,6 +594,9 @@ moment between two syncs does not count.
 
 ## What is not certified here
 
+- **Rebuilding with database recovery turned on was run once,** on 2026-12-23, as described
+  under [rebuild a lost cluster](#rebuild-a-lost-cluster). Reading the copy straight from a
+  bucket and restoring volumes were not part of it.
 - The rebuild has been proven on lab clusters with virtual clusters standing in
   for a lost one: a destroyed cluster came back `Synced` and `Healthy` at the
   copy's commit with every sealed file opening to its original value. It has not

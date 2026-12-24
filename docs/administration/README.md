@@ -28,8 +28,9 @@ The two experimental groups at the end are not covered by the stable values cont
 |---|---|---|
 | 1 | [Configuration values](configuration.md) | Every value Tockmox asks you to supply, what it does, whether it is required, and what happens if you leave it empty |
 | 2 | [Capabilities](capabilities.md) | The eight functional stories a Tockmox deployment can decline, what each one owns, and how the capability switch resolves against a component switch |
-| 3 | [The values contract](values-contract.md) | Which values keys are covered by the version number, which are not, and what counts as a breaking change |
-| 4 | [Secrets](secrets.md) | Sealing secrets to your own cluster key, where the sealed-secrets controller chart comes from, backing up the key, and the Secrets the platform expects you to create |
+| 3 | [Change a setting after the installation](changing-your-site.md) | Change your site on the built-in Git server, step by step: edit a file in the browser, have a second account approve it, and check that it took effect |
+| 4 | [The values contract](values-contract.md) | Which values keys are covered by the version number, which are not, and what counts as a breaking change |
+| 5 | [Secrets](secrets.md) | Sealing secrets to your own cluster key, where the sealed-secrets controller chart comes from, backing up the key, and the Secrets the platform expects you to create |
 
 ### Identity & trust
 
@@ -69,8 +70,10 @@ The two experimental groups at the end are not covered by the stable values cont
 | [Inference nodes](inference-nodes.md) | Record the machines that serve models outside the cluster (a Mac Studio, a DGX Spark, a workstation) once, and let the chart derive the model gateway's routes to them instead of hand-writing each one |
 | [AI nodes](ai-nodes.md) | Turn an Apple-silicon Mac into an inference node that converges itself from your site repository: accounts, firewall, engines, pinned models, telemetry and its own updates, with no agent that accepts commands |
 | [Model lifecycle and the eval gateway](model-lifecycle.md) | Why a new model, local or hosted, is unusable until a person approves it twice, why that needs a second gateway rather than an access group, how to run the eval gateway the chart ships, and how the UI recommends candidates, sizes them and records the evidence |
+| [Model lifecycle reference](model-lifecycle-reference.md) | What the watcher reads for fit, what a node must hold, what a test measures, and the limits of all of it |
 | [Knowledge mode: the console's own document Q&A, configured the Tockmox way](knowledge-mode.md) | How to turn on Open WebUI's Knowledge feature with local embeddings through the gateway and Knowledge bases kept in sync with git, what it refuses to render and why, the boundary it does and does not give you, and how it restores |
 | [The Tockmox UI](tockmox-ui.md) | Run the Tockmox admin console in the AI layer: on by default on the published image, how to turn it off or run your own build, exactly what its network policy lets it reach, and its provisional status API |
+| [Tockmox UI reference](tockmox-ui-reference.md) | The console's menus, trend panels, network policy, alerts, settings defaults and limits |
 | [The Context Analyzer add-on](context-analyzer.md) | Turn on the Context Analyzer in the AI layer: what the chart renders, the four things a site supplies, how the gateway hook loads, and what the render refuses |
 
 ### Platform assurance — experimental

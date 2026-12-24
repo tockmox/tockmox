@@ -44,6 +44,10 @@ prints `nodeAddresses` next to `nodeOriginSources`) and add it to
 explains the rule. Leaving it empty keeps the 0.8.5 behaviour, so nothing breaks
 if you do not, but the hole stays open.
 
+**For 0.9.0, if Private AI is off in your site, check before you upgrade.** Your chats
+may still be there, and the upgrade would delete them. See
+[the steps](#private-ai-you-turned-off-earlier-check-before-you-upgrade-090).
+
 **For 0.9.0, decide where Authentik's database lives before you push the
 revision.** A fresh 0.9.0 install runs Authentik on a CloudNativePG cluster and
 no longer renders the bundled PostgreSQL. An install that runs the bundled
@@ -443,6 +447,11 @@ whose notes mention a change.
 ## 5. Move the revision
 
 **Required.** This is the whole upgrade.
+
+**The model gateway does not answer for about 3 minutes** while its database
+restarts, on an upgrade to 0.9.0. Chat gets no answers in that time. It comes back by
+itself. The time was measured on one test cluster with one node, so choose a moment
+when nobody needs chat.
 
 **WORKSTATION ... SITE REPO**
 
@@ -903,6 +912,30 @@ Three things change for you and the people who use the console:
 If you run more than one replica of the console, scale it to one before the
 upgrade: two versions must not run on one database.
 
+### Moving from an earlier 0.9.0 release candidate
+
+**Only if you run a candidate, such as `v0.9.0-rc3`.** Coming from 0.8.7, skip this.
+
+1. **Restart the chat console once,** after every layer is `Synced` and `Healthy`.
+   Until you do, administrators can still open other people's chats. The setting
+   that closes them is read only when the console starts, and an upgrade from a
+   candidate may not restart it:
+   `kubectl -n tockmox-ai rollout restart statefulset/tockmox-ai-open-webui`.
+   Then wait until
+   `kubectl -n tockmox-ai rollout status statefulset/tockmox-ai-open-webui`
+   finishes.
+2. **Check it:**
+   `kubectl -n tockmox-ai exec tockmox-ai-open-webui-0 -c open-webui -- printenv ENABLE_ADMIN_CHAT_ACCESS`
+   prints `false`. If it prints nothing, you set `open-webui.extraEnvFrom` yourself:
+   add the ConfigMap `tockmox-ai-openwebui-env` to your list, and restart again.
+   If you turned `openWebUI.adminChatAccess.enabled` on, it prints `true`.
+3. **Change the Tockmox console's image,** if you set `tockmoxUi.image` for the
+   candidate. Name the new candidate, or remove the line for the final release. Do
+   it in the same change as the new revision.
+
+[What a chat administrator can see](../administration/identity.md#what-a-chat-administrator-can-see-of-other-peoples-chats)
+says what this setting does not cover.
+
 ### Longhorn 1.13.1 is one way, and moves your volumes' engines (0.9.0)
 
 0.8.7 ships Longhorn 1.13.0. **Do not go back to it by changing the revision:**
@@ -937,6 +970,56 @@ longhorn:
   defaultSettings:
     concurrentAutomaticEngineUpgradePerNodeLimit: 0
 ```
+
+### Private AI you turned off earlier: check before you upgrade (0.9.0)
+
+**Required if Private AI is off in your site.** That means `capabilities.aiPlane.enabled` is `false`, or both `apps.openWebui.enabled` and `apps.litellm.enabled` are `false`. Otherwise skip this section.
+
+On 0.8.7, with the Tockmox UI off, turning Private AI off did nothing: Argo CD refused to empty the layer, and the chat console kept running. 0.9.0 turns the Tockmox UI on, so the switch takes effect. The first sync deletes your chats and the model gateway's database.
+
+1. **Before you upgrade,** see whether anything is left:
+
+    **WORKSTATION ... CLUSTER**
+
+    ```bash
+    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get pvc,clusters.postgresql.cnpg.io
+    ```
+
+    If the list shows neither `tockmox-ai-open-webui` (your chats) nor `tockmox-litellm-db` (the gateway's database), there is nothing to save. Leave Private AI off, skip the steps below, and upgrade.
+
+2. If it shows either one and you want to keep it, turn Private AI back on: set `capabilities.aiPlane.enabled: true`, and remove the two `apps` lines above if you set them. Apply the change.
+
+3. Wait until `tockmox-ai` is `Synced` and `Healthy` in Argo CD. It reads `OutOfSync` until Argo CD has seen your change. **Do not upgrade before that.**
+
+4. Upgrade, with Private AI still on.
+
+5. To turn it off again afterwards, first check that both are protected:
+
+    **WORKSTATION ... CLUSTER**
+
+    ```bash
+    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get \
+      pvc/tockmox-ai-open-webui clusters.postgresql.cnpg.io/tockmox-litellm-db \
+      -o custom-columns='NAME:.metadata.name,KEPT:.metadata.annotations.argocd\.argoproj\.io/sync-options'
+    ```
+
+    Both lines must say `Prune=false`. If one says `<none>`, leave Private AI on: that sync has not finished. When both say it, you can turn Private AI off, and your chats and the database stay.
+
+**Not covered:** a volume or database you added yourself through a chart's `extraResources`, or by turning on Ollama or Pipelines. It gets no protection, so do not turn Private AI off again while you need it.
+
+**Tested once,** on 2026-12-23, on a single-node test cluster, from 0.8.7 to a 0.9.0 pre-release. With these steps, a marked chat survived the upgrade, and survived turning Private AI off and on again. Without them, the upgrade deleted the chats' claim and the gateway's database within a minute.
+
+**Did you already upgrade, and your chats are gone?** Do not reinstall, and delete nothing unless a step here tells you to. Your chats' volume is probably still there. A volume on the `longhorn` class that was made on 0.7.1 or later is kept when its claim is deleted, unless you changed `longhorn.persistence.reclaimPolicy`. An older one, or one on `local-path`, is not. If you use another storage class, step 1 below shows it.
+
+1. Leave Private AI off for now. Follow [a volume was deleted](../operations/backup-restore.md#a-volume-was-deleted), steps 1 to 3, for the claim `tockmox-ai-open-webui` in the namespace `tockmox-ai`. Step 1 shows whether the volume was kept. **If step 2 there shows a claim,** stop after it and go to "Did you turn Private AI back on" below.
+2. Turn Private AI back on, as in step 2 of the list above. Argo CD makes the claim again, and it takes your old volume. This replaces step 4 there.
+3. Do step 5 there, and open one of your old chats.
+
+**Did you turn Private AI back on before you read this?** Then there is a new, empty claim. Keep Private AI on, or turn it on if it is off, and follow all five steps there instead. Pick the older volume, which reads `Released`. In step 4 the pod is `tockmox-ai-open-webui-0`. Chats written since then stay on the newer volume, which is kept too.
+
+The first way was tested in the same run, and the marked chat came back. The second way was not tested. The gateway's database starts empty, without its keys and spending. To get those back, see [the gateway's database](../operations/backup-restore.md#the-gateways-database-is-lost-or-damaged).
 
 ### The restore-drill register moved out of the ConfigMap (0.9.0)
 

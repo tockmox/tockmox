@@ -292,10 +292,13 @@ expect: 40
 # 2026-12-21: 500 -> 502, operations/backup-restore.md's "Restore to before an upgrade": the read of the pre-upgrade Backup's ID, and the migration count compared between the live and the restored database.
 # 2026-12-21: 502 -> 504, operations/backup-restore.md's "Restore the console's database": the read of the copy's name, and of the restore's log.
 # 2026-12-23: 504 -> 505, upgrade.md's "Longhorn 1.13.1 is one way": the read of each volume's health and engine.
+# 2026-12-23: 505 -> 506, install.md's "Install kubeseal": the download, the checksum and the installation.
+# 2026-12-23: 506 -> 528, the recovery pages: operations/backup-restore.md's restore paths for a deleted volume, the gateway's and Authentik's databases (17 -> 30), operations/second-site-dr.md's read of each database's image (13 -> 14), and administration/site-forge-recovery.md's rebuild from an edited copy and its merge as the forge administrator (5 -> 13).
+# 2026-12-23: 528 -> 530, upgrade.md's "Private AI you turned off earlier": what is left, and whether it is protected.
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 505
+expect: 530
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
@@ -637,10 +640,6 @@ why:    "a single commit changes two layers that depend on each other" is a scen
 waive:  docs/operations/troubleshooting.md
 match:  ^three layers$
 why:    "three layers from the symptom" is a distance through the dependency chain, not a count
-
-waive:  docs/deployment/install.md
-match:  ^three layers$
-why:    same phrase as troubleshooting.md: a distance, not a count
 
 waive:  docs/agent-skills/troubleshoot-install/SKILL.md
 match:  ^three layers$

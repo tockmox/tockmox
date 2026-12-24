@@ -38,10 +38,482 @@ password hashes, tokens and signing keys. Use a bucket only you can read, with
 encryption on at the store, versioning on, and an `https://` address for anything
 off the cluster.
 
+## If you need to restore now
+
+**Before you change anything:**
+
+1. **Do not delete the damaged database, its volume or the backup bucket.** A
+   database restore on this page builds a new copy beside the old one.
+2. **Do not uninstall, and do not turn a capability off.** That can
+   [delete data for good](../administration/capabilities.md#what-happens-to-your-data).
+3. **If a volume or a claim is gone, look before you restore:** `kubectl get pv`.
+   A volume that reads `Released` still holds its data. Delete nothing in that list.
+
+Then find your case and follow only that part:
+
+| What happened | Go to | What you lose |
+|---|---|---|
+| A volume or its claim was deleted | [A volume was deleted](#a-volume-was-deleted) | Nothing, if the volume reads `Released`. Otherwise everything since its last backup |
+| The model gateway's database is lost or damaged, and the cluster runs | [The gateway's database](#the-gateways-database-is-lost-or-damaged) | Lost: what the archive had not received. Damaged: everything since just before the damage |
+| Authentik's database, on CloudNativePG (a fresh installation from 0.9.0) | [Authentik's database](#authentiks-database-is-lost-or-damaged) | The same |
+| Authentik's database, on the bundled PostgreSQL | Restore the nightly dump ([the table in § 6](#6-what-else-wants-backing-up)) | Everything since that night |
+| You rolled the gateway back and the older version will not run | [Restore to before an upgrade](#restore-to-before-an-upgrade). Try the older version first | Everything written since that backup |
+| The console will not start on an older version | [Restore the console's database](#restore-the-consoles-database) | Chats, accounts and settings since the copy |
+| The built-in forge (your site repository) is lost, and the cluster runs | [Repair only the forge](../administration/site-forge-recovery.md#repair-only-the-forge) | See that page |
+| The whole cluster is gone | [If the whole cluster is gone](#if-the-whole-cluster-is-gone) | See the table there |
+
+**The four parts below have not been run on a cluster as they are written here,
+except the first:** on 2026-12-23 it brought a deleted chat volume back, in the case
+where no new claim existed.
+The settings of the others are rendered against the charts. What has been restored for real is
+listed in [what is not certified here](#what-is-not-certified-here).
+
+Set these once. Every command in these parts names its cluster, so a restore cannot
+land on the wrong one. **YOU SUPPLY:** your cluster's context name.
+
+**WORKSTATION**
+
+```bash
+export KUBE_CONTEXT=YOUR_CONTEXT
+kubectl --context "$KUBE_CONTEXT" get nodes
+```
+
+**Success condition:** it lists the nodes of the cluster you mean.
+
+### A volume was deleted
+
+**Use this when** a claim (PVC) was deleted, or an application came back empty.
+**Have in hand:** `kubectl` access. **Not for a database's volume** (a claim named
+`tockmox-litellm-db-1` or `tockmox-authentik-db-1`): leave its `Released` volume
+alone, use the database's own part below, and keep the volume until you have read
+your data back.
+
+Volumes made on the `longhorn` class are kept when their claim is deleted. Two kinds
+are not: a volume on `local-path`, and a volume made before 0.7.1, whose own policy
+still says `Delete`.
+
+**1. Look for the kept volume.** This changes nothing.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+kubectl --context "$KUBE_CONTEXT" get pv --sort-by=.metadata.creationTimestamp \
+  -o custom-columns='NAME:.metadata.name,STATUS:.status.phase,POLICY:.spec.persistentVolumeReclaimPolicy,CLASS:.spec.storageClassName,SIZE:.spec.capacity.storage,NAMESPACE:.spec.claimRef.namespace,CLAIM:.spec.claimRef.name,CREATED:.metadata.creationTimestamp'
+```
+
+| What you see | What to do |
+|---|---|
+| A `Released` row with your claim's name and `longhorn` | Go on with step 2. Your data is there |
+| Two or more `Released` rows for that claim | Each is a separate volume. Usually the oldest holds your data and a later one is an empty replacement. Take the one whose `CREATED` date you recognise, and keep the others |
+| No row, but `kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get volumes.longhorn.io` still lists the volume | The data exists without its PersistentVolume. In Longhorn's console, open the volume and use **Create PV/PVC** with the old names. Not tested here |
+| Neither | [Restore the volume from a backup](#restore-a-volume-from-a-longhorn-backup) |
+
+**2. Name it, and keep a copy of its record.** **YOU SUPPLY:** the values from the
+row you chose.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+export PV_NAME=YOUR_PV_NAME
+export CLAIM_NS=YOUR_CLAIM_NAMESPACE
+export CLAIM_NAME=YOUR_CLAIM_NAME
+kubectl --context "$KUBE_CONTEXT" get pv "$PV_NAME" -o yaml > "$HOME/$PV_NAME.yaml"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get volumes.longhorn.io "$PV_NAME"
+kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" get pvc "$CLAIM_NAME" --ignore-not-found
+```
+
+**Success condition:** Longhorn lists the volume and it is not `faulted`. The last
+line shows whether something has already made a new, empty claim of that name.
+
+**3. Reserve the volume for its old claim.** This clears the old claim's identity and
+keeps its name, so only a claim of that name can take the volume.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+: "${PV_NAME:?export PV_NAME first, see step 2}"
+kubectl --context "$KUBE_CONTEXT" patch pv "$PV_NAME" --type=merge \
+  -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain","claimRef":{"uid":null,"resourceVersion":null}}}'
+kubectl --context "$KUBE_CONTEXT" get pv "$PV_NAME"
+```
+
+**Success condition:** it reads `Available`, or `Bound` if the claim was waiting for
+it, with your claim's name still in the `CLAIM` column. `Bound` means go to step 5.
+
+**4. Let the claim take it.**
+
+- **If step 2 showed a new claim,** remove that one, so that it is made again and
+  takes your volume. **Whatever was written since the loss is on the new claim's
+  volume.** The block below refuses unless that volume is kept too.
+  **YOU SUPPLY:** the pod that uses the claim.
+
+  **WORKSTATION**
+
+  ```bash
+  : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+  : "${PV_NAME:?export PV_NAME first, see step 2}"
+  : "${CLAIM_NS:?export CLAIM_NS first, see step 2}"
+  : "${CLAIM_NAME:?export CLAIM_NAME first, see step 2}"
+  export POD_NAME=YOUR_POD_NAME
+  NEW_PV="$(kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" get pvc "$CLAIM_NAME" -o jsonpath='{.spec.volumeName}')"
+  POLICY="$(kubectl --context "$KUBE_CONTEXT" get pv "$NEW_PV" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}')"
+  if [ -n "$NEW_PV" ] && [ "$NEW_PV" != "$PV_NAME" ] && [ "$POLICY" = Retain ]; then
+    kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" delete pvc "$CLAIM_NAME" --wait=false
+    kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" delete pod "$POD_NAME"
+  else
+    echo "STOP: nothing was deleted. The claim's volume is '$NEW_PV' with policy '$POLICY'"
+  fi
+  ```
+
+- **If there was no claim,** ArgoCD makes again every claim that a Tockmox layer or
+  your `apps/` directory describes, and a StatefulSet makes its own. Wait two
+  minutes. If none appears, apply this one. **YOU SUPPLY:** the names, and the size
+  and access mode from the file you saved in step 2.
+
+  ```yaml
+  apiVersion: v1
+  kind: PersistentVolumeClaim
+  metadata: { name: YOUR_CLAIM_NAME, namespace: YOUR_CLAIM_NAMESPACE }
+  spec:
+    accessModes: [ReadWriteOnce]
+    storageClassName: longhorn
+    volumeName: YOUR_PV_NAME
+    resources: { requests: { storage: YOUR_SIZE } }
+  ```
+
+**5. Check it, then read your data.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+: "${CLAIM_NS:?export CLAIM_NS first, see step 2}"
+: "${CLAIM_NAME:?export CLAIM_NAME first, see step 2}"
+kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" get pvc "$CLAIM_NAME" \
+  -o jsonpath='{.status.phase}{"  "}{.spec.volumeName}{"\n"}'
+kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" get pods
+```
+
+**Success condition:** the first line reads `Bound` and names **your** volume, the
+pod runs, and the application shows data you recognise. If the pod stays `Pending`,
+delete it once more so that it is made again.
+
+**What you lose:** what the application wrote to the replacement volume after the
+loss. That volume is kept as `Released`. Delete it only when you are sure:
+[uninstall § 3b](uninstall.md#3b-delete-released-volumes-the-longhorn-storageclass-retains-them)
+shows how.
+
+### Restore a volume from a Longhorn backup
+
+**Use this when** no volume is left to reattach, or the cluster is new.
+**Have in hand:** a Longhorn backup. **Nothing makes one on a schedule**: it exists
+only if someone took a `VolumeSnapshot` through the `longhorn-backup` class. It also
+survives the loss of the cluster only if Longhorn's backup target is
+[outside it](#longhorn-backups-into-the-shipped-garage-are-circular).
+
+**1. Find the backup.** The last column names the claim it was taken from.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get backups.longhorn.io \
+  -o custom-columns='BACKUP:.metadata.name,VOLUME:.status.volumeName,STATE:.status.state,MADE:.status.backupCreatedAt,BYTES:.status.volumeSize,CLAIM:.status.labels.KubernetesStatus'
+```
+
+**Success condition:** a row reads `Completed` for your claim. No row means this
+volume has no backup that this cluster can see, and its data cannot be restored.
+
+**2. Restore it under a temporary name.** Save this as `volume-restore.yaml`.
+**YOU SUPPLY:** the claim's namespace, the volume and backup names from step 1, and
+the size, which must match the backup's: use the number in the `BYTES` column.
+
+```yaml
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotContent
+metadata: { name: recovered-volume }
+spec:
+  deletionPolicy: Retain
+  driver: driver.longhorn.io
+  volumeSnapshotClassName: longhorn-backup
+  source: { snapshotHandle: "bak://YOUR_VOLUME/YOUR_BACKUP" }
+  volumeSnapshotRef: { name: recovered-volume, namespace: YOUR_CLAIM_NAMESPACE }
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata: { name: recovered-volume, namespace: YOUR_CLAIM_NAMESPACE }
+spec:
+  volumeSnapshotClassName: longhorn-backup
+  source: { volumeSnapshotContentName: recovered-volume }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: recovered-volume, namespace: YOUR_CLAIM_NAMESPACE }
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  dataSource: { apiGroup: snapshot.storage.k8s.io, kind: VolumeSnapshot, name: recovered-volume }
+  resources: { requests: { storage: YOUR_SIZE } }
+```
+
+Apply it with `kubectl --context "$KUBE_CONTEXT" apply -f volume-restore.yaml`. Do not
+commit it.
+
+**3. Hand the restored volume to the real claim.** **YOU SUPPLY:** the claim's
+namespace and its real name. This waits for the restore, releases the temporary claim
+and reserves its volume for the real one.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+export CLAIM_NS=YOUR_CLAIM_NAMESPACE
+export CLAIM_NAME=YOUR_CLAIM_NAME
+kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" wait pvc/recovered-volume --for=jsonpath='{.status.phase}'=Bound --timeout=60m
+export PV_NAME="$(kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" get pvc recovered-volume -o jsonpath='{.spec.volumeName}')"
+POLICY="$(kubectl --context "$KUBE_CONTEXT" get pv "$PV_NAME" -o jsonpath='{.spec.persistentVolumeReclaimPolicy}')"
+if [ -n "$PV_NAME" ] && [ "$POLICY" = Retain ]; then
+  kubectl --context "$KUBE_CONTEXT" -n "$CLAIM_NS" delete pvc recovered-volume
+  kubectl --context "$KUBE_CONTEXT" patch pv "$PV_NAME" --type=merge \
+    -p "{\"spec\":{\"claimRef\":{\"name\":\"$CLAIM_NAME\",\"namespace\":\"$CLAIM_NS\",\"uid\":null,\"resourceVersion\":null}}}"
+  kubectl --context "$KUBE_CONTEXT" get pv "$PV_NAME"
+else
+  echo "STOP: nothing was changed. The volume is '$PV_NAME' with policy '$POLICY'"
+fi
+```
+
+**Success condition:** the volume reads `Available` with the real claim's name. Then do
+[steps 4 and 5 above](#a-volume-was-deleted). `PV_NAME`, `CLAIM_NS` and `CLAIM_NAME`
+are already set.
+
+**What you lose:** everything written since that backup. When you are sure of the result,
+delete the `recovered-volume` VolumeSnapshot and VolumeSnapshotContent. The backup itself
+stays.
+
+### The gateway's database is lost or damaged
+
+**Use this when** the cluster runs and `tockmox-litellm-db` is gone, empty or damaged.
+If its pod is only `Pending`, or its node is down, fix that first: nothing is lost yet.
+**Have in hand:** `kubectl` access, your site repository, and a way to get a change
+approved. If nobody can approve one, use
+[merge a change when nobody can approve it](../administration/site-forge-recovery.md#emergency-only-merge-a-change-when-nobody-can-approve-it).
+
+**A deleted database comes back empty.** ArgoCD makes the `Cluster` again, and it
+reports healthy with nothing in it. Do not take that for a recovery.
+
+**1. Check that there is something to restore from.** The first command lists finished
+backups. The second shows whether the shipped store holds anything. Use your own
+store's listing if you send backups elsewhere.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get backups.postgresql.cnpg.io
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform exec tockmox-garage-0 -- \
+  /garage bucket info tockmox-backups
+```
+
+A row reading `completed` is a backup to restore from. **An empty first list does not
+prove there is none:** those records can be deleted with the database while the archive
+stays in the bucket. The [drill register](#the-scheduled-drill-repeats-this-weekly)
+says when a backup was last proved. An empty bucket means there is nothing to restore.
+
+**2. Restore a copy beside it,** with the manifest and checks in
+[§ 5](#5-restore-the-part-everyone-skips-until-it-matters--required). **If the data was
+damaged, not lost, add a time from before the damage to the manifest first**
+([how](#if-the-data-was-damaged-not-lost)). Without it the restore replays the damage.
+
+**Success condition:** you read your own data from `tockmox-litellm-db-restore`.
+
+**3. Put the copy into service,** with
+[put a restored copy into service](#put-a-restored-copy-into-service).
+
+**Success condition:** the gateway answers with a key made before the loss.
+
+**What you lose:** what was written after the last log segment reached the archive.
+That is usually minutes, and more if archiving had stalled
+(`TockmoxWalArchiveBacklog`). For damaged data: everything after the time you chose.
+
+### Authentik's database is lost or damaged
+
+**Use this when** `tockmox-authentik-db` is gone, empty or damaged and the cluster
+runs. For the bundled PostgreSQL, use the nightly dump
+([§ 6](#6-what-else-wants-backing-up)).
+
+**Nobody can sign in while this database is down,** to the consoles or to the built-in
+forge. So **have in hand:** `kubectl` access, and
+[the way to merge a change without sign-in](../administration/site-forge-recovery.md#emergency-only-merge-a-change-when-nobody-can-approve-it).
+The consoles' [break-glass logins](../administration/identity.md#break-glass-deliberately)
+still work.
+
+**A deleted database comes back empty,** and an empty Authentik reports healthy. **Do
+not finish the setup screen it shows.**
+
+**1. Check that there is something to restore from,** and read the PostgreSQL image.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get backups.postgresql.cnpg.io
+kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get cluster.postgresql.cnpg.io tockmox-authentik-db \
+  -o jsonpath='{.spec.imageName}{"\n"}'
+```
+
+A row reading `completed` is a backup to restore from. An empty list does not prove
+there is none, for the reason given in the gateway's step 1.
+
+**2. Restore a copy beside it.** Save this as `authentik-restore.yaml`. **YOU SUPPLY:**
+the image from step 1, and `size` and `storageClass` if you changed them. **If the data was
+damaged, not lost, add a time from before the damage first**: `recoveryTarget:` with
+`targetTime: "2026-01-31T14:25:00Z"` under `recovery`, beside `source`
+([how to choose it](#if-the-data-was-damaged-not-lost)). Without it the restore replays the
+damage.
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata: { name: tockmox-authentik-db-restore, namespace: tockmox-authentik }
+spec:
+  instances: 1
+  imageName: YOUR_POSTGRESQL_IMAGE
+  storage: { size: 8Gi, storageClass: longhorn }
+  bootstrap:
+    recovery:
+      source: tockmox-authentik-db-restore-origin
+      database: authentik
+      owner: authentik
+      secret: { name: tockmox-authentik-db }
+  externalClusters:
+    - name: tockmox-authentik-db-restore-origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: tockmox-authentik-db-store
+          serverName: tockmox-authentik-db   # the ORIGINAL cluster's name
+```
+
+Apply it with `kubectl --context "$KUBE_CONTEXT" apply -f authentik-restore.yaml`. Do
+not commit it: in step 4 the identity layer takes this cluster over.
+
+**3. Read the users back.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see If you need to restore now}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik wait cluster.postgresql.cnpg.io/tockmox-authentik-db-restore \
+  --for=condition=Ready --timeout=30m
+kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik exec tockmox-authentik-db-restore-1 -c postgres -- \
+  psql -U postgres -d authentik -tAc "SELECT count(*) FROM authentik_core_user;"
+```
+
+**Success condition:** it prints the number of users you had. The identity database's
+[drill register](#the-scheduled-drill-repeats-this-weekly) records that number as
+`users=<n>`. If it prints `0` or a number you cannot explain, stop: nothing live has been
+changed yet.
+
+**4. Put the copy into service.** Commit this to your site repository. All four keys go
+together; the chart refuses to render if the host does not match the name.
+
+```yaml
+# SITE REPO: site/values/identity.yaml ... merge into the blocks you have
+identity:
+  database:
+    name: tockmox-authentik-db-restore
+    recovery:
+      enabled: true
+      serverName: tockmox-authentik-db
+authentik:
+  authentik:
+    postgresql:
+      host: tockmox-authentik-db-restore-rw
+```
+
+**Keep these values** for as long as that cluster lives.
+
+**The old database keeps running,** because Argo CD does not delete a database. Once you
+are sure of the restored one, delete the old one by hand:
+`kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
+On the `longhorn` class its volume is still kept after that, as `Released`.
+
+**Success condition:** a person who had an account before the loss signs in.
+`kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get cluster.postgresql.cnpg.io`
+lists the restored cluster as `Cluster in healthy state`. Then
+[take a backup](#4-prove-a-backup-now-not-at-0300--required): the restored cluster has
+none of its own yet.
+
+**What you lose:** what was written after the last log segment reached the archive:
+new accounts, password changes and group changes. For damaged data: everything after the
+time you chose.
+
+**If you lose it a second time,** the backups are now under the name
+`tockmox-authentik-db-restore`. Use that as `serverName`, and a third name for the new
+cluster.
+
+### If the whole cluster is gone
+
+**This order was run once, on 2026-12-23, for the built-in forge only,** and without
+restoring volumes. With a forge of your own nobody has run it, so expect to have to stop
+and think. What comes back depends on what was
+outside the cluster before it was lost:
+
+| What | Comes back if | On a default installation |
+|---|---|---|
+| Your settings, on the built-in forge | You hold the [off-site copy](../administration/site-forge-recovery.md#what-is-kept-off-the-cluster) and the recovery kit, or a clone of the site and the sealing-key backup | Only if you gave the installer an off-site destination, or kept a clone |
+| Your settings, on your own forge | Its server was not in the lost cluster, and you hold the sealing-key backup | Yes, with that backup |
+| The gateway's and Authentik's databases | They archived to a store **outside** the cluster | **No.** The default store is inside the cluster and is lost with it |
+| Volumes: chats, accounts and files in chat | A Longhorn backup exists on a target **outside** the cluster | **No.** Nothing takes one for you, and the default target is inside the cluster |
+| Metrics, logs, alert silences | Never | No |
+
+If a database's only archive was in the lost cluster, **leave recovery off for it**. It
+starts empty, and turning recovery on would leave it waiting for a store that is empty.
+
+**The order that works.** One rule decides it: **database recovery must be in the site
+repository before `bootstrap/root.yaml` is applied.** A database that has already
+started empty ignores a recovery setting added later.
+
+| Your site repository was on | Follow |
+|---|---|
+| **The built-in forge** (the default) | [Rebuild a lost cluster](../administration/site-forge-recovery.md#rebuild-a-lost-cluster). The rebuild command applies `bootstrap/root.yaml` itself, so that page has you add the recovery settings to the copy first |
+| **A forge of your own** | [Restore a site at a second location](second-site-dr.md), also when the new cluster is in the same place |
+
+1. Find the sealing-key backup or recovery kit, and what opens it. Without the key, no
+   sealed secret can be read.
+2. Build the new cluster, and install ArgoCD and nothing else. The key must be restored
+   **before the sealed-secrets controller first starts**.
+3. Turn on database recovery in the site repository, or in the copy.
+4. Bring the site back, which applies `bootstrap/root.yaml`.
+5. Read your own data back from each database, then
+   [restore the volumes](#restore-a-volume-from-a-longhorn-backup).
+
+**Success condition:** you read data you recognise from each restored part. A healthy
+status alone is not proof.
+
+### Problems during a restore
+
+| What you see | Why | What to do |
+|---|---|---|
+| The restore reports a missing base backup | `serverName` is not the original cluster's name | Use the original name ([§ 5](#5-restore-the-part-everyone-skips-until-it-matters--required)) |
+| The restored database never becomes ready, and its log names an incompatible version | The new cluster runs another PostgreSQL major version than the backup | Set `imageName` to the image the lost database ran ([§ 5](#5-restore-the-part-everyone-skips-until-it-matters--required)) |
+| `Expected empty archive`, and the cluster stays in `Setting up primary` | The new cluster would archive where another cluster's backups already are | Give it a new name, or a new `backup.serverName` |
+| `Instance Status Extraction Error: HTTP communication issue` | A network policy in your own namespace blocks the operator | Fix the `allow-cnpg-operator` selector ([§ 5](#5-restore-the-part-everyone-skips-until-it-matters--required)) |
+| ArgoCD shows `ComparisonError` with `They must match` | The endpoint or host names a database the chart does not render | Change the database's `name` in the same commit ([put a restored copy into service](#put-a-restored-copy-into-service)) |
+| The restored database shows the same damage | The restore replayed the whole archive | Delete the restored copy and restore again with [a time from before the damage](#if-the-data-was-damaged-not-lost) |
+| The restored database is healthy and empty | It started without recovering | Read the data before trusting it, and check the recovery settings |
+
+The rest of this page sets backups up and rehearses a restore. Do that before the
+day you need it.
+
 ## Before you begin
 
 | What you need | Why | How to check |
 |---|---|---|
+| **The cluster's context name**, exported | Every command names its cluster, so none lands on the wrong one | `export KUBE_CONTEXT=YOUR_CONTEXT`, then `kubectl --context "$KUBE_CONTEXT" get nodes` lists your nodes |
 | A running CNPG **operator** and the **Barman Cloud plugin**, in the same namespace | The plugin injects a sidecar into each database pod. In a different namespace it injects nothing and says nothing | `kubectl get crd clusters.postgresql.cnpg.io objectstores.barmancloud.cnpg.io` returns both |
 | A **database to back up**, already running | Everything below is per database | `kubectl get cluster.postgresql.cnpg.io -A` lists it as `Cluster in healthy state` |
 | An **S3 endpoint**, or the shipped object store | Somewhere for the base backup and the WAL to land | Shipped store: `kubectl -n tockmox-platform get svc tockmox-garage`. Your own: `curl -fsS -o /dev/null ENDPOINT_URL && echo reachable` from inside the cluster |
@@ -58,16 +530,20 @@ Two surfaces, and confusing them is the most common way this comes undone:
 
 | Marked | Runs where |
 |---|---|
-| **SITE REPO** | A file you commit and push (on the built-in forge, a branch and a pull request: [changing your site](../administration/site-forge.md#changing-your-site)). ArgoCD applies it. Every YAML block on this page is one of these |
-| **WORKSTATION** | `kubectl` against the cluster, for the assertions. These read; they do not configure |
+| **SITE REPO** | A file you commit and push (on the built-in forge, a branch and a pull request: [changing your site](../administration/site-forge.md#changing-your-site)). ArgoCD applies it. Every YAML block on this page is one of these, apart from the exceptions below |
+| **WORKSTATION** | `kubectl` against the cluster, for the assertions. These read; they do not configure, except in [If you need to restore now](#if-you-need-to-restore-now), where each one that writes says so |
 
 **Do not `kubectl apply` the YAML on this page directly.** ArgoCD's `selfHeal`
 reverts it on the next reconcile, and you get a backup configuration that works
 until it silently does not. Commit it.
+The exceptions are the manifests that restore a copy beside the live one, in
+[§ 5](#5-restore-the-part-everyone-skips-until-it-matters--required),
+[restore to before an upgrade](#restore-to-before-an-upgrade) and
+[If you need to restore now](#if-you-need-to-restore-now). Each says so.
 
 ## What ships, and what you still decide
 
-Shipped since **0.5.0 (2026-08-19)**:
+A fresh installation has these:
 
 | Piece | State on a fresh install | Your decision |
 |---|---|---|
@@ -79,18 +555,13 @@ Shipped since **0.5.0 (2026-08-19)**:
 | The weekly restore drill | `modelGateway.database.backup.restoreDrill.enabled` is `true`, and takes effect once backups are on | leave it on |
 | **The identity database** (Authentik's), from 0.9.0 | a CNPG cluster, `tockmox-authentik-db` in `tockmox-authentik`, on a fresh install; `identity.database.backup.enabled` is unset and follows `dataProtection`, archiving WAL to `s3://tockmox-backups/cnpg/authentik` with a nightly base backup and 30 days' retention, plus its own weekly drill. An install that keeps the bundled PostgreSQL keeps the nightly `pg_dump` bridge instead ([§ 6](#6-what-else-wants-backing-up)) | leave it; `identity.database.backup.enabled: false` opts out, and `TockmoxIdentityDatabaseUnbacked` then fires until you turn it back on or silence it |
 
-Values and defaults read from `charts/tockmox-ai/values.yaml` and
-`charts/tockmox-platform/values.yaml` at the 0.6.0 tree on 2026-09-01.
-
-**From 0.7.1 the model gateway's database backs up by default**, to the Garage
-in the platform layer, because `modelGateway.database.backup.enabled` follows the
-`dataProtection` capability. Through 0.7.0 it was `false` and a fresh install had
-the whole mechanism present and backed nothing up. The default assumes the
-platform layer's Garage and Barman plugin are on and its bootstrap has copied
-the credentials into `tockmox-ai`; if you declined the capability or set the
-key to `false`, the chart renders the alert `TockmoxModelGatewayDatabaseUnbacked`
-for as long as the database has no backup. Still true on any version: a green
-backup proves nothing until you have restored one (the drill below).
+**The model gateway's database backs up by default**, to the Garage in the
+platform layer. The default assumes the platform layer's Garage and Barman plugin
+are on and its bootstrap has copied the credentials into `tockmox-ai`. If you
+declined `dataProtection` or set `modelGateway.database.backup.enabled` to
+`false`, the chart renders the alert `TockmoxModelGatewayDatabaseUnbacked` for as
+long as the database has no backup. A green backup proves nothing until you have
+restored one (the drill below).
 
 The shipped object store is one Garage node inside the cluster it protects.
 What that covers, what it does not, and why raising `replicationFactor` cannot
@@ -143,6 +614,25 @@ fail the render, before anything reaches your cluster.
 
 ### If you brought your own S3
 
+**Open the way to it first.** The policy layer blocks the gateway's database pods from any
+store but the shipped one. In `site/values/policy.yaml` add your endpoint's address and
+port under `aiEgress.cnpg.extraEgress`, or every backup to it fails, and so does a later
+recovery from it:
+
+```yaml
+# SITE REPO: site/values/policy.yaml
+aiEgress:
+  cnpg:
+    extraEgress:
+      - to: [{ ipBlock: { cidr: YOUR_S3_ADDRESS/32 } }]
+        ports: [{ protocol: TCP, port: 443 }]
+```
+
+**The chart can write the `ObjectStore` for you:** set `endpoint`, `region`, `bucket`,
+`credentialsSecretName` and `destinationPath` under `backup.objectStore`
+([profiles](../deployment/profiles.md#name-the-target-in-each-layers-own-values--required)
+shows both databases). It then arrives with the database, which is what a rebuild needs.
+
 **YOU SUPPLY:** the bucket name, the key name, `DB_NAME`, and `DB_NAMESPACE`.
 The commands below use a Garage you run yourself; the pod name and namespace are
 **yours**, not the shipped store's. On a stock install, backing up the database
@@ -154,11 +644,12 @@ lines are where you substitute, once, and the three commands below them read
 what you set rather than asking you to spell your pod name three times.
 
 ```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
 export GARAGE_NS=YOUR_GARAGE_NS
 export GARAGE_POD=YOUR_GARAGE_POD
-kubectl -n "$GARAGE_NS" exec "$GARAGE_POD" -- /garage bucket create cnpg-backups
-kubectl -n "$GARAGE_NS" exec "$GARAGE_POD" -- /garage key create cnpg-backup-key
-kubectl -n "$GARAGE_NS" exec "$GARAGE_POD" -- \
+kubectl --context "$KUBE_CONTEXT" -n "$GARAGE_NS" exec "$GARAGE_POD" -- /garage bucket create cnpg-backups
+kubectl --context "$KUBE_CONTEXT" -n "$GARAGE_NS" exec "$GARAGE_POD" -- /garage key create cnpg-backup-key
+kubectl --context "$KUBE_CONTEXT" -n "$GARAGE_NS" exec "$GARAGE_POD" -- \
   /garage bucket allow --read --write cnpg-backups --key cnpg-backup-key
 ```
 
@@ -180,6 +671,7 @@ no `-p` prompt flag on `read` ... it prints `read: -p: no coprocess` and
 continues with the variable unset.
 
 ```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
 : "${SITE_REPO:?export SITE_REPO first, see Before you begin}"
 export DB_NAME=YOUR_DB_NAME
 export DB_NAMESPACE=YOUR_DB_NAMESPACE
@@ -189,11 +681,11 @@ printf 'ACCESS_SECRET_KEY from the command above: '; read -rs GARAGE_SECRET; ech
 printf 'bytes read: %s\n' "$(printf '%s' "$GARAGE_SECRET" | wc -c | tr -d ' ')"
 [ -n "$GARAGE_KEY_ID" ] && [ -n "$GARAGE_SECRET" ] || echo "STOP: a key was empty, nothing will be sealed"
 [ -n "$GARAGE_KEY_ID" ] && [ -n "$GARAGE_SECRET" ] \
-&& kubectl -n "$DB_NAMESPACE" create secret generic "$DB_NAME-garage-backup" \
+&& kubectl --context "$KUBE_CONTEXT" -n "$DB_NAMESPACE" create secret generic "$DB_NAME-garage-backup" \
   --from-literal=ACCESS_KEY_ID="$GARAGE_KEY_ID" \
   --from-literal=ACCESS_SECRET_KEY="$GARAGE_SECRET" \
   --dry-run=client -o yaml \
-| kubeseal --format yaml \
+| kubeseal --context "$KUBE_CONTEXT" --format yaml \
     --controller-name sealed-secrets \
     --controller-namespace kube-system \
   > "$SITE_REPO/secrets/$DB_NAME-garage-backup.sealed.yaml"
@@ -217,7 +709,8 @@ discovered at the moment you need the restore.
 **WORKSTATION** ... after committing and letting ArgoCD sync
 
 ```bash
-kubectl -n DB_NAMESPACE get secret DB_NAME-garage-backup \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n DB_NAMESPACE get secret DB_NAME-garage-backup \
   -o jsonpath='{.data.ACCESS_KEY_ID}' | base64 -d | wc -c
 ```
 
@@ -272,8 +765,9 @@ certificates come from the cert-manager the platform already runs.
 **WORKSTATION**
 
 ```bash
-kubectl get crd objectstores.barmancloud.cnpg.io
-kubectl -n tockmox-platform get deploy -l app.kubernetes.io/name=plugin-barman-cloud \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" get crd objectstores.barmancloud.cnpg.io
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform get deploy -l app.kubernetes.io/name=plugin-barman-cloud \
   -o jsonpath='{.items[*].status.readyReplicas}'
 ```
 
@@ -397,9 +891,10 @@ CronJob taking five, which is exactly how the mistake happens.
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai get cluster.postgresql.cnpg.io tockmox-litellm-db \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get cluster.postgresql.cnpg.io tockmox-litellm-db \
   -o jsonpath='{.status.conditions[?(@.type=="ContinuousArchiving")].status}'
-kubectl -n tockmox-ai get cluster.postgresql.cnpg.io tockmox-litellm-db \
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get cluster.postgresql.cnpg.io tockmox-litellm-db \
   -o jsonpath='{.status.lastSuccessfulBackup}{"\n"}'
 ```
 
@@ -428,7 +923,8 @@ silently miss the very row you are about to look for:
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai exec tockmox-litellm-db-1 -c postgres -- \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai exec tockmox-litellm-db-1 -c postgres -- \
   psql -U postgres -c 'SELECT pg_switch_wal();'
 ```
 
@@ -437,7 +933,8 @@ kubectl -n tockmox-ai exec tockmox-litellm-db-1 -c postgres -- \
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai get backups.postgresql.cnpg.io tockmox-litellm-db-demo \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get backups.postgresql.cnpg.io tockmox-litellm-db-demo \
   -o jsonpath='{.status.phase}{"\t"}{.status.backupId}{"\n"}'
 ```
 
@@ -462,7 +959,8 @@ likely to be believed. `backups.postgresql.cnpg.io` returned the phase and the
 objects on it, run against **your** bucket rather than this one:
 
 ```bash
-kubectl -n tockmox-platform exec tockmox-garage-0 -- \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform exec tockmox-garage-0 -- \
   /garage bucket info tockmox-backups
 ```
 
@@ -488,18 +986,42 @@ what you want after losing a database. It is wrong for undoing an upgrade,
 because the replay runs the upgrade's migrations again:
 use [restore to before an upgrade](#restore-to-before-an-upgrade) for that.
 
+**Read the PostgreSQL image first.** A physical backup restores only onto the same
+PostgreSQL major version. With no `imageName`, a new cluster takes the operator's
+current default, which can be newer than the one your database was made with.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get cluster.postgresql.cnpg.io tockmox-litellm-db \
+  -o jsonpath='{.spec.imageName}{"\n"}'
+```
+
+If the database was lost and has been made again, that is the new one's image. The
+newest `image` in the [drill register](#the-scheduled-drill-repeats-this-weekly) names
+the lost one's.
+
+Save this as `restore.yaml` on your workstation. **YOU SUPPLY:** the image, and `size`
+and `storageClass` if you changed them for the gateway's database
+(`modelGateway.database.storage`). `size` must be at least the original's.
+
 ```yaml
-# SITE REPO
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata: { name: tockmox-litellm-db-restore, namespace: tockmox-ai }
 spec:
   instances: 1
-  storage: { size: 2Gi }
+  imageName: YOUR_POSTGRESQL_IMAGE
+  storage: { size: 8Gi, storageClass: longhorn }
   bootstrap:
-    recovery: { source: origin }
+    recovery:
+      source: tockmox-litellm-db-restore-origin
+      database: litellm
+      owner: litellm
+      secret: { name: tockmox-litellm-db }
   externalClusters:
-    - name: origin
+    - name: tockmox-litellm-db-restore-origin
       plugin:
         name: barman-cloud.cloudnative-pg.io
         parameters:
@@ -508,6 +1030,15 @@ spec:
           barmanObjectName: tockmox-litellm-db-store
           serverName: tockmox-litellm-db   # the ORIGINAL cluster's name
 ```
+
+Apply it with `kubectl --context "$KUBE_CONTEXT" apply -f restore.yaml`, and do not commit it to your site
+repository: if you [put it into service](#put-a-restored-copy-into-service) the AI
+layer takes this cluster over, and two Applications must not own one object. The names
+are the ones the chart will render then.
+
+**After a rehearsal, delete the copy** with
+`kubectl --context "$KUBE_CONTEXT" -n tockmox-ai delete cluster.postgresql.cnpg.io tockmox-litellm-db-restore`.
+Check the name twice: the live database is `tockmox-litellm-db`.
 
 **`serverName` is the original cluster's name, not the new one.** It is the
 prefix the backup was written under. Get it wrong and the bootstrap looks for a
@@ -528,7 +1059,8 @@ your site repository.
 **WORKSTATION** ... the row you named in "before you begin"
 
 ```bash
-kubectl -n tockmox-ai exec tockmox-litellm-db-restore-1 -c postgres -- \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai exec tockmox-litellm-db-restore-1 -c postgres -- \
   psql -U postgres -d litellm -c 'SELECT ...your table, your column...;'
 ```
 
@@ -546,28 +1078,109 @@ warns about:
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai exec tockmox-litellm-db-restore-1 -c postgres -- \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai exec tockmox-litellm-db-restore-1 -c postgres -- \
   psql -U postgres -d litellm -tAc \
   "SELECT count(*) FROM information_schema.tables WHERE table_schema='public';"
 ```
 
-A count in the dozens, not `0`. On the 2026-09-10 greenfield the drill recorded
+**Then count the gateway's keys, and see when the newest was made:**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai exec tockmox-litellm-db-restore-1 -c postgres -- \
+  psql -U postgres -d litellm -tAc \
+  'SELECT count(*), max(created_at) FROM "LiteLLM_VerificationToken";'
+```
+
+The first command prints a count in the dozens, not `0`. The second prints the number of
+keys you expect. On the 2026-09-10 greenfield the drill recorded
 `in_recovery=f public_tables=77`. **This is weaker evidence than your own named
 row** ... a table count proves the schema restored, not that your data did ...
 so use it for the shipped database and use the row for anything you own.
 
-**Optional: point-in-time recovery.** Add
-`recoveryTarget: { targetTime: "..." }` under `bootstrap.recovery`, with a time
-that carries its offset. What you get is the ability to land at a moment you
-name rather than at the end of the archive. To land before an upgrade, use the
-upgrade's own backup instead of a time, below.
+### If the data was damaged, not lost
 
-**Optional: fail over to the restored cluster.** Repoint the app's
-`DATABASE_URL` secret ref at `tockmox-litellm-db-restore-app`. Before a *planned*
-migration, run the same `pg_switch_wal()` from
-[step 4](#4-prove-a-backup-now-not-at-0300--required) against the source first:
-WAL archived after the last switch may be minutes behind, and those minutes are
-the difference between a clean cutover and a support ticket.
+**The manifests above replay everything in the archive, so they bring the damage back too.**
+If something deleted or changed data by mistake, stop the replay before that moment. Add
+`recoveryTarget` under `bootstrap.recovery`, at the same level as `source`:
+
+```yaml
+  bootstrap:
+    recovery:
+      source: tockmox-litellm-db-restore-origin
+      recoveryTarget:
+        targetTime: "2026-01-31T14:25:00Z"
+      database: litellm
+      owner: litellm
+      secret: { name: tockmox-litellm-db }
+```
+
+- **Use a time shortly before the damage,** with its time zone: `Z` for UTC, or an offset
+  such as `+02:00`. CloudNativePG starts from the last base backup that finished before it.
+- A base backup must have finished before that time. The restore also fails if the archive
+  holds nothing written after it: then leave `recoveryTarget` out
+  ([its recovery page](https://cloudnative-pg.io/docs/1.30/recovery)).
+- **Not sure when it happened?** Choose a time, read the data, and if the damage is there
+  delete the restored copy (never the live database) and try an earlier time.
+
+**What you lose:** everything written after that time. To land before an upgrade, use the
+upgrade's own backup instead of a time, below. **Not yet run on a cluster.**
+
+**Before a *planned* move to the copy,** run the same `pg_switch_wal()` from
+[step 4](#4-prove-a-backup-now-not-at-0300--required) against the source first, and
+restore after that: WAL archived after the last switch may be minutes behind.
+
+### Put a restored copy into service
+
+**Conditional. Do this if** the restored copy must replace the live database. Read your
+data back from the copy first.
+
+**You cannot only point the gateway at the copy.** The chart refuses an endpoint that is
+not its own database's. So rename the database instead, and commit this to your site
+repository:
+
+```yaml
+# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
+modelGateway:
+  database:
+    name: tockmox-litellm-db-restore
+    imageName: YOUR_POSTGRESQL_IMAGE
+    recovery:
+      enabled: true
+      serverName: tockmox-litellm-db
+litellm:
+  db:
+    endpoint: tockmox-litellm-db-restore-rw
+```
+
+The sync points the gateway at the restored cluster and archives it under its own name.
+**Keep these values** for as long as that cluster lives: they describe how it was made.
+
+**If you chose a time with `recoveryTarget`,** these values do not hold it. That is fine
+while the cluster lives. If ArgoCD ever has to make the cluster again, it would replay the
+whole archive, damage included: restore by hand instead.
+
+**The old database keeps running,** because Argo CD does not delete a database. Once you
+are sure of the restored one, delete the old one by hand:
+`kubectl --context "$KUBE_CONTEXT" -n tockmox-ai delete clusters.postgresql.cnpg.io tockmox-litellm-db`.
+On the `longhorn` class its volume is still kept after that, as `Released` (a volume made
+before 0.7.1 may not be).
+
+**Success condition:** the gateway answers with a key made before the loss, and
+`kubectl -n tockmox-ai get cluster.postgresql.cnpg.io` lists the restored cluster as
+`Cluster in healthy state`. Then
+[take a backup](#4-prove-a-backup-now-not-at-0300--required): the restored cluster has
+none of its own yet.
+
+**If you lose it a second time,** its backups are under the name
+`tockmox-litellm-db-restore`. Use that as `serverName`, and a third name for the new
+cluster.
+
+**A database you added yourself** has no such guard. Point its application at the restored
+cluster's `-rw` Service, with the Secret your manifest names under `recovery`.
 
 ### Restore to before an upgrade
 
@@ -589,7 +1202,8 @@ Two fields say so, and it takes both:
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai get backups.postgresql.cnpg.io \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get backups.postgresql.cnpg.io \
   -l tockmox.com/pre-upgrade-backup=true -o \
   custom-columns='NAME:.metadata.name,PHASE:.status.phase,ID:.status.backupId,STOPPED:.status.stoppedAt'
 ```
@@ -600,8 +1214,9 @@ beside it is an earlier attempt; ignore it. No `completed` row means there is
 nothing to restore to: stop here.
 
 **2. Restore it beside the live database.** Save this as `restore.yaml` on your
-workstation. **YOU SUPPLY:** the ID, and `size` and `storageClass` if you
-changed them for the gateway's database.
+workstation. **YOU SUPPLY:** the ID, the image the live database runs
+([how to read it](#5-restore-the-part-everyone-skips-until-it-matters--required)), and
+`size` and `storageClass` if you changed them for the gateway's database.
 
 ```yaml
 apiVersion: postgresql.cnpg.io/v1
@@ -609,6 +1224,7 @@ kind: Cluster
 metadata: { name: tockmox-litellm-db-restore, namespace: tockmox-ai }
 spec:
   instances: 1
+  imageName: YOUR_POSTGRESQL_IMAGE
   storage: { size: 8Gi, storageClass: longhorn }
   bootstrap:
     recovery:
@@ -628,7 +1244,7 @@ spec:
           serverName: tockmox-litellm-db   # the ORIGINAL cluster's name
 ```
 
-Apply it with `kubectl apply -f restore.yaml`, and do not commit it to your site
+Apply it with `kubectl --context "$KUBE_CONTEXT" apply -f restore.yaml`, and do not commit it to your site
 repository: in step 4 the AI layer takes this cluster over, and two Applications
 must not own one object. The names are the ones the chart will render then.
 
@@ -637,8 +1253,9 @@ must not own one object. The names are the ones the chart will render then.
 **WORKSTATION**
 
 ```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
 for db in tockmox-litellm-db-1 tockmox-litellm-db-restore-1; do
-  kubectl -n tockmox-ai exec "$db" -c postgres -- \
+  kubectl --context "$KUBE_CONTEXT" -n tockmox-ai exec "$db" -c postgres -- \
     psql -U postgres -d litellm -tAc \
     "SELECT count(*), max(migration_name) FROM _prisma_migrations;"
 done
@@ -650,29 +1267,17 @@ upgrade: check both fields under `recoveryTarget`, delete the
 `tockmox-litellm-db-restore` cluster and start again at step 2. The pod names
 assume one instance and no failover.
 
-**4. Put it into service, in the same commit that moves the revision back.** The
-chart refuses an endpoint that is not its own database's, so rename the
-database instead:
+**4. Put it into service, in the same commit that moves the revision back.** Use the
+values in [put a restored copy into service](#put-a-restored-copy-into-service), and
+read its notes on what you must keep and on the old database, which keeps running.
 
-```yaml
-# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
-modelGateway:
-  database:
-    name: tockmox-litellm-db-restore
-    recovery:
-      enabled: true
-      serverName: tockmox-litellm-db
-litellm:
-  db:
-    endpoint: tockmox-litellm-db-restore-rw
-```
-
-The sync points the gateway at the restored cluster and archives it under its own
-name. **Keep these values** for as long as that cluster lives: they describe how
-it was made. The old database keeps running, because Argo CD does not delete a
-database. Once you are sure of the restored one, delete the old one by hand:
-`kubectl -n tockmox-ai delete clusters.postgresql.cnpg.io tockmox-litellm-db`.
-On the `longhorn` class its volume is still kept after that.
+If the older revision is 0.9.0 or later, expect its pre-upgrade hook to refuse the sync:
+it asks the restored cluster for a backup, and that cluster has no archive until the sync
+has run. Add `modelGateway.upgradeBackup.enabled: false` to the same commit, and take it
+out in the next one. **That also skips the copy of the console's database for this one
+sync,** so take a `VolumeSnapshot` of the console's volume first
+([below](#every-volume-the-database-backups-do-not-cover)). This is read from the hook's
+script, not run.
 
 **Success condition:** the gateway answers with a key made before the upgrade,
 and `kubectl -n tockmox-ai get cluster.postgresql.cnpg.io` lists the restored
@@ -711,7 +1316,8 @@ Cluster and name it in `modelGateway.upgradeBackup.openWebuiClusterName`.
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai logs job/tockmox-pre-upgrade-backup \
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai logs job/tockmox-pre-upgrade-backup \
   | grep 'is complete and readable'
 ```
 
@@ -744,7 +1350,8 @@ delete it once: `kubectl -n tockmox-ai delete pod tockmox-ai-open-webui-0`.
 **WORKSTATION**
 
 ```bash
-kubectl -n tockmox-ai logs tockmox-ai-open-webui-0 -c copy-app-data
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai logs tockmox-ai-open-webui-0 -c copy-app-data
 ```
 
 **Success condition:** the log reads `restored` with your file's name (`was
@@ -761,33 +1368,10 @@ it takes as much room as the live one.
 SQLite file on every change to the chart, and these values render on 0.8.7 and
 0.9.0. An older console starting on a restored file has not been exercised.
 
-### A drill that actually destroyed something
-
-Restoring beside a healthy original proves the mechanism but leaves one
-question open: was the data read from the object store, or from something still
-on the cluster? Run on 2026-08-15 in `tockmox-ai`, with the source cluster
-**deleted** in between:
-
-| Time (UTC) | What happened |
-|---|---|
-| 03:18:21 | a known row written to a drill database, then `pg_switch_wal()` |
-| 03:18:47 | `Backup` reached `phase: completed`, `backupId 20260815T031836` |
-| 03:19:03 | the entire source `Cluster` deleted, not just its data |
-| 03:19:37 | a new `Cluster` bootstrapped from the store: `restore command execution completed without errors` |
-| 03:19:5x | the row present in the restored cluster, original timestamp intact |
-
-Garage held 7.0 MB across 7 objects at the end.
-
-Two things that drill is worth repeating for. `pg_switch_wal()` before the
-backup is not decoration ... a row committed seconds earlier lives in a WAL
-segment that has not been archived yet, and a restore that silently misses it
-is the failure mode you least want to discover during an incident. And deleting
-the source is the only version of this test that cannot pass for the wrong
-reason.
-
-**Scope of that claim:** one drill database in one namespace on 2026-08-15. It
-was **not** run against the model gateway's own data, and it is not a claim
-about your database. Run it yourself once.
+One manual drill has also run with the source cluster deleted first:
+[the record](#a-drill-that-actually-destroyed-something). Run
+`pg_switch_wal()` before a backup you mean to rely on: a row written seconds
+earlier is not archived yet.
 
 ### The scheduled drill repeats this weekly
 
@@ -818,9 +1402,10 @@ recorded cannot look like a PASS.
 **WORKSTATION.** Lists the model gateway's register and prints the newest row.
 
 ```bash
-AK=$(kubectl -n tockmox-ai get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_KEY_ID}' | base64 -d)
-SK=$(kubectl -n tockmox-ai get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
-kubectl -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_KEY_ID}' | base64 -d)
+SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
 sleep 3
 LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" \
   "http://127.0.0.1:3900/tockmox-drill-register?list-type=2&prefix=tockmox-litellm-db/" \
@@ -902,9 +1487,10 @@ nobody could sign in to it. On by default with the database's backups
 **WORKSTATION.** Lists the identity database's register and prints the newest row.
 
 ```bash
-AK=$(kubectl -n tockmox-authentik get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_KEY_ID}' | base64 -d)
-SK=$(kubectl -n tockmox-authentik get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
-kubectl -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_KEY_ID}' | base64 -d)
+SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
 sleep 3
 LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" \
   "http://127.0.0.1:3900/tockmox-drill-register?list-type=2&prefix=tockmox-authentik-db/" \
@@ -1030,22 +1616,23 @@ the `default` BackupTarget. And the NFS and external-S3 routes have been
 rendered, not restored from; only the render of the wiring is checked.
 
 **Restore order, when the worst happens.** Each step depends on the one before
-it, which is why this is a list and not a table:
+it, which is why this is a list and not a table. The commands are on the page for your
+kind of repository: [if the whole cluster is gone](#if-the-whole-cluster-is-gone).
 
 1. Rebuild the node and the Kubernetes distribution, or restore its etcd
    snapshot if you kept one and want the cluster's exact prior state.
-2. Install ArgoCD and the sealed-secrets controller. **Restore the controller
-   key before the controller first starts** ... a controller that generates its
-   own key first makes every sealed secret in your repository unreadable.
-3. Give ArgoCD its repository credentials, apply your site repo's
-   `bootstrap/root.yaml`, and apply your sealed secrets once the policy wave
-   has created the namespaces. This is the
-   [install](../deployment/install.md) path, second time through.
-4. Databases: bootstrap each CNPG cluster from its object store
-   ([step 5](#5-restore-the-part-everyone-skips-until-it-matters--required)).
+2. Install ArgoCD. **Restore the sealing key before the sealed-secrets controller
+   first starts** ... a controller that generates its own key first makes every sealed
+   secret in your repository unreadable.
+3. **First turn on database recovery in the site repository, or in the copy you rebuild
+   from.** Databases start empty unless recovery is set before `bootstrap/root.yaml` is
+   applied. Then bring back the built-in forge, or give ArgoCD its repository
+   credentials, and apply the site repo's `bootstrap/root.yaml` and your sealed secrets.
+4. Databases: each CNPG cluster bootstraps from its object store. Read your data back.
 5. Volumes: restore from the Longhorn BackupTarget where one was configured.
 
-**Rehearse step 4 before you need step 1.**
+**Rehearse step 4 before you need step 1.** [§ 5](#5-restore-the-part-everyone-skips-until-it-matters--required)
+is the rehearsal.
 
 **To run this order at another location,** with the decisions it leaves open
 filled in (what the second site's values are, how the databases are told to
@@ -1113,7 +1700,7 @@ The dated results on this page are measurements of specific runs, not of this
 page:
 
 - **2026-08-15**, `tockmox-ai`: the destroy-and-restore drill in
-  [§ 5](#a-drill-that-actually-destroyed-something), against a purpose-made
+  [the drill record](#a-drill-that-actually-destroyed-something), against a purpose-made
   drill database.
 - **2026-08-15**: the shipped object store's own end-to-end verification
   (layout, bucket, key, S3 PUT and GET), recorded in
@@ -1171,9 +1758,10 @@ sealed-secrets or restore its key into a fresh controller (step 2 ... the
 controller never left), restored one database rather than every CNPG cluster
 (step 4), and touched no volume (step 5). The 2026-10-01 production
 migration has since run step 5 for every volume, but it did not rebuild a node
-or restore the sealed-secrets key into a fresh controller either, so steps 1
-and 2 have still never run. The 0.5.0 release notes describe
-that run as "total cluster loss, reinstall, restore"; the loss was the Tockmox
+or restore the sealed-secrets key into a fresh controller either. The run of
+2026-12-23 did steps 1, 2 and 4 on a new machine, for a site on the built-in
+forge, but it restored no volume. The 0.5.0 release notes describe the
+2026-08-19 run as "total cluster loss, reinstall, restore"; the loss was the Tockmox
 layers, not the cluster, and the correction is in the changelog. The sequence
 is assembled from parts that were each run separately, which is a weaker
 claim, and this page will say otherwise only when it has been run rather than
@@ -1200,12 +1788,12 @@ loses the register unless Garage's data has left it
 Copying rows somewhere else, into version control for example, is a site's own
 job and is not done by the drill.
 
-**The identity database on CNPG (0.9.0) is a render, not yet a restore.** Its
+**The identity database on CNPG (0.9.0) was restored once,** on 2026-12-23, on a test
+cluster: every account came back, and a user signed in with her old password. Its
 Cluster, ObjectStore, ScheduledBackup, drill and alerts are proved to render,
 and the drill's script is run against a stub `kubectl` by
-`tools/check-notify-and-drill.sh`, by the repository's gates. No base backup of
-it has been taken on a cluster, no drill of it has passed, and no Authentik has
-signed anybody in from a restored copy. A fresh install's first week should
+`tools/check-notify-and-drill.sh`, by the repository's gates. No scheduled drill
+of it has been seen to pass on a cluster. A fresh install's first week should
 show a PASS row in the register above; until one does, treat its backups as
 configured, not proven. Moving an existing install's bundled database onto it
 is written in
@@ -1222,6 +1810,51 @@ than Longhorn's own `fromBackup` field.
 
 Documented procedures are verified by running them, not by reviewing them. The
 [testing standard](../testing-standard.md) says which paths are covered.
+
+## History and corrections
+
+Backup pieces have shipped since **0.5.0 (2026-08-19)**.
+
+Values and defaults read from `charts/tockmox-ai/values.yaml` and
+`charts/tockmox-platform/values.yaml` at the 0.6.0 tree on 2026-09-01.
+
+**From 0.7.1 the model gateway's database backs up by default**, to the Garage
+in the platform layer, because `modelGateway.database.backup.enabled` follows the
+`dataProtection` capability. Through 0.7.0 it was `false` and a fresh install had
+the whole mechanism present and backed nothing up. The default assumes the
+platform layer's Garage and Barman plugin are on and its bootstrap has copied
+the credentials into `tockmox-ai`; if you declined the capability or set the
+key to `false`, the chart renders the alert `TockmoxModelGatewayDatabaseUnbacked`
+for as long as the database has no backup. Still true on any version: a green
+backup proves nothing until you have restored one (the drill below).
+
+### A drill that actually destroyed something
+
+Restoring beside a healthy original proves the mechanism but leaves one
+question open: was the data read from the object store, or from something still
+on the cluster? Run on 2026-08-15 in `tockmox-ai`, with the source cluster
+**deleted** in between:
+
+| Time (UTC) | What happened |
+|---|---|
+| 03:18:21 | a known row written to a drill database, then `pg_switch_wal()` |
+| 03:18:47 | `Backup` reached `phase: completed`, `backupId 20260815T031836` |
+| 03:19:03 | the entire source `Cluster` deleted, not just its data |
+| 03:19:37 | a new `Cluster` bootstrapped from the store: `restore command execution completed without errors` |
+| 03:19:5x | the row present in the restored cluster, original timestamp intact |
+
+Garage held 7.0 MB across 7 objects at the end.
+
+Two things that drill is worth repeating for. `pg_switch_wal()` before the
+backup is not decoration ... a row committed seconds earlier lives in a WAL
+segment that has not been archived yet, and a restore that silently misses it
+is the failure mode you least want to discover during an incident. And deleting
+the source is the only version of this test that cannot pass for the wrong
+reason.
+
+**Scope of that claim:** one drill database in one namespace on 2026-08-15. It
+was **not** run against the model gateway's own data, and it is not a claim
+about your database. Run it yourself once.
 
 ## Next
 
