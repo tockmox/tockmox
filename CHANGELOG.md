@@ -1443,6 +1443,12 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **Two commands on the install page are gentler.** The test alert now uses the
+  token the alert server already holds, so it is no longer copied to your
+  workstation. The command that lets every user see the models now grants only
+  models that have no saved settings, and leaves the access list of every other
+  model as it is; run again, it no longer replaces a list you set yourself.
+
 - **Turning a capability off no longer deletes your data.** Until now, turning off
   Private AI removed the chat console's volume and the model gateway's database,
   and turning off metrics or alerts removed Grafana's or ntfy's volume. Turning it

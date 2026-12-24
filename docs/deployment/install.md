@@ -942,7 +942,7 @@ If it is still waiting an hour after the gateway started, see [make the chat key
 
 ### Let everyone in the console see the models
 
-By default, only administrators see models in chat. Everyone else gets an empty list, and nothing tells you. This gives every user access to every model you have. Run it when the `open-webui` pod is `Running`, and again whenever you add a model.
+By default, only administrators see models in chat. Everyone else gets an empty list, and nothing tells you. This gives every user access to every model that has no saved settings yet. A model that you have already shared, restricted or edited is left as it is. Run it when the `open-webui` pod is `Running`, and again whenever you add a model.
 
 **WORKSTATION**
 
@@ -950,7 +950,7 @@ By default, only administrators see models in chat. Everyone else gets an empty 
 : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
 kubectl --context="$KUBE_CONTEXT" -n tockmox-ai exec -i tockmox-ai-open-webui-0 \
   -c open-webui -- python3 - <<'PY'
-import json, os, urllib.error, urllib.request
+import json, os, urllib.error, urllib.parse, urllib.request
 def call(path, body=None, token=None):
     req = urllib.request.Request("http://127.0.0.1:8080" + path,
         data=None if body is None else json.dumps(body).encode(),
@@ -965,17 +965,29 @@ try:
 except urllib.error.HTTPError as e:
     raise SystemExit("STOP: the bootstrap administrator cannot sign in (HTTP %d): "
                      "this console already had accounts, so it never created one" % e.code)
-models = [m["id"] for m in call("/api/models", token=token)["data"] if not m.get("arena")]
-for m in models:
+models = [m for m in call("/api/models", token=token)["data"] if not m.get("arena")]
+def has_settings(m):
+    if (m.get("info") or {}).get("id") or m.get("owner_id"):
+        return True
+    try:
+        call("/api/v1/models/model?id=" + urllib.parse.quote(m["id"], safe=""), token=token)
+    except urllib.error.HTTPError as e:
+        return e.code != 404
+    return True
+left = [m["id"] for m in models if has_settings(m)]
+new = [m["id"] for m in models if m["id"] not in left]
+for m in new:
     call("/api/v1/models/model/access/update", {"id": m, "access_grants": [
         {"principal_type": "user", "principal_id": "*", "permission": "read"}]}, token)
-print("granted read to every user on:", ", ".join(models) or "NOTHING")
+print("granted read to every user on:", ", ".join(new) or "NOTHING")
+print("left as they are:", ", ".join(left) or "none")
 PY
 ```
 
-**Success condition:** it prints `granted read to every user on:` and the names of your models.
+**Success condition:** it prints `granted read to every user on:` with the names of your new models, then `left as they are:`. The first time, the second line normally says `none`.
 
-- **`NOTHING`:** chat has not reached the gateway yet, or you did not name a model. Wait a few minutes, and run it again.
+- **`NOTHING`, and `none` on the second line:** chat has not reached the gateway yet, or you did not name a model. Wait a few minutes, and run it again.
+- **A model you want to share is listed under `left as they are`:** share it in **Admin Settings** under **Models**.
 - **A line that starts with `STOP`:** this installation is older than 0.8.0, or was upgraded. Sign in to chat as an administrator, and make each model public in **Admin Settings** under **Models**. That way was not tested.
 
 ### Subscribe a device, or every alert reaches nobody
@@ -986,23 +998,19 @@ PY
 2. Sign in. The user name is `you`, exactly those three letters. The password is the alert password you chose in phase 2.5.
 3. Subscribe to the topic `alerts`.
 4. For your phone, install the ntfy app. Add the same address as the server, sign in the same way, and subscribe to `alerts`. The phone has to be on a network that can reach your Tockmox addresses, and it has to trust your certificate. These pages do not cover installing the certificate on a phone. On an iPhone, alerts on the lock screen also need [one more setting](../operations/monitoring.md), which sends a small signal through a public service.
-5. Send a test.
+5. Send a test. The command uses the token that the alert server already holds, so the token never leaves its pod.
 
     **WORKSTATION**
 
     ```bash
     : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-    NTFY_TOKEN=$(kubectl --context="$KUBE_CONTEXT" -n tockmox-monitoring get secret \
-      tockmox-ntfy-auth -o jsonpath='{.data.NTFY_BRIDGE_TOKEN}' | base64 -d)
     kubectl --context="$KUBE_CONTEXT" -n tockmox-monitoring exec deploy/tockmox-ntfy -- \
-      wget -qO- --post-data='install test, ignore' \
-      --header='Title: Tockmox' \
-      --header="Authorization: Bearer $NTFY_TOKEN" \
-      http://127.0.0.1/alerts
-    unset NTFY_TOKEN
+      sh -c 'NTFY_TOKEN="${NTFY_BRIDGE_TOKEN:?no token in this pod}" ntfy publish --title Tockmox http://127.0.0.1/alerts "install test, ignore"'
     ```
 
 **Success condition: the message "install test, ignore" arrives on your device.** Nothing else proves it.
+
+If the command says `no token in this pod`, wait three minutes and run it again: the alert server restarts itself once its credential arrives. If it still says so, check [phase 2.5](#phase-25--mint-your-credentials).
 
 If nothing arrives, this counts the devices connected right now:
 
