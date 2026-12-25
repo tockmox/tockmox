@@ -137,7 +137,7 @@ switch, because an escape hatch is not the same as declining the layer.
 
 <!-- tockmox:layers:end -->
 
-**640 resources** render with the CI values. Every UI hostname derives from one
+**642 resources** render with the CI values. Every UI hostname derives from one
 `internalDomain` value, and TLS follows a single `certIssuer` value.
 
 ### Sync waves
