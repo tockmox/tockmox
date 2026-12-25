@@ -2016,6 +2016,15 @@ costs you, with the reasoning in the documentation rather than here.
   followed the page before:** add the PodMonitor, and bind a group to the
   application (docs/administration/adding-an-application.md, steps 5 and 6).
 
+- **`upgrade-forge` no longer reports a good upgrade as failed.** In a first real
+  upgrade the forge moved to the pinned Forgejo, and the command still ended with
+  "the forge answers as 'nothing'" and advised a repair, which replaces the forge's
+  data. It asked for the version without signing in, and the built-in forge refuses
+  that. It now signs in, gives the forge about a minute to settle, and says what it
+  saw. It advises a repair only when the forge does not answer or runs another
+  version. **Action, if you saw that message:** do not repair the forge for it.
+  Sign in to the forge as an administrator and check the version it runs.
+
 ### Security
 
 - **The model gateway moves to LiteLLM 1.108.33.** LiteLLM published five

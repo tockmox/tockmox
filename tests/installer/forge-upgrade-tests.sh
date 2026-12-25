@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced by run.sh. Groups U1-U7: install/forge-upgrade.sh, reached as
+# Sourced by run.sh. Groups U1-U9: install/forge-upgrade.sh, reached as
 # `tockmox-install.sh upgrade-forge`.
 #
 # HERMETIC, on stubs of its own (below): kubectl and helm that answer only the calls
@@ -9,6 +9,9 @@
 # tested: no upgrade before a fresh copy has succeeded, no "done" before the forge
 # answers at the pinned version. The upgrade itself, Forgejo migrating its data from
 # the previous pin, is the lab's to prove.
+#
+# The version answer behaves as our own forge does: REQUIRE_SIGNIN_VIEW is on, so a caller
+# that sends no sign-in gets the 403, whatever the forge runs. `sleep` is a stub that logs.
 
 FU="$WORK/forge-upgrade"; mkdir -p "$FU/bin"
 FU_PIN="$(sed -n 's/^FORGE_IMAGE_TAG_DEFAULT="\([^"]*\)"$/\1/p' "$REPO_ROOT/install/bootstrap-forge.sh")"
@@ -26,7 +29,28 @@ case "$a" in
   *" wait --for=condition=complete "*) [ "${FU_JOB:-ok}" = ok ]; exit $? ;;
   *" logs job/"*) [ "${FU_JOB:-ok}" = ok ] && echo "copied: main 0123456789ab to b/latest" || echo "upload of bundle failed: HTTP 403"; exit 0 ;;
   *" rollout status "*) exit 0 ;;
-  *" exec deploy/tockmox-forge "*) printf '{"version":"%s"}\n' "${FU_ANSWER:?}"; exit 0 ;;
+  *" get secret tockmox-forge-admin "*)
+    [ "${FU_SECRET:-yes}" = yes ] || exit 1
+    case "$a" in *.data.username*) v=tockmox-admin ;; *) v=fixture-pass ;; esac
+    printf '%s' "$v" | base64; exit 0 ;;
+  *" exec "*" deploy/tockmox-forge "*|*" exec deploy/tockmox-forge "*)
+    # The sign-in counts only as a curl config on stdin: -i to kubectl, -K - to curl.
+    cfg=""; case "$a" in *" exec -i "*" -K - "*) cfg="$(cat)" ;; esac
+    # Curl prints the status only when -w asks for it, as the real one does.
+    status() { case "$a" in *" -w "*) printf '\nHTTP=%s\n' "$1" ;; esac; }
+    n="$(grep -c ' exec ' "$FU_LOG")"; mode="${FU_API:-up}"
+    case "$mode" in late-*) if [ "$n" -gt "${FU_LATE:-3}" ]; then mode=up; else mode="${mode#late-}"; fi ;; esac
+    case "$mode" in
+      down) status 000; echo "curl: (7) Failed to connect to 127.0.0.1 port 3000" >&2
+            echo "command terminated with exit code 7" >&2; exit 7 ;;
+      noexec) echo "error: unable to upgrade connection: container not found" >&2; exit 1 ;;
+      error) printf 'Internal Server Error'; status 500; exit 0 ;;
+    esac
+    if [ "$cfg" != 'user = "tockmox-admin:fixture-pass"' ]; then
+      printf '{"message":"Only signed in user is allowed to call APIs."}'; status 403; exit 0
+    fi
+    v="${FU_ANSWER:?}"; [ "$mode" != old ] || v=15.0.1
+    printf '{"version":"%s"}' "$v"; status 200; exit 0 ;;
 esac
 echo "kubectl stub: unhandled: $*" >&2; exit 99
 STUB
@@ -39,7 +63,11 @@ case " $* " in
 esac
 echo "helm stub: unhandled: $*" >&2; exit 99
 STUB
-chmod +x "$FU/bin/kubectl" "$FU/bin/helm"
+cat > "$FU/bin/sleep" <<'STUB'
+#!/usr/bin/env bash
+printf 'sleep %s\n' "$*" >> "$FU_LOG"
+STUB
+chmod +x "$FU/bin/kubectl" "$FU/bin/helm" "$FU/bin/sleep"
 
 FU_STATUS=0
 # fu_run NAME [ENV=VAL ...] -- ARGS...: one case in its own directory, with the stubs first on PATH.
@@ -102,8 +130,38 @@ fu_run u6b FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN" FU_HELM_RC=1 -- --context lab --y
 assert_artifact "a helm upgrade that fails says not to move the Tockmox pin" \
   "echo $FU_STATUS; grep -c 'Do not move the Tockmox pin' '$D/stderr'" "$(printf '1\n1')"
 
+fu_run u6c FU_IMAGE=15.0.1 FU_ANSWER="${FU_PIN}0" -- --context lab --yes-context lab
+assert_artifact "a version that only begins like the pin is another version" \
+  "echo $FU_STATUS; grep -c \"answers as '${FU_PIN}0'\" '$D/stderr'" "$(printf '1\n1')"
+
 path_begin "U7" "--dry-run says the plan and changes nothing"
 fu_run u7 FU_IMAGE=14.0.3 FU_ANSWER=x -- --context lab --dry-run
 assert_artifact "it names the major upgrade and the helm command, and runs neither a copy nor an upgrade" \
   "echo $FU_STATUS; grep -c 'MAJOR upgrade' '$D/stdout'; grep -c 'would run: helm upgrade' '$D/stdout'; fu_calls 'create job'; fu_calls 'helm .*upgrade'" \
   "$(printf '0\n1\n1\n0\n0')"
+
+path_begin "U8" "the version is read signed in, with the credential on stdin only, and a slow start is waited for"
+fu_run u8 FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN+gitea-1.22.0" -- --context lab --yes-context lab
+assert_artifact "a forge that refuses anonymous callers is read, on the first try" \
+  "echo $FU_STATUS; grep -c 'answers as Forgejo $FU_PIN+gitea-1.22.0' '$D/stdout'; fu_calls ' exec '; fu_calls '^sleep'" "$(printf '0\n1\n1\n0')"
+assert_artifact "the password is in no command line and in no output" \
+  "cat '$D/calls.log' '$D/stdout' '$D/stderr' | grep -c 'fixture-pass' || true" "0"
+for m in down old noexec error; do
+  fu_run "u8-$m" FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN" FU_API="late-$m" -- --context lab --yes-context lab
+  assert_artifact "three tries of '$m', then the pinned version: it exits 0 and advises no repair" \
+    "echo $FU_STATUS; fu_calls ' exec '; cat '$D/stdout' '$D/stderr' | grep -c 'repair-forge' || true" "$(printf '0\n4\n0')"
+done
+
+path_begin "U9" "a repair is advised for a forge that does not answer, never for a version that could not be read"
+fu_run u9 FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN" FU_API=down -- --context lab --yes-context lab
+assert_artifact "no answer after every try: it exits 1, says what was seen, and names the repair" \
+  "echo $FU_STATUS; grep -c 'does not answer on its own port (curl: (7) Failed to connect' '$D/stderr'; grep -c 'repair-forge --context lab' '$D/stderr'; fu_calls ' exec '" "$(printf '1\n1\n1\n20')"
+fu_run u9b FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN" FU_SECRET=no -- --context lab --yes-context lab
+assert_artifact "a refused sign-in: it exits 1 at once, says HTTP 403, and advises no repair" \
+  "echo $FU_STATUS; grep -c 'the forge answers, but its version could not be read (HTTP 403' '$D/stderr'; grep -c 'repair-forge' '$D/stderr' || true; fu_calls ' exec '" "$(printf '1\n1\n0\n1')"
+fu_run u9c FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN" FU_API=noexec -- --context lab --yes-context lab
+assert_artifact "a pod that could not be asked: it exits 1, gives kubectl's message, and advises no repair" \
+  "echo $FU_STATUS; grep -c 'could not ask the forge .*unable to upgrade connection' '$D/stderr'; grep -c 'repair-forge' '$D/stderr' || true" "$(printf '1\n1\n0')"
+fu_run u9d FU_IMAGE=15.0.1 FU_ANSWER="$FU_PIN" FU_API=error -- --context lab --yes-context lab
+assert_artifact "a forge that answers with an error: it exits 1, says HTTP 500, and advises no repair" \
+  "echo $FU_STATUS; grep -c 'could not be read (HTTP 500' '$D/stderr'; grep -c 'repair-forge' '$D/stderr' || true" "$(printf '1\n1\n0')"

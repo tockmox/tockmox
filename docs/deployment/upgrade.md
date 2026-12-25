@@ -384,11 +384,14 @@ git -C "$TOCKMOX" describe --tags --always
 
 **Success condition:** `git describe` prints the revision you are moving to, and
 the upgrade ends with `the forge answers as Forgejo <version>`, or says the forge
-already runs the pinned one. **If it fails, do not move the revision:** the
-forge's data may already be migrated forward, so the way back is a forge repair
-from the copy the command took first
+already runs the pinned one. **If it fails, do not move the revision.** When the
+forge does not come back, or runs another version, its data may already be
+migrated forward, so the way back is a forge repair from the copy the command took
+first
 ([repair only the forge](../administration/site-forge-recovery.md#repair-only-the-forge)),
-which the error message spells out. A Forgejo **major** moves only in a Tockmox
+which the error message spells out. When the message says only that the version
+could not be read, do not repair: sign in to the forge as an administrator and
+check the version it runs. A Forgejo **major** moves only in a Tockmox
 minor, and that release's notes name it in their first section.
 
 ## 3. Check your customisations
