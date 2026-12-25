@@ -356,7 +356,18 @@ if [ "$(S moved?)" != yes ] && [ -n "$(S unsettled "$acc")" ]; then
   echo "       $(S unsettled "$acc")" >&2
   echo "       Nothing was touched. Settle them first, or name each one you accept as it is with --accept-unsettled APP." >&2; exit 1
 fi
+# the forge's sign-in, as the real move leaves it when the forge cannot connect it: exit 2, with the forge's own words
+no_sign_in() {
+  case "${SB_MODE:-}" in
+    devops-dns|devops-dns-and-ai) echo "  ! the forge refused the sign-in source: dial tcp: lookup auth.lab.stub.invalid on dns.stub.invalid:53: no such host" >&2 ;;
+    devops-dns-wrong-name) echo "  ! the forge refused the sign-in source: dial tcp: lookup auth.other.stub.invalid on dns.stub.invalid:53: no such host" >&2 ;;
+    sign-in-fails) echo "  ! the forge refused the sign-in source: Non-success code for Discovery URL: 404" >&2 ;;
+    *) return 0 ;;
+  esac
+  echo "  x the site is moved, but one step is missing: the forge's sign-in is not connected" >&2; exit 2
+}
 if [ "$(S moved?)" = yes ] && [ "${SB_MODE:-}" != rerun-not-noop ]; then
+  no_sign_in
   echo "  ok Argo CD already reads the built-in forge and every Application is Synced and Healthy. Nothing to do."; exit 0
 fi
 w="$(mktemp -d)"; git clone -q --no-local "$site" "$w/t"
@@ -377,7 +388,7 @@ case "${SB_MODE:-}" in
 esac
 [ "${SB_MODE:-}" = changes-checkout ] && git -C "$site" -c user.name=x -c user.email=x@x.invalid commit -q --allow-empty -m oops
 echo "  ok every Application reads the built-in forge, Synced and Healthy, and nothing was pruned"
-rm -rf "$w"; exit 0
+rm -rf "$w"; no_sign_in; exit 0
 INST
 chmod +x "$BIN"/* "$GT/tockmox/install/tockmox-install.sh"
 
@@ -463,6 +474,7 @@ broken dry-run-writes "red: a dry run that writes fails" "the dry run wrote noth
 broken keeps-copy "red: a move that leaves the credential copy fails" "the copy of Argo CD's old credential is removed"
 broken changes-checkout "red: a move that commits to the reader's checkout fails" "the checkout was never changed"
 broken rerun-not-noop "red: a re-run that does not say Nothing to do fails the page's second success condition" "run again, it says Nothing to do"
+broken sign-in-fails "red: a move that cannot connect the forge's sign-in, for a reason that is not the lab's DNS, fails" "the move exits 0"
 broken stage-unsettled "red: a site that never settles on the external forge fails the setup, not a row it never reached" "GLUE: every Application is Synced and Healthy on the external repository"
 
 # mutated copies of the path, each of which must not end PASS against the honest product
@@ -483,7 +495,7 @@ mutated "a path that leaves a placeholder unfilled cannot run the page's block" 
 dd="$(sandbox)"; r="$(run_p16 "$P16" "$dd" SB_MODE=devops-dns)"
 is "dns: tockmox-devops Degraded on a throwaway with no resolver: exit 0 and a PASS receipt" "0|PASS" "$r"
 [ -z "$(failed_rows "$dd")" ] && ok "dns: no row is red" || bad "dns: red rows" "$(failed_rows "$dd" | cut -c1-80 | tr '\n' ';'); $(tail -5 "$dd/out" | tr '\n' ';' | cut -c1-300)"
-is "dns: exactly the three Synced-and-Healthy rows read xfail (the settle, before the move, after it)" "S01-stage S02-before S06-after" "$(xfail_rows "$dd")"
+is "dns: exactly the three Synced-and-Healthy rows (the settle, before the move, after it) and the two exits without the forge's sign-in (the move, the re-run) read xfail" "S01-stage S02-before S05-move S06-after S06-after" "$(xfail_rows "$dd")"
 grep -F -- '--accept-unsettled tockmox-devops' "$dd/p09/p16/S04-dry-run.block" >/dev/null && grep -F -- '--accept-unsettled tockmox-devops' "$dd/p09/p16/S05-move.block" >/dev/null \
   && ok "dns: the dry run and the move name tockmox-devops with --accept-unsettled, and only it" || bad "dns: the block" "$(grep -h -- 'move-in-forge' "$dd/p09/p16/"*.block | head -2)"
 grep -F "EDIT AS THE PAGE SAYS: 'an Application that is not Synced and Healthy" "$dd/out" >/dev/null && grep -F "BLOCKED by the environment: only tockmox-devops is not, and its log ends 'no such host'" "$dd/out" >/dev/null \
@@ -495,6 +507,9 @@ dnsred() { # MODE LABEL ROW-TEXT [VAR=VALUE]
 }
 dnsred devops-degraded "red: tockmox-devops Degraded for another reason (no 'no such host' in its log) is not accepted" "GLUE: every Application is Synced and Healthy on the external repository"
 dnsred devops-dns-and-ai "red: another Application off beside the DNS row is not accepted, nor is the DNS row then" "GLUE: every Application is Synced and Healthy on the external repository"
+dw="$(sandbox)"; r="$(run_p16 "$P16" "$dw" SB_MODE=devops-dns-wrong-name)"
+[ "$r" = "1|PRODUCT_FAIL" ] && failed_rows "$dw" | grep -F "the move exits 0" >/dev/null \
+  && ok "red: the forge looking up another name than this site's sign-in address is the product's fault, not the lab's DNS" || bad "dns: another name" "rc|receipt=[${r}] red rows: $(failed_rows "$dw" | cut -c1-80 | tr '\n' ';')"
 dnsred devops-dns "red: with a resolver named (TOCKMOX_P09_LAN_RESOLVER), the DNS row is not the environment's, and is not accepted" "GLUE: every Application is Synced and Healthy on the external repository" TOCKMOX_P09_LAN_RESOLVER=resolver.stub.invalid
 md="$(sandbox)"; f="$(mktemp "${GT}/paths/m.XXXXXX")"
 mut "$P16" "$f" 'with_ca | with_accept' 'with_ca'
@@ -504,6 +519,10 @@ r="$(run_p16 "$f" "$md" SB_MODE=devops-dns)"
 mg="$(sandbox)"; f="$(mktemp "${GT}/paths/m.XXXXXX")"
 mut "$P16" "$f" "| grep 'no such host' >/dev/null && printf" '| grep . >/dev/null && printf'
 case "$(run_p16 "$f" "$mg" SB_MODE=devops-degraded)" in 1\|PRODUCT_FAIL) bad "mutation: a lab row that does not read the log" "still red on another fault" ;; *) ok "mutation: a lab row that does not read the log accepts another fault, so the red case above is the guard" ;; esac
+ms="$(sandbox)"; f="$(mktemp "${GT}/paths/m.XXXXXX")"
+mut "$P16" "$f" "| grep -F \"lookup auth.\${dom} on \" | grep 'no such host' >/dev/null" '| grep . >/dev/null'
+mut "$f" "${f}.2" '[ -n "$(lab_dns)" ] && out_of' 'out_of'
+case "$(run_p16 "${f}.2" "$ms" SB_MODE=sign-in-fails)" in 1\|PRODUCT_FAIL) bad "mutation: a sign-in row that does not read the reason" "still red on another fault" ;; *) ok "mutation: a sign-in row that does not read the reason accepts another fault, so the red case above is the guard" ;; esac
 grep -vF -- '`--accept-unsettled`' "$PAGE" > "${TMP}/page-without-accept.md"
 pa="$(sandbox)"; r="$(run_p16 "$P16" "$pa" SB_MODE=devops-dns TOCKMOX_P16_PAGE_FILE="${TMP}/page-without-accept.md")"
 [ "$r" = "1|PRODUCT_FAIL" ] && [ -z "$(xfail_rows "$pa")" ] \

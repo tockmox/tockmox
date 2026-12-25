@@ -48,7 +48,11 @@
 #      started on the blueprints the cluster now holds (it restarts itself onto the
 #      ones the migration commit changed, a minute or more after Argo CD synced them,
 #      which Argo CD cannot see coming). Then the credential copy from step 3 is removed.
-#   7. Only now, unless --no-offsite-copy: bootstrap-forge again, with --from as the
+#   7. The forge's sign-in, when the forge has one: Authentik knows the forge only now, so bootstrap-forge
+#      --connect-sign-in runs here, and is tried again for a few minutes. If it does not come right the move goes on,
+#      but ends with exit 2, never as a success, and prints the command that finishes it (this one: a re-run connects
+#      a sign-in that is missing and changes nothing else).
+#   8. Only now, unless --no-offsite-copy: bootstrap-forge again, with --from as the
 #      off-site copy (a push mirror of main), which pushes the migration commit there.
 #      --from-ca goes with it as --offsite-git-ca, the option bootstrap-forge already
 #      has for a remote on a private CA: the push mirror and the copy job trust it.
@@ -62,7 +66,7 @@
 # (your checkout's own bootstrap/root.yaml, which this command never changed). That
 # works because --from's main is still the revision Argo CD read before: nothing is
 # pushed to it until the cutover has been checked.
-# A re-run after the move is a no-op: Argo CD already reads the forge.
+# A re-run after the move is a no-op when the forge's sign-in is connected: Argo CD already reads the forge.
 #
 # CI: the built-in forge runs no CI (its actions are off). A site that had
 # workflows on --from stops running them on changes made in the forge; the push
@@ -91,6 +95,7 @@ tockmox-install.sh move-in-forge --site DIR --context NAME --from URL (--from-cr
 
 Move a running site whose repository is on an external forge into the built-in forge,
 with its whole history, and cut Argo CD over to it. Refuses before it writes anything.
+It takes about 5 minutes on a small single-node site, longer where images are pulled slowly.
 
   --site DIR              a checkout of the site repository at the revision Argo CD reads (never changed)
   --context NAME          the site's cluster (required; never the current context by default)
@@ -113,6 +118,9 @@ with its whole history, and cut Argo CD over to it. Refuses before it writes any
   --dry-run               run every refusal and show the migration commit; change nothing
   --                      the rest goes to bootstrap-forge (--kit-out, --age-recipient, ...)
   -h, --help              this
+
+Exit code 0: done. 1: stopped, and it says what was and was not changed. 2: the site is moved, but one step is
+missing (the off-site copy, or the forge's sign-in), and it prints the command that finishes it.
 USAGE
 }
 
@@ -165,7 +173,7 @@ fi
 [[ "$FORGE_NS" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] || die "--namespace is not a namespace name: '$FORGE_NS'"
 for a in "${PASS[@]+"${PASS[@]}"}"; do
   case "$a" in
-    --site|--context|--yes-context|--yes-server|--no-prompt|--replace-argocd-credential|--dry-run|--connect-sign-in|--restore-history|--namespace|--argocd-namespace)
+    --site|--context|--yes-context|--yes-server|--no-prompt|--replace-argocd-credential|--dry-run|--connect-sign-in|--inside-move|--scratch-kit|--restore-history|--namespace|--argocd-namespace)
       die "$a is this command's to set; do not pass it to bootstrap-forge after --" ;;
     --offsite-git|--offsite-git-credentials)
       $NO_OFFSITE || die "$a after --: --from is the off-site copy unless you pass --no-offsite-copy" ;;
@@ -218,6 +226,7 @@ if [[ -n "$YES_CONTEXT" ]]; then
 elif ! $DRY_RUN; then
   $NO_PROMPT && die "--no-prompt without --yes-context and --yes-server: the cluster cannot be confirmed. Nothing was touched."
   (: < /dev/tty) 2>/dev/null || die "no terminal to confirm on. Re-run with --yes-context '$CONTEXT' --yes-server '$SERVER'."
+  printf '    It takes about 5 minutes on a small single-node site, longer where images are pulled slowly.\n' > /dev/tty
   printf '    Move the site of %s (%s) into the built-in forge? Type the context name to go on: ' "$CONTEXT" "$SERVER" > /dev/tty
   read -r answer < /dev/tty || answer=""
   [[ "$answer" == "$CONTEXT" ]] || die "not confirmed. Nothing was touched."
@@ -443,6 +452,80 @@ settle_read() {
   settle_eval "$1"
 }
 
+# ---- the forge's sign-in: bootstrap-forge can connect it only once Authentik knows the forge, which is after the cutover.
+# The options after -- that say where Authentik and the forge are, for bootstrap-forge --connect-sign-in and for the
+# command printed when it did not work.
+SIGN_ARGS=(); prev=""
+for a in "${PASS[@]+"${PASS[@]}"}"; do
+  case "$prev" in
+    --forge-host|--auth-host|--console-host|--admin-group|--identity-namespace|--identity-service|--platform-namespace|--monitoring-namespace|--ai-namespace)
+      SIGN_ARGS+=("$prev" "$a") ;;
+  esac
+  prev="$a"
+done
+# has_sign_in: was the forge installed with one? (its OIDC client, which bootstrap-forge makes unless there is no sign-in)
+has_sign_in() {
+  local s
+  s="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-oidc" --ignore-not-found -o name 2>/dev/null)" \
+    || die "cannot read the forge's Secrets in ${FORGE_NS}, so I cannot tell whether its sign-in is connected. Nothing was touched."
+  [[ -n "$s" ]]
+}
+# signed_in: does the forge hold the sign-in source, enabled? A forge that cannot be asked counts as no.
+signed_in() {
+  kubectl "${K[@]}" -n "$FORGE_NS" exec deploy/"$RELEASE" -c forgejo -- forgejo admin auth list --vertical-bars 2>/dev/null \
+    | awk -F'|' '{for (i=1;i<=NF;i++) gsub(/^[ \t]+|[ \t]+$/, "", $i)} $2=="authentik" && $3=="OAuth2" && $4=="true" {f=1} END {exit !f}'
+}
+# connect_sign_in DIR: DIR is a site tree that names the forge. Tries for up to three minutes (never past --wait-seconds):
+# Authentik answers for the forge only once its worker has applied the blueprint. 1, with the last try's words, if not.
+connect_sign_in() {
+  local deadline wait=180
+  [[ "$WAIT_S" -ge "$wait" ]] || wait="$WAIT_S"
+  deadline=$(( $(date +%s) + wait ))
+  while :; do
+    if bash "$BOOTSTRAP" --site "$1" --context "$CONTEXT" --yes-context "$CONTEXT" --yes-server "$SERVER" --no-prompt \
+        --namespace "$FORGE_NS" --argocd-namespace "$ARGO_NS" --connect-sign-in --inside-move "$SITE" \
+        "${SIGN_ARGS[@]+"${SIGN_ARGS[@]}"}" > "$TMPD/sign-in.log" 2>&1; then
+      ok "people sign in to the forge through Authentik"
+      return 0
+    fi
+    [[ "$(date +%s)" -lt "$deadline" ]] || break
+    sleep "${TOCKMOX_TEST_POLL_S:-15}"
+  done
+  grep -E '^ +! ' "$TMPD/sign-in.log" >&2 || grep -E '^ +✗ ' "$TMPD/sign-in.log" >&2 || tail -3 "$TMPD/sign-in.log" >&2
+  return 1
+}
+# finish_sign_in: the command that connects it later. It is this command: on a moved site it does that and nothing else.
+finish_sign_in() {
+  local a line
+  line="$(printf '%q' "$HERE/tockmox-install.sh") move-in-forge --site $(printf '%q' "$SITE") --context $(printf '%q' "$CONTEXT") --from $(printf '%q' "$FROM") --no-offsite-copy"
+  [[ "$FORGE_NS" == tockmox-forge ]] || line+=" --namespace $FORGE_NS"
+  [[ "$ARGO_NS" == argocd ]] || line+=" --argocd-namespace $ARGO_NS"
+  # What you accepted as it is still is: without its name the command would stop at it.
+  if [[ -n "$ACCEPT" ]]; then while IFS= read -r a; do line+=" --accept-unsettled $(printf '%q' "$a")"; done < <(tr ',' '\n' <<<"$ACCEPT"); fi
+  if [[ "${#SIGN_ARGS[@]}" -gt 0 ]]; then line+=" --"; for a in "${SIGN_ARGS[@]}"; do line+=" $(printf '%q' "$a")"; done; fi
+  info "Look at Authentik first: tockmox-identity must be Synced and Healthy. Then run this. It connects the sign-in and"
+  info "changes nothing else:"
+  info "  $line"
+}
+# forge_forward: a port-forward to the forge, and its administrator's credential for git. Sets FORGE_GIT.
+forge_forward() {
+  local port="" u p
+  u="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath='{.data.username}' | base64 -d)"
+  p="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath='{.data.password}' | base64 -d)"
+  FORGE_HDR="Authorization: Basic $(printf '%s:%s' "$u" "$p" | base64 | tr -d '\n')"
+  kubectl "${K[@]}" -n "$FORGE_NS" port-forward "svc/${RELEASE}-http" 0:3000 > "$TMPD/pf.log" 2>&1 &
+  PF_PID=$!
+  for _ in $(seq 1 30); do
+    port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) -> 3000$/\1/p' "$TMPD/pf.log" | head -1)"
+    [[ -n "$port" ]] && break
+    kill -0 "$PF_PID" 2>/dev/null || die "the port-forward to the forge exited: $(cat "$TMPD/pf.log")"
+    sleep 1
+  done
+  [[ -n "$port" ]] || die "the port-forward to the forge did not start"
+  FORGE_GIT="http://127.0.0.1:${port}/${ORG}/${REPO}.git"
+}
+fgit() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$FORGE_HDR" GIT_TERMINAL_PROMPT=0 git "$@"; }
+
 apps_check before > "$TMPD/before.txt"
 grep -q '^NOROOT' "$TMPD/before.txt" && die "there is no Application ${ARGO_NS}/${ROOT_APP}: this command moves a Tockmox site whose root is ${ROOT_APP}"
 read -r _ ROOT_SRC ROOT_REV < <(grep '^ROOT ' "$TMPD/before.txt")
@@ -457,6 +540,17 @@ if [[ "$ROOT_SRC" == "$IN_N" ]]; then
     sleep "$SETTLE_S"
     settle_read ""
     if grep -q '^OK$' <<<"$RESULT"; then
+      if has_sign_in && ! signed_in; then
+        ok "Argo CD already reads the built-in forge and every Application is Synced and Healthy"
+        say "The forge's sign-in"
+        if $DRY_RUN; then info "it is not connected. Without --dry-run, this command connects it."; exit 0; fi
+        forge_forward
+        fgit clone -q "$FORGE_GIT" "$TMPD/forge" || die "cannot read the site from the forge"
+        kill "$PF_PID" 2>/dev/null || true; PF_PID=""
+        connect_sign_in "$TMPD/forge" || { err "the forge's sign-in is still not connected (above), so nobody can sign in to it or save in the console."
+          finish_sign_in; exit 2; }
+        exit 0
+      fi
       ok "Argo CD already reads the built-in forge and every Application is Synced and Healthy, read twice ${SETTLE_S}s apart. Nothing to do."
       exit 0
     fi
@@ -511,26 +605,13 @@ fi
 say "The built-in forge"
 FORGE_MAIN=""
 if kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o name >/dev/null 2>&1; then
-  ADMIN_USER="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath='{.data.username}' | base64 -d)"
-  ADMIN_PASS="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath='{.data.password}' | base64 -d)"
-  FORGE_HDR="Authorization: Basic $(printf '%s:%s' "$ADMIN_USER" "$ADMIN_PASS" | base64 | tr -d '\n')"
-  kubectl "${K[@]}" -n "$FORGE_NS" port-forward "svc/${RELEASE}-http" 0:3000 > "$TMPD/pf.log" 2>&1 &
-  PF_PID=$!; PORT=""
-  for _ in $(seq 1 30); do
-    PORT="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) -> 3000$/\1/p' "$TMPD/pf.log" | head -1)"
-    [[ -n "$PORT" ]] && break
-    kill -0 "$PF_PID" 2>/dev/null || die "the port-forward to the forge exited: $(cat "$TMPD/pf.log")"
-    sleep 1
-  done
-  [[ -n "$PORT" ]] || die "the port-forward to the forge did not start"
-  FORGE_GIT="http://127.0.0.1:${PORT}/${ORG}/${REPO}.git"
-  fgit() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0="$FORGE_HDR" GIT_TERMINAL_PROMPT=0 git "$@"; }
+  forge_forward
   FORGE_MAIN="$(fgit ls-remote "$FORGE_GIT" refs/heads/main 2>/dev/null | awk 'NR==1{print $1}' || true)"
   if [[ -n "$FORGE_MAIN" ]]; then ok "a built-in forge is installed; its site repository's main is ${FORGE_MAIN:0:12}"
   else ok "a built-in forge is installed; its site repository holds nothing yet"; fi
   kill "$PF_PID" 2>/dev/null || true; PF_PID=""
 else
-  ok "no built-in forge yet: bootstrap-forge installs it"
+  ok "no built-in forge yet: this command installs it"
 fi
 
 # ---------------------------------------------------------------- the migration commit
@@ -696,13 +777,7 @@ ok "migration commit ${MIG:0:12} on top of ${SITE_HEAD:0:12} ($(git -C "$TREE" d
 
 # An earlier run's forge: carry on from what it holds, or refuse another site's history.
 if [[ -n "$FORGE_MAIN" ]]; then
-  kubectl "${K[@]}" -n "$FORGE_NS" port-forward "svc/${RELEASE}-http" 0:3000 > "$TMPD/pf.log" 2>&1 &
-  PF_PID=$!; PORT=""
-  for _ in $(seq 1 30); do
-    PORT="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) -> 3000$/\1/p' "$TMPD/pf.log" | head -1)"; [[ -n "$PORT" ]] && break; sleep 1
-  done
-  [[ -n "$PORT" ]] || die "the port-forward to the forge did not start"
-  FORGE_GIT="http://127.0.0.1:${PORT}/${ORG}/${REPO}.git"
+  forge_forward
   fgit -C "$TREE" fetch -q "$FORGE_GIT" "+refs/heads/main:refs/remotes/forge/main" || die "cannot read the forge's main"
   kill "$PF_PID" 2>/dev/null || true; PF_PID=""
   if [[ "$FORGE_MAIN" == "$MIG" ]] || git -C "$TREE" merge-base --is-ancestor "$MIG" "$FORGE_MAIN"; then
@@ -718,10 +793,10 @@ fi
 
 if $DRY_RUN; then
   say "Dry run: nothing was changed"
-  info "would: keep a copy of Argo CD's credential for $FROM, run bootstrap-forge on the migrated tree"
-  info "       (--replace-argocd-credential), apply bootstrap/root.yaml from it, and wait up to ${WAIT_S}s for"
-  info "       every Application to read the forge, Synced and Healthy, with nothing pruned"
-  $NO_OFFSITE || info "       then run bootstrap-forge again with --offsite-git $FROM${FROM_CA:+ --offsite-git-ca $FROM_CA}, which pushes main there"
+  info "would: keep a copy of Argo CD's credential for $FROM, install the forge with the migrated site in it,"
+  info "       apply bootstrap/root.yaml from it, wait up to ${WAIT_S}s for every Application to read the forge, Synced"
+  info "       and Healthy, with nothing pruned, and connect the forge's sign-in when your site has Authentik"
+  $NO_OFFSITE || info "       then make $FROM the off-site copy: the forge pushes main there${FROM_CA:+, trusting $FROM_CA}"
   info "the migration commit's diff:"
   git -C "$TREE" diff --stat HEAD~1 | sed 's/^/      /'
   exit 0
@@ -757,15 +832,21 @@ else
   warn "no Argo CD repository Secret names $FROM (a public repository, or a credential template): nothing to keep"
 fi
 
-say "Installing the built-in forge and pushing the site to it (bootstrap-forge)"
+say "Installing the built-in forge and pushing the site to it"
 BF=(--site "$TREE" --context "$CONTEXT" --yes-context "$CONTEXT" --yes-server "$SERVER" --no-prompt
-    --namespace "$FORGE_NS" --argocd-namespace "$ARGO_NS" --replace-argocd-credential)
+    --namespace "$FORGE_NS" --argocd-namespace "$ARGO_NS" --replace-argocd-credential --inside-move "$SITE")
 bash "$BOOTSTRAP" "${BF[@]}" "${PASS[@]+"${PASS[@]}"}" \
   || die "bootstrap-forge stopped (above). Argo CD still reads $FROM; nothing was cut over. Fix what it says and run this again."
 FORGE_MAIN="$(git -C "$TREE" rev-parse HEAD)"   # bootstrap-forge checked the forge's main equals it
 ok "the forge holds the site's whole history; main is ${FORGE_MAIN:0:12}"
 
 say "The cutover"
+# A root made with `kubectl create`, or by an Argo CD, lacks the record `kubectl apply` keeps of what it last applied,
+# and apply warns about that. set-last-applied writes the record, and only that, first.
+REC="$(kubectl "${K[@]}" -n "$ARGO_NS" get applications.argoproj.io "$ROOT_APP" -o go-template='{{with .metadata.annotations}}{{if index . "kubectl.kubernetes.io/last-applied-configuration"}}{{"yes"}}{{end}}{{end}}' 2>/dev/null)" \
+  || die "cannot read the root Application. Argo CD still reads $FROM."
+[[ -n "$REC" ]] || kubectl "${K[@]}" apply set-last-applied --create-annotation=true -f "$TREE/bootstrap/root.yaml" >/dev/null \
+  || die "cannot prepare the root Application. Argo CD still reads $FROM."
 kubectl "${K[@]}" apply -f "$TREE/bootstrap/root.yaml" >/dev/null || die "cannot apply the root Application. Argo CD still reads $FROM."
 ok "root Application applied from the migrated tree"
 
@@ -805,8 +886,17 @@ if [[ -n "$CRED_COPY" ]]; then
   else warn "could not remove ${ARGO_NS}/${CRED_COPY}; delete it by hand"; fi
 fi
 
+# Before the off-site copy, so a copy that fails does not leave the forge without its sign-in; the source is in the
+# forge's database, which the off-site pass keeps.
+SIGN_IN=none
+if [[ -n "$WATCH_ON" ]]; then   # the same rule as bootstrap-forge's own: an identity layer, and no --no-sign-in
+  say "The forge's sign-in (it can take a few minutes: Authentik has to learn about the forge first)"
+  if connect_sign_in "$TREE"; then SIGN_IN=yes
+  else SIGN_IN=no; warn "not connected yet; the rest of the move goes on, and the end says how to finish it"; fi
+fi
+
 if ! $NO_OFFSITE; then
-  say "Making $FROM the off-site copy (bootstrap-forge again, with --offsite-git)"
+  say "Making $FROM the off-site copy (bootstrap-forge again)"
   # The recovery kit is the first run's; this run's kit goes to a scratch file that is removed on exit,
   # because bootstrap-forge refuses to overwrite a kit and the forge's secrets have not changed.
   PASS2=(); prev=""
@@ -815,10 +905,11 @@ if ! $NO_OFFSITE; then
     prev="$a"
   done
   OS_CA=(); [[ -z "$FROM_CA" ]] || OS_CA=(--offsite-git-ca "$FROM_CA")
-  if ! bash "$BOOTSTRAP" "${BF[@]}" --offsite-git "$FROM" --offsite-git-credentials "$FROM_CREDS" "${OS_CA[@]+"${OS_CA[@]}"}" "${PASS2[@]+"${PASS2[@]}"}"; then
+  if ! bash "$BOOTSTRAP" "${BF[@]}" --scratch-kit --offsite-git "$FROM" --offsite-git-credentials "$FROM_CREDS" "${OS_CA[@]+"${OS_CA[@]}"}" "${PASS2[@]+"${PASS2[@]}"}"; then
     err "the move is done and checked, but $FROM is not the off-site copy yet (above). Make it so with:"
     info "  $HERE/tockmox-install.sh bootstrap-forge --site <a clone of the forge's main> --context $CONTEXT \\"
     info "    --offsite-git $FROM --offsite-git-credentials $FROM_CREDS ${FROM_CA:+--offsite-git-ca $FROM_CA }--kit-out <a NEW file> <your other options>"
+    [[ "$SIGN_IN" != no ]] || { err "and the forge's sign-in is not connected."; finish_sign_in; }
     exit 2
   fi
 fi
@@ -836,14 +927,36 @@ if [[ "$CLEAN" -lt 2 ]]; then
 fi
 ok "every Application reads the built-in forge, Synced and Healthy, and nothing was pruned"
 
+if [[ "$SIGN_IN" == no ]]; then
+  err "the site is moved, but one step is missing: the forge's sign-in is not connected, so nobody can sign in to the"
+  err "forge, and Save and Approve in the console do not work."
+  finish_sign_in
+  exit 2
+fi
+
 say "Done"
-if $NO_OFFSITE; then info "$FROM is left as it is (--no-offsite-copy)."
+if $NO_OFFSITE; then
+  info "$FROM is left as it is. Argo CD no longer reads it: a change merged there does not reach the cluster."
+  if [[ " ${PASS[*]+"${PASS[*]}"} " != *" --offsite-"* ]]; then
+    warn "there is no copy of the site off this cluster: losing the cluster loses the site's history, and the console says
+       so (No off-site copy). docs/deployment/install.md, \"Optional: keep a copy of your site repository elsewhere\"."
+  fi
 else
   info "$FROM is now the off-site copy: the forge pushes main to it after every change."
   info "The token you gave must be allowed to push main there directly (a branch rule or ruleset bypass)."
   info "Block force-pushes and direct pushes to its main there for everyone but the token you gave,"
   info "so a rewrite is refused (site-forge.md, Moving a site in)."
 fi
-info "Your checkout still points at $FROM. Work from the forge from now on:"
-info "  git clone <the forge's address>/${ORG}/${REPO}.git   (Open the repository (advanced), or Platform > Changes)"
+HOST="$(kubectl "${K[@]}" -n "$FORGE_NS" get ingress "$RELEASE" -o jsonpath='{.spec.rules[0].host}' 2>/dev/null || true)"
+if [[ -n "$HOST" ]]; then
+  TLS="$(kubectl "${K[@]}" -n "$FORGE_NS" get ingress "$RELEASE" -o jsonpath='{.spec.tls[0].secretName}' 2>/dev/null || true)"
+  FORGE_WEB="http${TLS:+s}://${HOST}"
+  info "Your checkout still points at $FROM. Work from the forge from now on: in the console,"
+  info "Platform > Settings and Platform > Changes, or in a clone (site-forge.md, \"Changing your site\"):"
+  info "  git clone ${FORGE_WEB}/${ORG}/${REPO}.git"
+  info "Your browser and this workstation must be able to find ${HOST}."
+else
+  info "Your checkout still points at $FROM. This forge has no address outside the cluster, because it has no sign-in."
+fi
+info "Keep the recovery kit somewhere that is not this cluster."
 info "The forge runs no CI; workflows on $FROM no longer gate a change. site-forge.md says what that means."

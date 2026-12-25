@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced by run.sh. Groups F1-F53: install/bootstrap-forge.sh.
+# Sourced by run.sh. Groups F1-F56: install/bootstrap-forge.sh.
 #
 # HERMETIC, and deliberately narrow: every case here is a REFUSAL, and the
 # assertion that matters in each is that the refusal came before any write to a
@@ -652,3 +652,76 @@ fk_run
 assert_artifact "F53 a run whose push fails puts the rule back and says so" \
   "echo $FS_STATUS; fk_forge \"$F53_RULE\"; cat '$D/out/stderr' '$D/out/stdout' | grep -c 'pushing the site to the forge failed'; cat '$D/out/stderr' '$D/out/stdout' | grep -c 'the rule on main of tockmox/site is in place'" \
   "$(printf "1\n(False, ['approvers'])\n1\n1")"
+
+fk_nokey() {  # as fk_run, for a kit without the sealing key
+  set +e
+  ( cd "$D" && env PATH="$RUN_SHIMS:$REAL_PATH" FAKE_STATE="$D/state" TMPDIR="$D/tmp" NO_COLOR=1 GIT_CONFIG_GLOBAL=/dev/null \
+      GIT_CONFIG_SYSTEM=/dev/null bash "$INSTALLER" bootstrap-forge --site "$D/site" --kit-out "$D/kits/k" \
+      --passphrase-file "$D/inputs/pass" --no-sealing-key-backup "${FS_OK[@]}" "$@" ) >"$D/out/stdout" 2>"$D/out/stderr"
+  FS_STATUS=$?
+  set -e
+}
+
+# F54. Run on its own, it says what comes next, under one Done. Run by move-in-forge (--inside-move), the next steps are
+# that command's: they are not printed, the parts read as parts of it, and the move's temporary tree is never named.
+fk_case f54
+fk_run
+assert_artifact "F54 alone: one Done, the root to apply and --connect-sign-in, naming the site" \
+  "echo $FS_STATUS; grep -c '^== Done' '$D/out/stdout'; grep -c 'next: kubectl --context lab-test apply -f $D/site/bootstrap/root.yaml' '$D/out/stdout'; grep -c -- '--connect-sign-in$' '$D/out/stdout'" \
+  "$(printf '0\n1\n1\n1')"
+fk_case f54b
+fk_run --inside-move /home/me/my-site
+assert_artifact "F54 inside a move: it finishes, with no Done, no next step, no sign-in to connect by hand, and no failed try at it" \
+  "echo $FS_STATUS; grep -c 'Done' '$D/out/stdout' || true; grep -cE 'next:|--connect-sign-in|finish with' '$D/out/stdout' || true; grep -c 'auth list' '$D/state/calls.log' || true" \
+  "$(printf '0\n0\n0\n0')"
+assert_artifact "F54 ... its headings are parts (--), none is the move's own (==)" \
+  "grep -c '^== ' '$D/out/stdout' || true; grep -c '^  -- The recovery kit' '$D/out/stdout'" "$(printf '0\n1')"
+assert_artifact "F54 ... it names your checkout and neither its temporary tree nor options you did not type" \
+  "grep -c 'site        the migrated copy of /home/me/my-site' '$D/out/stdout'; cat '$D/out/stdout' '$D/out/stderr' | grep -cE '$D/site([^/]|$|/bootstrap)|--yes-context|--yes-server|--replace-argocd-credential|--inside-move' || true" \
+  "$(printf '1\n0')"
+fk_case f54c; printf 'bot\ntoken-not-a-real-one\n' > "$D/inputs/git"
+fk_nokey --inside-move /home/me/my-site --scratch-kit --offsite-git "$OSG_URL" --offsite-git-credentials "$D/inputs/git"
+assert_artifact "F54 the move's second pass, whose kit is a scratch file: the kit is written and never named" \
+  "echo $FS_STATUS; ls '$D/kits' | wc -l | tr -d ' '; cat '$D/out/stdout' '$D/out/stderr' | grep -cE '$D/kits|mode reuse' || true; grep -c 'nothing new to keep' '$D/out/stdout'" "$(printf '0\n1\n0\n1')"
+
+# F55. Argo CD's repository Secret made with `kubectl create`, as install.md's own-forge route makes it: replaced with no
+# warning from kubectl, and the run writes the forge's address and user into it.
+fk_case f55
+mkdir -p "$D/state/objs/argocd/Secret"
+printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"tockmox-site-repo","namespace":"argocd"},"data":{"url":"%s"}}' \
+  "$(printf 'https://git.example.invalid/me/site.git' | base64 | tr -d '\n')" > "$D/state/objs/argocd/Secret/tockmox-site-repo.json"
+fk_run --replace-argocd-credential
+assert_artifact "F55 a Secret kubectl apply did not make is replaced, and kubectl has nothing to warn about" \
+  "echo $FS_STATUS; cat '$D/out/stdout' '$D/out/stderr' | grep -c 'last-applied-configuration' || true; fk_get argocd Secret tockmox-site-repo data/url; echo; fk_get argocd Secret tockmox-site-repo data/username" \
+  "$(printf '0\n0\n%s\ntockmox-argocd' "$FORGE_URL")"
+assert_artifact "F55 ... only that one Secret needed it" "grep -c 'apply set-last-applied' '$D/state/calls.log'" "1"
+
+# F56. Two pieces of advice, each only when it applies and each a command that can be pasted.
+fk_case f56
+fk_run
+assert_artifact "F56 no Authentik yet: nothing about restarting its worker; a kit with the key: nothing about backing it up" \
+  "echo $FS_STATUS; grep -c 'rollout restart' '$D/out/stdout' || true; grep -c 'mode reuse' '$D/out/stdout' || true" "$(printf '0\n0\n0')"
+fk_case f56b
+: > "$D/state/worker"
+fk_run
+assert_artifact "F56 Authentik already runs: the one command that restarts its worker" \
+  "echo $FS_STATUS; grep -c 'kubectl --context lab-test -n tockmox-authentik rollout restart deploy/tockmox-identity-authentik-worker$' '$D/out/stdout'" "$(printf '0\n1')"
+fk_run
+assert_artifact "F56 ... and not on a second run, when the token was already there" \
+  "echo $FS_STATUS; grep -c 'rollout restart' '$D/out/stdout' || true" "$(printf '0\n0')"
+fk_case f56c
+: > "$D/state/worker"
+fk_nokey --inside-move "$D/site"
+assert_artifact "F56 inside a move the worker restarts itself, so nothing is said about it" \
+  "echo $FS_STATUS; grep -c 'rollout restart' '$D/out/stdout' || true" "$(printf '0\n0')"
+SEAL_CMD="$(sed -n 's/^ *\(.*tockmox-install.sh bootstrap-secrets --mode reuse .*\)$/\1/p' "$D/out/stdout")"
+assert_artifact "F56 a kit without the sealing key says how to back it up, in one command that names the site, the cluster, a new file beside the kit and the kit's own encryption" \
+  "printf '%s\n' \"\$SEAL_CMD\" | sed -E 's/[0-9]{8}T[0-9]{6}Z/STAMP/'" \
+  "$INSTALLER bootstrap-secrets --mode reuse --site $D/site --context lab-test --backup-out $D/kits/sealed-secrets-key-STAMP.enc --passphrase-file $D/inputs/pass"
+# The command is run as printed, with --dry-run, against the shims' cluster.
+set +e
+( cd "$D" && env PATH="$SHIMS:$REAL_PATH" FAKE_STATE="$D/state" REAL_OPENSSL="$REAL_OPENSSL" TMPDIR="$D/tmp" NO_COLOR=1 \
+    bash -c "$SEAL_CMD --dry-run --yes-context lab-test --yes-server https://192.0.2.10:6443 --no-prompt" ) >"$D/out/seal" 2>&1
+set -e
+assert_artifact "F56 ... and bootstrap-secrets takes every word of it: it goes on to look for the controller (the shims' cluster has none)" \
+  "grep -c 'request is consistent' '$D/out/seal'; grep -c 'Looking for a sealed-secrets controller' '$D/out/seal'" "$(printf '1\n1')"

@@ -58,6 +58,10 @@
 # and nothing else: the settle and the Synced-and-Healthy rows read xfail with that reason, and the block gets
 # --accept-unsettled tockmox-devops, logged as an edit the page asks for. Any other Application not Synced and Healthy
 # is still a failure, and so is tockmox-devops for any other reason.
+# The same missing name keeps the forge from looking up auth.<domain>, so on such a throwaway the move cannot connect the
+# forge's sign-in: it moves the site, says so, and exits 2 (the page's "If only the sign-in is missing"), and so does the
+# re-run. With that exact reason in the move's own output ('lookup auth.<the site's domain>', 'no such host') those two rows read xfail, as
+# P09 S21c's sign-in row does. Exit 2 for any other reason, or with a resolver named, is a failure.
 #
 # NOTHING IS PUT BACK. The move is the page's end state, so the install is left on the built-in forge, with the
 # external repository as its off-site copy, and the throwaway is destroyed with it. A kept run does not reach this
@@ -255,6 +259,15 @@ lab_dns() {
     | grep 'no such host' >/dev/null && printf '%s' "$LAB_APP"
   return 0
 }
+# sign_in_dns STEP RC ... true when STEP ended 2 because the forge could not look up auth.<domain>, on a throwaway whose
+# missing DNS lab_dns has measured
+sign_in_dns() {
+  local dom; dom="$(sed -n 's/^ *internalDomain: *//p' "${SITE_DIR}/site/values/global.yaml" 2>/dev/null | sed 's/ *#.*//; s/"//g' | head -1)"
+  [ -n "$dom" ] || return 1
+  [ "$2" = 2 ] && [ -n "$(lab_dns)" ] && out_of "$1" | grep -E 'sign-in is (still )?not connected' >/dev/null \
+    && out_of "$1" | grep -F "lookup auth.${dom} on " | grep 'no such host' >/dev/null
+}
+SIGN_IN_DNS="BLOCKED by the environment: the site moved, and the forge cannot resolve auth.<domain> without a LAN resolver, so its sign-in is not connected (lab only)"
 # dns_only APPS-FILE ... true when the only Application not Synced and Healthy in APPS-FILE is the lab's DNS row
 dns_only() {
   local acc; acc="$(lab_dns)"
@@ -531,7 +544,9 @@ if ! done_step "$S"; then budget_left || yield "S05+"
     _emit "EDIT AS THE PAGE SAYS: 'Run it again without --dry-run to move; it asks you to type the context name.' --dry-run is taken out, and the context name is typed at the prompt"
     execute_begin "site-forge.md: move-in-forge"
     ZSH_PASTE_TIMEOUT="$MOVE_TIMEOUT" run_ws "$S" "$(filled "${STATE}/block.sh" | undry)" "${STATE}/answers"; rc=$?; execute_end "$rc"
-    record "$S" "the move exits 0" "0" "$rc"
+    echo "$rc" > "${STATE}/move-rc"
+    if sign_in_dns "$S" "$rc"; then record "$S" "the move exits 0 ... ${SIGN_IN_DNS}" "0" "$rc" xfail
+    else record "$S" "the move exits 0" "0" "$rc"; fi
     record "$S" "the page's success condition: it ends with '${SUCCESS_LINE}'" "1" "$(out_of "$S" | grep -c -F "$SUCCESS_LINE" | tr -d ' ')"
   else
     record "$S" "the page's block resolves" "one block" "missing or ambiguous"
@@ -576,9 +591,14 @@ record "$S" "the checkout was never changed (the page: 'The command works on a c
   "$(git -C "$SITE_DIR" rev-parse HEAD 2>/dev/null) $([ -z "$(git -C "$SITE_DIR" status --porcelain 2>/dev/null)" ] && echo clean || echo dirty)"
 if [ -s "${STATE}/block.sh" ]; then
   _emit "the page: 'Run it again: it says Nothing to do'. The block with --dry-run removed, once more"
+  if sign_in_dns S05-move "$(cat "${STATE}/move-rc" 2>/dev/null)"; then
+    execute_expect_nonzero "the move left the forge's sign-in unconnected for the lab's missing DNS, so its re-run tries again and exits 2; the row below reads the reason"
+  fi
   execute_begin "site-forge.md: move-in-forge, run again"
   run_ws "${S}-again" "$(filled "${STATE}/block.sh" | undry)" "${STATE}/answers"; rc=$?; execute_end "$rc"
-  record "$S" "the page's second success condition: run again, it says Nothing to do (and exits 0)" "1 0" "$(out_of "${S}-again" | grep -c 'Nothing to do' | tr -d ' ') ${rc}"
+  v="$(out_of "${S}-again" | grep -c 'Nothing to do' | tr -d ' ') ${rc}"
+  if sign_in_dns "${S}-again" "$rc"; then record "$S" "run again, it says Nothing to do ... ${SIGN_IN_DNS}" "1 0" "$v" xfail
+  else record "$S" "the page's second success condition: run again, it says Nothing to do (and exits 0)" "1 0" "$v"; fi
 fi
 
 finish_path

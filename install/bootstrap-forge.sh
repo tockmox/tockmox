@@ -167,7 +167,9 @@ PBKDF2_ITER=600000
 if [[ -t 1 ]] && [[ -z "${NO_COLOR:-}" ]]; then
   B=$'\033[1m'; R=$'\033[31m'; G=$'\033[32m'; Y=$'\033[33m'; X=$'\033[0m'
 else B=""; R=""; G=""; Y=""; X=""; fi
-say()  { printf '\n%s== %s%s\n' "$B" "$*" "$X"; }
+SCRATCH_KIT=false
+INSIDE=""   # set by move-in-forge (--inside-move): your site checkout. This run is one part of that command
+say()  { if [[ -n "$INSIDE" ]]; then printf '\n  -- %s\n' "$*"; else printf '\n%s== %s%s\n' "$B" "$*" "$X"; fi; }
 ok()   { printf '%s  ✓%s %s\n' "$G" "$X" "$*"; }
 warn() { printf '%s  !%s %s\n' "$Y" "$X" "$*"; }
 err()  { printf '%s  ✗%s %s\n' "$R" "$X" "$*" >&2; }
@@ -310,6 +312,9 @@ while [[ $# -gt 0 ]]; do
     --offsite-git-ca) OS_GIT_CA="${2:?--offsite-git-ca needs a file}"; shift 2 ;;
     --wait-seconds) WAIT_SECONDS="${2:?--wait-seconds needs a number}"; shift 2 ;;
     --connect-sign-in) CONNECT_ONLY=true; shift ;;
+    # move-in-forge's own two, not in the usage. The second says this run's kit is a scratch file the move removes.
+    --inside-move) INSIDE="${2:?--inside-move needs the site checkout}"; shift 2 ;;
+    --scratch-kit) SCRATCH_KIT=true; shift ;;
     --replace-argocd-credential) REPLACE_ARGO_CRED=true; shift ;;
     --charts-repo) CHARTS_DIR="${2:?--charts-repo needs a directory}"; shift 2 ;;
     --charts-tag) CHARTS_TAG="${2:?--charts-tag needs a tag}"; shift 2 ;;
@@ -585,7 +590,7 @@ say "Cluster context"
 SERVER="$(kubectl config view --minify --context "$CTX" -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)"
 info "context     ${CTX}"
 info "API server  ${SERVER:-unknown}"
-info "site        ${SITE}"
+info "site        $([[ -n "$INSIDE" ]] && printf 'the migrated copy of %s' "$INSIDE" || printf '%s' "$SITE")"
 info "forge       release ${RELEASE} in namespace ${FORGE_NS}, chart ${CHART_REF} ${CHART_VERSION}"
 info "repository  ${REPO_URL}"
 [[ -z "$CHARTS_DIR" ]] || info "charts      ${CHARTS_DIR} at ${CHARTS_TAG}, to ${ORG}/${CHARTS_REPO}; tockmox.revision ${CHARTS_SERVED_TAG}"
@@ -594,7 +599,7 @@ if $SIGN_IN; then
 else
   info "sign-in     none (${SIGN_IN_WHY}); the forge answers only in the cluster"
 fi
-$CONNECT_ONLY || info "kit         ${KIT_OUT} (${ENC})"
+$CONNECT_ONLY || $SCRATCH_KIT || info "kit         ${KIT_OUT} (${ENC})"
 if $DRY_RUN && $CONNECT_ONLY; then
   say "Plan (dry run, nothing changed)"
   info "check the forge's certificate and Authentik's discovery address (${DISCOVERY}),"
@@ -633,7 +638,7 @@ if [[ -n "$YES_CONTEXT" ]]; then
   [[ -n "$SERVER" ]] || die "cannot read the API server address for context '$CTX', so it cannot be confirmed. Refusing."
   [[ -n "$YES_SERVER" ]] || die "--yes-context was given without --yes-server. Re-run with --yes-server '$SERVER' if that is the one."
   [[ "$YES_SERVER" == "$SERVER" ]] || die "--yes-server '$YES_SERVER' does not match the API server in use, '$SERVER'. Refusing. Nothing was touched."
-  ok "context and API server confirmed by --yes-context and --yes-server"
+  ok "context and API server confirmed$([[ -n "$INSIDE" ]] || printf ' by --yes-context and --yes-server')"
 else
   $NO_PROMPT && die "--no-prompt was given without --yes-context and --yes-server, so the cluster cannot be confirmed.
        Re-run with --yes-context '$CTX' --yes-server '${SERVER:-URL}' if that is the cluster you mean."
@@ -668,7 +673,8 @@ if ! $CONNECT_ONLY; then
        refresh. Nothing was touched. If this cluster is moving its site to the built-in forge, keep a copy of
        that Secret and re-run with --replace-argocd-credential; to try the forge beside a running site, use
        another cluster."
-    warn "replacing ArgoCD's credential for ${CUR_URL} (--replace-argocd-credential)"
+    if [[ -n "$INSIDE" ]]; then info "ArgoCD's credential for ${CUR_URL} is replaced by the forge's below; the move kept a copy"
+    else warn "replacing ArgoCD's credential for ${CUR_URL} (--replace-argocd-credential)"; fi
   fi
 fi
 
@@ -696,14 +702,22 @@ b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
 # secret_apply NS NAME [label] KEY=VALUE... -> a Secret applied from YAML on stdin.
 # Values travel as function arguments (bash builtins, never an exec'd argv) and
 # reach kubectl only on its stdin, so `ps` never shows them.
+# A Secret made another way (`kubectl create`, as install.md's own-forge route does) lacks the record `kubectl apply`
+# keeps of what it last applied, and apply warns about that. set-last-applied writes the record first.
 secret_apply() {
-  local ns="$1" name="$2" label="$3"; shift 3
-  {
+  local ns="$1" name="$2" label="$3" doc rec; shift 3
+  doc="$({
     printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: %s\n' "$name" "$ns"
     [[ -z "$label" ]] || printf '  labels:\n    %s\n' "$label"
     printf 'type: Opaque\ndata:\n'
     local kv; for kv in "$@"; do printf '  %s: %s\n' "${kv%%=*}" "$(b64 "${kv#*=}")"; done
-  } | kubectl "${K[@]}" apply -f - >/dev/null
+  })"
+  rec="$(kubectl "${K[@]}" -n "$ns" get secret "$name" -o go-template='{{with .metadata.annotations}}{{if index . "kubectl.kubernetes.io/last-applied-configuration"}}{{"yes"}}{{end}}{{end}}' 2>/dev/null)" \
+    || rec=absent
+  if [[ -z "$rec" ]]; then
+    printf '%s\n' "$doc" | kubectl "${K[@]}" apply set-last-applied --create-annotation=true -f - >/dev/null || return 1
+  fi
+  printf '%s\n' "$doc" | kubectl "${K[@]}" apply -f - >/dev/null
 }
 
 # ---------------------------------------------------------------- install
@@ -806,8 +820,13 @@ if $WATCH; then
   WATCH_ID="$(kubectl "${K[@]}" -n "$IDENTITY_NS" get secret tockmox-forge-approver-watch -o jsonpath='{.data.FORGE_APPROVER_WATCH_TOKEN}' 2>/dev/null | base64 -d 2>/dev/null || true)"
   WATCH_AK="${WATCH_AK:-${WATCH_ID:-$(gen 48)}}"
   secret_apply "$IDENTITY_NS" tockmox-forge-approver-watch "" FORGE_APPROVER_WATCH_TOKEN="$WATCH_AK"
-  if [[ -z "$WATCH_ID" ]]; then
-    info "Authentik reads that token when its worker starts: if tockmox-identity is already running, restart the worker once so the watcher's service account gets it"
+  # Only a worker that already runs needs a restart. Inside a move it restarts itself: the migration commit changes its blueprints.
+  if [[ -z "$WATCH_ID" && -z "$INSIDE" ]]; then
+    WORKER="$(kubectl "${K[@]}" -n "$IDENTITY_NS" get deploy -l app.kubernetes.io/name=authentik,app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+    if [[ -n "$WORKER" ]]; then
+      info "Authentik is already running and reads that token when its worker starts. Once this run is done, restart it once:"
+      info "  kubectl --context $CTX -n $IDENTITY_NS rollout restart deploy/$WORKER"
+    fi
   fi
 fi
 
@@ -1355,7 +1374,7 @@ if [[ -n "$RESTORE_HISTORY" ]]; then
   fi
 fi
 if $SIGN_IN; then
-  info "members of ${ADMIN_GROUP} join $APPROVERS_TEAM when they sign in to ${FORGE_URL} (after --connect-sign-in)"
+  info "members of ${ADMIN_GROUP} join $APPROVERS_TEAM when they sign in to ${FORGE_URL} $([[ -n "$INSIDE" ]] && printf '(the move connects it below)' || printf '(after --connect-sign-in)')"
 else
   warn "nobody can join $APPROVERS_TEAM without sign-in (${SIGN_IN_WHY}): add approvers in the forge as its admin"
 fi
@@ -1734,6 +1753,7 @@ kit_stream() {
   printf '=== end\n'
 }
 umask 077
+$SCRATCH_KIT && exec 3>&1 >/dev/null   # nothing below names a file that is about to be removed
 kit_stream | encrypt > "$KIT_OUT" || { rm -f "$KIT_OUT"; die "writing the recovery kit failed"; }
 [[ -s "$KIT_OUT" ]] || die "the recovery kit is empty"
 if [[ "$ENC" == openssl ]]; then
@@ -1747,11 +1767,18 @@ else
   ok "recovery kit written (age, to $AGE_RECIPIENT): $KIT_OUT"
   info "open it once with your age identity to prove it: age -d -i IDENTITY $KIT_OUT | grep '^=== '"
 fi
-[[ -n "$SEAL_BACKUP" ]] || warn "the kit does NOT carry your sealing-key backup (--no-sealing-key-backup). A rebuild needs both."
+$SCRATCH_KIT && { exec 1>&3 3>&-; ok "nothing new to keep: the kit written earlier in this move holds the forge's secrets, which did not change"; }
+if [[ -z "$SEAL_BACKUP" ]] && ! $SCRATCH_KIT; then
+  warn "the kit does NOT carry a backup of the sealing key. Without that key, a rebuilt cluster cannot open the
+       credentials in your site. If you have no backup of it, make one now, and keep it as safe as the kit:"
+  if [[ "$ENC" == age ]]; then SEAL_ENC="--age-recipient $AGE_RECIPIENT"; else SEAL_ENC="--passphrase-file $(printf '%q' "$PASSFILE")"; fi
+  info "  $(printf '%q' "$HERE/tockmox-install.sh") bootstrap-secrets --mode reuse --site $(printf '%q' "${INSIDE:-$SITE}") --context $CTX --backup-out $(printf '%q' "$(dirname "$KIT_OUT")/sealed-secrets-key-$STAMP.enc") $SEAL_ENC"
+fi
 
 # ---------------------------------------------------------------- sign-in
 SIGNED_IN=false
-if $SIGN_IN; then
+# Inside a move Authentik does not know the forge yet; the move connects the sign-in itself, after the cutover.
+if $SIGN_IN && [[ -z "$INSIDE" ]]; then
   say "Sign-in"
   # On a fresh install Authentik does not exist yet, so this is expected to wait; on a
   # re-run against a finished install it connects, and nothing else is needed.
@@ -1760,6 +1787,8 @@ if $SIGN_IN; then
 fi
 
 # ---------------------------------------------------------------- done
+# The move has steps left, does what is said here itself, and says at its own end what is left for you.
+[[ -z "$INSIDE" ]] || exit 0
 say "Done"
 ok "the built-in forge holds ${ORG}/${REPO}; ArgoCD reads it at ${REPO_URL}"
 if [[ -n "$OFFSITE" ]]; then
