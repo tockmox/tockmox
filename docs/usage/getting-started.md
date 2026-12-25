@@ -232,6 +232,7 @@ The Tockmox console is your starting point. It shows how the platform is doing, 
 | Home says | What it means |
 |---|---|
 | **Your platform is up and running.** One thing left to set up: an off-site copy of your site's settings. | All is well. This is normal on a new installation. You can [set up the copy](../deployment/install.md#optional-keep-a-copy-of-your-site-repository-elsewhere) later |
+| The same, with **a model for chat** in the list | You have not named a model yet, so chat cannot answer. See [if the model list is empty](#if-the-model-list-is-empty) |
 | **Everything is running.** | All is well |
 | The name of a part, and what is wrong with it | Click the name to see more. In the first hour, a part may still be starting |
 

@@ -41,6 +41,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from . import actions as act
 from . import actions_routes
 from . import applying
+from . import deployments
 from . import docs_site as docs_mod
 from . import feed as feedmod
 from . import models_routes
@@ -449,7 +450,8 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                           operations_marker=feature_marker(s.feature("platform")) if platform_on() else None)
         out["rail"], out["rail_item"] = groups, nav.rail_current(groups, path) if groups else None
         if u.is_admin:
-            out["health"] = stack_mod.pill(placed(readings()))     # parts, not signals
+            pl = placed(readings())
+            out["health"] = stack_mod.pill(pl, more_to_set_up(pl))     # parts, not signals
         page = nav.help_for(path, feature_help)
         out["help_href"] = nav.docs_href(docs_url, repo_link, page) if page else None
         if footer:
@@ -585,6 +587,15 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         never = {NO_COPY} if NO_COPY in firing and copy_never_configured() else ()
         return stack_mod.place(the_stack, r, sources_mod.pipeline_alerts(s.alertmanager_heartbeat),
                                {a["name"] for a in src_apps.stale(apps)}, since=views.since, never_set_up=never, when=day_or_time)
+
+    def more_to_set_up(pl) -> tuple:
+        """A model for chat, when chat and the model gateway both run here and the configuration names no model. The
+        chart writes the gateway's block, and its model list only when there is a model. No block, or an empty list a
+        site wrote itself, cannot say what the gateway routes: then nothing is said."""
+        gw = (s.nodes.raw or {}).get("gateway")
+        known = isinstance(gw, dict) and gw.get("modelList") != []
+        runs = {"model-gateway", "chat-console"} <= set(pl.by_id) and dict(s.capabilities).get("aiPlane", True)
+        return (("a model for chat", "/models"),) if known and runs and deployments.no_models(s) else ()
 
     def running_version(apps_reading):
         # Stale data never vouches for the running version (fresh-eyes review,
@@ -725,7 +736,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if u.is_admin:
             checker.check()
             pl = placed(r)                  # Home reads the same part states as Status
-        hm = stack_mod.home(pl) if pl is not None else None
+        hm = stack_mod.home(pl, more_to_set_up(pl)) if pl is not None else None
         return render(request, "home.html", u, verdict=v, member_words=MEMBER_WORDS.get(v, MEMBER_WORDS["unknown"]), readings=r, apps=apps, version=ver,
                       home_area=home_area_for(u),
                       tile_markers={a.id: tile_marker(a) for a in apps},

@@ -25,7 +25,7 @@
 {% block utilities %}{% if user %}
     <div class="util">
       {% if shell.health %}
-      <a class="hpill st-{{ shell.health.state }}" href="/status" aria-label="{{ shell.health.label }}">{{ state_icon(shell.health.state) }}
+      <a class="hpill st-{{ shell.health.state }}" href="{{ shell.health.href or "/status" }}" aria-label="{{ shell.health.label }}">{{ state_icon(shell.health.state) }}
         {%- for p in shell.health.parts %}{% if not loop.first %}<span class="sep"> · </span>{% endif %}<span{% if not loop.first %} class="long"{% endif %}>{{ p }}</span>{% endfor %}</a>
       {% endif %}
       <details class="menu-d">
