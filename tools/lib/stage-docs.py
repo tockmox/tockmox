@@ -296,14 +296,14 @@ def main():
     nav = []
     if "README.md" in included:
         nav.append({"Home": "README.md"})
-    if "why-tockmox.md" in included:
-        nav.append({title_of("why-tockmox.md"): "why-tockmox.md"})
+    lead = ("who-is-it-for.md", "why-tockmox.md")
+    nav += [{title_of(r): r} for r in lead if r in included]
     dirs = sorted({os.path.dirname(r) for r in included if os.sep in r},
                   key=lambda d: (SECTION_ORDER.index(d) if d in SECTION_ORDER else 99, d))
     for d in dirs:
         members = [r for r in included if os.path.dirname(r) == d]
         nav.append({SECTION_TITLES.get(d, d): [{title_of(r): r} for r in ordered(members, PAGE_ORDER.get(d, []))]})
-    rest = [r for r in included if os.sep not in r and r not in ("README.md", "why-tockmox.md")]
+    rest = [r for r in included if os.sep not in r and r not in ("README.md", *lead)]
     if rest:
         nav.append({"Reference": [{title_of(r): r} for r in ordered(rest, TOP_ORDER)]})
 

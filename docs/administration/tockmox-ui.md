@@ -58,6 +58,18 @@ This page covers using the console, then setting it up. What the console may
 reach, its alerts, its menus and its limits are in the
 [Tockmox UI reference](tockmox-ui-reference.md).
 
+## The applications behind the console
+
+You can still open each application on its own address. Two examples:
+
+**Dashboards, in Grafana:**
+
+![Grafana dashboards shipped with Tockmox](../assets/getting-started/grafana-dashboards.jpg)
+
+**Alerts on your phone, through ntfy:**
+
+![A Tockmox alert delivered through ntfy](../assets/monitoring/ntfy-alert-delivered.jpg)
+
 ## Home
 
 For administrators, Home opens with one sentence built from the same parts as
