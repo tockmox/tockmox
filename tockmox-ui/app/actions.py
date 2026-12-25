@@ -111,6 +111,7 @@ BUMP_KINDS = ("patch", "minor", "major")
 PREFLIGHT_STATES = ("ok", "critical", "warning", "unknown")
 APPLICATIONS_FOLDER = "bootstrap/applications"
 SHA = re.compile(r"[0-9a-f]{40}")
+SOURCE_NAME = re.compile(r"[A-Za-z0-9_-]{1,100}")      # a forge sign-in source: one path segment, nothing else
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 RECOVERY_HOURS = (1, 24, 72)
 # move-forge: check, move (steps 1 to 4) or finish (step 5), to an https repository with no credentials in its URL;
@@ -182,6 +183,8 @@ class Config:
     changes_client_id: str = ""                    # the console's OAuth2 application in the forge, inline or ...
     changes_client_id_file: str = ""               # ... from a file (bootstrap-forge writes it; the forge makes it up)
     changes_client_secret_file: str = ""           # service side only: the UI never holds it
+    changes_sign_in_source: str = ""               # the forge's sign-in source that is the identity provider
+    changes_refresh_url: str = ""                  # service side: Argo CD's webhook, told of a merge so it looks at once
     changes_web: str = ""                          # the forge's web origin, for "open in the forge" links
     changes_self_approval: str = "sole-approver-only"  # sole-approver-only | never: may the asker approve (2026-11-06)
     changes_approvers_team: str = "approvers"      # the forge team whose approval the branch rule wants
@@ -231,14 +234,17 @@ def parse(raw) -> Config:
             raise ValueError(f"actions.moveForge.{k} must be a DNS label")
     ch = raw.get("changes") or {}
     ch_unknown = set(ch) - {"enabled", "apiUrl", "repo", "baseBranch", "botTokenFile", "webUrl", "oauth",
-                            "forgeNamespace", "forgeRelease", "valuesFiles", "selfApproval", "approversTeam"}
+                            "forgeNamespace", "forgeRelease", "valuesFiles", "selfApproval", "approversTeam", "refreshUrl"}
     if ch_unknown:
         raise ValueError(f"actions.changes: unknown key(s) {sorted(ch_unknown)}")
     oa = ch.get("oauth") or {}
-    if not isinstance(oa, dict) or set(oa) - {"authorizeUrl", "tokenUrl", "clientId", "clientIdFile", "clientSecretFile"}:
-        raise ValueError("actions.changes.oauth: a mapping of authorizeUrl, tokenUrl, clientId or clientIdFile, and "
-                         "clientSecretFile")
-    for k, v in (("apiUrl", ch.get("apiUrl")), ("webUrl", ch.get("webUrl")), ("oauth.authorizeUrl", oa.get("authorizeUrl")),
+    if not isinstance(oa, dict) or set(oa) - {"authorizeUrl", "tokenUrl", "clientId", "clientIdFile", "clientSecretFile",
+                                               "signInSource"}:
+        raise ValueError("actions.changes.oauth: a mapping of authorizeUrl, tokenUrl, clientId or clientIdFile, "
+                         "clientSecretFile and signInSource")
+    if oa.get("signInSource") and not SOURCE_NAME.fullmatch(str(oa["signInSource"])):
+        raise ValueError("actions.changes.oauth.signInSource must be the name of the forge's sign-in source")
+    for k, v in (("apiUrl", ch.get("apiUrl")), ("webUrl", ch.get("webUrl")), ("refreshUrl", ch.get("refreshUrl")), ("oauth.authorizeUrl", oa.get("authorizeUrl")),
                  ("oauth.tokenUrl", oa.get("tokenUrl"))):
         if v and not str(v).startswith(("http://", "https://")):
             raise ValueError(f"actions.changes.{k} must be http:// or https://")
@@ -305,6 +311,8 @@ def parse(raw) -> Config:
                   changes_authorize_url=str(oa.get("authorizeUrl", "")), changes_token_url=str(oa.get("tokenUrl", "")),
                   changes_client_id=str(oa.get("clientId", "")), changes_client_id_file=str(oa.get("clientIdFile", "")),
                   changes_client_secret_file=str(oa.get("clientSecretFile", "")),
+                  changes_sign_in_source=str(oa.get("signInSource", "")),
+                  changes_refresh_url=str(ch.get("refreshUrl", "")),
                   changes_web=str(ch.get("webUrl", "")).rstrip("/"),
                   changes_self_approval=str(ch.get("selfApproval") or "sole-approver-only"),
                   changes_approvers_team=str(ch.get("approversTeam") or "approvers"),
@@ -530,6 +538,29 @@ def capability_data(cap: str, en: bool) -> dict:
             "type_name": next((c.name for c in CATALOG if c.key == cap), cap)}
 
 
+def short_words(propose: bool, adds: str, warn: str = "") -> dict:
+    """The small panel for turning something on that deletes nothing: what it adds, how to turn it off, and warn, the one
+    thing it stops, which stays in view. Everything else describe() says goes under the panel's Details."""
+    return {"adds": (f"This adds {adds}. The change waits for another administrator to approve it, then takes a few "
+                     "minutes." if propose else f"This adds {adds}, and takes a few minutes."),
+            "off": "You can turn it off again in Settings.", "warn": warn}
+
+
+def turning(it: dict) -> dict | None:
+    """What a Save that switches something is about: {"kind", "id", "name", "on"}, or None for any other action. The
+    result page, the row and the notice all say it from here."""
+    k, t = it.get("kind"), it.get("target") or {}
+    if k == "set-capability":
+        from .capabilities import CATALOG
+        cap = str(t.get("capability", ""))
+        return {"kind": "capability", "id": cap, "on": t.get("enabled") is True,
+                "name": next((c.name for c in CATALOG if c.key == cap), cap)}
+    if k == "set-feature":
+        f = str(t.get("feature", ""))
+        return {"kind": "feature", "id": f, "on": t.get("enabled") is True, "name": FEATURES.get(f, (f,))[0]}
+    return None
+
+
 def named(target: dict, typed: str) -> bool:
     """Whether the name typed on the confirm page is the one this change asks for. True when it asks for none."""
     want = capability_data(str(target.get("capability", "")), target.get("enabled") is not False).get("type_name")
@@ -621,7 +652,7 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
                 "effect": "Opens the opposite change: every file it changed goes back to what it was before. The "
                           "revert waits on Platform > Changes for an approval, like any change; nothing is applied yet.",
                 "undo": "Decline the revert."}
-    done = "Opened a change" if propose else "Applied a change"
+    done = "Asked for a change" if propose else "Saved a change"
     undo = "Decline it on Platform > Changes." if propose else "Revert it from Platform > Changes."
     if k == "open-change":
         title = t.get("title") or "a change"
@@ -631,7 +662,7 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
                 "undo": undo}
     if k == "add-admin":
         u = t.get("username", "")
-        return {"title": f"Make {u} an administrator?", "summary": f"{done} making {u} an administrator",
+        return {"title": f"Make {u} an administrator?", "summary": f"Asked to make {u} an administrator" if propose else f"Made {u} an administrator",
                 "target": u,
                 "effect": (f"An administrator can approve changes, so this asks a second approver when there is one. "
                            "If you are the only approver, saving approves it. Otherwise it waits on Platform > Changes "
@@ -648,14 +679,16 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         word = "on" if en else "off"
         key = f"capabilities.{cap}.enabled"
         data = capability_data(cap, en)
+        if en and not data and c:
+            data = {"short": short_words(propose, c.adds, c.stops)}
         if propose:
-            return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Opened a change turning {name} {word}",
+            return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Asked to turn {name} {word}",
                     "target": name,
                     "effect": f"Asks to turn {name} {word}. The change waits on Platform > Changes until another "
                               "administrator approves it. Nothing changes before that.",
                     "undo": "Decline it on Platform > Changes."}
-        return {**data, "title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
-                "target": name,
+        return {**data, "title": f"Turn {name} {word}?", "summary": f"Turned {name} {word}",
+                "press": f"Turn {word}", "target": name,
                 "effect": f"Your change is saved, and within minutes the platform {'adds' if en else 'removes'} {comps}.",
                 "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Settings, or press Revert "
                         "next to this change on Platform > Changes."}
@@ -664,8 +697,10 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         name = FEATURES.get(f, (f,))[0]
         word = "on" if en else "off"
         key = ".".join(FEATURES[f][1]) if f in FEATURES else f
-        return {"title": f"Turn {name} {word}?", "summary": f"{done} turning {name} {word}",
-                "target": name,
+        return {"title": f"Turn {name} {word}?", "summary": f"Asked to turn {name} {word}" if propose else f"Turned {name} {word}",
+                **({"short": short_words(propose, "the Platform area to this console, for administrators, and restarts "
+                                         "the console")} if en and f in FEATURES else {}),
+                "press": f"Turn {word}", "target": name,
                 "effect": _save_words(propose, f"turning {name} {word}")
                           + f" {'Then' if propose else 'As it does,'} the console restarts "
                           + ("with the Platform area (Overview, Organization, Schedule, and Cases and Specialists where "
@@ -676,7 +711,7 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
     if k == "assign-job":
         job, role = t.get("job", ""), t.get("role", "")
         key = ".".join(ASSIGN_PATH)
-        return {"title": f"Give {job} to {role}?", "summary": f"{done} giving {job} to {role}",
+        return {"title": f"Give {job} to {role}?", "summary": f"Asked to give {job} to {role}" if propose else f"Gave {job} to {role}",
                 "target": job,
                 "effect": _save_words(propose, f"giving {job} to {role}")
                           + f" {'Then' if propose else 'As it does,'} the console restarts and lists {job} "

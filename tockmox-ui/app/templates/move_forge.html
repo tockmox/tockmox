@@ -25,7 +25,7 @@
     <li><code>{{ m.to }}</code>, started by {{ m.who }}.
       {% if m.finished %}<span class="muted">Finished.</span>
       {% else %}Once its change is merged on <a href="/platform/changes">Platform › Changes</a>:
-        <a class="pill primary" href="/actions/confirm?kind=move-forge&amp;mode=finish&amp;to={{ m.to | urlencode }}">Finish the move</a>{% endif %}</li>
+        <a class="btn" href="/actions/confirm?kind=move-forge&amp;mode=finish&amp;to={{ m.to | urlencode }}">Finish the move</a>{% endif %}</li>
   {% endfor %}
   </ul>
 </section>

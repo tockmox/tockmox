@@ -10,7 +10,7 @@
 <form method="get" action="/actions/confirm" class="row-acts" aria-label="Make someone an administrator">
   <input type="hidden" name="kind" value="add-admin">
   <label for="adm-u">Username</label> <input id="adm-u" name="username" required maxlength="150" pattern="\S+" autocomplete="off" spellcheck="false">
-  <button class="pill" type="submit">Make an administrator</button>
+  <button class="btn-ghost" type="submit">Make an administrator</button>
   <span class="muted small">the next page shows the change before anything is saved</span>
 </form>
 {% endif %}
@@ -35,9 +35,9 @@
     <td role="cell" data-label="Last sign-in">{% if p.last_login %}<time datetime="{{ p.last_login }}">{{ p.last_login[:10] }}</time>{% else %}<span class="muted small">Never</span>{% endif %}</td>
     <td role="cell" data-label="Actions"><div class="row-acts">
       {%- set q = "user=" ~ p.pk ~ "&username=" ~ (p.username | urlencode) -%}
-      {%- if p.recoverable %}<a class="pill" href="/actions/confirm?kind=recovery-link&amp;{{ q | e }}">Recovery link</a>{% elif p.why_not and not p.admin and p.active %}<span class="muted small">No link here: {{ p.why_not }}</span>{% endif %}
-      {%- if admin_on and not p.admin and p.active %} <a class="pill" href="/actions/confirm?kind=add-admin&amp;username={{ p.username | urlencode }}">Make an administrator</a>{% endif %}
-      {%- if p.member %} <a class="pill danger" href="/actions/confirm?kind=remove-member&amp;{{ q | e }}">Remove from users</a>{% else %} <a class="pill" href="/actions/confirm?kind=add-member&amp;{{ q | e }}">Add to users</a>{% endif %}
+      {%- if p.recoverable %}<a class="btn-ghost" href="/actions/confirm?kind=recovery-link&amp;{{ q | e }}">Recovery link</a>{% elif p.why_not and not p.admin and p.active %}<span class="muted small">No link here: {{ p.why_not }}</span>{% endif %}
+      {%- if admin_on and not p.admin and p.active %} <a class="btn-ghost" href="/actions/confirm?kind=add-admin&amp;username={{ p.username | urlencode }}">Make an administrator</a>{% endif %}
+      {%- if p.member %} <a class="btn-ghost danger" href="/actions/confirm?kind=remove-member&amp;{{ q | e }}">Remove from users</a>{% else %} <a class="btn-ghost" href="/actions/confirm?kind=add-member&amp;{{ q | e }}">Add to users</a>{% endif %}
     </div></td>
   </tr>
   {% endfor %}

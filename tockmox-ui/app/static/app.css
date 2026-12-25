@@ -65,8 +65,6 @@ label.check { font-weight: 400; display: flex; align-items: center; min-height: 
 .cands { list-style: none; padding: 0; margin: 0; } .cands li { border-top: 1px solid var(--tx-border); padding: .5rem 0; } .cands li p { margin: .2rem 0; }
 
 /* the footer's "new version" pill, and the documentation links. */
-.pill { display: inline-block; white-space: nowrap; margin-left: .35rem; padding: 0 .5rem; border: 1px solid var(--tx-btn2-border); border-radius: 999px; background: none; font: inherit; cursor: pointer; color: var(--tx-link); font-weight: 600; text-decoration: none; }
-.pill:hover, .pill:focus-visible { background: var(--tx-btn2-bg-hover); color: var(--tx-btn2-text); }
 .docs-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; padding: 0; margin: 0; list-style: none; font-size: var(--fs-1); }
 .docs-links a { display: inline-flex; align-items: center; gap: .45rem; }
 .signin-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1rem; padding: 2rem 1rem; }
@@ -578,17 +576,15 @@ table.grouped td.num { white-space: nowrap; }
 /* a recovery link, shown once, selectable for copying. */
 .confirm .secret { display: block; resize: none; word-break: break-all; width: 100%; box-sizing: border-box; padding: .5rem .6rem; font-family: var(--tx-font-mono, ui-monospace, monospace); font-size: var(--fs-1); }
 
-/* Row actions as pills (the lab run, 2026-11-01: text links read as prose, not as things to press). */
+/* Row actions are the kit's own buttons, .btn and .btn-ghost (0.9.0: they were outlined pills, a shape used for state). */
+td .btn, td .btn-ghost, .panel p .btn, .panel p .btn-ghost { white-space: nowrap; }
+.btn-ghost.danger { border-color: var(--st-critical); }
 .row-acts { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
-.row-acts .pill { margin-left: 0; padding: .2rem .75rem; min-height: 32px; display: inline-flex; align-items: center; white-space: nowrap; }
-.pill.primary { background: var(--tx-btn-bg); border-color: transparent; color: var(--tx-btn-text); }
-.pill.primary:hover, .pill.primary:focus-visible { background: var(--tx-btn-bg-hover); color: var(--tx-btn-text); }
-.row-acts .pill.danger { border-color: var(--st-critical); }
 /* The confirm panel's choices, its sign-in note and its buttons. */
 .confirm fieldset label.choice { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .confirm-note { margin: .75rem 0; padding: .6rem .8rem; border-left: 3px solid var(--tx-trim); background: var(--tx-surface-raised); }
 .confirm-acts { margin-top: 1rem; align-items: center; }
-/* The Identity table as cards on a phone: no sideways scroll to reach a row's actions. */
+/* The Identity and Settings tables as cards on a phone: no sideways scroll to reach a row's button. */
 @media (max-width: 640px) {
   .id-table caption { display: block; text-align: left; }
   .id-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -655,3 +651,17 @@ details.menu-d { margin-top: 0; }
 .cmd { margin: 1rem 0 0; }
 .cmd-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .cmd-head h3 { margin: 0; }
+
+/* "Applying changes..." (app/applying.py): one line under the top bar until the platform matches what was saved, and the
+   same mark on the row. The mark turns only for people who have not asked for less motion; the words say it all. */
+.applying { border-bottom: 1px solid var(--tx-border); background: var(--tx-surface-raised); padding: .55rem var(--applying-pad, 1.25rem); }
+.applying [role="status"] { max-width: 80rem; margin: 0 auto; display: grid; gap: .3rem; }
+.applying p { margin: 0; display: flex; align-items: center; gap: .55rem; }
+.applying form { margin: 0; }
+.applying .ico { flex: none; }
+.ap-turn { flex: none; display: inline-block; width: .9rem; height: .9rem; border: 2px solid var(--tx-border); border-top-color: var(--tx-link); border-radius: 50%; }
+.turning { display: inline-flex; align-items: center; gap: .45rem; font-weight: 600; white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .ap-turn { animation: applying 1.4s linear infinite; }
+  @keyframes applying { to { transform: rotate(360deg); } }
+}

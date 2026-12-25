@@ -121,6 +121,8 @@ def check_block(path: tuple, value) -> None:
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 ACTIVITY_MAX = 300
 TOKEN_MAX_AGE = 600           # an ID token older than this is not a fresh confirmation, whatever its exp says
+REFRESH_TIMEOUT_S = 3                 # Argo CD answers its webhook at once, or the Save does not wait for it
+MERGES = ("approve-change",) + act.SAVE_KINDS   # what ends in a merge on the site's main, unless it is proposed
 CONFIG_ENV = "TOCKMOX_ACTIONS_CONFIG"
 LISTEN_PORT_ENV = "TOCKMOX_ACTIONS_LISTEN_PORT"
 
@@ -529,6 +531,47 @@ class Service:
                "spec": jt.get("spec") or {}}
         self.kube.call("POST", f"/apis/batch/v1/namespaces/{ns}/jobs", job)
         return {"ref": [jname], "detail": f"Job {jname} started"}
+
+    def request_refresh(self, repo) -> bool:
+        """After a merge: ask Argo CD to look at the site repository now instead of at its next poll. True when it took
+        the request; False (never an error: the change is saved either way) when it is not set up, refused or did not
+        answer, and then Argo CD finds the change itself within about four minutes.
+
+        repo: the site repository's address as the site's own Applications name it, which the UI reads from Argo CD's
+        applications and sends beside the intent (this pod may not read them). Argo CD matches it by host and path. It is
+        used only here and only for this site's repository; anything else is not sent.
+
+        It is the push notice any Git server sends to Argo CD's webhook, and says only which repository's branch moved:
+        no credential, no person, no commit and no file goes with it, so Argo CD reads the branch itself. That is also
+        why the certificate is not checked (verify=False). A stock Argo CD signs its own certificate at its first start and
+        keeps it in a Secret this pod may not read, no file the install mounts holds it, and its plain port only answers
+        with a redirect to https; so a checked request would never be answered there. Nothing here is worth protecting
+        from a wrong answerer: it would learn a repository address, and its "yes" changes one sentence on a page. Do not
+        copy this for a request that carries a credential (_argo checks the certificate). A redirect is not followed."""
+        url, repo = self.cfg.changes_refresh_url, str(repo or "")
+        if not url or len(repo) > 300 or not (act.web_origin(repo) and repo.removesuffix("/").removesuffix(".git").endswith(
+                "/" + self.cfg.changes_repo)):
+            return False
+        base = self.cfg.changes_base
+        event = {"ref": f"refs/heads/{base}", "repository": {"html_url": repo, "default_branch": base}}
+        status = None
+        try:
+            with httpx.Client(timeout=min(self.timeout, REFRESH_TIMEOUT_S), transport=self.tp_argo, verify=False,
+                              follow_redirects=False, trust_env=False) as c:
+                # A site that ends TLS in front of Argo CD runs argocd-server on plain http (server.insecure), where the
+                # https address does not connect. The answer's body is never read: only its status counts.
+                for u in (url, "http" + url[5:]) if url.startswith("https://") else (url,):
+                    try:
+                        with c.stream("POST", u, headers={"X-Gogs-Event": "push"}, json=event) as r:
+                            status = r.status_code
+                        break
+                    except httpx.ConnectError as e:
+                        why = type(e).__name__
+        except Exception as e:  # noqa: BLE001 - the change is merged by now: nothing here may fail the Save
+            why = type(e).__name__
+        if status != 200:
+            log.warning("Argo CD was not told of the change: %s", f"it answered {status}" if status else why)
+        return status == 200
 
     def _argo(self):
         if not (self.cfg.argocd_url and self.cfg.argocd_token_file and os.path.exists(self.cfg.argocd_token_file)):
@@ -1090,7 +1133,8 @@ class Service:
                     raise act.Refused("this action is already running; its result will be in Activity")
                 self.inflight.add(it["key"])
             try:
-                return self._once(it, sub, who, claims=claims, forge=body.get("forge"), move=body.get("move"))
+                return self._once(it, sub, who, claims=claims, forge=body.get("forge"), move=body.get("move"),
+                                  site_repo=body.get("site_repo"))
             finally:
                 with self.inflight_lock:
                     self.inflight.discard(it["key"])
@@ -1102,7 +1146,7 @@ class Service:
             self.audit(it if isinstance(it, dict) else {}, sub, who, "failed", [], type(e).__name__)
             return 502, {"result": "failed", "reason": f"the action did not complete ({type(e).__name__})"}
 
-    def _once(self, it, sub, who, claims=None, forge=None, move=None) -> tuple[int, dict]:
+    def _once(self, it, sub, who, claims=None, forge=None, move=None, site_repo=None) -> tuple[int, dict]:
         """Carry out a verified intent once. The key is RESERVED in the record before anything is done (no record,
         no action), and a key is bound to the intent it was first used for: the same key with another intent is
         refused, a replay of the same intent returns its first result."""
@@ -1143,6 +1187,8 @@ class Service:
             self._finish(dict(row, result="failed", detail=reason[:300]))
             raise
         row = dict(row, result="done", detail=res.get("detail", ""), ref=res.get("ref") or [], until=res.get("until"))
+        if it["kind"] in MERGES and res.get("mode") != "propose":
+            row["refresh"] = self.request_refresh(site_repo)
         if res.get("mode"):                      # a Save kind: save (merged as the person) or propose (it waits)
             row["mode"] = res["mode"]
             if res["mode"] == "propose":

@@ -40,6 +40,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from . import actions as act
 from . import actions_routes
+from . import applying
 from . import docs_site as docs_mod
 from . import feed as feedmod
 from . import models_routes
@@ -397,8 +398,9 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     def platform_on() -> bool:
         return bool(s.feature("platform") and s.feature("platform").enabled)
 
-    def shell_for(u: User | None, path: str, footer: dict | None, repo_link: str) -> dict:
-        """What the top bar, the rail and the Help menu show on this page (nav.py)."""
+    def shell_for(u: User | None, path: str, footer: dict | None, repo_link: str, busy=()) -> dict:
+        """What the top bar, the rail and the Help menu show on this page (nav.py). busy: capabilities whose Save is
+        still being applied, which the notice already speaks for."""
         # the site's own documentation once it is published there; until then the public repository
         own = docs_site.published(look=u is not None)
         docs_url = s.docs_url if own else ""
@@ -427,7 +429,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
             if cap_rd.fetched_at is None:
                 cap_state = "unknown"          # Argo CD did not answer: absence is not green
             else:
-                cap_state = "warning" if any(not x["agree"] for x in cap_rows) else None
+                cap_state = "warning" if any(not x["agree"] and x["key"] not in busy for x in cap_rows) else None
         inbox_n = None
         if u.is_admin and sec == "ai":
             # the Inbox item carries the count of candidates still to decide (what the Models page's Needs you shows)
@@ -464,13 +466,19 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         foot = footer_version(u)
         # signed out, the footer links main: no source is read for an anonymous page
         repo_link = docs_repo_link() if u else f"{s.docs_repo_url}/tree/main/docs"
+        look = getattr(app.state, "applying_notice", None)          # "Applying changes...", for whoever saved one
+        ctx["applying"] = look(request, u) if look else []
+        busy = {n["id"] for n in ctx["applying"] if n["state"] in (applying.WORKING, applying.DONE)}
         ctx.update(request=request, user=u, site=s, tabs=tabs_for(u) if u else [],
                    platform_on=platform_on(),
                    app_version=APP_VERSION, path=request.url.path, verdict_text=VERDICT_TEXT,
                    footer=foot, asset_v=asset_v, kit_static="/static/kit", docs_repo_link=repo_link,
-                   shell=shell_for(u, request.url.path, foot, repo_link),
+                   shell=shell_for(u, request.url.path, foot, repo_link, busy),
                    trend_panels=lambda page: trends(page, u))
-        return tpl.TemplateResponse(request, name, ctx, status_code=status_code)
+        resp = tpl.TemplateResponse(request, name, ctx, status_code=status_code)
+        if ctx["applying"]:
+            app.state.applying_noticed(request, u, resp, ctx["applying"])
+        return resp
 
     def need_login(request: Request):
         nxt = request.url.path + (("?" + request.url.query) if request.url.query else "")
@@ -812,11 +820,16 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         now = app.state.settings_state()
         for r in rows:
             g = r["git"] = now["rows"].get(r["key"])
+            r.update(applying.row(r, g, time.time(), sources_mod._parse_ts))
             if g and g["where"] in ("file", "default") and isinstance(g["value"], bool):
                 # saved in the site repository, which may be a few minutes ahead of what the AI layer last read
                 r["configured"] = "on" if g["value"] else "off"
                 r["agree"] = r["deployed"] == "unknown" or r["deployed"] == r["configured"]
         feats = console_features()
+        mine = {n["id"]: n for n in app.state.applying_notice(request, u) if n["kind"] == "feature"}
+        for f in feats:                      # the site's file is not read for these: the person's own notice says it
+            n = mine.get(f["id"])
+            f["applying"] = ("on" if n["on"] else "off") if n and n["state"] == applying.WORKING else ""
         # Experimental ones get their own section: what is still maturing is seen as
         # such before it is turned on. Turning one on still goes through the same change as any other row.
         return render(request, "capabilities.html", u, apps_reading=rd, now=now,
@@ -1020,6 +1033,14 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     src_report = ModelReportSource(s.lifecycle.report_file, s.lifecycle.report_max_age_s)
     build_checks = BuildChecks(prober)       # the last build check: read by POST /models/builds, shown on the node pages
     src_forge_jobs = platform_mod.CronJobsSource(s.prometheus_url, s.source_timeout_s, tp.prometheus)
+    def site_repo() -> str:
+        """The site repository's address as the layers' own Applications name it, "" when they do not agree on one."""
+        try:
+            named = {a.get("site_repo") for a in src_apps.read().data or []} - {"", None}
+        except Exception:  # noqa: BLE001
+            return ""
+        return named.pop() if len(named) == 1 else ""
+
     def ai_site_revision() -> str:
         """The site commit Argo CD last synced for the AI layer (whose values the models and nodes pages render)."""
         try:
@@ -1033,7 +1054,8 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                             lambda: placed(readings()), transport=tp.actions,
                             active_silences=lambda: src_am._console_silences(),
                             forge_jobs=src_forge_jobs.read, alerts_now=src_am.read, site_revision=ai_site_revision,
-                            upgrade_plan=upgrade_plan)
+                            upgrade_plan=upgrade_plan, capability_rows=capability_rows, site_repo=site_repo,
+                            feature_on=lambda f: platform_on() if f == "platform" else False)
     nodes_routes.register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_inodes, prober, APP_VERSION,
                           src_report=src_report, build_checks=build_checks)
 

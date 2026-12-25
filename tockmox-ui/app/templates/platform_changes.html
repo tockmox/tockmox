@@ -39,8 +39,8 @@
   {% if person_ok %}
   <div class="row-acts">
     {%- set q = "number=" ~ c.number ~ "&head=" ~ c.head -%}
-    <a class="pill primary" href="/actions/confirm?kind=approve-change&amp;{{ q | e }}">Approve and apply</a>
-    <a class="pill danger" href="/actions/confirm?kind=decline-change&amp;{{ q | e }}">Decline</a>
+    <a class="btn" href="/actions/confirm?kind=approve-change&amp;{{ q | e }}">Approve and apply</a>
+    <a class="btn-ghost danger" href="/actions/confirm?kind=decline-change&amp;{{ q | e }}">Decline</a>
   </div>
   {% endif %}
 </article>
@@ -59,7 +59,7 @@
   <tr><th scope="row">#{{ c.number }} {{ c.title }}</th>
     <td>{% if c.merged_at %}<time datetime="{{ c.merged_at }}">{{ c.merged_at[:16] | replace("T", " ") }}</time>{% endif %}</td>
     <td>{{ c.merged_by or "?" }}{% if c.requested_by %} <span class="muted small">(asked for by {{ c.requested_by }})</span>{% endif %}{% if c.self_approved %} {{ badge("warning", "Self-approved: sole approver") }}{% endif %}</td>
-    <td><a class="pill" href="/actions/confirm?kind=revert-change&amp;number={{ c.number }}">Revert</a></td></tr>
+    <td><a class="btn-ghost" href="/actions/confirm?kind=revert-change&amp;number={{ c.number }}">Revert</a></td></tr>
   {% endfor %}
   </tbody>
 </table>

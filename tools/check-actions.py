@@ -61,6 +61,10 @@ WHAT IT ASSERTS:
      twenty requests with one thing changed in the pod, four with the owner or the label changed, and the request
      that found the gap are refused; each pod rule dropped admits exactly its own; and with run-now off, a Job with
      no owner that the unfixed chart admitted is refused.
+ 12. ARGO CD IS REACHED ONLY TO BE TOLD OF A MERGE. With changes on, tockmox-actions may reach argocd-server on port
+     8080 and nothing else in Argo CD's namespace, its config names the webhook there,
+     and no credential goes with it: actions.argocd stays off and its Secret is not mounted. With
+     changes and argocd both off, there is no path to that namespace at all.
 Exit 2 (skipped) when helm or PyYAML is absent.
 """
 import copy
@@ -256,6 +260,32 @@ def check_changes(docs) -> list:
                 if ((t.get("namespaceSelector") or {}).get("matchLabels") or {}).get("kubernetes.io/metadata.name") == "tockmox-forge"]
     if not to_forge or any(r.get("ports") != [{"port": 3000, "protocol": "TCP"}] for r in to_forge):
         errs.append("8: tockmox-actions cannot reach the forge on port 3000, or may reach more of it")
+    return errs
+
+
+def _to_argo(docs) -> list:
+    np = next((d for d in docs if d["kind"] == "NetworkPolicy" and d["metadata"]["name"] == "tockmox-actions"), None)
+    return [r for r in ((np or {}).get("spec") or {}).get("egress") or []
+            if any(((t.get("namespaceSelector") or {}).get("matchLabels") or {}).get("kubernetes.io/metadata.name") == "argocd"
+                   for t in r.get("to") or [])]
+
+
+def check_refresh(docs, want_on=True) -> list:
+    rules = _to_argo(docs)
+    if not want_on:
+        return ["12: tockmox-actions may reach Argo CD's namespace with changes and argocd off"] if rules else []
+    errs = []
+    want = {"to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "argocd"}},
+                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "argocd-server"}}}],
+            "ports": [{"port": 8080, "protocol": "TCP"}]}
+    if rules != [want]:
+        errs.append(f"12: with changes on, the path to Argo CD is not exactly argocd-server on 8080: {rules}")
+    cm = next((d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "tockmox-actions"), None)
+    a = (yaml.safe_load((cm or {}).get("data", {}).get("config.yaml", "")) or {}).get("actions") or {}
+    if (a.get("changes") or {}).get("refreshUrl") != "https://argocd-server.argocd.svc/api/webhook":
+        errs.append(f"12: the service's config does not name Argo CD's webhook: {(a.get('changes') or {}).get('refreshUrl')}")
+    if (a.get("argocd") or {}).get("enabled") or (a.get("argocd") or {}).get("tokenFile"):
+        errs.append("12: changes alone gave tockmox-actions an Argo CD account")
     return errs
 
 
@@ -583,6 +613,25 @@ def selftest(docs) -> int:
     planted("the UI's config carries the client secret file", ui_config_secret, check_changes, "8:")
     planted("tockmox-actions may reach every port of the forge", forge_wide, check_changes, "8:")
 
+    def argo_wide(d):
+        for r in _to_argo(d):
+            for x in r["to"]:
+                x.pop("podSelector")
+
+    def argo_gone(d):
+        np = next(y for y in d if y["kind"] == "NetworkPolicy" and y["metadata"]["name"] == "tockmox-actions")
+        gone = _to_argo(d)
+        np["spec"]["egress"] = [r for r in np["spec"]["egress"] if r not in gone]
+
+    def hook_missing(d):
+        cm = next(y for y in d if y["kind"] == "ConfigMap" and y["metadata"]["name"] == "tockmox-actions")
+        c = yaml.safe_load(cm["data"]["config.yaml"])
+        c["actions"]["changes"].pop("refreshUrl")
+        cm["data"]["config.yaml"] = yaml.safe_dump(c)
+    planted("tockmox-actions may reach all of Argo CD's namespace", argo_wide, check_refresh, "12:")
+    planted("tockmox-actions cannot reach Argo CD", argo_gone, check_refresh, "12:")
+    planted("the service is not told where Argo CD's webhook is", hook_missing, check_refresh, "12:")
+
     def move_role_wide(d):
         next(y for y in d if y["kind"] == "Role" and y["metadata"]["name"] == "tockmox-actions-move")["rules"].append(
             {"apiGroups": [""], "resources": ["secrets"], "verbs": ["get"]})
@@ -688,6 +737,7 @@ def selftest(docs) -> int:
     planted("the Authentik server is given the token by key", server_gets_token, check_identity_layer, "7:")
     planted("the grants CronJob requires the token's Secret", token_required, check_identity_layer, "7:")
     clean = (check_on(iddocs) + check_identity_mount(iddocs) + check_identity_layer(layer) + check_changes(chdocs)
+             + check_refresh(chdocs)
              + check_forge_jobs(chdocs))
     print(("  ok    " if not clean else "  FAIL  ") + "the real renders are green" + ("" if not clean else f": {clean}"))
     return 1 if fails or clean else 0
@@ -704,7 +754,7 @@ def main():
         return 1
     if "--selftest" in sys.argv:
         return selftest(on)
-    errs = check_on(on) + check_forge_jobs(on)
+    errs = check_on(on) + check_forge_jobs(on) + check_refresh(on, want_on=False)
     rc, off = render(ON, OFF)
     errs += [f"render with every kind off failed: {off}"] if rc else check_off(off)
     rc, out = render(ON, ARGO_NO_ACCOUNT)
@@ -713,7 +763,7 @@ def main():
     rc, ident = render(ON, IDENTITY_ON)
     errs += [f"render with identity on failed: {ident}"] if rc else check_on(ident) + check_identity_mount(ident)
     rc, ch = render(ON, CHANGES_ON)
-    errs += [f"render with changes on failed: {ch}"] if rc else check_on(ch) + check_changes(ch) + check_move(ch) + check_forge_jobs(ch)
+    errs += [f"render with changes on failed: {ch}"] if rc else check_on(ch) + check_changes(ch) + check_refresh(ch) + check_move(ch) + check_forge_jobs(ch)
     rc, nomv = render(ON, CHANGES_ON, {"tockmoxUi": {"actions": {"moveForge": {"enabled": False}}}})
     errs += [f"render with moveForge off failed: {nomv}"] if rc else check_move(nomv, want_on=False) + check_forge_jobs(nomv)
     # Run-now off, the move on: the move's Role still grants create on Jobs there, and nothing but a move is admitted.

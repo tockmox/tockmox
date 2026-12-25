@@ -232,7 +232,7 @@ def test_selfapproval_never_turns_save_into_propose_and_the_change_waits(tmp_pat
     n = max(fg.pulls)
     assert fg.pulls[n]["state"] == "open" and not fg.pulls[n]["merged"]
     row = s.activity.find(it["key"])
-    assert row["result"] == "done" and "Opened a change" in row["summary"], row
+    assert row["result"] == "done" and "Asked to turn" in row["summary"], row
 
 
 def test_the_merge_says_it_was_a_console_save(tmp_path):
@@ -273,7 +273,7 @@ def panel(tmp_path, **over):
 
 def test_the_panel_says_save_is_the_approval_and_nobody_else_is_asked(tmp_path):
     t, fg = panel(tmp_path)
-    assert ">Save</button>" in t and "Nobody else is asked" in t
+    assert ">Turn on</button>" in t and "Nobody else is asked" in t
     assert "sign-in from the last 5 minutes" in t
     assert fg.opened == []
 

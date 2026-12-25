@@ -4,37 +4,47 @@
 {% block main %}
 {#- Platform > Settings (/platform/settings). The file keeps the name the page had before 0.9.0. -#}
 {#- who set a row, beneath its value: a person's last Save, a file someone edited by hand, or a change that waits. -#}
+{% macro turning(r) -%}
+  <span class="turning"><span class="ap-turn" aria-hidden="true"></span>Turning {{ r.applying }}</span>
+{%- endmacro %}
+{% macro late(r) -%}
+  {%- if r.late %}<br>{{ badge("warning", "Not finished") }} <span class="muted">This is taking longer than usual. <a href="/status">See Status</a></span>{% endif %}
+{%- endmacro %}
 {% macro set_by(g) -%}
   {%- if g %}{% if g.where == "managed" %}<br>{{ badge("warning", "Set by hand") }}<br><span class="muted small">Someone set this in a file, so it is changed there. See Show where these are set.</span>
-  {%- elif g.saved %}<br><span class="muted small">by {{ g.saved.by or "an administrator" }}{% if g.saved.at %}, {{ g.saved.at }}{% endif %} (#{{ g.saved.number }})</span>
+  {%- elif g.saved %}<br><span class="muted small">by {{ g.saved.by or "an administrator" }}{% if g.saved.at %}, <time datetime="{{ g.saved.at }}" data-local>{{ g.saved.at | ts | local(zone=true) }}</time>{% endif %} (#{{ g.saved.number }})</span>
   {%- elif g.where == "default" %}<br><span class="muted small">Default</span>{% endif %}
   {%- for p in g.proposals %}<br>{{ badge("unknown", "Waiting for approval") }} <a href="/platform/changes">#{{ p.number }} {{ p.title }}</a>{% if p.by %} <span class="muted">({{ p.by }})</span>{% endif %}{% endfor %}{% endif %}
 {%- endmacro %}
-{% macro switch(g) -%}
-  {%- if g and g.switch %}<a class="pill" href="/actions/confirm?kind=set-capability&amp;capability={{ g.capability | urlencode }}&amp;enabled={{ 'true' if g.next else 'false' }}">{{ "Turn on" if g.next else "Turn off" }}</a>
+{#- The roles keep these tables tables for a screen reader when a phone shows each row as a card (app.css, .id-table). -#}
+{#- r: a capability's row. While its last Save is being applied there is no button, so nobody asks for the same change twice. -#}
+{% macro switch(g, r) -%}
+  {%- if r.applying %}<span class="muted small">Applying</span>
+  {%- elif g and g.switch %}<a class="btn-ghost" href="/actions/confirm?kind=set-capability&amp;capability={{ g.capability | urlencode }}&amp;enabled={{ 'true' if g.next else 'false' }}">{{ "Turn on" if g.next else "Turn off" }}</a>
   {%- elif g and g.proposals %}<span class="muted small">Approve or decline it first</span>{% endif %}
 {%- endmacro %}
 <h1>Settings</h1>
 <p class="lede">What this platform can do, and what is turned on. <em>Set to</em> is what you chose. <em>Deployed</em> is what is running now. After a change they can differ for a few minutes; if they still differ after that, look at <a href="/status">Status</a>.{% if now.propose %} This site wants two people for every change, so yours waits on <a href="/platform/changes">Changes</a> until another administrator approves it.{% endif %}</p>
 {% if now.paused %}<p>{{ badge("warning", "Changes paused") }} The service that saves changes is not answering, so nothing can be changed right now. The platform keeps running. Try again in a few minutes.</p>
 {% elif now.err %}<p>{{ badge("warning", "Not read") }} The latest values could not be read: {{ now.err }}. Nothing can be changed until they can. Try again in a few minutes.</p>{% endif %}
+<div id="settings-live">
 <p>{{ source_line(apps_reading) }}</p>
 <div class="table-wrap" role="region" aria-labelledby="caps-cap" tabindex="0">
-<table>
+<table class="id-table" role="table">
   <caption id="caps-cap">Capabilities</caption>
-  <thead><tr><th scope="col">Setting</th><th scope="col">Set to</th><th scope="col">Deployed</th><th scope="col">What it is</th>{% if now.rows %}<th scope="col"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
-  <tbody>
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Setting</th><th scope="col" role="columnheader">Set to</th><th scope="col" role="columnheader">Deployed</th><th scope="col" role="columnheader">What it is</th>{% if now.rows %}<th scope="col" role="columnheader"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+  <tbody role="rowgroup">
   {% for r in rows %}
-    <tr>
-      <th scope="row">{{ r.name }}</th>
-      <td>{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}{{ set_by(r.git) }}</td>
-      <td>{% if r.deployed == "on" %}{{ badge("ok", "Running") }}{% elif r.deployed == "off" %}{{ badge("unknown", "Not deployed") }}{% else %}{{ badge("unknown", "Unknown") }}{% endif %}
-        {% if not r.agree %}<br>{{ badge("warning", "Disagrees") }}{% endif %}
-        <br><span class="muted">{{ r.evidence }}</span></td>
-      <td>{{ r.what }}<br><span class="muted">{{ r.components }}</span></td>
+    <tr role="row">
+      <th scope="row" role="rowheader">{{ r.name }}</th>
+      <td role="cell" data-label="Set to">{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}{{ set_by(r.git) }}</td>
+      <td role="cell" data-label="Deployed">{% if r.applying %}{{ turning(r) }}{% else %}{% if r.deployed == "on" %}{{ badge("ok", "Running") }}{% elif r.deployed == "off" %}{{ badge("unknown", "Not deployed") }}{% else %}{{ badge("unknown", "Unknown") }}{% endif %}
+        {% if r.late %}{{ late(r) }}{% elif not r.agree %}<br>{{ badge("warning", "Disagrees") }}{% endif %}
+        <br><span class="muted">{{ r.evidence }}</span>{% endif %}</td>
+      <td role="cell" data-label="What it is">{{ r.what }}<br><span class="muted">{{ r.components }}</span></td>
       {%- if now.rows %}
-      <td>
-        {{ switch(r.git) }}</td>
+      <td role="cell" data-label="Actions">
+        {{ switch(r.git, r) }}</td>
       {%- endif %}
     </tr>
   {% endfor %}
@@ -42,12 +52,12 @@
 </table>
 </div>
 {% macro feature_row(f, mark=false) -%}
-    <tr>
-      <th scope="row">{{ f.name }}{% if mark %}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span>{% endif %}</th>
-      <td>{% if f.on %}{{ badge("ok", "On") }}{% else %}<span class="tag-off">Off</span>{% endif %}</td>
-      <td>{{ f.what }}</td>
+    <tr role="row">
+      <th scope="row" role="rowheader">{{ f.name }}{% if mark %}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span>{% endif %}</th>
+      <td role="cell" data-label="Set to">{% if f.on %}{{ badge("ok", "On") }}{% else %}<span class="tag-off">Off</span>{% endif %}{% if f.applying %}<br>{{ turning(f) }}{% endif %}</td>
+      <td role="cell" data-label="What it is">{{ f.what }}</td>
       {%- if feature_change_on %}
-      <td>{% if f.switchable %}<a class="pill" href="/actions/confirm?kind=set-feature&amp;feature={{ f.id | urlencode }}&amp;enabled={{ 'false' if f.on else 'true' }}">{{ "Turn off" if f.on else "Turn on" }}</a>{% endif %}</td>
+      <td role="cell" data-label="Actions">{% if f.applying %}<span class="muted small">Applying</span>{% elif f.switchable %}<a class="btn-ghost" href="/actions/confirm?kind=set-feature&amp;feature={{ f.id | urlencode }}&amp;enabled={{ 'false' if f.on else 'true' }}">{{ "Turn off" if f.on else "Turn on" }}</a>{% endif %}</td>
       {%- endif %}
     </tr>
 {%- endmacro %}
@@ -55,18 +65,18 @@
 <h2 id="experimental">Experimental</h2>
 <p class="muted">Shipped, and still maturing: their behaviour and settings may change between releases. Turn one on only if you are happy to try it early.</p>
 <div class="table-wrap" role="region" aria-labelledby="x-cap" tabindex="0">
-<table>
+<table class="id-table" role="table">
   <caption id="x-cap">Experimental capabilities and features</caption>
-  <thead><tr><th scope="col">Capability or feature</th><th scope="col">Set to</th><th scope="col">What it is</th>{% if now.rows or feature_change_on %}<th scope="col"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
-  <tbody>
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Capability or feature</th><th scope="col" role="columnheader">Set to</th><th scope="col" role="columnheader">What it is</th>{% if now.rows or feature_change_on %}<th scope="col" role="columnheader"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+  <tbody role="rowgroup">
   {% for r in x_rows %}
-    <tr>
-      <th scope="row">{{ r.name }}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span></th>
-      <td>{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}{{ set_by(r.git) }}</td>
-      <td>{{ r.what }}<br><span class="muted">{{ r.components }}</span></td>
+    <tr role="row">
+      <th scope="row" role="rowheader">{{ r.name }}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span></th>
+      <td role="cell" data-label="Set to">{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}{% if r.applying %}<br>{{ turning(r) }}{% endif %}{{ late(r) }}{{ set_by(r.git) }}</td>
+      <td role="cell" data-label="What it is">{{ r.what }}<br><span class="muted">{{ r.components }}</span></td>
       {%- if now.rows or feature_change_on %}
-      <td>{% if now.rows %}
-        {{ switch(r.git) }}{% endif %}</td>
+      <td role="cell" data-label="Actions">{% if now.rows %}
+        {{ switch(r.git, r) }}{% endif %}</td>
       {%- endif %}
     </tr>
   {% endfor %}
@@ -80,10 +90,10 @@
 <p class="muted">Extra pages for this console. They change what the console shows, not what the platform runs.{% if x_features %} Experimental ones are listed under <a href="#experimental">Experimental</a> above.{% endif %}</p>
 {% if features %}
 <div class="table-wrap" role="region" aria-labelledby="feat-cap" tabindex="0">
-<table>
+<table class="id-table" role="table">
   <caption id="feat-cap">Console features</caption>
-  <thead><tr><th scope="col">Feature</th><th scope="col">This console</th><th scope="col">What it is</th>{% if feature_change_on %}<th scope="col"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
-  <tbody>
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Feature</th><th scope="col" role="columnheader">This console</th><th scope="col" role="columnheader">What it is</th>{% if feature_change_on %}<th scope="col" role="columnheader"><span class="sr-only">Change</span></th>{% endif %}</tr></thead>
+  <tbody role="rowgroup">
   {% for f in features %}{{ feature_row(f) }}{% endfor %}
   </tbody>
 </table>
@@ -91,6 +101,7 @@
 {% endif %}
 {% endif %}
 <p class="muted">{% if now.rows %}<strong>Turn on</strong> and <strong>Turn off</strong> show you what will happen before anything changes. Single sign-on cannot be turned off here, because this console signs you in through it. To undo a change, switch it back here, or press <strong>Revert</strong> next to it on <a href="/platform/changes">Changes</a>.{% elif not now.can_save %}This page only shows them. To change one, edit the site's files on your Git server.{% endif %}</p>
+</div>
 <details>
   <summary>Show where these are set</summary>
   <p class="muted">For people who edit the site's files. A capability is <code>capabilities.&lt;name&gt;.enabled</code> in <code>site/values/global.yaml</code>; if one layer's own file sets it too, that layer uses its own value and the row reads Set by hand.</p>

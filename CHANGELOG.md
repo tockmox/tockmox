@@ -333,14 +333,36 @@ costs you, with the reasoning in the documentation rather than here.
   Save of a setting it does not touch (docs/administration/site-forge.md, "Saving
   a change from a page").
 
+- **Turning something on is one short question, and you can watch it happen.** The
+  panel says what it adds and how to turn it off, with **Turn on** and **Cancel**; the
+  exact edit and the rest are under **Details**. Turning something off keeps every word
+  in view. A Save now starts at once, because the console tells Argo CD's webhook, inside
+  the cluster and with no credential, that the site repository changed. This opens one new
+  network path, from `tockmox-actions` to `argocd-server`, only while `changes` is on. If Argo
+  CD does not answer, the Save still counts and can take up to 4 minutes to start. The
+  setting's row reads **Turning on** until the platform matches, and a line at the top of
+  each page says **Applying changes...**, then that it is on, or what to look at when it is not
+  done in ten minutes. **Activity** says **Turned Hardware telemetry on**, in your own time
+  zone, with the commit under **Details** (docs/administration/site-forge.md, "Changing a
+  setting from the console").
+
+- **Fewer steps to sign in for a Save, and a narrower permission.** You sign in to
+  Authentik first, only if your last sign-in is more than four minutes old, and the forge
+  then signs you in from that session, without its own page with one button. The checks are
+  the same. The forge still asks you once to authorize the console; it has no setting
+  to skip that. The console now asks only to read who you are and to work with repositories
+  and comments. **Action, if you want the narrower permission and allowed the console
+  before:** in the forge, open **Settings › Applications**, revoke `tockmox-console`, and
+  allow it again at your next Save.
+
 - **Approving the site's changes in the console (Platform › Changes).** On by
   default on a built-in-forge site (the installer now writes
   `global.siteForge: built-in` into `global.yaml`; an explicit
   `tockmoxUi.actions.changes.enabled` wins either way), every change
   waiting on `main` is listed with its summary, its checks and the diff behind a
   fold, with **Approve and apply**, **Decline** and, for an applied change,
-  **Revert**. Approve and Decline go through the forge as the person (the
-  forge's own sign-in, then a fresh Authentik sign-in bound to that one action),
+  **Revert**. Approve and Decline go through the forge as the person (a fresh
+  Authentik sign-in bound to that one action, then the forge's own sign-in),
   approve exactly the commit shown, and merge with a merge commit that ends in
   `Approved-by:` naming them. Revert opens the opposite change as the change
   bot. No service holds a forge admin credential; `tools/check-actions.py`
@@ -1467,6 +1489,11 @@ costs you, with the reasoning in the documentation rather than here.
   console looks for it on your own documentation address, at most once a minute, and contacts
   nothing outside the site. Without internet access, publish the documentation to use
   these links.
+
+- **The console's pages read better after an action.** The buttons in tables are the same
+  shape as every other button, and on a phone each setting is a card with its button in
+  view. The result of an action has a page of its own, so a reload shows it again. The
+  console's access log lists sign-in callbacks by path, with the reason when one is refused.
 
 - **"If something is down" gave commands for a namespace that does not exist.** It said
   `kubectl -n tockmox-ui`; the console runs in the AI layer's namespace. The page now takes

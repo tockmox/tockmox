@@ -212,6 +212,10 @@ Open WebUI, is an upstream project and its accessibility is its own
   and cannot approve them) and the console's OAuth2 client secret, which acts
   only as the person who signs in to the forge. No forge admin credential:
   `tools/check-actions.py` fails the render if any pod in the AI layer names one.
+- With `changes` on, a network path to `argocd-server` (port 8080), to tell its webhook
+  after a merge that the site repository changed. No credential goes with it. The pod can
+  ask Argo CD to look at Git again, and could open Argo CD's sign-in page and try an
+  account it does not have. It cannot sync, change or read an Application that way.
 - `create` on ConfigMaps in its own namespace and `get`/`update` on its record,
   `tockmox-actions-activity`, which **Activity** reads (the last 300 actions).
 - Only the UI pod may reach it.
@@ -252,7 +256,9 @@ or backups. Before 0.9.0 the page was called Capabilities; its old address,
   Applications' `status.resources`. No permission beyond the Applications the
   UI already reads.
 
-A row where the two disagree is marked. A layer with no Application, or one
+After a Save the row reads **Turning on** or **Turning off** until Argo CD reports that
+layer in sync and its workload settled. After ten minutes it says it is taking longer than
+usual, and offers the button again. A row where the two disagree is marked. A layer with no Application, or one
 Argo CD has not reconciled recently, reads **Unknown**, never "Not deployed".
 On a site whose forge is built in, **Turn on** and **Turn off** open the Save panel
 ([changing a setting from the console](site-forge.md#changing-a-setting-from-the-console)).

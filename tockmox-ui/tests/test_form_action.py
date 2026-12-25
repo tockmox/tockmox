@@ -45,11 +45,12 @@ def console(tmp_path, end_session=True, oauth=None, extra=None):
     fg.files["main"]["site/values/global.yaml"] = "capabilities:\n  hardwareTelemetry:\n    enabled: false\n"
     a = tc.actions_on(tmp_path)
     a["changes"]["oauth"].update(oauth or {})
-    c, *_ = base.console(tmp_path, actions=a, forge=fg.handler, extra=extra)
+    c, _, idp, *_ = base.console(tmp_path, actions=a, forge=fg.handler, extra=extra)
     if not end_session:
         doc = yaml.safe_load((Path(__file__).resolve().parent.parent / "config.example.yaml").read_text())
-        c, *_ = base.console(tmp_path, actions=a, forge=fg.handler, extra={"oidc": dict(
+        c, _, idp, *_ = base.console(tmp_path, actions=a, forge=fg.handler, extra={"oidc": dict(
             doc["oidc"], clientSecretFile=str(tmp_path / "cs"), endSession=False)})
+    c.idp = idp
     return c, fg
 
 
@@ -68,7 +69,8 @@ def test_every_hop_of_the_form_is_one_the_page_allows(tmp_path, kind):
 
 
 def test_every_hop_of_a_models_change_is_one_its_page_allows(tmp_path):
-    c, csrf, _, fg, _ = oc.ui(tmp_path)
+    c, csrf, c_idp, fg, _ = oc.ui(tmp_path)
+    c.idp = c_idp
     r = c.post("/models/propose", data={"csrf": csrf, "cid": oc.CANDS[0]["id"], "fmt": "open"})
     assert r.headers["location"].startswith("/actions/confirm?kind=open-change"), "inside the console, so always allowed"
     hops(c, fg, c.get(r.headers["location"]))
@@ -81,12 +83,16 @@ def hops(c, fg, r):
     assert sorted(allowed) == sorted(["'self'", FORGE, IDP])
     form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)"', r.text)}
     go = c.post("/actions/go", data=form)
-    assert go.status_code == 303 and origin(go.headers["location"]) == FORGE
+    assert go.status_code == 303 and origin(go.headers["location"]) == IDP
     assert origin(go.headers["location"]) in allowed
     q = parse_qs(urlsplit(go.headers["location"]).query)
+    c.idp.next_claims = {"nonce": q["nonce"][0], "preferred_username": ME}
+    then = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    assert then.status_code == 303 and origin(then.headers["location"]) == FORGE and FORGE in allowed, "then the forge"
+    q = tc.authorize(then)
     fg.person(ME, ME, f"{ME}@example.com")
     back = c.get(f"/actions/forge/callback?code={fg.code_for(ME, q['code_challenge'][0])}&state={q['state'][0]}")
-    assert back.status_code == 303 and origin(back.headers["location"]) in allowed, "then the identity provider"
+    assert back.status_code == 303 and back.headers["location"].startswith("/actions/done/"), "then this console"
 
 
 def test_the_forge_is_named_on_no_other_page_and_for_no_other_action(tmp_path):

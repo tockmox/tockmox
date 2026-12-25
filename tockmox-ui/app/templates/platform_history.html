@@ -34,11 +34,11 @@
   </dl>
   {% endif %}
   <div class="row-acts">
-    {%- if copy_now %}<a class="pill" href="/actions/confirm?kind=run-job&amp;ns={{ ns | urlencode }}&amp;name={{ copy_now | urlencode }}&amp;back=/platform/history">Copy now</a>{% endif %}
+    {%- if copy_now %}<a class="btn-ghost" href="/actions/confirm?kind=run-job&amp;ns={{ ns | urlencode }}&amp;name={{ copy_now | urlencode }}&amp;back=/platform/history">Copy now</a>{% endif %}
   </div>
   <form method="post" action="/actions/site-copy" class="row-acts">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <button class="pill" type="submit">Download a copy</button>
+    <button class="btn-ghost" type="submit">Download a copy</button>
     <span class="muted small">one file with the whole history, to rebuild this site without a network</span>
   </form>
 </section>
@@ -48,7 +48,7 @@
   <p>{{ v.drill.text }}{% if v.drill.silenced %} <span class="muted small">(silenced by {{ v.drill.silenced.by }})</span>{% endif %}</p>
   <p class="muted small">A drill rebuilds this site on a throwaway cluster from the real latest copy and recovery kit, and proves the refusals first (a stale copy, a corrupt one, a wrong passphrase). Run it from a workstation with <code>tockmox-install.sh rebuild-drill</code>; its record, with the date and time taken, is kept beside the copy.</p>
   <div class="row-acts">
-    {%- if drill_now %}<a class="pill" href="/actions/confirm?kind=run-job&amp;ns={{ ns | urlencode }}&amp;name={{ drill_now | urlencode }}&amp;back=/platform/history">Check the drill now</a>{% endif %}
+    {%- if drill_now %}<a class="btn-ghost" href="/actions/confirm?kind=run-job&amp;ns={{ ns | urlencode }}&amp;name={{ drill_now | urlencode }}&amp;back=/platform/history">Check the drill now</a>{% endif %}
   </div>
 </section>
 
@@ -66,7 +66,7 @@
   <tr><th scope="row">#{{ c.number }} {{ c.title }}</th>
     <td>{% if c.merged_at %}<time datetime="{{ c.merged_at }}">{{ c.merged_at[:16] | replace("T", " ") }}</time>{% endif %}</td>
     <td>{{ c.merged_by or "?" }}</td>
-    <td><a class="pill" href="/actions/confirm?kind=revert-change&amp;number={{ c.number }}">Revert</a></td></tr>
+    <td><a class="btn-ghost" href="/actions/confirm?kind=revert-change&amp;number={{ c.number }}">Revert</a></td></tr>
   {% endfor %}
   </tbody>
 </table>

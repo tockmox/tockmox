@@ -72,7 +72,7 @@ def test_a_site_that_wants_two_people_still_gets_a_change_that_waits(tmp_path, k
     assert code == 200 and out["mode"] == "propose", out
     assert len(fg.opened) == 1 and fg.reviews == [] and fg.merges == []
     assert fg.pulls[max(fg.pulls)]["state"] == "open"
-    assert "Opened a change" in s.activity.find(it["key"])["summary"]
+    assert s.activity.find(it["key"])["summary"].startswith("Asked ")
 
 
 @pytest.mark.parametrize("never", [False, True])
@@ -111,7 +111,7 @@ def test_making_an_administrator_waits_when_there_is_another_approver(tmp_path, 
     it, (code, out) = save(s, fg, "add-admin")
     assert code == 200 and out["mode"] == "propose" and "waiting for an approval" in out["detail"], out
     assert len(fg.opened) == 1 and fg.reviews == [] and fg.merges == []
-    assert s.activity.find(it["key"])["summary"].startswith("Opened a change")
+    assert s.activity.find(it["key"])["summary"].startswith("Asked to make")
     _, (code, out) = save(s, fg, "set-feature")
     assert code == 200 and out["mode"] == "save", "the other pages stay one step"
 
@@ -181,7 +181,7 @@ def test_an_upgrade_and_a_revert_stay_two_steps():
 
 # ---------------------------------------------------------------- the console
 
-@pytest.mark.parametrize("never,button,words", [(False, "Save", "Nobody else is asked"),
+@pytest.mark.parametrize("never,button,words", [(False, "Turn on", "Nobody else is asked"),
                                                 (True, "Propose", "another approver")])
 def test_the_panel_says_save_or_propose_before_the_click(tmp_path, never, button, words):
     _panel(tmp_path, never, button, words, "set-feature&feature=platform&enabled=true", "+            enabled: true")
