@@ -1511,6 +1511,15 @@ costs you, with the reasoning in the documentation rather than here.
   now pages with the logo and a next step. So are the documentation address before the
   documentation is published, and an address there that does not exist.
 
+- **The console leads to the next step.** On Status, a part in trouble offers **What to do**
+  before **Silence**, and Site repository now has its steps. **Add your first one** on Models
+  opens the steps for a running site, in your own documentation once it is published. **How
+  admission and promotion work** is a link that a keyboard and a finger can open. On a phone,
+  Platform and Budget pages no longer slide sideways.
+
+- **"Adding an application" is on the documentation site.** It was left out of the build. The
+  install page no longer explains what release candidates printed.
+
 - **Status says what is wrong in words, and Home's line has the right colour.** In **List**
   each row starts with a sentence and one next step; the alert rule's name and Argo CD's own
   words are under **Details**. An application that is stuck deleting, or that Argo CD has not

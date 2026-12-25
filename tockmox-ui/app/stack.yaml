@@ -49,6 +49,7 @@ side:
     about: The built-in forge that holds your site, and its off-site copy.
     alerts: ["TockmoxSiteRepository*"]
     namespaces: [tockmox-forge]
+    runbook: administration/site-forge-recovery.md#get-ready
     when: [[observability, PrometheusRule, "tockmox-site-repository$"]]
 
 bands:

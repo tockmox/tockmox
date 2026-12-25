@@ -208,7 +208,8 @@ def help_for(path: str, extra: dict | None = None) -> str | None:
 def docs_href(docs_url: str, docs_repo_link: str, page: str) -> str:
     """A docs page on the site's own docs server when it has one (docs-site/mkdocs.yml sets
     use_directory_urls: false, so a page is <dir>/<name>.html), else on the source repository at the
-    running release."""
+    running release. `page` may end in a section: administration/site-forge.md#who-can-approve-a-change."""
     if docs_url:
-        return docs_url.rstrip("/") + "/" + page[:-3] + ".html"
+        path, hash_, section = page.partition("#")
+        return docs_url.rstrip("/") + "/" + path[:-3] + ".html" + hash_ + section
     return docs_repo_link.rstrip("/") + "/" + page

@@ -175,8 +175,8 @@ raised. **The floor only goes up.** That is the same ratchet
 `tools/check-airgap.sh` uses, for the same reason: a gate that goes red on the
 day it lands teaches people to disable it.
 
-**Migration state, 2026-09-01: 25 of 41 pages carry a block.** The floor in
-`tools/check-frontmatter.sh` is 25 to match. Raise it as pages are migrated; a
+**Migration state, 2026-12-25: every page carries a block.** The floor in
+`tools/check-frontmatter.sh` is 91 to match. Raise it as pages are migrated; a
 count in prose is exactly the kind of claim that rots, so trust the gate's own
 output over this sentence.
 

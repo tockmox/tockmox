@@ -42,9 +42,10 @@ For data, see [backup and restore](../operations/backup-restore.md).
 
 | What you see | Why | What to do |
 |---|---|---|
-| `TockmoxSiteRepositoryNoOffsiteCopy` | There is no off-site copy | Set one up ([install](../deployment/install.md#publish-to-the-built-in-forge)) |
+| `TockmoxSiteRepositoryNoOffsiteCopy` | There is no off-site copy | [Set one up](../deployment/install.md#optional-keep-a-copy-of-your-site-repository-elsewhere) |
 | `TockmoxSiteRepositoryCopyBehind` | The copy is more than 15 minutes behind | Check the off-site job and its destination |
 | `TockmoxSiteRebuildDrillOverdue` | The drill failed or is due | Run [the drill](#rehearse-the-rebuild-the-drill) |
+| `TockmoxForgeApproverOutsideGroup` or `TockmoxForgeApproversCheckDown` | Someone outside the admin group can approve changes, or the check for that has stopped | See [the approvers watcher](site-forge.md#the-approvers-watcher) |
 | The check refuses the passphrase, bundle or checksum | The kit or copy is not usable as given | Fix it now, before you need it |
 | Every layer shows `ComparisonError` | The forge is not answering | If its volume is intact, restart it. If its claim is gone, [look for a kept volume](../operations/backup-restore.md#a-volume-was-deleted) first. If it is lost, [repair](#repair-only-the-forge) |
 | `HTTP 400` from a bucket, although the credentials are right | Your `curl` is too old to sign the request the way some stores need. Seen with curl 7.81 on Ubuntu 22.04 | Use a computer with a newer `curl`, or fetch the copy with another S3 tool and use [a copy on media](#the-copy-and-the-dump-on-media). Which `curl` is new enough was not tested |

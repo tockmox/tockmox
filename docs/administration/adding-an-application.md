@@ -1,3 +1,18 @@
+---
+okf_version: "0.2"
+type: HowTo
+title: "Adding an application"
+description: "Add your own application to Tockmox, with a database, a web address, single sign-on, metrics and alerts."
+tags: [administration, applications, gitops]
+status: stable
+generated:
+  by: hand
+  at: 2026-12-25
+tockmox:
+  classification: public
+  audience: [operator]
+---
+
 # Adding an application ... the full wiring, worked end to end
 
 This page adds your own application to Tockmox, with a database, a web address, single sign-on, metrics and alerts.

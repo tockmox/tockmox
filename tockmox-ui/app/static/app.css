@@ -566,6 +566,9 @@ table.gens .sub { display: block; margin-top: .15rem; color: var(--tx-text-muted
 .filters select { min-height: 36px; }
 table.grouped td.num { white-space: nowrap; }
 .rail .rs { margin-left: auto; display: inline-flex; } .rail .rs .ico { width: 1em; height: 1em; }
+/* On a phone the rail scrolls sideways. Without a position of its own, the hidden words in it widened the whole page. */
+@media (max-width: 860px) { .page-frame .rail { position: relative; } }
+main code { overflow-wrap: break-word; }
 .rail .rs.st-warning { color: var(--st-warning); background: none; }
 
 /* actions. The confirm panel names target, effect and undo; nothing here moves on its own. */

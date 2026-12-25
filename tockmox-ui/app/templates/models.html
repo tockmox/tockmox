@@ -13,11 +13,11 @@
 {%- endmacro %}
 {% block main %}
 <div class="page-head">
-  <div class="titled"><div><h1>Models</h1><p class="lede">What the platform runs, on your nodes and from providers, and the few things that need a decision. <span class="help" title="A new model is admitted to the eval gateway as a -next route beside the live alias, where no agent can call it. After {{ lc.required_passes }} passing comparisons against the current model{% if lc.required_by_class %} (per class: {% for k, v in lc.required_by_class.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %} it is promoted and the alias moves on the production gateway. Each step is a change you commit.">How admission and promotion work</span></p></div></div>
+  <div class="titled"><div><h1>Models</h1><p class="lede">What the platform runs, on your nodes and from providers, and the few things that need a decision. <a href="{{ docs_page("administration/model-lifecycle.md#admit-a-model-then-promote-it") }}" rel="noopener">How admission and promotion work</a></p></div></div>
 </div>
 {% if no_models %}
 <section class="panel" aria-labelledby="none-h">
-  <h2 id="none-h">No models yet. <a href="{{ docs_repo_link }}/deployment/install.md#1e-name-your-first-model--required-for-chat" rel="noopener">Add your first one</a>.</h2>
+  <h2 id="none-h">No models yet. <a href="{{ docs_page("administration/changing-your-site.md#example-add-your-first-model") }}" rel="noopener">Add your first one</a>.</h2>
   <p>Chat has nothing to talk to until the gateway knows one model: a server you already run, or a hosted provider. To set up a machine to run models, <a href="/nodes/add">add an inference node</a>.</p>
 </section>
 {% endif %}
@@ -51,7 +51,7 @@
 <section aria-labelledby="loc-h">
   <div class="grp-head"><h2 id="loc-h">Local models</h2>
     <span class="grp-count"><strong>{{ counts.deployments }}</strong> deployment{{ "s" if counts.deployments != 1 }} on {{ counts.nodes }} node{{ "s" if counts.nodes != 1 }} &middot; {{ counts.serving }} serving, {{ counts.candidates }} candidate{{ "s" if counts.candidates != 1 }}</span>
-    <span class="grp-note">Context, slots, max output and thinking are tunings per alias. A muted <span class="muted">default</span> means the route states no value and the engine's own default applies. <a href="{{ docs_repo_link }}/administration/model-lifecycle.md#tunings" rel="noopener">What these settings mean</a></span></div>
+    <span class="grp-note">Context, slots, max output and thinking are tunings per alias. A muted <span class="muted">default</span> means the route states no value and the engine's own default applies. <a href="{{ docs_page("administration/model-lifecycle.md#tunings") }}" rel="noopener">What these settings mean</a></span></div>
   <div class="stack-cards">
   {% for card in cards %}{% set n = card.node %}{% set bar = card.bar %}
     <section class="panel flush" aria-labelledby="node-{{ n.id }}-h">
@@ -157,7 +157,7 @@
     <p class="empty">No hosted model is in the catalog or routed by the production gateway.</p>
   {% endfor %}
   </div>
-  {% if groups %}<p class="srcline"><span>{{ fin.price_footer }}</span> <span>Spend and calls are the gateway's own counts over the window in each heading. A price is the provider's list price, not what was paid. A figure nobody recorded reads unknown, never an estimate. <a href="{{ docs_repo_link }}/administration/model-lifecycle.md#frontier-cost" rel="noopener">Where these come from</a></span></p>{% endif %}
+  {% if groups %}<p class="srcline"><span>{{ fin.price_footer }}</span> <span>Spend and calls are the gateway's own counts over the window in each heading. A price is the provider's list price, not what was paid. A figure nobody recorded reads unknown, never an estimate. <a href="{{ docs_page("administration/model-lifecycle.md#frontier-cost") }}" rel="noopener">Where these come from</a></span></p>{% endif %}
 </section>
 
 <section class="panel folds" aria-label="More detail">

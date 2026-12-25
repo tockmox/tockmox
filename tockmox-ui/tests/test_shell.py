@@ -222,3 +222,8 @@ def test_admins_see_every_installed_feature_in_the_platform_rail():
     tabs = [NS(id="posture", name="Security posture", admin_only=True), NS(id="media", name="Media", admin_only=False)]
     labels = [i.label for g in nav.rail("platform", True, False, admin_tabs=tabs) for i in g.items]
     assert "Security posture" in labels and "Media" in labels
+
+
+def test_hidden_words_in_the_rail_and_long_code_do_not_widen_a_phone_page():
+    css = (Path(__file__).resolve().parent.parent / "app" / "static" / "app.css").read_text()
+    assert ".page-frame .rail { position: relative; }" in css and "main code { overflow-wrap: break-word; }" in css

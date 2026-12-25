@@ -101,7 +101,7 @@ its shape and, in the drawer and the list, its word.
 
 - **Open a part** to see what is wrong, what else was checked, which sources
   answered and when, and where to go next (its Argo CD application, its Grafana
-  board, its runbook; a console that is not configured, or that you cannot
+  board, its runbook, which a part in trouble offers first, under **What to do**; a console that is not configured, or that you cannot
   open, is not offered). The drawer has its own address, `/status/<part>`, so
   you can link to it, and it works without JavaScript.
 - **List** shows the same parts as a table, worst first. Each row says what is wrong
@@ -206,7 +206,7 @@ A part takes `id`, `name`, `apps`, `alerts`, `namespaces`, `jobs` (patterns,
 matched with `*` and `?`), `layer`, `source` (`nodes`, `inference_nodes`,
 `prometheus` or `apps`), `when` (`[layer, kind, name regex]`, to show the part
 only when that layer deploys that workload), `goto` (`app`: a console id from
-`apps`; `grafana`: a board UID), `runbook` (a page under `docs/`) and `about`.
+`apps`; `grafana`: a board UID), `runbook` (a page under `docs/`, with a `#section` if you like) and `about`.
 A malformed `stack:` stops the UI at start with the reason, rather than on the
 first visit to Status.
 

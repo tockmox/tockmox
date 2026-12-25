@@ -167,9 +167,9 @@ Three scripts on this page end with a list of next steps. The lists are short, a
 | `mint-secrets.sh`, in phase 2.5 | "NEXT": store the credentials, and back up the key | The next two parts of phase 2.5. With the built-in Git server, you do not commit anything yourself |
 | `bootstrap-secrets`, in phase 2.5 | "Next": publish the site, then apply `root.yaml` | [Publish](#publish-to-the-built-in-forge), and then [phase 3](#phase-3--apply) |
 
-**Do not run `bootstrap-secrets --mode new`** on a cluster you prepared with these pages. It is for a cluster with no sealed-secrets, and it refuses on yours. This page uses `--mode reuse`. Release candidates up to `v0.9.0-rc3` still print `--mode new` first.
+**Do not run `bootstrap-secrets --mode new`** on a cluster you prepared with these pages. It is for a cluster with no sealed-secrets, and it refuses on yours. This page uses `--mode reuse`.
 
-**Never save the cluster's key unencrypted,** whatever a script offers. In release candidates up to `v0.9.0-rc3`, `mint-secrets.sh` still prints a command that writes `sealed-secrets-key-BACKUP.yaml` to your home folder. **Do not run it.** Whoever has that file can read all your credentials.
+**Never save the cluster's key unencrypted,** whatever a script offers. Whoever has that file can read all your credentials.
 
 ## Where each command runs
 

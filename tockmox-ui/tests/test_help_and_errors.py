@@ -155,6 +155,22 @@ def test_once_published_both_links_open_the_sites_own_docs(tmp_path, world, monk
     assert host.calls == [DOCS_URL + "/.tockmox-docs-version"]        # one small read, then the cache
 
 
+@pytest.mark.parametrize("answer,first,how", [
+    (PUBLISHED, DOCS_URL + "/administration/changing-your-site.html#example-add-your-first-model",
+     DOCS_URL + "/administration/model-lifecycle.html#admit-a-model-then-promote-it"),
+    (httpx.Response(404), f"{REPO}/v0.8.0/docs/administration/changing-your-site.md#example-add-your-first-model",
+     f"{REPO}/v0.8.0/docs/administration/model-lifecycle.md#admit-a-model-then-promote-it")])
+def test_the_models_page_links_the_steps_for_a_running_site_in_its_own_docs(tmp_path, world, monkeypatch, answer, first, how):
+    t = docs_client(tmp_path, world, DocsHost(answer), monkeypatch).get("/models").text
+    assert f'<a href="{first}" rel="noopener">Add your first one</a>' in t
+    assert f'<a href="{how}" rel="noopener">How admission and promotion work</a>' in t      # a link: a keyboard and a finger reach it
+    main = t.split("<main", 1)[1]
+    assert answer is not PUBLISHED or REPO not in main, "a published site sends nobody to the public repository"
+    docs = TEMPLATES.parent.parent.parent / "docs" / "administration"
+    assert '<a id="example-add-your-first-model"></a>' in (docs / "changing-your-site.md").read_text()
+    assert "## Admit a model, then promote it" in (docs / "model-lifecycle.md").read_text()
+
+
 def test_a_stranger_never_makes_the_console_read_the_docs_site(tmp_path, world, monkeypatch):
     host = DocsHost(PUBLISHED)
     assert docs_client(tmp_path, world, host, monkeypatch, groups=None).get("/recovery").status_code == 200
