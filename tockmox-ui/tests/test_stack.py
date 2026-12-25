@@ -11,6 +11,7 @@
 
 Run from tockmox-ui/: python -m pytest tests
 """
+import re
 import sys
 import time
 from pathlib import Path
@@ -78,7 +79,10 @@ def test_every_runbook_in_the_shipped_stack_exists():
     s = stack.load()
     for p in list(s.side) + [p for b in s.bands for p in b.parts]:
         if p.runbook:
-            assert (docs / p.runbook).is_file(), (p.id, p.runbook)
+            page, _, section = p.runbook.partition("#")
+            assert (docs / page).is_file(), (p.id, p.runbook)
+            heads = re.findall(r"^#+ (.+)$", (docs / page).read_text(encoding="utf-8"), re.M)
+            assert not section or section in {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-") for h in heads}, p.runbook
 
 
 def test_a_healthy_install_is_every_part_ok():
@@ -513,6 +517,35 @@ def test_home_on_a_new_install_opens_with_the_good_news(tmp_path):
     assert '<h1 id="verdict-h">Your platform is up and running.</h1>' in t and 'data-pose="all-clear"' in t
     assert 'One thing left to set up: <a href="/status/site-repository">an off-site copy of your site&#39;s settings</a>.' in t
     assert "NoOffsiteCopy" not in t and 'class="hpill st-ok"' in t
+
+
+def test_the_one_thing_left_to_set_up_leads_to_how_before_silence(tmp_path):
+    w = World()
+    w.apps = [app_obj(f"tockmox-{x}", path=f"charts/tockmox-{x}") for x in ALL]
+    w.apps[ALL.index("observability")]["status"]["resources"] = [{"kind": "PrometheusRule", "name": "tockmox-site-repository"}]
+    w.alerts.append({"labels": {"alertname": NO_COPY, "severity": "warning", "tockmox_component": "site-repository"},
+                     "annotations": {"summary": "No off-site copy"}})
+    t = adm(tmp_path, w).get("/status/site-repository").text.split('<aside class="drawer', 1)[1].split("</aside>", 1)[0]
+    assert "<h3>What to do</h3>" in t and 'docs/administration/site-forge-recovery.md#get-ready"' in t
+    assert t.count("site-forge-recovery.md") == 1, "the steps are offered once, not again under Go to"
+    if "Silence" in t:
+        assert t.index("What to do") < t.index("Silence")
+
+
+def test_a_healthy_part_keeps_its_runbook_under_go_to(tmp_path, world):
+    t = adm(tmp_path, world).get("/status/storage").text
+    assert "<h3>What to do</h3>" not in t and "Runbook" in _goto(t)
+
+
+@pytest.mark.parametrize("rb,ok", [("a/b.md", True), ("a/b.md#get-ready", True), ("a/b.md#", False), ("a/b.html", False),
+                                   ("/a/b.md", False), ('a/b.md#x"y', False), ("a/../b.md#x", False)])
+def test_a_runbook_is_a_docs_page_with_or_without_a_section(rb, ok):
+    doc = {"version": 1, "bands": [{"id": "x", "name": "X", "parts": [{"id": "p", "name": "P", "runbook": rb}]}]}
+    if ok:
+        assert stack.parse(doc).bands[0].parts[0].runbook == rb
+    else:
+        with pytest.raises(stack.StackError, match="runbook"):
+            stack.parse(doc)
 
 
 @pytest.mark.parametrize("secrets", [["tockmox-forge-admin", "tockmox-forge-offsite"], [], None])

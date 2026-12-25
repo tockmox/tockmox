@@ -473,6 +473,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                    platform_on=platform_on(),
                    app_version=APP_VERSION, path=request.url.path, verdict_text=VERDICT_TEXT,
                    footer=foot, asset_v=asset_v, kit_static="/static/kit", docs_repo_link=repo_link,
+                   docs_page=lambda page: nav.docs_href(s.docs_url if docs_site.published() else "", repo_link, page),
                    shell=shell_for(u, request.url.path, foot, repo_link, busy),
                    trend_panels=lambda page: trends(page, u))
         resp = tpl.TemplateResponse(request, name, ctx, status_code=status_code)

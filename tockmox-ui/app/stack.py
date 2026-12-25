@@ -122,8 +122,8 @@ def _part(raw: dict, band: str, where: str) -> Part:
     if not isinstance(goto, dict) or set(goto) - {"app", "grafana"}:
         raise StackError(f"{where} ({pid}): goto takes app and grafana")
     rb = str(raw.get("runbook", "") or "")
-    if rb and (rb.startswith("/") or ".." in rb or not rb.endswith(".md")):
-        raise StackError(f"{where} ({pid}): runbook is a docs page relative to docs/, ending .md")
+    if rb and (rb.startswith("/") or ".." in rb or not re.search(r"\.md(#[a-z0-9-]+)?$", rb)):
+        raise StackError(f"{where} ({pid}): runbook is a docs page relative to docs/, ending .md or .md#section")
     return Part(id=pid, name=str(raw.get("name") or pid), band=band, layer=str(raw.get("layer", "") or ""),
                 apps=_t(raw.get("apps")), alerts=_t(raw.get("alerts")), namespaces=_t(raw.get("namespaces")),
                 jobs=_t(raw.get("jobs")), source=src, when=tuple(when),

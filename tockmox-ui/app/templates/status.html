@@ -92,6 +92,9 @@
   </ul>
   {% elif sel.state == "unknown" %}<p class="small">{{ badge("unknown") }} {{ sel.reason }}</p>
   {% else %}<p class="small">Nothing is wrong.</p>{% endif %}
+  {#- What to do comes before Silence: a part in trouble offers its steps first, and then not again under Go to. -#}
+  {% set steps = goto | selectattr("label", "equalto", "Runbook") | list if sel.wrong else [] %}
+  {% if steps %}<h3>What to do</h3><p class="goto"><a class="btn-ghost" href="{{ steps[0].href }}" rel="noopener">Read the steps<span class="visually-hidden">: {{ sel.part.name }}</span></a></p>{% endif %}
   {% if actions or silences %}<h3>Actions</h3>
   {% if actions %}<p class="goto acts">{% for a in actions %}<a class="btn-ghost" href="{{ a.href }}">{{ a.label }}</a>{% endfor %}</p>{% endif %}
   {% if silences and expire_on %}<ul class="plain small">{% for x in silences %}<li>Silenced by {{ x.by }}{% if x.until %} until <time datetime="{{ x.until | iso }}">{{ x.until | local(zone=true) }}</time>{% endif %}: {{ x.alerts | unique | join(", ") }} · <a href="/actions/confirm?kind=expire&amp;part={{ sel.part.id | urlencode }}&amp;silence={{ x.id | urlencode }}">Expire</a></li>{% endfor %}</ul>{% endif %}
@@ -102,8 +105,9 @@
   <h3>Sources</h3>
   <p class="small">{% for d in sel.deps %}{% set r = readings[d] %}{% if not loop.first %} · {% endif %}<strong>{{ r.source }}</strong> <span class="muted">answered {{ r.age_text() }}</span>{% else %}<span class="muted">None: nothing reports on this part.</span>{% endfor %}</p>
   {% if sel.part.alerts %}<p class="small muted">Watches alerts {% for a in sel.part.alerts %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if sel.part.namespaces %} and any alert in {% for n in sel.part.namespaces %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>{% endif %}
-  {% if goto %}<h3>Go to</h3>
-  <p class="goto">{% for gt in goto %}<a class="btn-ghost{% if gt.down %} not-responding{% endif %}" href="{{ gt.href }}" rel="noopener"{% if gt.down %} aria-disabled="true"{% endif %}{% if gt.ext %} target="_blank"{% endif %}>{{ gt.label }}{% if gt.down %} <span class="small">not responding</span>{% endif %}{% if gt.ext %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% endfor %}</p>{% endif %}
+  {% set places = goto | rejectattr("label", "equalto", "Runbook") | list if steps else goto %}
+  {% if places %}<h3>Go to</h3>
+  <p class="goto">{% for gt in places %}<a class="btn-ghost{% if gt.down %} not-responding{% endif %}" href="{{ gt.href }}" rel="noopener"{% if gt.down %} aria-disabled="true"{% endif %}{% if gt.ext %} target="_blank"{% endif %}>{{ gt.label }}{% if gt.down %} <span class="small">not responding</span>{% endif %}{% if gt.ext %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% endfor %}</p>{% endif %}
 </aside>
 {% endif %}
 </div>
