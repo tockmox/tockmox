@@ -129,9 +129,11 @@ The same run writes two switches into your site's values before it pushes them:
 the scrape, and `sso.apps.forge.approverWatch` in `identity.yaml`, which makes the
 Authentik account. A value you have already set there, true or false, is left
 alone. If a file has no `siteForge` or `sso.apps.forge` block to attach to, the
-run says so and you add the line by hand. **If tockmox-identity is already running,
-restart the Authentik worker once** after the first run: it reads the token when it
-starts and does not re-apply a blueprint whose file has not changed.
+run says so and you add the line by hand. **If Authentik already runs when you run
+`bootstrap-forge` yourself, restart its worker once** after the first run: the run
+prints the command. The worker reads the token when it starts, and does not re-apply
+a blueprint whose file has not changed. [A move](#move-a-running-site-in) needs no
+restart by hand.
 
 The watcher's pod is fenced. It accepts connections only from Prometheus, on its
 metrics port, and opens connections only to the forge, to Authentik's server and
@@ -590,6 +592,14 @@ AGE_RECIPIENT=YOUR_AGE_PUBLIC_KEY
 The dry run makes every check and shows the migration commit's files. Run it
 again without `--dry-run` to move; it asks you to type the context name.
 
+**Time:** about 5 minutes on a small single-node site (4 minutes, measured once),
+longer where images are pulled slowly. Sign-ins can pause for a few minutes, while
+Authentik restarts.
+
+**Before you move, make sure that `forge.<your internal domain>` can be found** from
+the computers of the people who approve changes. A site with one wildcard DNS record
+has this already. Without it, nobody can save a change in the console.
+
 When `bootstrap-forge` will connect sign-in (your site has the identity layer and
 you do not pass `--no-sign-in` after `--`), the migration commit also holds the
 approvers watcher's two switches described above, so the forge's `main` is your
@@ -616,11 +626,13 @@ they reach its volume, which can be a minute or more after Argo CD synced them;
 Argo CD cannot see that restart coming. So the wait also reads the worker and
 counts a read only once it runs on the blueprints the cluster now holds. It calls
 that settled only on two reads in a row, ten seconds apart, so an Application
-caught Healthy for a moment between two syncs does not end the wait. Then the credential copy is removed, and only then does `bootstrap-forge` run
-once more to make your old repository the off-site copy, which pushes the
+caught Healthy for a moment between two syncs does not end the wait. Then the
+credential copy is removed. The command connects the forge's sign-in, and tries for
+up to 3 minutes, because Authentik has to learn about the forge first. Only then does
+`bootstrap-forge` run once more to make your old repository the off-site copy, which pushes the
 migration commit there. Until that moment the old repository is exactly what
-Argo CD read before the move. That second run upgrades the forge and connects
-its sign-in, which can set an Application syncing again, so the command then
+Argo CD read before the move. That second run writes the
+forge's settings again, which can set an Application syncing again, so the command then
 checks every Application once more, the same way (two clean reads in a row,
 within `--wait-seconds`), and prints its success line only after that last
 check. Nothing that can change an Application runs after it.
@@ -630,6 +642,13 @@ Synced and Healthy, and nothing was pruned`. Run it again: it says `Nothing to
 do`. Both make the same two reads, ten seconds apart, before they say so.
 Set `site.forge: built-in` in your `tockmox.yaml` before you run the installer
 again.
+
+**If only the sign-in is missing,** the site is moved, and the command says that the
+forge's sign-in is not connected and stops with exit code 2, not as a success. Until
+it is connected, nobody can sign in to the forge, and **Save** and **Approve** in the
+console do not work. The command prints the one command that finishes it: run it once
+`tockmox-identity` is Synced and Healthy. It connects the sign-in and changes nothing
+else.
 
 **If the cutover does not settle,** nothing is undone for you. The command
 prints what is wrong and the one command that points Argo CD back at your old

@@ -1551,6 +1551,16 @@ costs you, with the reasoning in the documentation rather than here.
   that installs a newer one. The prerequisites page lists bash for macOS
   (docs/deployment/prerequisites.md).
 
+- **Moving a site into the built-in forge finishes the job, and says less.** With
+  `--no-offsite-copy`, `move-in-forge` ended as a success without connecting the forge's
+  sign-in, so nobody could save a change in the console. It now connects the sign-in
+  itself. If that does not work, it says so, prints the command that finishes it, and
+  exits with code 2. It no longer prints steps that it does for you, ends with one
+  **Done**, names the forge's real address, and causes no `kubectl` warning about a
+  missing annotation. A recovery kit without the sealing key now comes with the command
+  that backs up that key, and `bootstrap-forge` speaks of restarting the Authentik worker
+  only when it runs (docs/administration/site-forge.md, "Move a running site in").
+
 - **Turning a capability off no longer deletes your data.** Until now, turning off
   Private AI removed the chat console's volume and the model gateway's database,
   and turning off metrics or alerts removed Grafana's or ntfy's volume. Turning it

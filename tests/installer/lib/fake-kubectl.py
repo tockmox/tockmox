@@ -38,6 +38,19 @@ def save(doc, default_ns):
         json.dump(doc, fh, sort_keys=True)
 
 
+LAST = "kubectl.kubernetes.io/last-applied-configuration"
+
+
+def annotated(doc):
+    return LAST in ((doc or {}).get("metadata") or {}).get("annotations", {})
+
+
+def record(doc):
+    """What `kubectl apply` keeps in the object: what was last applied (here only that something was)."""
+    doc.setdefault("metadata", {}).setdefault("annotations", {})[LAST] = "{}"
+    return doc
+
+
 def ns_exists(name):
     return os.path.exists(os.path.join(OBJ, "_ns", name))
 
@@ -117,6 +130,14 @@ def main(argv):
             v = jp(doc, out[len("jsonpath="):])
             sys.stdout.write(v or "")
             return 0
+        if out and out.startswith("go-template=") and LAST in out:
+            sys.stdout.write("yes" if annotated(doc) else "")
+            return 0
+        return 0
+    # Authentik's worker, asked for by its labels: there when a test left the file `worker`.
+    if verb == "get" and rest[1] == "deploy" and any("component=worker" in r for r in rest):
+        if os.path.exists(os.path.join(S, "worker")):
+            sys.stdout.write("tockmox-identity-authentik-worker")
         return 0
     if verb == "get" and rest[1] == "deploy":
         sys.stdout.write("code.forgejo.org/forgejo/forgejo:15.0.11")
@@ -135,10 +156,22 @@ def main(argv):
                 data[m.group(1)] = open(m.group(2)).read()
         print(yaml.safe_dump({"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": name, "namespace": ns}, "data": data}))
         return 0
+    if rest[:2] == ["apply", "set-last-applied"]:
+        for doc in yaml.safe_load_all(sys.stdin.read()):
+            have = load(doc["metadata"].get("namespace") or ns, doc["kind"], doc["metadata"]["name"])
+            if have is None:
+                sys.stderr.write("Error from server (NotFound): not found\n")
+                return 1
+            save(record(have), ns)
+        return 0
     if verb == "apply":
         for doc in yaml.safe_load_all(sys.stdin.read()):
             if isinstance(doc, dict) and doc.get("kind"):
-                save(doc, ns)
+                have = load(doc["metadata"].get("namespace") or ns, doc["kind"], doc["metadata"]["name"])
+                if have is not None and not annotated(have):   # as kubectl does
+                    sys.stderr.write("Warning: resource %ss/%s is missing the %s annotation which is required by kubectl apply.\n"
+                                     % (doc["kind"].lower(), doc["metadata"]["name"], LAST))
+                save(record(doc), ns)
         return 0
     if verb == "rollout":
         return 0
