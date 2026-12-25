@@ -92,8 +92,10 @@ its shape and, in the drawer and the list, its word.
   board, its runbook; a console that is not configured, or that you cannot
   open, is not offered). The drawer has its own address, `/status/<part>`, so
   you can link to it, and it works without JavaScript.
-- **List** shows the same parts as a table, worst first. **Only problems**
-  folds the OK parts in each band to a count.
+- **List** shows the same parts as a table, worst first. Each row says what is wrong
+  in a sentence and gives one next step. The alert rule's name and Argo CD's own
+  words are under **Details**. **Only problems** folds the OK parts in each band
+  to a count.
 - **Unplaced**, at the top when it holds anything, collects signals no part
   claims. Nothing is hidden for want of a rule.
 - **A part reads Unknown, never OK, when nothing reports on it** or when the

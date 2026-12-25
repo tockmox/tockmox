@@ -15,6 +15,7 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import time
 from dataclasses import dataclass, field, replace
 
 import yaml
@@ -305,11 +306,59 @@ class Placed:
 TO_SET_UP = {"TockmoxSiteRepositoryNoOffsiteCopy": ("site-repository", "an off-site copy of your site's settings")}
 
 
+DELETE_GRACE_S = 600       # a deletion takes a few minutes; after this it is stuck
+
+
+def _stuck(a: dict, now: float) -> bool:
+    return bool(a.get("deleting")) and now - a["deleting"] > DELETE_GRACE_S
+
+
+def app_says(a: dict, stale: bool, stuck: bool, when) -> str:
+    """One sentence for what is wrong with an Argo CD application. when(ts): a date or time people read."""
+    n, sync, health = a["name"], a.get("sync", ""), a.get("health", "")
+    if stuck:
+        since = f"{n} has been stuck deleting since {when(a['deleting'])}"
+        worse = {"Degraded": ", and is not healthy", "Missing": ", and something it needs is gone"}.get(health, "")
+        return since + ("" if stale else worse) + "."
+    if stale:
+        at = a.get("reconciledAt")
+        return f"Argo CD has not checked {n} since {when(at)}." if at else f"Argo CD has not checked {n} yet."
+    if health == "Degraded":
+        return f"{n} is not healthy."
+    if health == "Missing":
+        return f"Something {n} needs is not in the cluster."
+    if health in ("Unknown", ""):
+        return f"Argo CD cannot tell whether {n} is healthy."
+    if sync in ("Unknown", ""):
+        return f"Argo CD cannot tell whether {n} matches Git."
+    if health == "Suspended":
+        return f"{n} is paused."
+    if health == "Progressing":
+        return f"{n} is still starting or updating."
+    return f"{n} does not match what Git says."
+
+
+def _ago(ts: float) -> str:
+    """How long, as the alerts' own Since reads: '41m', '3h', '9d'."""
+    s = max(0, time.time() - ts)
+    return f"{int(s // 86400)}d" if s >= 86400 else f"{int(s // 3600)}h" if s >= 3600 else f"{int(s // 60)}m"
+
+
+def _day(ts: float) -> str:
+    """The date, or the time for something since yesterday, in UTC: the console passes its own, in the site's zone."""
+    from datetime import datetime, timezone
+    d = datetime.fromtimestamp(ts, timezone.utc)
+    return d.strftime("%H:%M UTC") if time.time() - ts < 86400 else f"{d.day} {d.strftime('%b')}"
+
+
 def _sig(source, state, what, detail="", since="", href=None, **extra):
-    return {"source": source, "state": state, "what": what, "detail": detail, "since": since, "href": href, **extra}
+    return {"source": source, "state": state, "what": what, "detail": detail, "since": since, "href": href,
+            # say: the sentence a page leads with; what and detail are the source's own words, for whoever needs them
+            "say": extra.pop("say", "") or what, **extra}
 
 
-def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda iso: "", never_set_up=()) -> Placed:
+def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda iso: "", never_set_up=(),
+          when=_day) -> Placed:
     """Every signal in `readings` on exactly one part; each part's state from its own signals. never_set_up: the alerts
     of TO_SET_UP the caller has shown to be about something never configured here; without that proof they are warnings."""
     pipeline, stale_apps = set(pipeline or ()), set(stale_apps or ())
@@ -400,6 +449,7 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         name = a["name"]
         stale = name in stale_apps
         sync, health = a.get("sync", ""), a.get("health", "")
+        stuck = _stuck(a, time.time())
         if stale:
             st = WARN
         elif health in ("Degraded", "Missing"):
@@ -409,9 +459,11 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         elif sync == "OutOfSync" or health in ("Progressing", "Suspended"):
             st = WARN
         else:
-            st = OK
+            st = WARN if stuck else OK          # stuck deleting adds a warning; it never softens what is already worse
         detail = f"{sync or '?'} · {health or '?'}" + (" · not reconciled recently, last known" if stale else "")
-        sig = _sig("apps", st, f"{name} application", detail)
+        start = a.get("deleting") if stuck else a.get("reconciledAt") if stale else None
+        sig = _sig("apps", st, f"{name} application", detail, _ago(start) if start else "",
+                   say=app_says(a, stale, stuck, when) if st != OK else "")
         pid = next((p.id for p in order if _glob(name, p.apps)), None)
         if pid is None and layer_of(a):
             pid = layer_part.get(layer_of(a))
@@ -425,9 +477,11 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         if n in pipeline or sev in ("info", "none"):
             continue
         ns = x.get("namespace") or ""
+        words = str(x.get("summary") or "").strip()
         # alert and namespace: what a silence from the drawer names; silenced: the console's mark
         sig = _sig("alertmanager", CRIT if sev == "critical" else WARN, n, x.get("summary", ""), since(x.get("startsAt", "")),
-                   alert=n, namespace=ns, silenced=x.get("silenced"))
+                   alert=n, namespace=ns, silenced=x.get("silenced"),
+                   say=words if words[-1:] in (".", "!", "?", "") else words + ".")
         comp = x.get("component") or ""
         pid = comp if comp in views else None
         pid = pid or next((p.id for p in order if _glob(n, p.alerts)), None)
@@ -444,7 +498,8 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
     for t in targets:
         if t.get("up"):
             continue
-        sig = _sig("prometheus", WARN, f"{t.get('job', '?')} scrape target", f"{t.get('instance', '')} is not answering scrapes")
+        sig = _sig("prometheus", WARN, f"{t.get('job', '?')} scrape target", f"{t.get('instance', '')} is not answering scrapes",
+                   say=f"{t.get('job', '?')} is not answering, so its numbers are missing.")
         ns = t.get("namespace") or ""
         pid = next((p.id for p in order if _glob(t.get("job", ""), p.jobs)), None)
         pid = pid or (ns_part.get(ns) if ns else None) or (ns_band.get(ns) if ns else None)
@@ -460,7 +515,9 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         if n.get("ready") == "Ready":
             continue
         put(node_part, _sig("nodes", CRIT if n.get("ready") == "NotReady" else UNKNOWN, f"{n.get('name', '?')} node",
-                            f"{n.get('ready') or 'Unknown'} · kubelet {n.get('version') or '?'}"))
+                            f"{n.get('ready') or 'Unknown'} · kubelet {n.get('version') or '?'}",
+                            say=f"The node {n.get('name', '?')} is not ready." if n.get("ready") == "NotReady" else
+                            f"Kubernetes cannot tell whether the node {n.get('name', '?')} is ready."))
     ir = readings.get("inference_nodes")
     inodes = list(ir.data or []) if ir is not None and ir.data else []
     inode_part = next((p.id for p in order if p.source == "inference_nodes"), None)
@@ -482,7 +539,8 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
             continue
         name, slug = x.get("name") or x.get("slug", "?"), x.get("slug", "?")
         put(oa_part, _sig("open_applications", WARN, f"{name} is open to every signed-in user",
-                          f"Authentik application {slug}: no group or user binding"))
+                          f"Authentik application {slug}: no group or user binding",
+                          say=f"{name} is open to every signed-in user."))
 
     # Each part's state.
     for v in list(views.values()):
@@ -626,13 +684,17 @@ def _lead(pv: PartView) -> str:
     if pv.state == UNKNOWN and not pv.wrong:
         return f"{pv.part.name} cannot be checked ({pv.reason.rstrip('.')})" if pv.reason else f"{pv.part.name} cannot be checked"
     w = pv.wrong[0]
-    if w.get("alert") and w.get("detail"):
-        # an alert's own words; its rule name is on Status
-        what, detail = w["detail"].strip().rstrip("."), ""
+    if w.get("say") and w["say"] != w["what"]:
+        what, detail = w["say"].rstrip("."), ""         # the same sentence Status leads with
     else:
         what, detail = w["what"], f" ({w['detail']})" if w.get("detail") else ""
     verb = "has a problem" if pv.state == CRIT else ("cannot be checked" if pv.state == UNKNOWN else "needs a look")
     return f"{pv.part.name} {verb}: {what}{detail}"
+
+
+def rule_state(h: dict) -> str:
+    """The colour of the line under Home's verdict: what the verdict says, and green for a to-do, which is no trouble."""
+    return OK if h.get("todo") else h["state"]
 
 
 def home(placed: Placed) -> dict:

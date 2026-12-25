@@ -187,7 +187,9 @@ apps:
 #
 # REPLACING THE MARKS. "Tockmox" and the Tockmox logo are trademarks
 # (TRADEMARKS.md): a modified distribution must not identify itself as Tockmox.
-# Swap the SVGs in charts/tockmox-identity/brand/ for your own and set `title`,
+# Swap the SVGs in charts/tockmox-identity/brand/ for your own (the sign-in page
+# shows tockmox-lockup-light.svg or -dark.svg, by its theme, or your own
+# tockmox-lockup-horizontal-steel.svg in both) and set `title`,
 # or set enabled: false for stock Authentik branding.
 # ---------------------------------------------------------------------------
 brand:

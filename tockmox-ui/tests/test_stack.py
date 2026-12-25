@@ -294,10 +294,10 @@ def test_status_parts_are_for_admins(tmp_path, world):
 
 def test_list_view_is_the_same_content_worst_first(tmp_path, world):
     t = adm(tmp_path, world).get("/status?view=list").text
-    body = t.split('<table class="parts-table">', 1)[1].split("</tbody>", 1)[0]
-    rows = body.split("<tr>")[2:]
+    body = t.split('<table class="parts-table id-table" role="table">', 1)[1].split("</tbody>", 1)[0]
+    rows = body.split("<tr role=\"row\">")[2:]
     assert "Forgejo" in rows[0] and "st-critical" in rows[0]
-    assert body.count("<tr>") - 1 == len(rows)
+    assert body.count('<tr role="row">') - 1 == len(rows)
     assert 'aria-current="page">List' in t
 
 

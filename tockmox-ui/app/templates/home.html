@@ -3,7 +3,7 @@
 {% block title %}{% if home %}{{ "Everything is running" if home.state == "ok" else ("Your platform is up and running" if home.todo else "Needs a look") }}{% else %}{{ member_words[0] }}{% endif %}{% endblock %}
 {% block main %}
 {#- specs/tockmox-ui/SPEC.md section 4: administrators get one sentence from the same part states as Status
-    (app/stack.py home), the worst part's name in it as the link to that part on Status, and a plain green rule. Healthy is a clean
+    (app/stack.py home), the worst part's name in it as the link to that part on Status, and a line in that state's colour. Healthy is a clean
     page: trouble is the mascot, the headline and the header pill, nothing else repeats it. When all that is left is
     something never set up (stack.TO_SET_UP), the good news leads and the to-do sits under it. Members keep the verdict
     for their own apps. The Needs attention table and the version left Home. -#}
@@ -34,7 +34,7 @@
   </div>
 </section>
 
-<hr class="home-rule">
+<hr class="home-rule st-{{ home_rule }}">
 {% else %}
 <section class="verdict-row" aria-labelledby="verdict-h">
   {#- A member cannot act on a warning, and what is wrong is an administrator's to read: only a problem or an unknown

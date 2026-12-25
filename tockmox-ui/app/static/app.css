@@ -509,9 +509,16 @@ table.gens .sub { display: block; margin-top: .15rem; color: var(--tx-text-muted
 /* ------------------------------------------------------------ Home: verdict, chips, the stack strip */
 .home-verdict { align-items: center; }
 .home-verdict .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: .5rem 0 0; }
-/* A thin plain green line under the verdict. It is the same in every state: trouble is not repeated here. */
 .home-todo { margin: .4rem 0 0; color: var(--tx-text-muted); }
+/* A thin line under the verdict, in the colour of what the verdict says (stack.rule_state): green only when all is well. */
 .home-rule { border: 0; border-top: 2px solid var(--st-ok); margin: 1rem 0 1.5rem; }
+.home-rule.st-warning { border-top-color: var(--st-warning); }
+.home-rule.st-critical { border-top-color: var(--st-critical); }
+.home-rule.st-unknown { border-top-color: var(--st-unknown); }
+.parts-table .next { display: inline-block; margin-left: .35rem; }
+.parts-table details.facts { margin-top: .15rem; }
+.parts-table details.facts summary { font-weight: 400; font-size: var(--fs-1); color: var(--tx-text-muted); padding: .1rem 0; }
+.parts-table details.facts li { overflow-wrap: anywhere; }
 /* The lock on a private item: small, upper-right of its card, or inline beside a top-bar section. */
 .lock { display: inline-flex; color: var(--tx-copper-400); }
 [data-theme="light"] .lock { color: var(--tx-copper-700); }
@@ -584,7 +591,7 @@ td .btn, td .btn-ghost, .panel p .btn, .panel p .btn-ghost { white-space: nowrap
 .confirm fieldset label.choice { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .confirm-note { margin: .75rem 0; padding: .6rem .8rem; border-left: 3px solid var(--tx-trim); background: var(--tx-surface-raised); }
 .confirm-acts { margin-top: 1rem; align-items: center; }
-/* The Identity and Settings tables as cards on a phone: no sideways scroll to reach a row's button. */
+/* The Identity, Settings and Status tables as cards on a phone: no sideways scroll to reach a row's button. */
 @media (max-width: 640px) {
   .id-table caption { display: block; text-align: left; }
   .id-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -592,6 +599,7 @@ td .btn, td .btn-ghost, .panel p .btn, .panel p .btn-ghost { white-space: nowrap
   .id-table tr { padding: .6rem 0; border-bottom: 1px solid var(--tx-border); }
   .id-table th, .id-table td { border: 0; padding: .15rem 0; }
   .id-table td[data-label]::before { content: attr(data-label) ": "; color: var(--tx-text-muted); font-size: var(--fs-1); }
+  .id-table td.num { text-align: left; }
   .id-table td[data-label="Actions"]::before { content: none; }
   .id-table td[data-label="Actions"] { padding-top: .4rem; }
 }

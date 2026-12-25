@@ -569,6 +569,13 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         copy_cache.update(t=time.time(), v=v)
         return v
 
+    def day_or_time(ts):
+        """'29 Sep', or '14:05 CST' for something since yesterday, in the site's zone."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        d = datetime.fromtimestamp(ts, ZoneInfo(s.timezone))
+        return d.strftime("%H:%M %Z") if time.time() - ts < 86400 else f"{d.day} {d.strftime('%b')}"
+
     def placed(r):
         """Every signal on its part of the stack (app/stack.py)."""
         apps = r["apps"].data if r.get("apps") is not None and r["apps"].data else []
@@ -576,7 +583,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         firing = {x.get("name") for x in (am.data or [])} if am is not None else set()
         never = {NO_COPY} if NO_COPY in firing and copy_never_configured() else ()
         return stack_mod.place(the_stack, r, sources_mod.pipeline_alerts(s.alertmanager_heartbeat),
-                               {a["name"] for a in src_apps.stale(apps)}, since=views.since, never_set_up=never)
+                               {a["name"] for a in src_apps.stale(apps)}, since=views.since, never_set_up=never, when=day_or_time)
 
     def running_version(apps_reading):
         # Stale data never vouches for the running version (fresh-eyes review,
@@ -717,12 +724,13 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if u.is_admin:
             checker.check()
             pl = placed(r)                  # Home reads the same part states as Status
+        hm = stack_mod.home(pl) if pl is not None else None
         return render(request, "home.html", u, verdict=v, member_words=MEMBER_WORDS.get(v, MEMBER_WORDS["unknown"]), readings=r, apps=apps, version=ver,
                       home_area=home_area_for(u),
                       tile_markers={a.id: tile_marker(a) for a in apps},
                       target=_latest_target(ver.get("version")) if ver else None,
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),
-                      placed=pl, home=stack_mod.home(pl) if pl is not None else None)
+                      placed=pl, home=hm, home_rule=stack_mod.rule_state(hm) if hm else None)
 
     def goto_for(u: User, pv) -> list[dict]:
         """The drawer's "Go to" buttons: only what the part declares and the viewer can open. The part's own
@@ -749,6 +757,16 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
             out.append({"label": "Runbook", "href": nav.docs_href(s.docs_url if docs_site.published() else "", docs_repo_link(), pv.part.runbook), "ext": False})
         return out
 
+    def next_step(u: User, pv) -> dict | None:
+        """The one link beside a row's sentence: Argo CD for an application, else what to do about the part; None when
+        the part has neither, and the row links its own drawer."""
+        if not pv.wrong:
+            return None
+        links = {g["label"]: g for g in goto_for(u, pv)}
+        if pv.wrong[0]["source"] == "apps" and "Argo CD app" in links:
+            return dict(links["Argo CD app"], label="Open in Argo CD")
+        return dict(links["Runbook"], label="What to do") if "Runbook" in links else None
+
     def status_page(request: Request, pid: str | None):
         u = user_of(request)
         if not u:
@@ -770,7 +788,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                       now=time.time(), heartbeat=s.alertmanager_heartbeat or "Watchdog",
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),
                       hb_purpose=sources_mod.HEARTBEAT_PURPOSE, placed=pl, sel=sel, view=view, only=only,
-                      goto=goto_for(u, sel) if sel else [], stack_summary=stack_mod.summary(pl),
+                      goto=goto_for(u, sel) if sel else [], next_step=lambda pv: next_step(u, pv), stack_summary=stack_mod.summary(pl),
                       actions=actions_routes.part_actions(s.actions, sel, cron_known()) if sel else [],
                       silences=actions_routes.silences_on(sel) if sel else [],
                       expire_on=bool(s.actions and s.actions.on("expire")),

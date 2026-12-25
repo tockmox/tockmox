@@ -10,7 +10,7 @@ from the internet is a login page that looks broken during an outage, on an
 air-gapped install, and on the exact day you are demonstrating that this thing
 runs without the internet.
 
-So: about 110 kilobytes of SVG in a ConfigMap behind a stock nginx, mounted
+So: about 200 kilobytes of SVG in a ConfigMap behind a stock nginx, mounted
 read-only, no PVC, no image build, nothing fetched at runtime.
 
 SAME ORIGIN, ON PURPOSE. It is served at /tockmox on the Authentik host rather

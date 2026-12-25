@@ -21,7 +21,7 @@ def test_the_headline_part_name_is_the_link_to_its_status_page(tmp_path):
     t = trouble_home(tmp_path)
     h1 = t.split('<h1 id="verdict-h">', 1)[1].split("</h1>", 1)[0]
     assert re.match(r'<a href="/status/site-forgejo">Forgejo</a> has a problem: ', h1)
-    assert re.sub(r"<[^>]+>", "", h1).startswith("Forgejo has a problem: forgejo-backup application")
+    assert re.sub(r"<[^>]+>", "", h1).startswith("Forgejo has a problem: forgejo-backup is not healthy.")
 
 
 def test_no_chips_element_is_left_under_the_headline(tmp_path):

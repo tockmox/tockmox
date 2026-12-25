@@ -39,16 +39,19 @@
 <div class="stack-main">
 {% if view == "list" %}
   <div class="table-wrap" role="region" aria-labelledby="parts-cap" tabindex="0">
-  <table class="parts-table">
+  <table class="parts-table id-table" role="table">
     <caption id="parts-cap">Parts of the stack{% if only %}, problems only{% endif %}</caption>
-    <thead><tr><th scope="col">State</th><th scope="col">Part</th><th scope="col">Band</th><th scope="col">What is wrong</th><th scope="col">Since</th></tr></thead>
-    <tbody>
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader">Part</th><th scope="col" role="columnheader">Band</th><th scope="col" role="columnheader">What is wrong</th><th scope="col" role="columnheader">Since</th></tr></thead>
+    <tbody role="rowgroup">
     {% for pv in placed.ranked() if not only or pv.state != "ok" %}
       {% set w = pv.wrong %}
-      <tr><td>{{ badge(pv.state) }}</td><th scope="row"><a href="/status/{{ pv.id }}{{ qs }}#drawer-h">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
-        <td>{{ pv.band_name }}</td>
-        <td>{% if w %}{{ w[0].what }}{% if w|length > 1 %} <span class="muted small">and {{ w|length - 1 }} more</span>{% endif %}{% elif pv.state == "unknown" %}<span class="muted">{{ pv.reason }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-        <td class="num muted">{{ (w | map(attribute="since") | select | first) if (w | map(attribute="since") | select | list) else "–" }}</td></tr>
+      <tr role="row"><td role="cell">{{ badge(pv.state) }}</td><th scope="row" role="rowheader"><a href="/status/{{ pv.id }}{{ qs }}#drawer-h">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
+        <td role="cell" data-label="Band">{{ pv.band_name }}</td>
+        <td role="cell">{% if w %}{{ w[0].say }}{% set go = next_step(pv) %}
+          <a class="small next" href="{{ go.href if go else '/status/' ~ pv.id ~ qs ~ '#drawer-h' }}"{% if go %} rel="noopener"{% if go.ext %} target="_blank"{% endif %}{% endif %}>{{ go.label if go else "Open this part" }}<span class="visually-hidden">: {{ pv.part.name }}{% if go and go.ext %} (opens in a new tab){% endif %}</span></a>
+          <details class="facts"><summary>Details{% if w|length > 1 %} <span class="muted small">and {{ w|length - 1 }} more</span>{% endif %}</summary>
+          <ul class="plain small">{% for x in w %}<li>{% if not loop.first and x.say != x.what %}{{ x.say }} {% endif %}<code>{{ x.what }}</code>{% if x.detail and x.detail.rstrip(".") != x.say.rstrip(".") %} <span class="muted">{{ x.detail }}</span>{% endif %}</li>{% endfor %}</ul></details>{% elif pv.state == "unknown" %}<span class="muted">{{ pv.reason }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td class="num muted" role="cell" data-label="Since">{{ (w | map(attribute="since") | select | first) if (w | map(attribute="since") | select | list) else "–" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -85,7 +88,7 @@
   <h3>What is wrong</h3>
   {% if sel.wrong %}
   <ul class="plain sigs">
-    {% for x in sel.wrong %}<li class="st-{{ x.state }}">{{ state_icon(x.state) }}<span><span class="visually-hidden">{{ state_word(x.state) }}: </span><strong>{% if x.href %}<a href="{{ x.href }}">{{ x.what }}</a>{% else %}{{ x.what }}{% endif %}</strong>{% if x.detail %}<span class="muted small d">{{ x.detail }}</span>{% endif %}{% if x.silenced %}<span class="small d silenced">Silenced by {{ x.silenced.by }}{% if x.silenced.until %} until <time datetime="{{ x.silenced.until | iso }}">{{ x.silenced.until | local(zone=true) }}</time>{% endif %}</span>{% endif %}</span><span class="muted small num">{{ x.since }}</span></li>{% endfor %}
+    {% for x in sel.wrong %}<li class="st-{{ x.state }}">{{ state_icon(x.state) }}<span><span class="visually-hidden">{{ state_word(x.state) }}: </span><strong>{% if x.href %}<a href="{{ x.href }}">{{ x.say }}</a>{% else %}{{ x.say }}{% endif %}</strong>{% if x.say != x.what %}<span class="muted small d"><code>{{ x.what }}</code></span>{% endif %}{% if x.detail and x.detail.rstrip(".") != x.say.rstrip(".") %}<span class="muted small d">{{ x.detail }}</span>{% endif %}{% if x.silenced %}<span class="small d silenced">Silenced by {{ x.silenced.by }}{% if x.silenced.until %} until <time datetime="{{ x.silenced.until | iso }}">{{ x.silenced.until | local(zone=true) }}</time>{% endif %}</span>{% endif %}</span><span class="muted small num">{{ x.since }}</span></li>{% endfor %}
   </ul>
   {% elif sel.state == "unknown" %}<p class="small">{{ badge("unknown") }} {{ sel.reason }}</p>
   {% else %}<p class="small">Nothing is wrong.</p>{% endif %}

@@ -1505,6 +1505,18 @@ costs you, with the reasoning in the documentation rather than here.
   now pages with the logo and a next step. So are the documentation address before the
   documentation is published, and an address there that does not exist.
 
+- **Status says what is wrong in words, and Home's line has the right colour.** In **List**
+  each row starts with a sentence and one next step; the alert rule's name and Argo CD's own
+  words are under **Details**. An application that is stuck deleting, or that Argo CD has not
+  checked for long, says so and since when. On a phone each part is a card. The line under
+  Home's verdict was always green; it now has the colour of what the verdict says.
+
+- **The Tockmox name shows on the sign-in page in light mode.** It was pale grey on white. The
+  page now takes a dark or a pale one, by its theme. If you replaced the marks with your own,
+  there is nothing to do: your `tockmox-lockup-horizontal-steel.svg` is still shown, in both
+  themes. To have one for each, put `tockmox-lockup-light.svg` and `tockmox-lockup-dark.svg` in
+  `charts/tockmox-identity/brand/` and remove the old file.
+
 - **Home says what is wrong in words.** It led with the alert rule's name; it now leads with
   the alert's own sentence. The name is on Status.
 
