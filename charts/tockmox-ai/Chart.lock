@@ -4,9 +4,9 @@ dependencies:
   version: 0.9.0
 - name: open-webui
   repository: https://helm.openwebui.com
-  version: 19.0.0
+  version: 19.3.0
 - name: litellm-helm
   repository: oci://ghcr.io/berriai
   version: 1.108.33
-digest: sha256:9a89de797f9ab19bf0dd530da2eac8726ccf832f89e4114a006058091b5435f2
-generated: "2026-12-23T11:32:41.933243063-06:00"
+digest: sha256:1273d7ff1aef232871d6702fe2690e962eb73a41e645f129c4ad20ba2601fe19
+generated: "2026-12-24T15:41:15.366216222-06:00"

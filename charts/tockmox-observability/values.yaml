@@ -387,7 +387,7 @@ notifications:
   # while doing it.
   apprise:
     enabled: false
-    image: caronc/apprise:2.1.0@sha256:bd7dc73b75882326b97d2963b7c3dd2a5e033df27d84c51f0090465d583fb316     # no "v" from 2.0 on
+    image: caronc/apprise:2.4.0@sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f     # no "v" from 2.0 on
     # Secret YOU create, holding one key whose value is a newline-separated
     # list of Apprise URLs. Those URLs contain credentials, which is why this
     # is a Secret and not a value.
@@ -561,6 +561,10 @@ kube-prometheus-stack:
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
           argocd.argoproj.io/sync-wave: "1"
       patch:
+        # Past the subchart, which ships 1.11.1: the same line rebuilt on a fixed Go.
+        # Drop it when the subchart passes it.
+        image:
+          tag: 1.11.3
         annotations:
           argocd.argoproj.io/hook: PreSync
           argocd.argoproj.io/sync-wave: "2"
@@ -771,7 +775,7 @@ kube-prometheus-stack:
       # with the subchart, not past it: a TSDB written by a newer Prometheus than
       # this tag is the same downgrade.
       image:
-        tag: v3.15.0-distroless
+        tag: v3.15.1-distroless
       retention: 15d
       # retentionSize bounds the DISK as well as the window. Time-only
       # retention on a filling disk is how a metrics store takes a node down.
@@ -1013,6 +1017,10 @@ kube-prometheus-stack:
     # to write a labelled ConfigMap anywhere could otherwise point Grafana at
     # an endpoint of their choosing.
     sidecar:
+      # Past the subchart, which ships 2.14.3: 2.14.7 is the same line rebuilt with
+      # the fixes in its base and Python packages. Drop it when the subchart passes it.
+      image:
+        tag: 2.14.7
       resources:
         # measured on the prod install 2026-10-05 (accepted for the lab):
         # peak 99.6 MiB in the tockmox-* namespaces (~3-4 days at v0.7.2), 103.4 MiB in the pre-migration namespace (30 days); average 97.2 MiB.
@@ -1334,9 +1342,9 @@ loki:
   # and restores the required rule.
   gateway:
     # A full version, not the subchart's floating 1.31-alpine: a node that already
-    # holds an older 1.31-alpine would keep it, and 1.31.9 has the HTTP/2 fixes.
+    # holds an older 1.31-alpine would keep it, and 1.31.11 has the December 2026 fixes.
     image:
-      tag: 1.31.9-alpine
+      tag: 1.31.11-alpine
     metrics:
       resources:
         # measured on the prod install 2026-10-05 (accepted for the lab):
