@@ -590,6 +590,7 @@ td .btn, td .btn-ghost, .panel p .btn, .panel p .btn-ghost { white-space: nowrap
 /* The confirm panel's choices, its sign-in note and its buttons. */
 .confirm fieldset label.choice { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .confirm-note { margin: .75rem 0; padding: .6rem .8rem; border-left: 3px solid var(--tx-trim); background: var(--tx-surface-raised); }
+.confirm-note.hurts p { margin: .2rem 0; }
 .confirm-acts { margin-top: 1rem; align-items: center; }
 /* The Identity, Settings and Status tables as cards on a phone: no sideways scroll to reach a row's button. */
 @media (max-width: 640px) {

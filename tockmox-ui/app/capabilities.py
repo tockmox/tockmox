@@ -78,9 +78,10 @@ OFF_DATA = {
                 "The database keeps running.", "",
                 "Nobody can chat, and programs that use the gateway stop working, until it is on again."),
     "observability": ("Grafana's dashboards and users, the metrics and logs already stored, and your own ServiceMonitor "
-                      "and PrometheusRule objects.", "",
+                      "and PrometheusRule objects.", "Every PodLogs object in the cluster, your own too. Tockmox uses none.",
                       "No alert reaches you while it is off. The platform and sign-in layers stop updating until you add "
-                      "profiles/observability-off.yaml to both (docs/administration/capabilities.md)."),
+                      "profiles/observability-off.yaml to both (docs/administration/capabilities.md). If Hardware "
+                      "telemetry is on, its layer stops updating too, until you turn that off."),
     "notifications": ("The messages ntfy has stored.", "", "No alert reaches your phone while it is off."),
     "identity": ("Authentik's database, with its users, groups and passwords.", "", "Nobody can sign in while it is off."),
     "dataProtection": ("The volumes of the backup store.",
@@ -88,6 +89,34 @@ OFF_DATA = {
                        "No new backup is made while it is off."),
     "workflowAutomation": ("Every Workflow, CronWorkflow and workflow template in the cluster.", "",
                            "Nothing runs on its schedule while it is off."),
+}
+
+# The short panel for turning it off: (what stops, what happens to what people saved, what could hurt, whether to say "check
+# your backup first" in view). What could hurt is one line each and only what is true for that capability; everything OFF_DATA
+# says is under the panel's Details as well. Workflow automation's
+# line is under Details: its data was seen to survive off and on, on a cluster. So was Private AI's, but that is people's
+# chats, and a volume a site added itself is not checked, so its line stays in view.
+_KEPT = "Nothing you saved is deleted."
+OFF_PANEL = {
+    "identity": ("one sign-in for every console", _KEPT, ("Nobody can sign in while it is off",), True),
+    "observability": ("metrics, logs, dashboards and alerts for the whole platform",
+                      "Your dashboards, metrics and logs stay. Your own PodLogs objects are deleted.",
+                      ("No alert reaches you while it is off",
+                       "The platform and sign-in layers stop updating until you add a file. Details names it",
+                       "Hardware telemetry, if it is on, stops updating too"), True),
+    "notifications": ("alerts on your phone, and the regular check that they still arrive", _KEPT,
+                      ("No alert reaches your phone, or anywhere else you send them, while it is off",), True),
+    "aiPlane": ("the private chat console and the model gateway in front of your models", _KEPT,
+                ("Nobody can chat, and programs that use the gateway stop working, until it is on again",), True),
+    "dataProtection": ("scheduled backups and restores", "The storage that holds your backups stays.",
+                       ("Every VolumeSnapshot and backup ObjectStore is deleted for good, your own too",
+                        "No new backup is made while it is off",
+                        "Websites and programs that use its storage stop, the documentation site too"), True),
+    "hardwareTelemetry": ("disk health and readings from your network hardware, and any alert you set on them", _KEPT, (), False),
+    "workflowAutomation": ("the program that runs your scheduled jobs, and its console", _KEPT,
+                           ("No job runs, on its schedule or by hand, while it is off",), False),
+    "networkPolicy": ("the rules that keep the platform's namespaces apart", _KEPT,
+                      ("Nothing keeps the platform's namespaces apart, or limits what Private AI can reach",), False),
 }
 
 LAYER_PATH = re.compile(r"^charts/tockmox-([a-z]+)$")

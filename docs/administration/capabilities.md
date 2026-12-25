@@ -26,12 +26,16 @@ backup. The table is [what happens to your data](#what-happens-to-your-data). Th
 watch:
 
 - **`dataProtection`** stops your backups, and deletes every `VolumeSnapshot` and backup
-  `ObjectStore` in the cluster, yours too.
-- **`observability`** deletes every `ServiceMonitor`, `PodMonitor`, `Probe` and
-  `PrometheusRule` in the cluster, yours too. No alert reaches you while it is off.
-- **`workflowAutomation`** deletes every `Workflow`, `CronWorkflow` and workflow template in
-  the cluster. Those in Git come back.
-- **`networkPolicy`** stores no data, but **every network policy Tockmox ships is removed**.
+  `ObjectStore` in the cluster, yours too. Websites and programs that use the backup storage
+  stop working, the documentation site too.
+- **`observability`** keeps your data, but no alert reaches you while it is off, and the
+  platform and sign-in layers stop updating until you add
+  `profiles/observability-off.yaml` to both. If `hardwareTelemetry` is on, its layer stops
+  updating too, until you turn that off.
+- **`workflowAutomation`** keeps every workflow and template, but no job runs, on
+  its schedule or by hand, while it is off.
+- **`networkPolicy`** stores no data, but **every network policy Tockmox ships is removed**,
+  also the ones that limit what Private AI can reach.
   The console does not ask for its name first.
 
 **Copy anything you would miss to somewhere outside the cluster.** Turning a switch off and
@@ -43,9 +47,9 @@ This works on a site whose forge is built in. Otherwise, [edit the file](#turnin
 
 1. In the Tockmox console, open **Platform > Settings**.
 2. In the capability's row, select **Turn off** or **Turn on**.
-3. Read the confirm panel. For a switch that holds something you saved, it says what **Stays**, what is **Deleted** and what stops **While it is off**. The exact edit is there too.
+3. Read the panel. Turning something off says what it removes, what happens to what you saved, and how to get it back. A marked box lists what is deleted or stops working. There is no box when nothing is. **Details** has the rest: what **Stays**, what is **Deleted**, what stops **While it is off**, and the exact edit.
 4. If it asks, type the capability's name as the page shows it. A wrong name changes nothing.
-5. Select **Save**. **Save is the approval.** If it asks, sign in again. You must be in the approvers team.
+5. Select **Turn off** or **Turn on**. **That is the approval.** If it asks, sign in again. You must be in the approvers team.
 
 If the button reads **Propose**, another approver approves the change on **Platform > Changes**.
 The console will not turn off single sign-on. **Do not turn it off by hand either:**
@@ -209,7 +213,7 @@ databases below stay, and turning it on again finds them as they were.
 | Turned off | Stays | Deleted |
 |---|---|---|
 | `aiPlane` | Chats, accounts and uploaded files; the model gateway's database with its keys and budgets | Nothing you saved |
-| `observability` | Grafana's dashboards and users, also when they are in PostgreSQL; stored metrics and logs; your own `ServiceMonitor`, `PodMonitor`, `Probe` and `PrometheusRule` objects, with nothing reading them | Tockmox's own monitors and rules, which come back |
+| `observability` | Grafana's dashboards and users, also when they are in PostgreSQL; stored metrics and logs; your own `ServiceMonitor`, `PodMonitor`, `Probe` and `PrometheusRule` objects, with nothing reading them | Tockmox's own monitors and rules, which come back. Every `PodLogs` object, yours too; Tockmox uses none |
 | `notifications` | ntfy's stored messages | Nothing you saved |
 | `identity` | Authentik's database: users, groups, passwords | Nothing you saved |
 | `dataProtection` | The volumes of the backup store | Every `VolumeSnapshot` and backup `ObjectStore` in the cluster, yours too. Backups stop |

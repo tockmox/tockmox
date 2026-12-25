@@ -335,8 +335,9 @@ costs you, with the reasoning in the documentation rather than here.
 
 - **Turning something on is one short question, and you can watch it happen.** The
   panel says what it adds and how to turn it off, with **Turn on** and **Cancel**; the
-  exact edit and the rest are under **Details**. Turning something off keeps every word
-  in view. A Save now starts at once, because the console tells Argo CD's webhook, inside
+  exact edit and the rest are under **Details**. Turning something off is as short: what it
+  removes, what happens to what you saved, and how to get it back. What is deleted or stops
+  working stays in view, one line each. A Save now starts at once, because the console tells Argo CD's webhook, inside
   the cluster and with no credential, that the site repository changed. This opens one new
   network path, from `tockmox-actions` to `argocd-server`, only while `changes` is on. If Argo
   CD does not answer, the Save still counts and can take up to 4 minutes to start. The

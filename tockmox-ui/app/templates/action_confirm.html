@@ -37,11 +37,16 @@
   <h1 id="confirm-h">{{ d.title }}</h1>
   {%- set small = d.short %}
   {% if small %}
-  {#- Turning something on that deletes nothing: what it adds, how to turn it off, two buttons. What is saved, where, in
-      whose name and what the sign-in will ask are the same as ever, one fold away. -#}
-  <p>{{ small.adds }}</p>
-  <p>{{ small.off }}</p>
-  {% if small.warn %}<p class="confirm-note"><strong>{{ small.warn }}.</strong></p>{% endif %}
+  {#- Turning something on or off: at most three lines and two buttons. What is deleted or stops working stays in view, one
+      line each, and there is no box when nothing is. What is saved, where, in whose name and what the sign-in will ask
+      are the same as ever, one fold away. -#}
+  {% for line in small.lines %}
+  <p>{{ line }}</p>
+  {% endfor %}
+  {% if small.hurts or small.backup %}<div class="confirm-note hurts">
+    {% for h in small.hurts %}<p>{{ h }}.</p>{% endfor %}
+    {% if small.backup %}<p><strong>Check your backup first.</strong></p>{% endif %}
+  </div>{% endif %}
   {% else %}
   {{ facts() }}
   {{ exact(kind in ("open-change", "bump-release", "approve-change")) }}

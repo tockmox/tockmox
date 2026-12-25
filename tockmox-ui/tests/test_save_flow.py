@@ -3,7 +3,7 @@
 
   buttons     every action button is one of the kit's own two (.btn, .btn-ghost); the outlined pill is gone
   the panel   turning something on is one title, two sentences and two buttons, the rest under one closed Details;
-              turning something off, or a capability that takes something away, keeps its words in full view
+              turning something off is as short (tests/test_turn_off_panel.py)
   sign-in     the identity provider first, then the forge through its sign-in link; the ID token never travels
               through the browser, and is good for one use
   result      a page of its own, so the sign-in's code is in no address, no history and no reload
@@ -164,23 +164,13 @@ def test_the_form_still_carries_what_the_service_checks(tmp_path):
     assert set(f) >= {"csrf", "kind", "target", "key", "back"} and json.loads(f["target"]) == {"capability": HT, "enabled": True}
 
 
-def test_turning_off_keeps_every_word_in_view(tmp_path):
-    c, *_ = site(tmp_path)
-    see = shown(panel(c, "workflowAutomation", "false"))
-    for word in ("Stays", "Deleted", "Check your backup first", "Saving approves this change in your name", "Undo",
-                 "Type Workflow automation to go on"):
-        assert word in see, word
-
-
 def test_turning_on_something_that_blocks_says_so_in_view(tmp_path):
     d = act.describe(act.intent("set-capability", {"capability": "networkPolicy", "enabled": True}, {}, "a"), choosing=True)
-    assert "stop working" in d["short"]["warn"]
+    assert "stop working" in d["short"]["hurts"][0]
     d = act.describe(act.intent("set-capability", {"capability": HT, "enabled": True}, {}, "a"), choosing=True)
-    assert not d["short"]["warn"]
+    assert not d["short"]["hurts"]
     from app.capabilities import CATALOG
     assert all(c.adds for c in CATALOG), "every capability says in plain words what it adds"
-    d = act.describe(act.intent("set-capability", {"capability": HT, "enabled": False}, {}, "a"), choosing=True)
-    assert "short" not in d
 
 
 def test_where_two_people_are_wanted_the_panel_says_who_is_next(tmp_path):
