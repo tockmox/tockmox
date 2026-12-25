@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import badge, state_icon, state_word, app_icon, source_line, app_tiles, mascot %}
-{% block title %}{% if home %}{{ "Everything is running" if home.state == "ok" else ("Your platform is up and running" if home.todo else "Needs a look") }}{% else %}{{ member_words[0] }}{% endif %}{% endblock %}
+{% block title %}{% if home %}{{ "Your platform is up and running" if home.todo else ("Everything is running" if home.state == "ok" else "Needs a look") }}{% else %}{{ member_words[0] }}{% endif %}{% endblock %}
 {% block main %}
 {#- specs/tockmox-ui/SPEC.md section 4: administrators get one sentence from the same part states as Status
     (app/stack.py home), the worst part's name in it as the link to that part on Status, and a line in that state's colour. Healthy is a clean

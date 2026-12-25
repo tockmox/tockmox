@@ -571,6 +571,75 @@ def test_home_with_a_real_fault_beside_it_is_not_softened(tmp_path):
     assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-critical"' in t
 
 
+# ------------------------------------------------------------ no model for chat yet
+
+AI = [("StatefulSet", "open-webui"), ("Deployment", "tockmox-ai-litellm")]
+MODEL_TODO = '<a href="/models">a model for chat</a>'
+HAND = {"model_name": "local-chat", "litellm_params": {"model": "openai/example"}}
+ROUTED = {"nodes": [{"id": "alpha", "name": "Alpha", "type": "apple-silicon-mac", "address": "192.0.2.10",
+                     "endpoints": [{"id": "e", "engine": "llama-server", "url": "http://192.0.2.10:8080"}]}],
+          "routes": [{"alias": "local", "model": "example", "node": "alpha", "endpoint": "e"}], "gateway": {}}
+
+
+def model_home(tmp_path, *alerts, inference=None, resources=AI, path="/", groups=("tockmox-admins",), down=(), **more):
+    """A page on a healthy install; inference: the console's inferenceNodes block, as the chart writes it."""
+    w = World()
+    w.apps = [app_obj(f"tockmox-{x}", path=f"charts/tockmox-{x}") for x in ALL]
+    w.apps[ALL.index("ai")]["status"]["resources"] = [{"kind": k, "name": n} for k, n in resources]
+    w.alerts += alerts
+    w.down |= set(down)
+    conf = {"inferenceNodes": {"gateway": {}} if inference is None else inference, **more}
+    return make_client(tmp_path, w, groups=list(groups), tweak=lambda d: d.update(conf)).get(path).text
+
+
+def test_home_names_a_model_for_chat_while_there_is_none(tmp_path):
+    t = model_home(tmp_path)
+    assert '<h1 id="verdict-h">Your platform is up and running.</h1>' in t and "<title>Your platform is up and running" in t
+    assert f"One thing left to set up: {MODEL_TODO}." in t and 'data-pose="all-clear"' in t
+    # Status knows no model, so the pill leads to the list that does, on every page
+    for page in (t, model_home(tmp_path, path="/models")):
+        assert 'class="hpill st-ok" href="/" aria-label="Running, 1 to set up. Open Home."' in page
+    assert "No models yet." in model_home(tmp_path, path="/models"), "Home and Models ask the same question"
+
+
+@pytest.mark.parametrize("conf", [
+    {"inference": {"gateway": {"modelList": [HAND]}}},                       # named by hand in ai.yaml
+    {"inference": ROUTED},                                                   # placed on a node
+    {"modelLifecycle": {"catalog": [{"id": "x", "model": "example", "adopted": "2026-10-07", "source": {"kind": "hosted", "ref": "example/x"}}]}},      # in the catalog
+    {"inference": {}},                                                       # nobody wrote the gateway's block: cannot tell
+    {"inference": {"gateway": {"modelList": []}}},                           # a site's own empty list: cannot tell
+    {"resources": AI[:1]}, {"resources": AI[1:]},                            # no gateway of ours, or no chat
+    {"capabilities": {"aiPlane": False}},
+])
+def test_home_says_nothing_of_a_model_when_there_is_one_or_nobody_can_tell(tmp_path, conf):
+    t = model_home(tmp_path, **conf)
+    assert "a model for chat" not in t and "up and running" not in t
+    if conf.get("inference") is ROUTED:
+        return                                       # its node has not answered here, which is a trouble of its own
+    assert '<h1 id="verdict-h">Everything is running.</h1>' in t
+    assert 'class="hpill st-ok" href="/status"' in t
+
+
+@pytest.mark.parametrize("trouble", [
+    {"alerts": [{"labels": {"alertname": "KubePodCrashLooping", "severity": "warning", "namespace": "tockmox-platform"},
+                 "annotations": {"summary": "x"}}]},
+    {"down": ["kube"]}, {"down": ["alertmanager"]}])
+def test_a_fault_or_a_silent_source_comes_before_a_missing_model(tmp_path, trouble):
+    t = model_home(tmp_path, *trouble.pop("alerts", ()), **trouble)
+    assert "a model for chat" not in t and "up and running" not in t and 'href="/status" aria-label=' in t
+
+
+def test_a_member_reads_nothing_of_a_missing_model(tmp_path):
+    assert "a model for chat" not in model_home(tmp_path, groups=("tockmox-users",))
+
+
+def test_the_missing_model_comes_before_the_off_site_copy():
+    h = stack.home(new_install(), [("a model for chat", "/models")])
+    assert h["todo"]["lead"] == "2 things left to set up: "
+    assert [i["href"] for i in h["todo"]["items"]] == ["/models", "/status/site-repository"]
+    assert stack.pill(new_install(), [("a model for chat", "/models")])["parts"] == ["Running", "2 to set up"]
+
+
 @pytest.mark.parametrize("more, says", [
     ([], "The platform is running."),                      # only the off-site copy left to set up: a warning, not theirs
     ([{"labels": {"alertname": "KubePodCrashLooping", "severity": "critical", "namespace": "tockmox-platform"},

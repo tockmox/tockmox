@@ -644,19 +644,22 @@ def summary(placed: Placed) -> str:
     return _n(need, "part needs a look", "parts need a look") + ": " + ", ".join(bits) + ". " + ok
 
 
-def left_to_set_up(placed: Placed) -> list:
-    """[(part, words)] when the ONLY thing between this platform and OK is what was never set up; [] as soon as one
-    part has any other trouble, so a to-do never stands in front of, or softens, a fault."""
+def left_to_set_up(placed: Placed, more=()) -> list:
+    """[(words, address)] when the ONLY thing between this platform and OK is what was never set up; [] as soon as one
+    part has any other trouble, so a to-do never stands in front of, or softens, a fault. `more` is the same pairs for
+    what no part of the stack reports (a model for chat); they come first."""
     parts = [p for p in placed.all() if p.state != OK]
-    return [(p, w) for p in parts for w in p.to_set_up] if parts and all(p.to_set_up for p in parts) else []
+    return [*more, *((w, f"/status/{p.id}") for p in parts for w in p.to_set_up)] if all(p.to_set_up for p in parts) else []
 
 
-def pill(placed: Placed) -> dict:
-    """The health pill on every admin page: parts, not signals."""
-    todo = left_to_set_up(placed)
+def pill(placed: Placed, more=()) -> dict:
+    """The health pill on every admin page: parts, not signals. With something in `more` (left_to_set_up) it opens Home,
+    which lists every item; Status does not know those."""
+    todo = left_to_set_up(placed, more)
     if todo:
         parts = ["Running", f"{len(todo)} to set up"]
-        return {"state": OK, "parts": parts, "label": ", ".join(parts) + ". Open Status."}
+        return {"state": OK, "parts": parts, "label": ", ".join(parts) + (". Open Home." if more else ". Open Status."),
+                **({"href": "/"} if more else {})}
     c = placed.counts()
     parts = []
     if c[CRIT]:
@@ -697,22 +700,22 @@ def rule_state(h: dict) -> str:
     return OK if h.get("todo") else h["state"]
 
 
-def home(placed: Placed) -> dict:
+def home(placed: Placed, more=()) -> dict:
     """Home's verdict sentence, up to two chips, and the stack strip, from the same parts as Status.
 
     Everything OK: "Everything is running.", no chips. Otherwise the worst part leads, named with its worst
     signal, then how many others need a look. The strip is one cell per band, bottom of the stack on the left,
     with its state and how many of its parts are OK; each links to the band on Status.
 
-    When all that is left is what was never set up, the good news leads and `todo` names what is left."""
+    When all that is left is what was never set up, the good news leads and `todo` names what is left.
+    `more`: left_to_set_up."""
     probs = problem_parts(placed)
-    left = left_to_set_up(placed)
+    left = left_to_set_up(placed, more)
     todo = {}
     if left:
         sentence = "Your platform is up and running."
-        words = [w for _, w in left]
-        lead = "One thing" if len(words) == 1 else f"{len(words)} things"
-        todo = {"lead": f"{lead} left to set up: ", "items": [{"words": w, "href": f"/status/{p.id}"} for p, w in left]}
+        lead = "One thing" if len(left) == 1 else f"{len(left)} things"
+        todo = {"lead": f"{lead} left to set up: ", "items": [{"words": w, "href": to} for w, to in left]}
     elif not probs:
         sentence = "Everything is running."
     else:

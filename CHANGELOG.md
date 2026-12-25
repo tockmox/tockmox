@@ -1532,6 +1532,9 @@ costs you, with the reasoning in the documentation rather than here.
   themes. To have one for each, put `tockmox-lockup-light.svg` and `tockmox-lockup-dark.svg` in
   `charts/tockmox-identity/brand/` and remove the old file.
 
+- **Home says when chat has no model.** While no model is set up and nothing is wrong, Home
+  lists **a model for chat** as a thing left to set up, with a link to Models.
+
 - **Home says what is wrong in words.** It led with the alert rule's name; it now leads with
   the alert's own sentence. The name is on Status.
 

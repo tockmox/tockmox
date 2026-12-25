@@ -78,7 +78,9 @@ with what is wrong with it ("Forgejo has a problem: forgejo-backup application
 (Synced · Degraded). Everything else is running."), with up to two chips that
 open those parts on Status. For the first 14 days of a built-in forge, when the
 only open item is an off-site copy that was never set up, Home reads **Your
-platform is up and running.** and lists that one item under it. Status still
+platform is up and running.** and lists that one item under it. While chat and the
+model gateway run and no model is set up, that list starts with **a model for chat**,
+which opens **AI > Models**, and the health pill opens Home. Status still
 shows the warning, the alert still fires, and any other trouble brings the usual
 sentence back at once. Under it, **the stack strip**: one cell per band,
 bottom of the stack on the left, each with its state and how many of its parts

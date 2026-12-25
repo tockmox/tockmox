@@ -202,6 +202,13 @@ def _short(rev: str) -> str:
     return (rev or "").replace("sha256:", "")[:7]
 
 
+def no_models(settings) -> bool:
+    """True when the console's configuration names no model at all: no route on a node, no catalog entry, nothing the
+    gateway routes. The Models page's "No models yet" and Home's to-do ask this one question."""
+    return not (settings.nodes.inventory.routes or settings.lifecycle.lifecycle.catalog
+                or any(isinstance(m, dict) for m in settings.nodes.gateway_model_list))
+
+
 def deployment_rows(inv: nm.Inventory, lc: ml.Lifecycle | None = None, fit_inputs: dict | None = None,
                     node: str | None = None) -> list[Deployment]:
     """One Deployment per route, in inventory order (or the routes of one node). `lc` joins a route's model to the
