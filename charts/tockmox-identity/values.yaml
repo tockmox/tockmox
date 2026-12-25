@@ -797,6 +797,11 @@ authentik:
   authentik:
     disable_update_check: true
     disable_startup_analytics: true
+    # Profile pictures from people's initials. Authentik's own default,
+    # `gravatar,initials`, sends a hash of each person's email address to
+    # gravatar.com. Set that here to use Gravatar. templates/authentik-avatars.yaml
+    # brings an Authentik that already runs to this value; "" leaves it alone.
+    avatars: initials
     # WHICH DATABASE AUTHENTIK DIALS. A template, evaluated by the
     # vendored chart against ITS values, so the host follows the bundled
     # server's own switch: `<release>-postgresql` (upstream's default) while

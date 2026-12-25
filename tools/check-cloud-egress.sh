@@ -20,6 +20,9 @@
 #      KNOWN_ON with a reason, asserted in both directions. (KNOWN_ON is empty
 #      since 0.7.1; the mechanism stays and is proven by --selftest.)
 # Rendered with the shipped defaults and again with ci/values-all-on.yaml.
+# The built-in forge is not a layer: its settings are written by
+# install/bootstrap-forge.sh, so its switch is read there (OFFLINE_MODE: true; with
+# false every page shows people's pictures straight from secure.gravatar.com).
 #
 # SCOPE, stated so it is not over-read: the second list is what has been
 # audited, not everything that could phone home, and the script prints what is
@@ -40,7 +43,13 @@ for c in charts/tockmox-*; do
     || { echo "check-cloud-egress: tockmox-$l (all-on) did not render" >&2; sed 's/^/  /' "$tmp/err" >&2; exit 1; }
 done
 
+forge_offline() {   # <bootstrap-forge.sh>: the values it writes keep the forge off Gravatar, and nothing turns it back on
+  grep -Eq '^ +OFFLINE_MODE: true$' "$1" && ! grep -Eq 'OFFLINE_MODE: false|DISABLE_GRAVATAR: false|ENABLE_FEDERATED_AVATAR: true' "$1"
+}
+
 if [ "${1:-}" != "--selftest" ]; then
+  if forge_offline install/bootstrap-forge.sh; then echo "  off      built-in forge Gravatar lookups -> secure.gravatar.com (install/bootstrap-forge.sh)"
+  else echo "  FAIL  the built-in forge may ask Gravatar for people's pictures: install/bootstrap-forge.sh must write OFFLINE_MODE: true"; echo "check-cloud-egress: FAILED" >&2; exit 1; fi
   python3 tools/lib/egress_scan.py "$r" && echo && echo "check-cloud-egress: clean" \
     || { echo; echo "check-cloud-egress: FAILED" >&2; exit 1; }
   exit 0
@@ -79,6 +88,14 @@ fresh; sedi 's/\(AUTHENTIK_DISABLE_UPDATE_CHECK: \)"dHJ1ZQ=="/\1"ZmFsc2U="/' "$t
 expect_red "authentik update check turned back on" "$tmp/m" 'authentik update check: expected OFF'
 fresh; sedi 's/\(AUTHENTIK_DISABLE_STARTUP_ANALYTICS: \)"dHJ1ZQ=="/\1"ZmFsc2U="/' "$tmp/m/identity.yaml"
 expect_red "authentik startup analytics turned back on" "$tmp/m" 'authentik startup analytics: expected OFF'
+fresh; sedi 's/\(AUTHENTIK_AVATARS: \)"aW5pdGlhbHM="/\1"Z3JhdmF0YXIsaW5pdGlhbHM="/' "$tmp/m/identity.yaml"
+expect_red "authentik asks Gravatar again" "$tmp/m" 'authentik Gravatar lookups: expected OFF'
+fresh; sedi '/name: TOCKMOX_AVATARS$/d' "$tmp/m/identity.yaml"
+expect_red "an authentik that already runs is left asking Gravatar" "$tmp/m" 'authentik Gravatar lookups, installation that already runs: expected OFF'
+fresh; sedi 's/disable_gravatar = true/disable_gravatar = false/' "$tmp/m/observability.yaml"
+expect_red "Grafana asks Gravatar again" "$tmp/m" 'Grafana Gravatar lookups: expected OFF'
+sed 's/OFFLINE_MODE: true/OFFLINE_MODE: false/' install/bootstrap-forge.sh > "$tmp/forge.sh"
+if forge_offline "$tmp/forge.sh"; then echo "selftest FAIL  the built-in forge online: stayed GREEN"; fail=1; else echo "selftest ok    the built-in forge asks Gravatar again: RED"; fi
 # The KNOWN_ON list is empty, so its mechanism is proven with a synthetic entry:
 # one whose off-switch IS present must go red ("move it to OFF"), one whose
 # off-switch is absent must stay green.

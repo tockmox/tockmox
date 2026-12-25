@@ -838,16 +838,17 @@ states: [0-9]+ exemptions
 # 2026-12-21: 637 -> 638 (ai 48 -> 49), the ConfigMap with the script that copies the console's database before an upgrade.
 # 2026-12-23: 638 -> 639 (ai 49 -> 50), the ConfigMap that keeps other people's chats closed to the console's administrators.
 # 2026-12-23: 639 -> 640 (devops 35 -> 36), the ConfigMap that keeps the devops layer from ever being empty.
+# 2026-12-25: 640 -> 642 (identity 41 -> 43), the Job that sets profile pictures to initials, and its ServiceAccount.
 page:   docs/usage/what-you-get.md
 claim:  rendered resources
 test:   tools/render-counts.sh --read total
-expect: 640
+expect: 642
 states: [0-9]+ rendered resources
 
 page:   docs/architecture.md
 claim:  resources** render with the CI values
 test:   tools/render-counts.sh --read total
-expect: 640
+expect: 642
 states: [0-9]+ resources\*\* render
 
 page:   docs/usage/what-you-get.md
@@ -881,9 +882,9 @@ expect: 7
 states: [0-9]+ \| blackbox / SNMP
 
 page:   docs/usage/what-you-get.md
-claim:  | identity | 41 | Authentik. Its
+claim:  | identity | 43 | Authentik. Its
 test:   tools/render-counts.sh --read identity
-expect: 41
+expect: 43
 states: [0-9]+ \| Authentik. Its
 
 page:   docs/usage/what-you-get.md

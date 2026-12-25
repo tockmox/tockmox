@@ -101,6 +101,10 @@
 #       any mounted directory, a new file, fails; a failing `ak healthcheck` still
 #       fails; a missing baseline is recorded rather than failing. Read as text it
 #       would pass a probe that never compares anything.
+#   S20 the profile-picture Job: at the default it is an Argo PostSync hook on
+#       the server's image, asking for initials; a site's own value reaches both
+#       the server's setting and the Job; an empty value renders no Job; a Job that
+#       cannot do its work says so and exits 0, so it never fails a sync.
 #   S12 the Authentik worker never runs beside its replacement. Its
 #       Deployment renders a RollingUpdate with maxSurge 0 and maxUnavailable
 #       100%: the old worker is gone before the new one starts, so the startup
@@ -216,6 +220,40 @@ s9_on() { local d; d=$(s9_doc "$1"); [ -n "$d" ] && has <(echo "$d") 'kind: Conf
   && has <(echo "$d") 'users: "alice bob"' && has <(echo "$d") 'group: "tockmox-admins"'; }
 # The list changing must change the compared object, or the sync never starts.
 s9_moves() { [ "$(s9_doc "$1")" != "$(s9_doc "$2")" ]; }
+
+# S20: the profile-picture Job, by its own YAML document.
+s20_doc() { awk 'BEGIN{RS="\n---\n"} /kind: Job/ && index($0, "\n  name: tockmox-authentik-avatars\n") {print}' "$1"; }
+s20_on() { local d; d=$(s20_doc "$1"); [ -n "$d" ] && has <(echo "$d") "value: \"$2\"" && has "$1" "AUTHENTIK_AVATARS: \"$(printf %s "$2" | base64)\"" \
+  && has <(echo "$d") 'argocd.argoproj.io/hook: PostSync' && has <(echo "$d") 'automountServiceAccountToken: false' \
+  && has <(echo "$d") 'avatars__in=["gravatar,initials", "initials"]' \
+  && has <(echo "$d") "$(awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: "server"/ {print}' "$1" | grep -o 'image: ghcr.io/goauthentik/server:[^ ]*' | head -1)"; }
+# The Job's two scripts, run for real around a stub `ak`: its answer is passed on, and an `ak` that fails is one plain line and exit 0.
+s20_run() {
+  local t rc=0; t=$(mktemp -d); s20_doc "$1" | python3 -c '
+import sys, yaml
+c = yaml.safe_load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]
+assert c["command"][:2] == ["bash", "-c"] and c["command"][3:] == ["avatars"] and len(c["args"]) == 1
+compile(c["args"][0], "job", "exec")
+open(sys.argv[1] + "/sh", "w").write(c["command"][2]); open(sys.argv[1] + "/py", "w").write(c["args"][0])' "$t" || { rm -rf "$t"; return 1; }
+  cat > "$t/timeout" <<'SH'
+#!/bin/sh
+shift; exec "$@"
+SH
+  cat > "$t/ak" <<'SH'
+#!/bin/sh
+[ "$1 $2" = "shell -c" ] || exit 9
+case "$3" in *TOCKMOX_AVATARS*) ;; *) exit 9 ;; esac
+if [ -n "$AK_FAIL" ]; then echo "Traceback: no database" >&2; exit 1; fi
+echo "{log}"; echo "avatars: initials"
+SH
+  chmod +x "$t/ak" "$t/timeout"
+  [ "$(AK_FAIL='' PATH="$t:$PATH" bash -c "$(cat "$t/sh")" avatars "$(cat "$t/py")" 2>&1)" = "avatars: initials" ] || rc=1
+  AK_FAIL=1 PATH="$t:$PATH" bash -c "$(cat "$t/sh")" avatars "$(cat "$t/py")" > "$t/out" 2>&1 || rc=1
+  [ "$(wc -l < "$t/out" | tr -d ' ')" = 1 ] || rc=1
+  grep '^avatars: not set this time' "$t/out" >/dev/null || rc=1
+  rm -rf "$t"; return "$rc"
+}
+s20_none() { [ -z "$(s20_doc "$1")" ] && lacks "$1" 'AUTHENTIK_AVATARS'; }
 
 # S11: the worker's restart-on-blueprint-change scripts, run for real. $1 is the
 # FULL identity render. The scripts are lifted out of the worker Deployment's own
@@ -430,6 +468,12 @@ run_checks() {
   if s19_icons "$t/id-all-on"; then ok "S19 every tile's icon is a file the brand server serves; the Tockmox tile shows the medallion and the browser tab the favicon"; else fail "S19 a tile icon is missing or wrong"; fi
   s11_probe "$t/s8-default"   && ok "S11 the worker's postStart and liveness scripts restart it onto a changed or new blueprint in any mounted directory, and still fail on a failing healthcheck" || fail "S11 the worker does not restart onto a changed blueprint"
   s12_strategy "$t/s8-default" && ok "S12 the worker rolls with maxSurge 0 and maxUnavailable 100%, so an old worker never takes the new pod's blueprint discovery" || fail "S12 the worker can run beside its replacement during a rollout"
+  render $IDC -f $CI --set 'authentik.authentik.avatars=gravatar\,initials' > "$t/av-site"
+  render $IDC -f $CI --set authentik.authentik.avatars= > "$t/av-none"
+  if s20_on "$t/s8-default" initials; then ok "S20 profile pictures are initials: the server's setting, and a PostSync Job for a database that has the old default"; else fail "S20 the profile-picture setting or its Job is wrong"; fi
+  if s20_run "$t/s8-default"; then ok "S20 the picture Job passes its answer on, and one that cannot do its work says so in a line and exits 0"; else fail "S20 the picture Job can fail an identity sync, or fails without a word"; fi
+  if s20_on "$t/av-site" "gravatar,initials"; then ok "S20 a site's own avatars value reaches the setting and the Job"; else fail "S20 a site's own avatars value is not followed"; fi
+  if s20_none "$t/av-none"; then ok "S20 an empty avatars value renders no setting and no Job"; else fail "S20 an empty avatars value still renders something"; fi
   s8_default "$t/s8-default"  && ok "S8 sso.adminUsers empty renders no admin-membership Job" || fail "S8 Job rendered at the default"
   s10_majors "$t/id-bundled"  && ok "S10 the bundled PostgreSQL server and the pg_dump client run one major ($(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9.]+' "$t/id-bundled" | sed -E 's/.*://' | sort -u | tr '\n' ' '))" || fail "S10 server and pg_dump client majors differ, or one of them is missing: $(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[^ "]+' "$t/id-bundled" | sort -u | tr '\n' ' ')"
   if s10_stays "$t/id-bundled"; then ok "S10 a site that keeps the bundled PostgreSQL server stays on 17, and renders no CloudNativePG database"
@@ -534,6 +578,11 @@ selftest() {
   # Write and move, not bare `sed -i`: BSD sed reads -i's next argument as a suffix.
   sed 's/"override" \.Values\.modelGateway\.database\.backup\.enabled/"override" false/' "$t/mut/tockmox-ai/templates/_backup.tpl" > "$t/mut/_backup.tpl" && mv "$t/mut/_backup.tpl" "$t/mut/tockmox-ai/templates/_backup.tpl"
   render "$t/mut/tockmox-ai" -f $CI > "$t/m"; red "S7 chart default pinned off (helper mutated)" s7_backed "$t/m"
+  sed 's/avatars__in=\["gravatar,initials", "initials"\]/avatars__isnull=False/' "$t/s8d" > "$t/m"; red "S20 the Job overwrites a person's own choice" s20_on "$t/m" initials
+  sed '/name: TOCKMOX_AVATARS/{n;s/initials/gravatar,initials/;}' "$t/s8d" > "$t/m"; red "S20 the Job asks for Gravatar" s20_on "$t/m" initials
+  sed 's/said:-avatars: not set this time/said:-/' "$t/s8d" > "$t/m"; red "S20 the Job does not say it could not do its work" s20_run "$t/m"
+  awk '/name: tockmox-authentik-avatars$/{f=1} f && /^ *exit 0$/{sub(/exit 0/,"[ -n \"$said\" ]"); f=0} {print}' "$t/s8d" > "$t/m"; red "S20 the Job fails the sync" s20_run "$t/m"
+  red "S20 a Job where none should be" s20_none "$t/s8d"
   # S8: a Job at the default; the hook gone; the delete policy gone; run as root;
   # privilege escalation allowed; capabilities kept; a different image from the
   # server's; a name dropped; the group ignored; the config Secret dropped.
