@@ -538,12 +538,19 @@ def capability_data(cap: str, en: bool) -> dict:
             "type_name": next((c.name for c in CATALOG if c.key == cap), cap)}
 
 
-def short_words(propose: bool, adds: str, warn: str = "") -> dict:
-    """The small panel for turning something on that deletes nothing: what it adds, how to turn it off, and warn, the one
-    thing it stops, which stays in view. Everything else describe() says goes under the panel's Details."""
-    return {"adds": (f"This adds {adds}. The change waits for another administrator to approve it, then takes a few "
-                     "minutes." if propose else f"This adds {adds}, and takes a few minutes."),
-            "off": "You can turn it off again in Settings.", "warn": warn}
+def short_on(propose: bool, adds: str, stops: str = "") -> dict:
+    """The small panel for turning something on: what it adds and how to turn it off (lines), and the one thing it stops, if
+    any (hurts), which stays in view. Everything else describe() says goes under the panel's Details."""
+    return {"lines": [f"This adds {adds}. The change waits for another administrator to approve it, then takes a few minutes."
+                      if propose else f"This adds {adds}, and takes a few minutes.", "You can turn it off again in Settings."],
+            "hurts": [stops] if stops else [], "backup": False}
+
+
+def short_off(propose: bool, removes: str, kept: str, hurts=(), backup: bool = False) -> dict:
+    """The same panel for turning something off: what stops, what happens to what people saved, how to get it back. hurts:
+    what is deleted or stops working, one line each, in view; backup: say "check your backup first" there too."""
+    return {"lines": [f"This removes {removes}" + (", once another administrator approves it." if propose else "."), kept,
+                      "You can turn it on again in Settings."], "hurts": list(hurts), "backup": backup}
 
 
 def turning(it: dict) -> dict | None:
@@ -672,15 +679,15 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
                 "undo": f"{undo} Taking the name out of sso.adminUsers does not remove {u} from "
                         "the admin group (the job only adds): remove them in Authentik's admin console as well."}
     if k == "set-capability":
-        from .capabilities import CATALOG
+        from .capabilities import CATALOG, OFF_PANEL
         cap, en = t.get("capability", ""), bool(t.get("enabled"))
         c = next((x for x in CATALOG if x.key == cap), None)
         name, comps = (c.name, c.components) if c else (cap, "its components")
         word = "on" if en else "off"
         key = f"capabilities.{cap}.enabled"
         data = capability_data(cap, en)
-        if en and not data and c:
-            data = {"short": short_words(propose, c.adds, c.stops)}
+        if c:
+            data = {**data, "short": short_on(propose, c.adds, c.stops) if en else short_off(propose, *OFF_PANEL[cap])}
         if propose:
             return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Asked to turn {name} {word}",
                     "target": name,
@@ -698,8 +705,9 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         word = "on" if en else "off"
         key = ".".join(FEATURES[f][1]) if f in FEATURES else f
         return {"title": f"Turn {name} {word}?", "summary": f"Asked to turn {name} {word}" if propose else f"Turned {name} {word}",
-                **({"short": short_words(propose, "the Platform area to this console, for administrators, and restarts "
-                                         "the console")} if en and f in FEATURES else {}),
+                **({"short": short_on(propose, "the Platform area to this console, for administrators, and restarts the console")
+                    if en else short_off(propose, "the Platform area from this console, and restarts the console",
+                                         "Nothing you saved is deleted.")} if f in FEATURES else {}),
                 "press": f"Turn {word}", "target": name,
                 "effect": _save_words(propose, f"turning {name} {word}")
                           + f" {'Then' if propose else 'As it does,'} the console restarts "

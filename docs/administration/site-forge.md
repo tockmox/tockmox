@@ -435,9 +435,10 @@ lists each setting's name and the file that sets it.
 
 **Turn on** opens a small panel: what it adds, how to turn it off, and **Turn on** or
 **Cancel**. The exact edit, whose name goes on it and what the sign-in asks are under
-**Details**. **Turn off** opens the full panel, because turning something off can delete
-data: it says what stays, what is deleted and what stops working. Either button is the
-Save. Save checks the value, opens the change in
+**Details**. **Turn off** opens the same small panel: what it removes, what happens to
+what you saved, and how to get it back. What is deleted or stops working is in a marked
+box, in view, one line each. A switch that holds something you saved asks you to type its
+name. Either button is the Save. Save checks the value, opens the change in
 the site repository as the change bot, approves it as you and merges it, and
 Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
 pull request.
