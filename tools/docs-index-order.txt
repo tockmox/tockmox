@@ -1,4 +1,5 @@
-# Reading order for the generated section READMEs (tools/gen-docs-index.sh).
+# Reading order for the generated section READMEs (tools/gen-docs-index.sh) and for
+# the menu of the documentation site (tools/lib/stage-docs.py).
 # One page stem per line, first to read at the top. A page in docs/<section>/
 # that is not listed here fails the docs-index gate, so a new page has to be
 # given a place in the order when it is added.
@@ -22,6 +23,7 @@ install-kit
 steps: Install :: Then [sign in for the first time](../usage/getting-started.md).
 verify
 install
+first-administrator
 group: Special environments
 virtual-machines
 registry
@@ -31,6 +33,7 @@ group: Already running
 upgrade
 upgrade-foundations
 group: Background
+install-extras
 fresh-install-notes
 install-notes
 
@@ -60,7 +63,7 @@ adding-an-application
 removing-an-application
 serving-static-sites
 feature-pages
-group: AI & inference — experimental
+group: AI & inference (experimental)
 inference-nodes
 ai-nodes
 model-lifecycle
@@ -69,7 +72,7 @@ knowledge-mode
 tockmox-ui
 tockmox-ui-reference
 context-analyzer
-group: Platform assurance — experimental
+group: Platform assurance (experimental)
 platform-management
 posture-probe
 namespace-guard
@@ -92,5 +95,6 @@ getting-started-users
 ai-plane
 group: Know what is included
 what-you-get
+what-leaves-my-network
 group: Using a coding agent
 working-with-an-agent

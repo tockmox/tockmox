@@ -43,11 +43,14 @@
 # Text inside fenced code blocks and inline code spans is never rewritten.
 import argparse
 import os
+import pathlib
 import re
 import shutil
 import sys
 
 import yaml
+
+from gen_docs_index import Fail, read_order
 
 AUDIENCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs-audiences.txt")
 
@@ -76,21 +79,23 @@ ON_DEMAND_ASSET_DIRS = ("assets/getting-started/", "assets/monitoring/")
 
 SECTION_TITLES = {
     "usage": "Using Tockmox",
-    "deployment": "Deploying",
+    "deployment": "More about deploying",
     "administration": "Administration",
     "operations": "Operations",
     "agent-skills": "Agent skills",
 }
-SECTION_ORDER = ["usage", "deployment", "administration", "operations", "agent-skills"]
-# Pinned first within a section; anything not listed follows alphabetically, so a
-# new page appears in the nav without anyone editing this file.
-PAGE_ORDER = {
-    "usage": ["getting-started", "what-you-get", "ai-plane", "working-with-an-agent"],
-    "deployment": ["prerequisites", "sizing", "install", "fresh-install",
-                   "existing-cluster", "virtual-machines", "hardware-platforms",
-                   "profiles", "registry", "airgap", "verify", "upgrade"],
-    "operations": ["day-2", "monitoring", "backup-restore", "troubleshooting", "uninstall"],
-}
+SECTION_ORDER = ["usage", "deployment", "administration", "operations"]
+# The first installation, in the order of the steps in docs/README.md, with the
+# page that step 4 opens on its way (first-administrator). These
+# pages stand together at the top of the menu and are left out of their own
+# sections below. A page missing here fails the build.
+FIRST_INSTALL = ("Install Tockmox, step by step", [
+    "deployment/prerequisites.md", "deployment/fresh-install.md", "deployment/verify.md",
+    "deployment/install.md", "deployment/first-administrator.md", "usage/getting-started.md"])
+# Every other section takes its order and its groups from
+# tools/docs-index-order.txt, the file that orders the section's own README.
+# The skills are one file per directory, so they get one section, at the end.
+SKILLS = "agent-skills"
 TOP_ORDER = ["architecture", "values", "alternatives", "third-party-licenses"]
 
 TITLE = ' "Not part of the offline documentation; opens the upstream repository"'
@@ -293,19 +298,48 @@ def main():
         pin = {p: i for i, p in enumerate(pinned)}
         return sorted(rels, key=lambda r: (pin.get(stem(r), len(pinned)), r))
 
+    def entries(rels):
+        return [{title_of(r): r} for r in rels]
+
+    def section(d, taken):
+        """One menu section: its README as the heading's own page, then its groups."""
+        left = [r for r in included if os.path.dirname(r) == d and r not in taken]
+        index = d + "/README.md"
+        out = [index] if index in left else []
+        left = [r for r in left if r != index]
+        # A short section reads better as a plain list; so does a group of one page.
+        for _, title, _, stems in groups.get(d, []) if len(left) > 8 else []:
+            members = [r for r in ("%s/%s.md" % (d, s) for s in stems) if r in left]
+            left = [r for r in left if r not in members]
+            out += entries(members) if len(members) < 2 else [{title: entries(members)}]
+        return out + entries(ordered(left, order.get(d, [])))
+
+    try:
+        order, groups = read_order(pathlib.Path(root))
+    except Fail as exc:
+        die(str(exc))
     nav = []
     if "README.md" in included:
         nav.append({"Home": "README.md"})
     lead = ("who-is-it-for.md", "why-tockmox.md")
     nav += [{title_of(r): r} for r in lead if r in included]
-    dirs = sorted({os.path.dirname(r) for r in included if os.sep in r},
+    title, steps = FIRST_INSTALL
+    missing = [r for r in steps if r not in included]
+    if missing:
+        die("the menu's installation steps name pages that are not on the site: %s" % missing)
+    nav.append({title: entries(steps)})
+    skills = [r for r in included if r.startswith(SKILLS + os.sep)]
+    dirs = sorted({os.path.dirname(r) for r in included if os.sep in r and r not in skills},
                   key=lambda d: (SECTION_ORDER.index(d) if d in SECTION_ORDER else 99, d))
     for d in dirs:
-        members = [r for r in included if os.path.dirname(r) == d]
-        nav.append({SECTION_TITLES.get(d, d): [{title_of(r): r} for r in ordered(members, PAGE_ORDER.get(d, []))]})
+        nav.append({SECTION_TITLES.get(d, d): section(d, steps)})
     rest = [r for r in included if os.sep not in r and r not in ("README.md", *lead)]
     if rest:
-        nav.append({"Reference": [{title_of(r): r} for r in ordered(rest, TOP_ORDER)]})
+        nav.append({"Reference": entries(ordered(rest, TOP_ORDER))})
+    if skills:
+        index = SKILLS + "/README.md"
+        nav.append({SECTION_TITLES[SKILLS]: [index] * (index in skills)
+                    + entries(sorted(r for r in skills if r != index))})
 
     cfg = {
         "INHERIT": os.path.join(root, "docs-site", "mkdocs.yml"),

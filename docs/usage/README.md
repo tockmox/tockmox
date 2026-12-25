@@ -29,7 +29,7 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 
 | Page | What it covers |
 |---|---|
-| [Sign in for the first time](getting-started.md) | For the administrator, right after the installation: trust the certificate, create your account, open the Tockmox console, send a first chat message, and add your first user |
+| [Sign in for the first time](getting-started.md) | For the administrator, right after the installation: create your account, open the Tockmox console, send a first chat message, and add your first user |
 
 ### Everyday user
 
@@ -43,6 +43,7 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 | Page | What it covers |
 |---|---|
 | [What you get](what-you-get.md) | An honest inventory of what a Tockmox install actually deploys, and what is named but not built yet |
+| [Privacy: what leaves my network?](what-leaves-my-network.md) | What stays on your own hardware, what can connect to the internet by default or by your choice, how to stop each one, and how to check it yourself |
 
 ### Using a coding agent
 

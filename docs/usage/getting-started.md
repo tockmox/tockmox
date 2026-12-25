@@ -2,7 +2,7 @@
 okf_version: "0.2"
 type: HowTo
 title: "Sign in for the first time"
-description: "For the administrator, right after the installation: trust the certificate, create your account, open the Tockmox console, send a first chat message, and add your first user."
+description: "For the administrator, right after the installation: create your account, open the Tockmox console, send a first chat message, and add your first user."
 tags: [getting-started, first-hour, authentik, sso, open-webui, private-ca]
 status: stable
 generated:
@@ -19,143 +19,35 @@ This page is for you, the administrator, right after the [installation](../deplo
 
 **Setting up someone else's access?** Do this page first. Then send them to [start using Tockmox](getting-started-users.md), which is much shorter.
 
-**Do steps 1 and 2 as soon as you can.** Until you finish step 2, anyone who can reach the address can make themselves the administrator.
-
-**Time:** about 25 to 45 minutes. This is an estimate. A test walk by an automated tester took about 20.
+**Time:** about 15 to 35 minutes. This is an estimate.
 
 ## Before you begin
 
 | What you need | How to check |
 |---|---|
-| The installation page, done at least as far as [create the administrator password now](../deployment/install.md#create-the-administrator-password-now) | You were sent here from there |
+| The [installation page](../deployment/install.md), finished. There you trusted the certificate and created the administrator, `akadmin` | [The readiness bar](../deployment/install.md#the-readiness-bar) prints nothing |
 | A terminal with `kubectl` that reaches the cluster | `kubectl get nodes` |
 | A browser on a computer that can open your Tockmox addresses | `dig +short auth.YOUR_INTERNAL_DOMAIN` prints an address |
 | Your internal domain. **Replace `YOUR_INTERNAL_DOMAIN` with it, everywhere on this page** | It is in your settings, as `global.internalDomain` |
-| A password manager, open | You create two passwords |
+| A password manager, open | You create a password |
 
 If you want to chat, you also need a model. You [named one](../deployment/install.md#1e-name-your-first-model--required-for-chat) during the installation. If not, see [if the model list is empty](#if-the-model-list-is-empty).
 
-The line above each command says where to run it: **WORKSTATION** is where you use `kubectl`, and **CLIENT** is the computer you browse from. They can be the same computer. **BROWSER** marks steps in the browser.
+**BROWSER** marks steps in the browser.
 
-## 1. Trust the CA ... Required
-
-You are here: Install ✓ → **Trust certificate** → Create administrator → Create account → Open console → First chat → Add a user
-
-Tockmox makes its own certificates. Your computer does not know them yet, so you tell it once to trust them.
-
-**Do you use your own certificate issuer,** and not `tockmox-ca`? Then Tockmox's certificate is not the one to install. Skip numbers 2 to 6 below. If your browser still warns in step 2, install the certificate of **your** issuer instead: see [TLS and trust](../administration/tls-and-trust.md).
-
-**Do not click past a browser warning instead.** Pages would open, but chat replies would never arrive, with no error to explain it.
-
-1. Check that every address uses a certificate.
-
-    **WORKSTATION**
-
-    ```bash
-    kubectl get ingress -A \
-      -o jsonpath='{range .items[*]}{.spec.rules[0].host}{"\t"}{.spec.tls[*].secretName}{"\n"}{end}'
-    ```
-
-    **Success condition:** every line has a name in the second column. If one is empty, that address uses plain `http` and sign-in fails: see [TLS and trust](../administration/tls-and-trust.md#1-point-globalcertissuer-at-an-issuer--required).
-
-2. Save the certificate to a file.
-
-    **WORKSTATION**
-
-    ```bash
-    kubectl -n tockmox-platform get secret tockmox-ca-root \
-      -o jsonpath='{.data.ca\.crt}' | base64 -d > tockmox-ca.crt
-    ```
-
-3. Get its fingerprint, and write it down: `openssl x509 -in tockmox-ca.crt -noout -subject -fingerprint -sha256`. The first line names `Tockmox local CA`. The fingerprint is how you recognise the same certificate on another computer.
-
-4. If you browse on a different computer, copy `tockmox-ca.crt` to it.
-
-5. On the computer you browse from, install it for your system:
-
-    | System | What to do, in the folder with the file |
-    |---|---|
-    | **macOS** (Safari, Chrome) | Run `security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" tockmox-ca.crt`, and enter your password |
-    | **Windows** (Edge, Chrome) | In PowerShell, run `Import-Certificate -FilePath .\tockmox-ca.crt -CertStoreLocation Cert:\CurrentUser\Root`, and confirm |
-    | **Debian or Ubuntu** | Run `sudo cp tockmox-ca.crt /usr/local/share/ca-certificates/tockmox-ca.crt`, then `sudo update-ca-certificates` |
-    | **Fedora, RHEL or Rocky** | Run `sudo cp tockmox-ca.crt /etc/pki/ca-trust/source/anchors/tockmox-ca.crt`, then `sudo update-ca-trust` |
-    | **Chrome or Chromium on Linux**, as well as the line above | Do the four steps in [Chrome on Linux](#chrome-on-linux) below |
-    | **Firefox**, on any system, as well | In **Settings > Privacy & Security > Certificates**, click **View Certificates**, then **Authorities > Import**. Choose the file, and select the box to trust it for websites |
-
-    [TLS and trust](../administration/tls-and-trust.md#4-install-the-ca-on-this-machine--conditional) has the details, and how to remove it again.
-
-6. Quit the browser completely, and open it again.
-
-7. Test it.
-
-    **CLIENT**
-
-    ```bash
-    export INTERNAL_DOMAIN=YOUR_INTERNAL_DOMAIN
-    curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' \
-      "https://grafana.$INTERNAL_DOMAIN/"
-    ```
-
-**Success condition:** the **second** number is `0`. That means your computer trusts the certificate. The first number is usually `302`, because Grafana sends you to the sign-in page, or `200`. It can be `503` while Grafana is still starting. On a Mac this command can fail although the browser is fine, because some versions of `curl` do not use the Mac's own list. In that case, the next step is the test: the page opens with no warning.
-
-### Chrome on Linux
-
-Chrome on Linux keeps its own list of certificates, so it needs these steps too. Run them as yourself, without `sudo`, in the folder with the file.
-
-1. Install the tool that edits the list. On Debian or Ubuntu: `sudo apt-get install -y libnss3-tools`. On Fedora, RHEL or Rocky: `sudo dnf install -y nss-tools`.
-2. See whether you have a list: `ls "$HOME/.pki/nssdb/cert9.db"`.
-
-    **Only if it says `No such file or directory`,** make an empty one. This is normal on a computer where Chrome has not run yet: `mkdir -p "$HOME/.pki/nssdb" && certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password`
-
-3. Add the certificate: `certutil -d "sql:$HOME/.pki/nssdb" -A -t "C,," -n "Tockmox local CA" -i tockmox-ca.crt`
-4. Check it: `certutil -d "sql:$HOME/.pki/nssdb" -L`
-
-**Success condition:** the list has `Tockmox local CA`. If number 3 says `SEC_ERROR_BAD_DATABASE`, there is no list yet: do number 2.
-
-Then go on with number 6 above: quit the browser completely, and open it again.
-
-## 2. Bootstrap Authentik ... Required
-
-You are here: Install ✓ → Trust certificate ✓ → **Create administrator** → Create account → Open console → First chat → Add a user
-
-Authentik is the sign-in service. Everyone uses it to sign in to Tockmox. Its administrator is called `akadmin`.
-
-**YOU SUPPLY:** a strong password, and an email address that no other user will have.
-
-**BROWSER**
-
-1. Open `https://auth.YOUR_INTERNAL_DOMAIN/`. The other applications open from here, so this is the address to remember for now. A page opens with the title **Welcome to authentik!**
-2. In **Email**, enter the email address.
-3. In **Password** and **Password (repeat)**, enter the password. **Save it in your password manager now.** This account can lock you out of everything else.
-4. Leave **Base URL** as it is. It is the address you just opened.
-5. Click **Continue**.
-
-**Success condition:** you are signed in, and there is an **Admin interface** button at the top right. In a narrow window it reads **Admin**.
-
-The page also says **No Applications available**, with a button **Create a new application**. This is normal, and nothing is broken: `akadmin` manages users and has no applications of its own. Do not click the button. Your own account gets them in step 3.
-
-**Did the installation page send you here? Go back to it now,** and continue with [the readiness bar](../deployment/install.md#the-readiness-bar). When it is finished, come back for step 3.
-
+<a id="1-trust-the-ca--required"></a>
+<a id="chrome-on-linux"></a>
+<a id="2-bootstrap-authentik--required"></a>
 <a id="if-setup-does-not-appear--conditional"></a>
+<a id="if-you-see-a-sign-in-page-instead--conditional"></a>
 
-### If you see a sign-in page instead ... Conditional
+**Not done yet?** [Trust the certificate](../deployment/first-administrator.md#1-trust-the-certificate) and [create the administrator](../deployment/first-administrator.md#2-create-the-administrator) first. Until the administrator exists, anyone who can reach the address can take that place.
 
-**If you see a normal sign-in page and not "Welcome to authentik!", and you did not set the password yourself, stop.** Someone else may have done it first and may control your sign-in service. Find out who before you add any user.
+<a id="3-make-yourself-a-real-user--required"></a>
 
-Tockmox never sets this password. To check, list what its Secret holds. The command prints names, not values:
+## 1. Make yourself a real user ... Required
 
-**WORKSTATION**
-
-```bash
-kubectl -n tockmox-authentik get secret tockmox-authentik \
-  -o go-template='{{range $k, $v := .data}}{{$k}}{{"\n"}}{{end}}'
-```
-
-**Success condition:** it lists `AUTHENTIK_SECRET_KEY` and `AUTHENTIK_POSTGRESQL__PASSWORD`, and nothing else. Then a person set the password on the setup screen, and not Tockmox.
-
-## 3. Make yourself a real user ... Required
-
-You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → **Create account** → Open console → First chat → Add a user
+You are here: Install ✓ → **Create account** → Open console → First chat → Add a user
 
 Create your own account and use it every day. Keep `akadmin` for managing users, and for emergencies.
 
@@ -215,10 +107,11 @@ The group decides what someone can open. A person in neither group cannot open a
 | You are signed in, but there are no tiles | Your account is in neither group, or the tiles are still being set up | Sign in as `akadmin` and check the **Groups** tab. Right after the installation, wait a few minutes |
 
 <a id="4-open-the-tockmox-console--required"></a>
+<a id="4-open-the-tockmox-console-and-bookmark-it--required"></a>
 
-## 4. Open the Tockmox console, and bookmark it ... Required
+## 2. Open the Tockmox console, and bookmark it ... Required
 
-You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → Create account ✓ → **Open console** → First chat → Add a user
+You are here: Install ✓ → Create account ✓ → **Open console** → First chat → Add a user
 
 The Tockmox console is your starting point. It shows how the platform is doing, and it opens the other applications.
 
@@ -256,15 +149,16 @@ Run `kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in i
 | There is no such pod | The console is turned off, or has not been installed yet | Wait ten minutes. Then see the last lines of this part |
 | It says that sign-in is unavailable | The cluster cannot find your sign-in address | See [DNS](../administration/identity.md#dns-one-requirement-worth-knowing) |
 
-**You do not have to wait for it.** Go on to step 5, and open chat from the page of tiles at `https://auth.YOUR_INTERNAL_DOMAIN/` instead: click **Open WebUI**. Come back for the bookmark when the console runs.
+**You do not have to wait for it.** Go on to step 3, and open chat from the page of tiles at `https://auth.YOUR_INTERNAL_DOMAIN/` instead: click **Open WebUI**. Come back for the bookmark when the console runs.
 
 **If your site has no Tockmox console,** because it was turned off or made before 0.9.0, start from the Authentik tiles instead. You can [turn it on](../administration/tockmox-ui.md#turn-it-off-or-set-it-up-by-hand).
 
 <a id="4-sign-in-to-the-chat-console--required"></a>
+<a id="5-send-a-message--required"></a>
 
-## 5. Send a message ... Required
+## 3. Send a message ... Required
 
-You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → Create account ✓ → Open console ✓ → **First chat** → Add a user
+You are here: Install ✓ → Create account ✓ → Open console ✓ → **First chat** → Add a user
 
 **BROWSER**
 
@@ -282,7 +176,7 @@ You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓
 |---|---|---|
 | An error with `The api_key client option must be set` | Your model has no `api_key` line. The model gateway needs one, even for a server that asks for no key | Add `api_key: no-auth` under the model's `litellm_params`, in `ai.yaml`, as in [name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat). [Change a setting after the installation](../administration/changing-your-site.md) shows how |
 | The message times out | The gateway may not reach your model server | Check that the address and port of the server are in `policy.yaml`: see [name your first model](../deployment/install.md#1e-name-your-first-model--required-for-chat), number 2 |
-| The cursor still blinks after five minutes | The browser does not trust the certificate | Do [step 1](#1-trust-the-ca--required) on this computer, for this browser. [Why nothing says so](../administration/tls-and-trust.md#clicking-through-the-browser-warning-is-not-a-workaround) |
+| The cursor still blinks after five minutes | The browser does not trust the certificate | [Trust the certificate](../deployment/first-administrator.md#1-trust-the-certificate) on this computer, for this browser. [Why nothing says so](../administration/tls-and-trust.md#clicking-through-the-browser-warning-is-not-a-workaround) |
 | Chat greets you as someone else | Chat keeps its own sign-in. Signing out of Authentik does not end it | Sign out inside chat, then sign in again. Or use a private window |
 | "The email or password provided is incorrect. Please check for typos and try logging in again." | Your account has no email address. The password is not the problem | Sign in to Authentik as `akadmin`, and add the address |
 | An error about a certificate, after you signed in | The cluster itself does not trust the certificate | See [troubleshooting](../operations/troubleshooting.md#sso-login-dies-at-the-token-step-with-a-certificate-verify-failure) |
@@ -296,22 +190,26 @@ Chat works, but it has no model yet. [Name your first model](../deployment/insta
 
 **If only other people have an empty list,** [let everyone see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
 
-## 6. Prepare other people's devices ... Before your first user
+<a id="6-prepare-other-peoples-devices--before-your-first-user"></a>
+
+## 4. Prepare other people's devices ... Before your first user
 
 Your own computer trusts the certificate. Everyone else's shows a warning until you do the same there. Do this before you invite someone, so that a warning is not the first thing they see.
 
 1. Copy `tockmox-ca.crt` to the device in a way you trust, such as a USB drive. The file is not secret, but **anyone who can swap it can pretend to be any website.**
-2. Compare its fingerprint with the one you wrote down in step 1.
-3. Install it with the table in [step 1](#1-trust-the-ca--required), number 5. Quit the browser, and open it again.
+2. Compare its fingerprint with the one you wrote down during the installation.
+3. Install it with the table in [trust the certificate](../deployment/first-administrator.md#1-trust-the-certificate), number 5. Quit the browser, and open it again.
 4. Open `https://auth.YOUR_INTERNAL_DOMAIN/` on that device.
 
 **Success condition:** the sign-in page opens with no warning.
 
 Tell people what you installed. Their device now trusts every certificate that your Tockmox makes. These pages do not cover phones and tablets yet.
 
-## 7. Add your first user
+<a id="7-add-your-first-user"></a>
 
-You are here: Install ✓ → Trust certificate ✓ → Create administrator ✓ → Create account ✓ → Open console ✓ → First chat ✓ → **Add a user**
+## 5. Add your first user
+
+You are here: Install ✓ → Create account ✓ → Open console ✓ → First chat ✓ → **Add a user**
 
 Managing users is the one job that needs `akadmin`.
 
@@ -365,20 +263,15 @@ Then send the person four things:
 | Add my own application | [Adding an application](../administration/adding-an-application.md) |
 | Know the routine work | [Day-2 operations](../operations/day-2.md) |
 
-## History and corrections
-
-Nothing here is needed to finish the page.
-
-- **2026-12-23, later:** a tester who knew nothing about Tockmox followed the page on clean machines. The certificate steps for Chrome on Linux, the help for a console that does not start, the missing `api_key` line and the username for a new user come from that walk.
-- **2026-12-23:** the page was rewritten after an administrator followed it on 0.9.0-rc3 and got stuck at a missing click on **Admin interface**. That walk also showed that a new user **does** appear in the list at once, which the page had denied, and that chat opens on a **What's New** window. The measurements that were here are in [identity](../administration/identity.md#day-to-day-administration).
-- **2026-09-01:** the page once said that the first password came from the `tockmox-authentik` Secret. It never did.
-
 ## What is not certified here
 
 - The steps in Authentik were checked on 2026-12-23 against the source of version 2026.8.7. If this release installs a newer one, a name on the screen may differ. Creating a user, setting a password, joining a group and signing in to chat were done on a 0.9.0-rc3 installation, with an earlier version of this page.
 - Creating a recovery link, and a new user's first sign-in with it, were done on a 0.9.0 release candidate.
-- **Not yet done on an installation, as written here:** installing the certificate on Windows, macOS, Fedora or in Firefox. The steps for Chrome on Linux were run on Ubuntu, in parts.
 - The picture was taken on 2026-08-19, on a new installation.
+
+<a id="history-and-corrections"></a>
+
+Corrections to earlier versions of this page are in [why the installation works this way](../deployment/install-notes.md#the-sign-in-page).
 
 <!-- tockmox:footer:begin -->
 

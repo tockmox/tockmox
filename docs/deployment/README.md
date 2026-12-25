@@ -49,6 +49,7 @@ Then [sign in for the first time](../usage/getting-started.md).
 |---|---|---|
 | 1 | [Verify what you downloaded](verify.md) | Check a Tockmox release before you render it: verify the signed tag, check the archive checksum, and read the deployment SBOM |
 | 2 | [Install Tockmox](install.md) | Where both preparation paths converge: generate a site repository, publish it to the built-in forge (the default) or your own, mint credentials, apply the bootstrap, and close the two states preparation deliberately left open |
+| 3 | [Trust the certificate and create the administrator](first-administrator.md) | One stop during the installation: make your computer trust the certificate Tockmox made, and create the first administrator before anyone else can |
 
 ### Special environments
 
@@ -70,6 +71,7 @@ Then [sign in for the first time](../usage/getting-started.md).
 
 | Page | What it covers |
 |---|---|
+| [Optional installation steps](install-extras.md) | Side routes of the installation: publish the documentation on your own site, install a release candidate, set up sealed-secrets with the installer, make the chat key by hand, and save a log |
 | [Why the fresh cluster is built this way](fresh-install-notes.md) | The reasons behind the steps for preparing a fresh cluster: the k3s options, the node settings, the version choices, and what was measured |
 | [Why the installation works this way](install-notes.md) | The reasons behind the installation steps: the site repository, the credentials, the network rules, what is normal in the first hour, and what was measured |
 

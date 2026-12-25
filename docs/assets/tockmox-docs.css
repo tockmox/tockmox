@@ -113,3 +113,7 @@
 .tx-notfound img { width: 160px; height: 160px; flex: none; }
 .tx-notfound > div { flex: 1 1 14rem; min-width: 0; }
 .md-typeset .tx-notfound h1 { margin: 0 0 .5rem; }
+
+/* Material draws an icon in the menu for a page's `status`. Every page has one, and the
+   icon has no words, so it tells a reader nothing. */
+.md-nav .md-status { display: none; }

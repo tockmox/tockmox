@@ -61,6 +61,7 @@ theme:
     accent: custom
   features:
     - navigation.sections
+    - navigation.indexes
     - navigation.top
     - search.suggest
     - search.highlight

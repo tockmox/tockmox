@@ -1507,15 +1507,26 @@ costs you, with the reasoning in the documentation rather than here.
   nothing outside the site. Without internet access, publish the documentation to use
   these links.
 
+- **The first sign-in is one page, read from start to end.** Trusting the certificate and creating
+  the administrator have a page of their own, which the installation opens at the right moment.
+  Optional steps and older notes left the installation page. No command changed, and old links work.
+
 - **The console's pages read better after an action.** The buttons in tables are the same
   shape as every other button, and on a phone each setting is a card with its button in
   view. The result of an action has a page of its own, so a reload shows it again. The
   console's access log lists sign-in callbacks by path, with the reason when one is refused.
 
+- **A page for privacy: "What leaves my network?"** It lists what stays, what connects out by
+  default or by your choice, how to stop each one and how to check.
+
 - **"If something is down" gave commands for a namespace that does not exist.** It said
   `kubectl -n tockmox-ui`; the console runs in the AI layer's namespace. The page now takes
   every namespace from your install. It also starts from what you see, such as "I cannot
   sign in", and keeps the commands for last, each with a button to copy it.
+
+- **The documentation menu follows the installation.** The five steps of a first installation
+  stand together, in order. Long sections are in groups, the pages for coding agents are one
+  section at the end, and the icon beside every page is gone.
 
 - **Error pages look like Tockmox and say what to do.** A form that was refused, an address
   that takes no such request, and a fault in the console itself showed bare text. They are

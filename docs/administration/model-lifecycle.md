@@ -495,7 +495,7 @@ Turn it on to have new models appear in **AI > Inbox**.
 **Success condition:** after its next scheduled run, the line at the foot of
 **AI > Inbox** shows a report.
 
-The watcher is the one part of Tockmox that reaches the internet on its own. It
+The watcher reaches the internet on its own, every day ([what else does](../usage/what-leaves-my-network.md)). It
 reads Hugging Face, the Ollama registry, OpenRouter, and the Anthropic and
 OpenAI model lists for what is newer than your catalog, reads LiteLLM's price map
 for the list price of each hosted model ([Frontier cost](#frontier-cost)), writes

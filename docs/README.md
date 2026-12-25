@@ -24,8 +24,8 @@ New here? Follow the path below, in order. The pages tell you how to check that 
 | 1 | [Prerequisites](deployment/prerequisites.md) | Collect the hardware, tools and settings you need | Depends on what you have |
 | 2 | [Prepare a fresh cluster](deployment/fresh-install.md) | Build a Kubernetes cluster. Already run one? [Check it instead](deployment/existing-cluster.md) | 30 to 60 minutes for one machine |
 | 3 | [Verify what you downloaded](deployment/verify.md) | Check that your copy of Tockmox is genuine | 5 minutes |
-| 4 | [Install Tockmox](deployment/install.md) | Generate your settings, publish them and start the installation | 45 to 75 minutes |
-| 5 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 25 to 45 minutes |
+| 4 | [Install Tockmox](deployment/install.md) | Generate your settings, publish them, start the installation and [create the administrator](deployment/first-administrator.md) | 55 to 85 minutes |
+| 5 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 15 to 35 minutes |
 
 The times are estimates for a person who reads along.
 
@@ -40,6 +40,7 @@ After your first chat, read [Day-2 operations](operations/day-2.md) for the rout
 | I want to | Go to |
 |---|---|
 | Decide whether Tockmox is for me | [Who is Tockmox for?](who-is-it-for.md), then [Why Tockmox?](why-tockmox.md) |
+| Know what leaves my network | [Privacy: what leaves my network?](usage/what-leaves-my-network.md) |
 | See exactly what Tockmox provides | [What you get](usage/what-you-get.md) |
 | Understand how the system works | [Architecture](architecture.md) |
 | Connect a model, or change models | [The AI plane](usage/ai-plane.md) |

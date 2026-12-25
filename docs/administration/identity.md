@@ -31,7 +31,7 @@ client secrets (see [secrets](secrets.md)).
 
 **Text equivalent.** You reach the ingress over HTTPS from a machine that trusts the Tockmox CA ([TLS and trust](tls-and-trust.md)), and the ingress sends you to Authentik.
 Authentik is the OIDC provider for three shipped consoles: Grafana, Open WebUI
-and Argo Workflows. Forgejo is the built-in forge, drawn dashed because it is
+and Argo Workflows. The installer adds a fourth, [the Tockmox console](tockmox-ui.md), which the picture does not show. Forgejo is the built-in forge, drawn dashed because it is
 opt-in (`site.forge: built-in`): when the installer's `bootstrap-forge` step runs,
 it signs in through Authentik too, with the admin group as its approvers. ntfy has a tile on the portal too, but only as a link: it
 has no OIDC, so Authentik signs nobody in to it
