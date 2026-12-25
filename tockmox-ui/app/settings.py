@@ -25,7 +25,7 @@ REQUIRED = ("key", "file", "layers", "page", "section", "label", "says", "effect
 OPTIONAL = ("never", "needs")
 KEY = re.compile(r"[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*){1,7}")
 RISKS = ("low", "medium")
-PAGES = {"capabilities": "/capabilities"}       # where a key is shown in place
+PAGES = {"capabilities": "/platform/settings"}       # where a key is shown in place
 RELEASE = re.compile(r"\d+\.\d+\.\d+")
 
 

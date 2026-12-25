@@ -14,4 +14,4 @@ def test_the_primary_action_reads_admit_for_evaluation_as_a_ghost_button(tmp_pat
     primary = [r for r in reads if r[1].startswith("Admit for evaluation")]
     assert len(primary) == 1 and primary[0][0] == "btn-ghost"
     assert not [r for r in reads if r[0] == "btn" and r[1].split()[0:1] == ["Evaluate"] and len(r[1].split()) <= 2]
-    assert "Admit for evaluation shows the change" in t
+    assert "<strong>Admit for evaluation</strong> lets a model be tested" in t

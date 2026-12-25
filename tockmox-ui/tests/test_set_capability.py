@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Platform > Capabilities: turn a capability on or off as a change to the site values.
+"""Platform > Settings: turn a capability on or off as a change to the site values.
 
   plan     the change sets only capabilities.<name>.enabled in site/values/global.yaml (the file every layer reads),
            keeps the rest of the file and its comments, records who asked, and waits for an approval
@@ -143,17 +143,17 @@ def page(tmp_path, on=True, caps=None):
 
 def test_the_page_offers_turn_on_and_turn_off_but_never_sso_off(tmp_path):
     c, _ = page(tmp_path)
-    t = c.get("/capabilities").text
+    t = c.get("/platform/settings").text
     assert "kind=set-capability&amp;capability=dataProtection&amp;enabled=false\">Turn off" in t
     assert "kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true\">Turn on" in t
     assert "capability=identity&amp;enabled=false" not in t
-    assert "<strong>Save</strong> is your approval" in t
+    assert "show you what will happen before anything changes" in t
 
 
 def test_off_means_no_buttons(tmp_path):
     c, _ = page(tmp_path, on=False)
-    t = c.get("/capabilities").text
-    assert "set-capability" not in t and "this page changes nothing" in t
+    t = c.get("/platform/settings").text
+    assert "set-capability" not in t and "edit the site's files on your Git server" in t
 
 
 def test_the_confirm_panel_shows_the_diff_before_anything_is_opened(tmp_path):

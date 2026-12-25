@@ -67,7 +67,7 @@ def test_admins_get_four_sections_and_everyone_else_gets_home(tmp_path, world):
 
 
 @pytest.mark.parametrize("path,section", [("/", "Home"), ("/status", "Status"), ("/models", "AI"),
-                                          ("/nodes", "AI"), ("/capabilities", "Platform"),
+                                          ("/nodes", "AI"), ("/platform/settings", "Platform"),
                                           ("/platform/updates", "Platform"), ("/upgrade", "Platform")])
 def test_the_current_section_is_marked(tmp_path, world, path, section):
     r = adm(tmp_path, world).get(path)
@@ -80,8 +80,8 @@ def test_ai_and_platform_have_a_rail_and_home_and_status_do_not(tmp_path, world)
     assert rail_html(c.get("/").text) == "" and rail_html(c.get("/status").text) == ""
     ai = rail_html(c.get("/models").text)
     assert ">Models</a>" in ai and ">Inference nodes</a>" in ai and 'aria-current="page">Models' in ai
-    pl = rail_html(c.get("/capabilities").text)
-    assert ">Capabilities</a>" in pl and ">Updates</a>" in pl and 'aria-current="page">Capabilities' in pl
+    pl = rail_html(c.get("/platform/settings").text)
+    assert ">Settings</a>" in pl and ">Updates</a>" in pl and 'aria-current="page">Settings' in pl and "Capabilities</a>" not in pl
     assert ">Overview</a>" not in pl            # Platform Management is off in the example config: absent, not locked
     assert 'class="page-frame with-rail"' in c.get("/models").text
 
@@ -92,14 +92,14 @@ def test_updates_lights_up_for_the_upgrade_page(tmp_path, world):
 
 def test_platform_opens_on_capabilities_when_platform_management_is_off(tmp_path, world):
     t = adm(tmp_path, world).get("/").text
-    assert '<a href="/capabilities">Platform</a>' in top(t)
+    assert '<a href="/platform/settings">Platform</a>' in top(t)
 
 
 # ------------------------------------------------------------ utilities
 
 def test_the_health_pill_is_on_every_admin_page_and_never_for_members(tmp_path, world):
     c = adm(tmp_path, world)
-    for p in ("/", "/status", "/models", "/capabilities", "/about"):
+    for p in ("/", "/status", "/models", "/platform/settings", "/about"):
         t = top(c.get(p).text)
         assert 'class="hpill st-' in t and 'href="/status"' in t, p
         assert re.search(r'aria-label="[^"]*\. Open Status\."', t), p
@@ -108,7 +108,7 @@ def test_the_health_pill_is_on_every_admin_page_and_never_for_members(tmp_path, 
 
 def test_help_menu_has_its_items_and_help_for_this_page_points_at_a_real_doc(tmp_path, world):
     t = top(adm(tmp_path, world).get("/models").text)
-    for label in ("Documentation", "Help for this page", "What's in this build", "If something is down",
+    for label in ("Documentation", "Help for this page", "If something is down",
                   "Report a problem", "About Tockmox"):
         assert f">{label}" in t, label
     assert "docs/administration/model-lifecycle.md" in t

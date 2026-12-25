@@ -237,12 +237,13 @@ The Tockmox console is your starting point. It shows how the platform is doing, 
 
 The menu at the top has **Home**, **Status**, **AI** and **Platform**.
 
-Two things look like a fault, and are not:
+One thing looks like a fault, and is not:
 
 | Where | What you see | Why |
 |---|---|---|
-| **Help > Documentation**, and **Help for this page** | "The documentation for this Tockmox install has not been published yet", or a page that is not found | Tockmox shows its documentation from your own cluster, after you [publish it](../deployment/install.md#publish-the-product-documentation) with one command. Until then, read it in the folder `docs/` of your clone, or [on GitHub](https://github.com/tockmox/tockmox/tree/main/docs) |
 | **AI > Models** | "No inference node is recorded", 0 local models and "Catalog (0 entries)", although chat answers | That page lists the computers and models that you have **registered in the console**. A local model that you named by hand in `ai.yaml` works, and is not on that list. You do not have to register it. **Chat is the test of your model, not this page** |
+
+**Help > Documentation** and **Help for this page** open the public repository on GitHub until you [publish the documentation](../deployment/install.md#publish-the-product-documentation) on your own cluster. Without internet access, read it in the folder `docs/` of your clone until then.
 
 ### If the console does not open
 

@@ -389,6 +389,7 @@ values:
 | Redirect URI | `https://tockmox.<internalDomain>/auth/callback` (strict), the `config.oidc.redirectUrl` above |
 | Grant types | `authorization_code` and `refresh_token` |
 | Scopes | `openid`, `email`, `profile` |
+| Icon | `https://auth.<internalDomain>/tockmox/logos/tockmox-medallion.svg`, the logo the blueprint sets. An identity layer older than 0.9.0 does not serve that file; use `tockmox-favicon.svg` there |
 | Application slug | `tockmox-ui`, so the issuer is `https://auth.<internalDomain>/application/o/tockmox-ui/` |
 | Binding | the admin group (`tockmox-admins`), unless users are meant to see it |
 | Invalidation flow | `default-invalidation-flow`, so **Sign out** ends the Authentik session too |
@@ -535,7 +536,7 @@ happen and how to undo it, and lands in **Platform › Activity**.
 | `testAlert` | One warning, `TockmoxTestAlert`, down the same path as every other alert; it resolves after five minutes | yes, with observability |
 | `argocd` | Refresh or sync an Argo CD application | no: needs your Argo CD account (below) |
 | `identity` | On **Platform › Identity**: a recovery link for anyone who is not an administrator, and adding to or removing from the user group | no: needs the identity layer's service account ([identity, "From the console"](identity.md#from-the-console)) |
-| `changes` | On **Platform › Changes**: approve and apply, or decline, a change waiting on the built-in site forge, as your own forge identity; revert an applied one by opening the opposite change. On the models and inference-node pages, **Review and save** beside **Download it**; on **Platform › Identity**, **Make an administrator** (`sso.adminUsers`); on **Platform › Capabilities**, **Turn on** and **Turn off** (`capabilities.<name>.enabled` in `global.yaml`; never single sign-on off); on **Platform › Updates**, **Open the upgrade as a change** (every layer's `targetRevision`, with the preflight in the description); Platform Management's own **Turn on** and **Turn off** under **Console features**, and **Give to a role** for scheduled work with no owner (`ai.yaml`). **Save** on these pages is the approval; an upgrade and a revert wait on Platform › Changes | yes, on a built-in-forge site (`global.siteForge: built-in`), with the two Secrets `bootstrap-forge` writes ([site forge, "Approving in the console"](site-forge.md#approving-in-the-console)) |
+| `changes` | On **Platform › Changes**: approve and apply, or decline, a change waiting on the built-in site forge, as your own forge identity; revert an applied one by opening the opposite change. On the models and inference-node pages, **Review and save** beside **Download it**; on **Platform › Identity**, **Make an administrator** (`sso.adminUsers`); on **Platform › Settings**, **Turn on** and **Turn off** (`capabilities.<name>.enabled` in `global.yaml`; never single sign-on off); on **Platform › Updates**, **Open the upgrade as a change** (every layer's `targetRevision`, with the preflight in the description); Platform Management's own **Turn on** and **Turn off** under **Console features**, and **Give to a role** for scheduled work with no owner (`ai.yaml`). **Save** on these pages is the approval; an upgrade and a revert wait on Platform › Changes | yes, on a built-in-forge site (`global.siteForge: built-in`), with the two Secrets `bootstrap-forge` writes ([site forge, "Approving in the console"](site-forge.md#approving-in-the-console)) |
 
 Off means absent: a kind that is off has no button, and the service refuses it.
 The alerts that prove the alert path works (`Watchdog`, `TockmoxHeartbeat`,
@@ -705,7 +706,7 @@ The response, schema `tockmox-status/1`:
 | `nodes` | array or `null` | Kubernetes nodes, each `{name, ready, version}` |
 | `alerts` | array or `null` | the alerts firing in Alertmanager, heartbeat included, each `{name, severity, namespace, summary, startsAt}`; an empty list without the heartbeat makes `sources.alertmanager` `unknown` |
 | `inferenceNodes` | array or `null` | with `inferenceNodes.nodes` set, each node's `{id, state, reason, checks: [{what, state, reason}], memory}` as the nodes page reads them from Prometheus; `null` when none is configured |
-| `capabilities` | array | added in 0.8.0-rc2: each capability's `{key, configured, deployed, agree, evidence}` as the [capabilities page](tockmox-ui-reference.md#the-capabilities-page) shows it; `configured` is `on`, `off` or `null`, `deployed` is `on`, `off` or `unknown` |
+| `capabilities` | array | added in 0.8.0-rc2: each capability's `{key, configured, deployed, agree, evidence}` as the [Settings page](tockmox-ui-reference.md#the-settings-page) shows it; `configured` is `on`, `off` or `null`, `deployed` is `on`, `off` or `unknown` |
 
 Every `state` is one of `ok`, `warning`, `critical`, `unknown`. A healthy
 single-node install answers, cut down:

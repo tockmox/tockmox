@@ -655,6 +655,8 @@ run_gate "a lanCIDR containing the clusterCIDR is refused when nodeOriginSources
 run_gate "garage.blockSize renders block_size only when set, above the tables" bash tools/check-garage-block-size.sh
 run_gate "Garage key rotation: the old key is deleted before the new Secret, no orphan keeps a grant, every copy follows, under the Job's own Roles" bash tests/garage-bootstrap/key-rotation.sh
 run_gate "the garage-key-rotation gate goes red on every mutation" bash tests/garage-bootstrap/key-rotation.sh --selftest
+run_gate "the documentation address before the docs are published: branded pages, only in a bucket that holds nothing else" bash tests/garage-bootstrap/docs-placeholder.sh
+run_gate "the docs-placeholder gate goes red on every mutation" bash tests/garage-bootstrap/docs-placeholder.sh --selftest
 run_gate "SSO blueprints are parseable YAML" bash tools/check-blueprint-discovery.sh
 run_gate "every SSO application is bound to a role group" bash tools/check-sso-bindings.sh
 run_gate "forward-auth consoles: provider, Middleware, callback and route name each other across layers" bash tools/check-forward-auth.sh

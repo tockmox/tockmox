@@ -28,7 +28,7 @@ the page on a narrow screen):
 | Section | Pages |
 |---|---|
 | AI | Models, Inbox, Budget, Profiles; Inference nodes |
-| Platform | Overview, Cases, Organization, Schedule and Specialists when Platform Management is on; Capabilities, Settings, Identity, Updates, Changes, Site history and Activity (Identity, Changes, Site history and Activity show when their actions are on), then the features you installed (such as Security posture) |
+| Platform | Overview, Cases, Organization, Schedule and Specialists when Platform Management is on; Settings, Identity, Updates, Changes, Site history and Activity (Identity, Changes, Site history and Activity show when their actions are on), then the features you installed (such as Security posture) |
 
 The right-hand side of the bar holds three things:
 
@@ -36,7 +36,7 @@ The right-hand side of the bar holds three things:
   of the stack need a look, on every page, linking to Status. On a new
   installation with nothing wrong it can read **Running · 1 to set up**.
 - **Help:** the documentation, the page of it that explains the page you are
-  on, what this build contains, the recovery page, a problem report, and
+  on, **If something is down**, a problem report, and
   About. A dot on the button means a newer release is in the verified feed.
 - **Your account:** Appearance, your sign-in settings, Sign out.
 
@@ -90,11 +90,16 @@ that has either sets `config.apps` itself; set, the list is exactly yours.
 Every app needs `id`, `name`, `url`, and optionally `icon`, `description` and
 `groups` (`["*"]` is every signed-in user).
 
-**Documentation links.** The home page links the documentation site the
-platform layer publishes at `docs.<internalDomain>` (`config.site.docsUrl`
-overrides it), and the same docs in the source repository at the running
-release (`config.site.docsRepoUrl`, default `https://github.com/tockmox/tockmox`),
-which still opens when the platform is down or powered off.
+**Documentation links.** The **Help** menu opens the documentation site of your
+own install, at `docs.<internalDomain>` (`config.site.docsUrl` overrides it), once
+[it has been published](serving-static-sites.md#publishing-the-product-documentation).
+Until then it opens the same pages in the source repository, at the running
+release (`config.site.docsRepoUrl`, default `https://github.com/tockmox/tockmox`).
+The console asks your documentation site for the marker that a publish leaves
+there, waits at most 1.5 seconds, and keeps the answer: five minutes for yes, one
+minute for no. It contacts nothing outside the site. On a disconnected site the
+repository does not open, so publish the documentation there. **About** has the
+repository link too, for when the site's own documentation is down.
 
 **The footer names the running Tockmox release**, read from the layers' Argo CD
 revision like the version page, and, for admins with the update check on, a
@@ -230,14 +235,16 @@ off-site copy's credentials, and with nothing else of that namespace. A CronJob
 of your own that you add to run-now in the forge's namespace must have that
 same shape, or its button is refused; put it in another namespace.
 
-## The capabilities page
+## The Settings page
 
-`/capabilities` (admins) lists each capability, one switch for a whole story
-such as single sign-on or backups, with two facts beside it:
+**Platform › Settings** (`/platform/settings`, admins) lists each
+[capability](capabilities.md), one switch for a whole story such as single sign-on
+or backups. Before 0.9.0 the page was called Capabilities; its old address,
+`/capabilities`, leads here. Two facts stand beside each switch:
 
-- **Set to**: the switch as the AI layer resolves it from your site values. A
-  site may set `capabilities` in one layer's values file only, so this is the AI
-  layer's view.
+- **Set to**: the switch in your site repository, with who last changed it in the
+  console, or **Set by hand** when a layer's own values file sets it too. Where the
+  console cannot read the repository, this is the switch as the AI layer resolves it.
 - **Deployed**: whether Argo CD reports the owning layer running the
   capability's own workload (Authentik's server, the Prometheus, ntfy or the
   alert bridge, Open WebUI or the gateway, Garage, the hardware exporters, the
@@ -247,8 +254,10 @@ such as single sign-on or backups, with two facts beside it:
 
 A row where the two disagree is marked. A layer with no Application, or one
 Argo CD has not reconciled recently, reads **Unknown**, never "Not deployed".
-The page changes nothing: to turn a capability on or off, set
-`capabilities.<name>.enabled` in your site values and commit it.
+On a site whose forge is built in, **Turn on** and **Turn off** open the Save panel
+([changing a setting from the console](site-forge.md#changing-a-setting-from-the-console)).
+On your own Git server the page changes nothing: set `capabilities.<name>.enabled`
+in your site values and commit it.
 
 ## Platform Management
 

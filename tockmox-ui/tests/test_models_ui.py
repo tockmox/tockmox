@@ -79,7 +79,7 @@ def test_propose_successor_gives_a_next_route_and_a_valid_change(world, tmp_path
     assert "local-medium-next already serves mlx-community/Qwen3.8-27B-4bit" in t   # found by this test: never overwrite a comparison
     prod = t.split("What the production gateway will get")[1].split("What the eval gateway will get")[0] \
         if "What the production gateway will get" in t else ""
-    ev = html.unescape(t.split("What the eval gateway will get")[1].split("The values blocks")[0])
+    ev = html.unescape(t.split("What the eval gateway will get")[1].split("The change</h2>")[0])
     assert "ops-32b-next" in ev and "ops-32b-next" not in prod            # the candidate is on the eval gateway only
     # the committed result loads, and the gate passes
     d = lifecycle_full_doc()
@@ -92,7 +92,7 @@ def test_propose_frontier_admits_it_to_the_eval_gateway_tagged_open(world, tmp_p
     c, app, s, u = admin(world, tmp_path)
     t = html.unescape(c.post("/models/propose", data={"csrf": u.csrf, "cid": CANDS[1]["id"]}).text)
     assert "What the eval gateway will get" in t and "What the production gateway will get" not in t
-    ev = t.split("What the eval gateway will get")[1].split("The values blocks")[0]
+    ev = t.split("What the eval gateway will get")[1].split("The change</h2>")[0]
     assert "claude-opus-5-5" in t and "tags:" in ev and "- open" in ev and "internal" not in ev
 
 

@@ -16,7 +16,7 @@ class Item:
     href: str
     prefixes: tuple[str, ...] = ()   # paths that light this item up; the longest matching prefix wins
     count: int | None = None
-    state: str | None = None         # a warning the rail shows on the item (Capabilities disagreeing)
+    state: str | None = None         # a warning the rail shows on the item (a capability that disagrees)
     marker: str | None = None        # one word (SPEC section 10, registry.py): Private, Preview or Experimental
 
     def matches(self, path: str) -> int:
@@ -54,8 +54,8 @@ def section_of(path: str, contributed: dict | None = None) -> str | None:
 
 def platform_home(platform_on: bool) -> str:
     """Where the Platform section opens: the operations overview when Platform Management is on,
-    else Capabilities, the page every install has."""
-    return "/platform" if platform_on else "/capabilities"
+    else Settings, the page every install has."""
+    return "/platform" if platform_on else "/platform/settings"
 
 
 def sections(is_admin: bool, platform_on: bool, user_tabs=(), contributed_sections=(), rail_prefixes=None,
@@ -125,8 +125,7 @@ def rail(section: str | None, is_admin: bool, platform_on: bool, admin_tabs=(), 
                 Item("Specialists", "/platform/specialists", marker=om),
             )))
         # What an admin sets comes first, then who may sign in, then the release, then the record of what changed.
-        conf = [Item("Capabilities", "/capabilities", state=capabilities_state),
-                Item("Settings", "/platform/settings")]        # the settings catalog, on every install
+        conf = [Item("Settings", "/platform/settings", ("/capabilities",), state=capabilities_state)]     # on every install
         if identity:                    # recovery links and user-group membership
             conf.append(Item("Identity", "/platform/identity"))
         conf.append(Item("Updates", "/platform/updates", ("/upgrade", "/version")))
@@ -176,7 +175,7 @@ HELP_MAP: dict[str, str] = {
     "/status": "administration/tockmox-ui.md",
     "/models": "administration/model-lifecycle.md",
     "/nodes": "administration/inference-nodes.md",
-    "/capabilities": "administration/capabilities.md",
+    "/platform/settings": "administration/capabilities.md",
     "/platform": "administration/platform-management.md",
     "/platform/organization": "administration/platform-management.md",
     "/platform/updates": "deployment/upgrade.md",

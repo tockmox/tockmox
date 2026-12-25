@@ -10,16 +10,25 @@ THE DOCS SITE'S PLACEHOLDER PAGE.
 The product documentation is published from the operator's checkout by
 tools/publish-docs.sh; no container image carries it (ADR-0036). Between the
 install and that first publish the docs bucket would be empty and the Ingress
-would answer 404. This ConfigMap holds one page that says so and names the
+would answer 404. This ConfigMap holds a page that says so and names the
 command. The bootstrap Job (garage-bootstrap.yaml, step 8) uploads it to the
-docs bucket ONLY WHEN THE BUCKET HOLDS NO OBJECT AT ALL, so a bootstrap re-run
-after an upgrade never overwrites published documentation, and the next
+docs bucket ONLY WHEN THE BUCKET HOLDS NOTHING BUT AN EARLIER PLACEHOLDER, so a
+re-run after an upgrade never overwrites published documentation, and the next
 publish-docs.sh run replaces it (its `sync --delete` removes anything the
 published site does not contain).
 
-It is static text with no script, no font and no external reference, and it
-names no host: the page is served on the operator's own docs host and does not
-need to know it.
+TWO PAGES, ONE LOOK. index.html says the documentation is not published yet;
+404.html is the error document (garage.web.sites, errorDocument) that answers
+every other address, a link from somewhere else for example, where the object
+store would otherwise show its own bare "NoSuchKey". Both carry the console's
+logo, colours and font, and one next step. Their files are in
+files/docs-placeholder/, copies of the brand and kit files (tests/
+garage-bootstrap/docs-placeholder.sh compares them), and go into the bucket under
+_placeholder/. The pages load nothing from another host, run no script and name
+no host at all: the next step is the console's Help menu, which knows the way to
+the public copy at the version that runs.
+
+About 200 kilobytes, under the 256 KB that a client-side apply can annotate.
 */ -}}
 apiVersion: v1
 kind: ConfigMap
@@ -36,14 +45,43 @@ data:
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Tockmox documentation: not published yet</title>
-    <style>body{font-family:system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;line-height:1.5}code{background:#eee;padding:.1rem .3rem}</style>
+    <link rel="stylesheet" href="/_placeholder/fonts.css">
+    <link rel="stylesheet" href="/_placeholder/placeholder.css">
     </head>
     <body>
-    <h1>The documentation for this Tockmox install has not been published yet</h1>
-    <p>This site is served from the object store in this cluster. Tockmox does not ship a container image of its documentation, so whoever runs the install publishes it from their checkout of the Tockmox repository, at the tag that is deployed:</p>
-    <p><code>tools/publish-docs.sh --context YOUR-KUBECONTEXT</code></p>
-    <p>The same documentation is in the <code>docs/</code> directory of that checkout, and the page <code>docs/administration/serving-static-sites.md</code> describes the command. This placeholder is replaced by the first successful publish.</p>
+    <header><picture><source media="(prefers-color-scheme: light)" srcset="/_placeholder/tockmox-lockup-horizontal-ink.svg"><img src="/_placeholder/tockmox-lockup-horizontal-white.svg" alt="Tockmox" width="144" height="36"></picture></header>
+    <main>
+    <img src="/_placeholder/tockmox-pose-puzzled.svg" alt="" width="160" height="160">
+    <div>
+    <h1>The documentation is not on this site yet</h1>
+    <p>Until it is, open <strong>Help</strong>, then <strong>Documentation</strong> in the Tockmox console. It takes you to the public copy.</p>
+    <p class="muted">For the administrator: to put it here, run <code>tools/publish-docs.sh --context YOUR-KUBECONTEXT</code> in your copy of the Tockmox repository, at the version you run. The page <code>docs/administration/serving-static-sites.md</code> explains it.</p>
+    </div>
+    </main>
     </body>
     </html>
+  404.html: |
+    <!doctype html>
+    <html lang="en">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tockmox documentation: no page here</title>
+    <link rel="stylesheet" href="/_placeholder/fonts.css">
+    <link rel="stylesheet" href="/_placeholder/placeholder.css">
+    </head>
+    <body>
+    <header><picture><source media="(prefers-color-scheme: light)" srcset="/_placeholder/tockmox-lockup-horizontal-ink.svg"><img src="/_placeholder/tockmox-lockup-horizontal-white.svg" alt="Tockmox" width="144" height="36"></picture></header>
+    <main>
+    <img src="/_placeholder/tockmox-pose-lost.svg" alt="" width="160" height="160">
+    <div>
+    <h1>There is no page at this address</h1>
+    <p>The documentation is not on this site yet. Until it is, open <strong>Help</strong>, then <strong>Documentation</strong> in the Tockmox console. It takes you to the public copy.</p>
+    </div>
+    </main>
+    </body>
+    </html>
+  {{- (.Files.Glob "files/docs-placeholder/*.css").AsConfig | nindent 2 }}
+  {{- (.Files.Glob "files/docs-placeholder/*.svg").AsConfig | nindent 2 }}
 {{- end }}
 {{- end }}

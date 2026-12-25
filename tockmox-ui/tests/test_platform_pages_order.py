@@ -30,7 +30,7 @@ def test_the_primary_pill_is_defined():
 def test_off_on_capabilities_is_a_plain_grey_tag_with_no_question_mark(tmp_path, world):
     x = feature(stability="experimental")
     x.pop("origin")
-    t = client(tmp_path, world, feats={"delivery": x}).get("/capabilities").text
+    t = client(tmp_path, world, feats={"delivery": x}).get("/platform/settings").text
     assert '<span class="tag-off">Off</span>' in t
     assert "<span>Off</span>" not in t                       # a badge's word sits in a bare span; the old Off was one
     assert re.search(r"\.tag-off\s*\{[^}]*--tx-text-muted", CSS)

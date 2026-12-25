@@ -274,7 +274,7 @@ costs you, with the reasoning in the documentation rather than here.
   [Site forge](docs/administration/site-forge.md#move-to-my-own-forge).
 
 - **Switching a capability and opening a release upgrade from the
-  console.** With `changes` on, **Platform › Capabilities** offers **Turn on**
+  console.** With `changes` on, **Platform › Settings** offers **Turn on**
   and **Turn off** for each capability: one change setting only
   `capabilities.<name>.enabled` in `site/values/global.yaml`, refused (naming
   the file) when a layer's own values file also sets it; single sign-on is never
@@ -302,7 +302,7 @@ costs you, with the reasoning in the documentation rather than here.
   switch can be turned on, off and on again.
 
 - **Platform Management's switch and "Give to a role" from the console.** With
-  `changes` on, **Platform › Capabilities** lists Platform Management under
+  `changes` on, **Platform › Settings** lists Platform Management under
   **Console features** with **Turn on** or **Turn off**, a change to
   `tockmoxUi.config.features.platform.enabled` in `site/values/ai.yaml`. A new
   key, `features.platform.assign` (job name to role id), gives scheduled work
@@ -415,7 +415,7 @@ costs you, with the reasoning in the documentation rather than here.
   fault. Pages and Home tiles carry at most one release marker, Private, Preview
   or Experimental. Preview is computed from the CHANGELOG the UI image bundles:
   it marks a feature the running build has and no tagged release lists, so it
-  never shows on a tagged build. Platform > Capabilities lists experimental
+  never shows on a tagged build. Platform > Settings lists experimental
   features in an Experimental section of their own. No change for a site that
   names no `contributes` (docs/administration/feature-pages.md, "Release
   markers"; addons/README.md).
@@ -1141,8 +1141,9 @@ costs you, with the reasoning in the documentation rather than here.
   set up yet, Home says your platform is up and running and lists that one item.
   The alert, Status and every other warning are unchanged. The Models page opens
   with "No models yet" and a link while there is none, the Help menu is the word
-  Help, the Platform menu starts with Capabilities and Settings, and the Tockmox
-  tile on the portal shows the Tockmox logo.
+  Help, the Platform menu starts with Settings, and the Tockmox
+  tile on the portal shows the Tockmox logo, the gnome in the gear. The
+  browser-tab icon stays the simpler drawing.
 
 - **The Tockmox UI is on by default and is no longer marked experimental.** The
   features and actions that the entries below mark experimental keep that label.
@@ -1458,6 +1459,47 @@ costs you, with the reasoning in the documentation rather than here.
   PostgreSQL patch restart.
 
 ### Fixed
+
+- **Help opens documentation that is there.** On a site that had not published its
+  documentation, **Documentation** and **Help for this page** opened a page that said so, or
+  the object store's bare "404 Not Found". Now both open the public repository, at the
+  version you run, until `tools/publish-docs.sh` has put the documentation on your site. The
+  console looks for it on your own documentation address, at most once a minute, and contacts
+  nothing outside the site. Without internet access, publish the documentation to use
+  these links.
+
+- **"If something is down" gave commands for a namespace that does not exist.** It said
+  `kubectl -n tockmox-ui`; the console runs in the AI layer's namespace. The page now takes
+  every namespace from your install. It also starts from what you see, such as "I cannot
+  sign in", and keeps the commands for last, each with a button to copy it.
+
+- **Error pages look like Tockmox and say what to do.** A form that was refused, an address
+  that takes no such request, and a fault in the console itself showed bare text. They are
+  now pages with the logo and a next step. So are the documentation address before the
+  documentation is published, and an address there that does not exist.
+
+- **Home says what is wrong in words.** It led with the alert rule's name; it now leads with
+  the alert's own sentence. The name is on Status.
+
+- **Platform › Capabilities is now Platform › Settings.** One page holds every switch, what
+  is running, who changed a switch last and any change that waits. The old address,
+  `/capabilities`, leads to it.
+
+- **Home tells people who are not administrators what concerns them.** It says that the
+  platform is running, has a problem, or cannot be read, and when to tell an administrator.
+  It no longer counts alerts they cannot open.
+
+- **The console says it in plain words.** Settings, Changes, Site history,
+  Identity, Models and Nodes say what a change does, not how it travels. On
+  Settings, the key and the file behind each setting are at the foot of the page, under **Show where these are set**. "Managed in git" now reads "Set by hand". Saving
+  still approves the change in your name, and no tests run on it first.
+
+- **"Last checked" on Updates is about the update check.** With the check off, it showed the
+  state of Argo CD. The Help menu no longer lists the About page twice.
+
+- **No more Gateway Timeout while the console restarts.** A Save that changes the console's
+  own settings restarts it, and a page opened in that moment could wait 30 seconds and
+  fail. The old pod now answers for five seconds more.
 
 - **Making the chat key by hand is gentler.** On the install page, the request for
   the key now runs inside the model gateway's own pod, so the master key is no

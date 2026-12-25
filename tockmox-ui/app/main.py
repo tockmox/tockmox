@@ -26,12 +26,13 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 import time
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
 import httpx
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -39,6 +40,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from . import actions as act
 from . import actions_routes
+from . import docs_site as docs_mod
 from . import feed as feedmod
 from . import models_routes
 from . import nav
@@ -98,6 +100,17 @@ VERDICT_TEXT = {
     CRIT: ("Needs attention", "At least one check reports a problem."),
     UNKNOWN: ("Status can't be confirmed", "At least one check did not answer, so this page will not call it healthy."),
 }
+# Home for someone who is not an administrator: (the badge and tab title, the headline, one line under it).
+_MEMBER_RUNNING = ("Running", "The platform is running.", "")
+MEMBER_WORDS = {
+    "ok": _MEMBER_RUNNING,
+    # one app that is down can be only a warning here (chat, for example), so this never says that all is well
+    "warning": (*_MEMBER_RUNNING[:2], "If an app does not open, tell an administrator."),
+    "critical": ("Problem", "Part of the platform has a problem.",
+                 "Some apps may not open. Your administrators can see what is wrong."),
+    "unknown": ("Unknown", "The console cannot tell how the platform is doing right now.",
+                "Your apps may still work. If one does not open, tell an administrator."),
+}
 
 
 def verdict(states) -> str:
@@ -134,6 +147,12 @@ class SecurityHeaders(BaseHTTPMiddleware):
             resp = await call_next(request)
         except Exception:  # noqa: BLE001 - a crash still gets every header (A10)
             resp = PlainTextResponse("Something went wrong. See /recovery.", status_code=500)
+            page = getattr(request.app.state, "crash_page", None)
+            if page and not request.url.path.startswith(("/api/", "/static/")):
+                try:
+                    resp = page(request)
+                except Exception:  # noqa: BLE001 - the page itself may be what broke: the plain line stands
+                    pass
         h = resp.headers
         # a confirm page names where its own form is redirected to (actions_routes.confirm); no other page does
         h["Content-Security-Policy"] = with_form_origins(self.csp, getattr(request.state, "form_origins", ()))
@@ -163,6 +182,7 @@ class Transports:
     oidc: httpx.BaseTransport | None = None
     feed: httpx.BaseTransport | None = None
     posture: httpx.BaseTransport | None = None
+    docs: httpx.BaseTransport | None = None       # the site's own documentation host (docs_site.py)
     probe: httpx.BaseTransport | None = None      # inference-node probe (REQ-0047)
     ledger: httpx.BaseTransport | None = None     # agent ledger (Platform Management)
     specialists: httpx.BaseTransport | None = None  # the specialist host: Service Desk and index (Platform Management)
@@ -248,6 +268,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     build = registry_mod.Build.from_notes(notes.by_version)
     app.state.settings, app.state.checker, app.state.oidc = s, checker, oidc
     src_inodes = InferenceNodesSource(s.prometheus_url, s.nodes.inventory, s.source_timeout_s, tp.prometheus)
+    docs_site = docs_mod.DocsSite(s.docs_url, tp.docs)
     prober_kw = {"resolver": tp.resolver} if tp.resolver else {}
     prober = Prober(s.nodes.probe_allowed, s.nodes.probe_denied, s.nodes.probe_timeout_s,
                     s.nodes.probe_max_bytes, tp.probe, **prober_kw)
@@ -341,13 +362,17 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
 
     def docs_repo_link() -> str:
         """The docs folder in the source repository AT THE RUNNING RELEASE, so the page a reader
-        lands on matches what is installed; main when the version is not a release. Read through
+        lands on matches what is installed: the release, or the commit when the layers come from that same
+        repository (a commit of a mirror may not exist there); else main. Read through
         the cached Applications source; a failure reads as main, never as an error."""
         ref = "main"
         try:
             ver = running_version(src_apps.read())
             if ver.get("version"):
                 ref = "v" + str(ver["version"]).lstrip("v")
+            elif re.fullmatch(r"[0-9a-f]{40}", str(ver.get("ref") or "")) and ver["layers"] and all(
+                    a["repo"].rstrip("/").removesuffix(".git") == s.docs_repo_url.rstrip("/") for a in ver["layers"]):
+                ref = ver["ref"]
         except Exception:  # noqa: BLE001
             pass
         return f"{s.docs_repo_url}/tree/{ref}/docs"
@@ -374,8 +399,11 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
 
     def shell_for(u: User | None, path: str, footer: dict | None, repo_link: str) -> dict:
         """What the top bar, the rail and the Help menu show on this page (nav.py)."""
-        docs_home = (s.docs_url.rstrip("/") + "/") if s.docs_url else repo_link
-        out = {"docs_home": docs_home, "sections": [], "section_item": None, "rail": [], "rail_item": None,
+        # the site's own documentation once it is published there; until then the public repository
+        own = docs_site.published(look=u is not None)
+        docs_url = s.docs_url if own else ""
+        docs_home = (docs_url.rstrip("/") + "/") if docs_url else repo_link
+        out = {"docs_home": docs_home, "docs_own": own, "sections": [], "section_item": None, "rail": [], "rail_item": None,
                "health": None, "help_href": None, "newer": None, "version_short": "", "initials": "",
                "report_href": f"{s.docs_repo_url.rstrip('/')}/issues", "first_name": "",
                "test_alert": bool(u is not None and u.is_admin and s.actions and s.actions.on("test-alert"))}
@@ -421,7 +449,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if u.is_admin:
             out["health"] = stack_mod.pill(placed(readings()))     # parts, not signals
         page = nav.help_for(path, feature_help)
-        out["help_href"] = nav.docs_href(s.docs_url, repo_link, page) if page else None
+        out["help_href"] = nav.docs_href(docs_url, repo_link, page) if page else None
         if footer:
             out["newer"] = footer.get("newer")
             out["version_short"] = footer.get("version") or (footer.get("ref") or "")[:7]
@@ -582,7 +610,16 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
 
     @app.get("/recovery", response_class=HTMLResponse)
     def recovery(request: Request):
-        return render(request, "recovery.html", user_of(request), argocd_ns=s.argocd_namespace)
+        u = user_of(request)
+        iss, am = urlsplit(s.oidc_issuer), urlsplit(s.alertmanager_url)
+        own = docs_site.published(look=u is not None)
+        return render(request, "recovery.html", u, argocd_ns=s.argocd_namespace, ns=s.namespaces,
+                      auth_url=f"{iss.scheme}://{iss.netloc}/" if iss.netloc else "",
+                      alert_svc=(am.hostname or "alertmanager").split(".")[0], alert_port=am.port or 9093,
+                      consoles=[a for a in s.apps if u and a.id in ("grafana", "argocd") and a.visible_to(set(u.groups))],
+                      help_link=nav.docs_href(s.docs_url if own else "",
+                                              docs_repo_link() if u else f"{s.docs_repo_url}/tree/main/docs",
+                                              nav.HELP_MAP["/recovery"]))
 
     @app.get("/login")
     def login(request: Request, next: str = "/"):
@@ -637,7 +674,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     def logout(request: Request, csrf: str = Form("")):
         u = user_of(request)
         if u and not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         if u:
             revoked.add(u.sid)
         # SIGN OUT ENDS THE IDENTITY PROVIDER'S SESSION TOO (0.8.0 testing 2026-10-11):
@@ -672,7 +709,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if u.is_admin:
             checker.check()
             pl = placed(r)                  # Home reads the same part states as Status
-        return render(request, "home.html", u, verdict=v, readings=r, apps=apps, version=ver,
+        return render(request, "home.html", u, verdict=v, member_words=MEMBER_WORDS.get(v, MEMBER_WORDS["unknown"]), readings=r, apps=apps, version=ver,
                       home_area=home_area_for(u),
                       tile_markers={a.id: tile_marker(a) for a in apps},
                       target=_latest_target(ver.get("version")) if ver else None,
@@ -701,7 +738,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                 if g and g.visible_to(groups):
                     out.append({"label": "Grafana board", "href": f"{g.url.rstrip('/')}/d/{quote(val)}", "ext": True})
         if pv.part.runbook:
-            out.append({"label": "Runbook", "href": nav.docs_href(s.docs_url, docs_repo_link(), pv.part.runbook), "ext": False})
+            out.append({"label": "Runbook", "href": nav.docs_href(s.docs_url if docs_site.published() else "", docs_repo_link(), pv.part.runbook), "ext": False})
         return out
 
     def status_page(request: Request, pid: str | None):
@@ -755,25 +792,40 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         stale = {a["name"] for a in src_apps.stale(apps)} if apps else set()
         return rd, capmod.evaluate(dict(s.capabilities), apps, stale)
 
-    @app.get("/capabilities", response_class=HTMLResponse)
-    def capabilities(request: Request):
+    @app.get("/capabilities")
+    def capabilities_moved(request: Request):
+        # The page is Platform > Settings since 0.9.0; the old address keeps working for bookmarks and links.
+        q = request.url.query
+        return RedirectResponse("/platform/settings" + (f"?{q}" if q else ""), status_code=308)
+
+    @app.get("/platform/settings", response_class=HTMLResponse)
+    def settings_page(request: Request):
+        """Platform > Settings: every capability, what it is set to, what runs, and who set it; then the console's own
+        features. Turn on and Turn off open the Save panel. What the site repository holds comes from tockmox-actions
+        (app.state.settings_state); without it the page shows what the AI layer resolved and changes nothing."""
         u = user_of(request)
         if not u:
             return need_login(request)
         if not u.is_admin:
             return forbidden(request, u)
         rd, rows = capability_rows()
-        change_on = bool(s.actions and s.actions.any and s.actions.on("set-capability"))
+        now = app.state.settings_state()
+        for r in rows:
+            g = r["git"] = now["rows"].get(r["key"])
+            if g and g["where"] in ("file", "default") and isinstance(g["value"], bool):
+                # saved in the site repository, which may be a few minutes ahead of what the AI layer last read
+                r["configured"] = "on" if g["value"] else "off"
+                r["agree"] = r["deployed"] == "unknown" or r["deployed"] == r["configured"]
         feats = console_features()
         # Experimental ones get their own section: what is still maturing is seen as
         # such before it is turned on. Turning one on still goes through the same change as any other row.
-        return render(request, "capabilities.html", u, apps_reading=rd, change_on=change_on,
+        return render(request, "capabilities.html", u, apps_reading=rd, now=now,
                       rows=[r for r in rows if r["stability"] != "experimental"],
                       x_rows=[r for r in rows if r["stability"] == "experimental"],
-                      never_off=act.NEVER_OFF_FROM_THE_CONSOLE,
                       features=[f for f in feats if f["stability"] != "experimental"],
                       x_features=[f for f in feats if f["stability"] == "experimental"],
-                      feature_change_on=bool(s.actions and s.actions.any and s.actions.on("set-feature")))
+                      feature_change_on=bool(s.actions and s.actions.any and s.actions.on("set-feature")
+                                             and not now["paused"] and not now["err"]))
 
     def console_features() -> list[dict]:
         """Every console feature the registry knows or the site configures: on or off, how mature, and whether
@@ -833,7 +885,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if not u.is_admin:
             return forbidden(request, u)
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         checker.check(force=True)
         return RedirectResponse("/platform/updates", status_code=303)
 
@@ -1022,19 +1074,56 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         try:
             dest = redirects.target(a.url, rest_raw, request.url.query)
         except redirects.Refused:
-            return PlainTextResponse("refused", status_code=400)
+            raise HTTPException(400)
         return RedirectResponse(dest, status_code=302)
 
     # a page that does not exist gets the console's own not-found page (signed in) instead of the framework's
     # JSON. The status API and static files keep their plain answers.
+    from fastapi.exceptions import RequestValidationError
     from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    def back_to(request: Request) -> str:
+        """The page of this console the person came from, as a path; Home when there is none."""
+        ref = urlsplit(request.headers.get("referer", ""))
+        ok = ref.netloc == request.headers.get("host") and ref.path.startswith("/") and not ref.path.startswith("//")
+        return ref.path if ok else "/"
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_fields(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith(("/api/", "/static/")):
+            from fastapi.exception_handlers import request_validation_exception_handler
+            return await request_validation_exception_handler(request, exc)
+        return refused(request, 422)
+
+    def refused(request: Request, code: int, headers=None):
+        """The page for a request the console did not accept."""
+        if code == 405:
+            title, msg = "That does not work here", "This address does not accept that kind of request. Start again from the page you came from."
+        elif code in (400, 422):
+            title, msg = "That did not go through", ("Nothing was changed. The page may have been open for a long time, or a "
+                                                     "field may be missing. Go back, reload the page, and try again.")
+        else:
+            title, msg = "That did not work", "The console could not answer this request. Try again in a minute."
+        r = render(request, "error.html", user_of(request), status_code=code, title=title, message=msg, back=back_to(request))
+        r.headers.update(headers or {})
+        return r
+
+    def crash_page(request: Request):
+        # rendered as for a stranger: no source is read, because a source may be what failed
+        return render(request, "error.html", None, status_code=500, title="Something went wrong",
+                      message="The console could not make this page. Load it again in a minute. If it still fails, "
+                              "the page below shows where to look.")
+
+    app.state.crash_page = crash_page
 
     @app.exception_handler(StarletteHTTPException)
     async def not_found(request: Request, exc: StarletteHTTPException):
         path = request.url.path
-        if exc.status_code != 404 or path.startswith(("/api/", "/static/")):
+        if path.startswith(("/api/", "/static/")):
             from fastapi.exception_handlers import http_exception_handler
             return await http_exception_handler(request, exc)
+        if exc.status_code != 404:
+            return refused(request, exc.status_code, exc.headers)
         u = user_of(request)
         return render(request, "error.html", u, status_code=404, title="Not found",
                       message="There is no page at this address. It may have moved in the new layout: the "

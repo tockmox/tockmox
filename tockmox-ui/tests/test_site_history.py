@@ -156,7 +156,7 @@ def test_the_page_draws_the_three_panels_and_the_applied_changes(tmp_path):
     c, idp, fg, kube, sent = wire(tmp_path)
     t = c.get("/platform/history").text
     assert "Where it lives" in t and "Off-site copy" in t and "Last rebuild drill" in t
-    assert "https://s3.example.com/bkt/site" in t and "main is at ccccccc" in t
+    assert "https://s3.example.com/bkt/site" in t and "The last change was made" in t
     assert "#5 Add model a" in t and "kind=revert-change&amp;number=5" in t
     assert f"kind=run-job&amp;ns={NS}&amp;name=tockmox-forge-offsite" in t, "Copy now"
     assert f"name=tockmox-forge-drill-check" in t, "Check the drill now"

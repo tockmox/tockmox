@@ -532,7 +532,7 @@ def test_the_promote_page_defaults_to_the_family_alias_and_explains_what_it_does
 
 def gateway_section(t):
     """What the change page says the production gateway will get (the values blocks below it carry the site's own list unchanged)."""
-    return t.split("What the production gateway will get", 1)[1].split("The values blocks", 1)[0]
+    return t.split("What the production gateway will get", 1)[1].split("The change</h2>", 1)[0]
 
 
 def test_a_fourth_generation_through_the_promote_page_renders_the_drop(tmp_path):

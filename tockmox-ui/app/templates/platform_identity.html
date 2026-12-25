@@ -5,13 +5,13 @@
 {#- the people Authentik knows, a recovery link for anyone who is not an administrator, and membership of
     the user group. Read and done through tockmox-actions; the UI holds no Authentik credential. -#}
 <h1>Identity</h1>
-<p class="lede">{% if people_on %}Send someone a link to set a new password, or let them into the consoles open to users. {% endif %}Administrators are set in Git (<code>sso.adminUsers</code>){% if admin_on %}: making someone one shows that change; it applies at once if you are the only approver, and otherwise waits for another{% endif %}; creating, deactivating and recovering an administrator are in {% if admin_url %}<a href="{{ admin_url }}">Authentik's admin console</a>{% else %}Authentik's admin console{% endif %}.</p>
+<p class="lede">{% if people_on %}Send someone a link to set a new password, or let them into the consoles open to users. {% endif %}{% if admin_on %}You can make someone an administrator here: it applies at once if you are the only approver, and otherwise waits for another. {% else %}Administrators are set in the site's own files (<code>sso.adminUsers</code>). {% endif %}To create or deactivate an account, or recover an administrator's, use {% if admin_url %}<a href="{{ admin_url }}">Authentik's admin console</a>{% else %}Authentik's admin console{% endif %}.</p>
 {% if admin_on %}
 <form method="get" action="/actions/confirm" class="row-acts" aria-label="Make someone an administrator">
   <input type="hidden" name="kind" value="add-admin">
   <label for="adm-u">Username</label> <input id="adm-u" name="username" required maxlength="150" pattern="\S+" autocomplete="off" spellcheck="false">
   <button class="pill" type="submit">Make an administrator</button>
-  <span class="muted small">the next page shows the change to <code>sso.adminUsers</code> before anything is saved</span>
+  <span class="muted small">the next page shows the change before anything is saved</span>
 </form>
 {% endif %}
 {% if not people_on %}

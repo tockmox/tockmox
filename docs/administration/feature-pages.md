@@ -58,7 +58,7 @@ features:
 | `contributes.help` | no | A `docs/*.md` page. "Help for this page" on the feature's pages links to it instead of this document. |
 | `contributes.retireTile` | no | The id of an app in `apps:` whose Home tile the feature replaces. The tile is hidden while the feature is on. |
 | `contributes.home` | no | `{page}`: the id of one of the feature's own `pages`. Home draws that page in an area above the verdict, for admins (or for members when the feature has `adminOnly: false`). The page keeps its section and rail entry. With none set, Home is unchanged. |
-| `stability` | no | `experimental`, `provisional` or `stable`. An experimental feature is listed under Experimental on Platform › Capabilities and its pages carry the word Experimental. First-party features take theirs from the console's registry. |
+| `stability` | no | `experimental`, `provisional` or `stable`. An experimental feature is listed under Experimental on Platform › Settings and its pages carry the word Experimental. First-party features take theirs from the console's registry. |
 
 Turning the feature off (`enabled: false`) removes everything it contributes. Its pages return 404 and are absent from navigation, its Status part is gone (and with it its say in the health pill), its help page is no longer named, and the Home tile it retired comes back. Nothing is shown as locked.
 
@@ -113,7 +113,7 @@ A feature's pages, and a Home tile, may carry one word beside their label. It is
 | Preview | In Tockmox on main, not in a tagged release yet. | The registry's `since` for the feature (or its `tiles` entry for a tile), when that release is not in the CHANGELOG the UI image bundles. Never on a tagged build: an image whose bundled CHANGELOG opens on a release rather than on Unreleased shows no Preview at all. |
 | Experimental | Shipped, and still maturing. | `stability: experimental` |
 
-The word shows beside the section label, on every rail item, in the page heading, and on the tile. Platform › Capabilities lists experimental capabilities and features in their own Experimental section with their on or off state; turning one on there opens the same change as any other row.
+The word shows beside the section label, on every rail item, in the page heading, and on the tile. Platform › Settings lists experimental capabilities and features in their own Experimental section with their on or off state; turning one on there opens the same change as any other row.
 
 ## Writing a read API
 

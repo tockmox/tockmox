@@ -103,7 +103,7 @@
   </div>
   {% if nexts or (verdict_reading is not none and verdict_reading.state != "ok") %}
   <p class="srcline">Comparison counts:
-    {% if verdict_reading is none %}{{ badge("unknown", "No verdicts") }} <span>no verdict directory is configured (<code>modelLifecycle.verdictsDir</code>), so no comparison can be counted yet; the REQ-0045 eval runner writes one record per run there</span>
+    {% if verdict_reading is none %}{{ badge("unknown", "No verdicts") }} <span>no verdict directory is configured (<code>modelLifecycle.verdictsDir</code>), so no comparison can be counted yet; the evaluation runner writes one record per run there</span>
     {% else %}{{ source_line(verdict_reading) }}{% endif %}</p>
   {% endif %}
 </section>

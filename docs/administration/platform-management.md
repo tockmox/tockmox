@@ -49,7 +49,7 @@ tockmoxUi:
 
 Only administrators (`roles.adminGroup`) see it. With the switch off there is
 no route and no menu entry: `/platform` answers 404. With the console's
-`changes` actions on, **Platform › Capabilities** lists it under **Console
+`changes` actions on, **Platform › Settings** lists it under **Console
 features** and makes this change for you (**Turn on** or **Turn off**); your
 **Save** applies it
 ([site forge](site-forge.md#opening-a-change-from-a-page)).
@@ -103,7 +103,7 @@ Nothing on it reads healthy.
 Platform has a rail: **Overview** (the verdict, one line per team,
 what waits on you, the next 24 hours), **Cases**, **Organization** (every role,
 one team at a time; roles with no live check or scheduled job yet fold under
-**Not started**), **Schedule**, **Specialists**, then **Capabilities** (with a
+**Not started**), **Schedule**, **Specialists**, then **Settings** (with a
 warning on the rail when a capability's switch and what is deployed disagree),
 each installed feature, and **Updates** (the update check, the upgrade steps,
 and the release notes folded by section).

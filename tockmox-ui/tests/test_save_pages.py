@@ -198,7 +198,7 @@ def _panel(tmp_path, never, button, words, query, line):
     c, csrf, idp, fg, sent = oc.ui(tmp_path, actions=a)
     t = html.unescape(c.get(f"/actions/confirm?kind={query}").text)
     assert f'type="submit">{button}</button>' in t and words in t and line.strip("+ ") in t
-    assert "goes through the site's forge as you" in t and untouched(fg)
+    assert "The history will name you as the person who" in t and untouched(fg)
 
 
 def test_a_models_change_is_saved_through_both_sign_ins(tmp_path, monkeypatch):

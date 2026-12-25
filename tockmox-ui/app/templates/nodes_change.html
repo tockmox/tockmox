@@ -2,7 +2,7 @@
 {% block title %}Your change{% endblock %}
 {% block main %}
 <h1>Your change</h1>
-<p class="lede">Nothing has changed yet. This is the new <code>inferenceNodes</code> block for <code>{{ values_file }}</code> in your site repository. {% if can_open %}Save it from here, or commit it yourself,{% else %}Commit it{% endif %} and Argo CD applies it: this page then reads the new nodes' health. The gateway gets the routes once your chart derives them from this block; until then, add the entries under "What the gateway will get" to its <code>model_list</code> by hand.</p>
+<p class="lede">Nothing has changed yet. {% if can_open %}Check the change, then press <strong>Review and save</strong>. Once saved and approved, it takes effect within minutes.{% else %}This console cannot save it from here. On your own Git server, put this <code>inferenceNodes</code> block in <code>{{ values_file }}</code>. It takes effect within minutes.{% endif %} The gateway gets the routes once your chart derives them from this block; until then, add the entries under "What the gateway will get" to its <code>model_list</code> by hand.</p>
 <section class="panel" aria-labelledby="sum-h">
   <h2 id="sum-h">What it does</h2>
   <ul>
@@ -15,7 +15,7 @@
   {% if secrets %}<p>Before you save or commit it, create {{ "this Secret" if secrets|length == 1 else "these Secrets" }} in the AI namespace, each holding the engine's token under the key <code>token</code>: {% for x in secrets %}<code>{{ x }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. The change names {{ "it" if secrets|length == 1 else "them" }} and never contains a token.</p>{% endif %}
 </section>
 <section class="panel steps" aria-labelledby="yaml-h">
-  <h2 id="yaml-h">The values block</h2>
+  <h2 id="yaml-h">The change</h2>
   <p>The whole block, so it replaces what is there rather than merging by hand: {{ text.count("\n") }} lines.</p>
   {% if can_open %}
   <form method="post" action="/nodes/change">
@@ -23,7 +23,7 @@
     <input type="hidden" name="draft" value="{{ draft }}">
     <input type="hidden" name="format" value="open">
     <button class="btn" type="submit">Review and save</button>
-    <span class="muted small">the next page shows the exact edit to the file on main before anything is saved</span>
+    <span class="muted small">the next page shows the exact edit before anything is saved</span>
   </form>
   {% endif %}
   <form method="post" action="/nodes/change">
