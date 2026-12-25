@@ -223,6 +223,7 @@ class ApplicationsSource(Source):
                 "sync": (st.get("sync") or {}).get("status") or "Unknown",
                 "health": (st.get("health") or {}).get("status") or "Unknown",
                 "reconciledAt": _parse_ts(st.get("reconciledAt")),
+                "deleting": _parse_ts(it["metadata"].get("deletionTimestamp")),      # None: nobody asked to delete it
                 # The last sync's outcome and when it ended: a Save whose sync failed says so instead of waiting.
                 "op": {"phase": str((st.get("operationState") or {}).get("phase") or ""),
                        "at": _parse_ts((st.get("operationState") or {}).get("finishedAt"))},

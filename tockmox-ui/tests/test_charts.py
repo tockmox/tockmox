@@ -5,7 +5,7 @@ the mascot at a moment (specs/tockmox-ui/SPEC.md sections 4, 6 and 11 in the pla
   panels     one file, panels.yaml; every PromQL there once; the Tockmox / Status board is generated from it
   reading    a failed or an empty range query reads Unknown with a reason, never a flat zero
   drawing    SVG with a text alternative carrying the numbers; links to the board by UID
-  Home       Everything is running with no chips; a problem names its part; a green rule, no strip or pill line
+  Home       Everything is running with no chips; a problem names its part; one rule in the state's colour, no strip or pill line
   mascot     one per screen, alt="", never in the top bar, rail, menus, tables or the drawer
 
 Run from tockmox-ui/: python -m pytest tests
@@ -255,7 +255,7 @@ def test_home_all_ok_reads_everything_is_running_with_no_chips(tmp_path, world):
     assert 'class="mascot m192"' in t
 
 
-def test_home_has_no_pill_line_no_strip_and_one_green_rule_in_every_state(tmp_path, world):
+def test_home_has_no_pill_line_no_strip_and_one_rule_in_every_state(tmp_path, world):
     healthy = adm(tmp_path, world).get("/").text
     world.apps.append(app_obj("forgejo-backup", health="Degraded"))
     for t in (healthy, adm(tmp_path, world).get("/").text):
@@ -263,7 +263,7 @@ def test_home_has_no_pill_line_no_strip_and_one_green_rule_in_every_state(tmp_pa
         assert "sources answered" not in main and 'href="/status">Status</a>' not in main
         assert 'class="badge' not in main.split("</section>", 1)[0]
         assert 'class="strip"' not in t and 'class="cell' not in t
-        assert main.count('<hr class="home-rule">') == 1
+        assert main.count('<hr class="home-rule ') == 1
     # TEST EDITED (maintainer review of the rc2 console Home): trouble stays in the headline and the pose, with no chips line under it
     assert 'class="chips"' not in t and 'data-pose="puzzled"' in t
     assert 'class="hpill st-' in t
@@ -275,7 +275,7 @@ def test_home_names_the_part_and_points_at_its_status_page(tmp_path, world):
     t = adm(tmp_path, world).get("/").text
     h1 = t.split('<h1 id="verdict-h">', 1)[1].split("</h1>", 1)[0]
     # TEST EDITED (maintainer review of the rc2 console Home): the headline reads the same once tags are stripped, the part name being the link
-    assert re.sub(r"<[^>]+>", "", h1).startswith("Forgejo has a problem: forgejo-backup application") and "Everything else is running." in h1
+    assert re.sub(r"<[^>]+>", "", h1).startswith("Forgejo has a problem: forgejo-backup is not healthy.") and "Everything else is running." in h1
     # TEST EDITED (maintainer review of the rc2 console Home): the part name in the headline links to its status page
     assert h1.startswith('<a href="/status/site-forgejo">Forgejo</a> has a problem')
     assert 'data-pose="puzzled"' in t

@@ -349,7 +349,16 @@ data:
           # FULL URLs. The serializer rejects absolute paths ... and these
           # resolve to the in-cluster asset server on the same host, so the
           # login page fetches nothing from the internet.
+          # Authentik fills in %(theme)s with light or dark, so the wordmark is dark on
+          # the light card and pale on the dark one. A site that put its own mark in
+          # tockmox-lockup-horizontal-steel.svg, the one name until 0.8, keeps it: that
+          # file, when it is not the shipped one any more, is shown in both themes.
+          {{- $own := .Files.Get "brand/tockmox-lockup-horizontal-steel.svg" }}
+          {{- if and $own (ne (sha256sum $own) "168bb99054a8d36bd2921363a6defed9e9e377b684aca1ad4b4c8141ac613054") }}
           branding_logo: "{{ $assets }}/tockmox-lockup-horizontal-steel.svg"
+          {{- else }}
+          branding_logo: "{{ $assets }}/tockmox-lockup-%(theme)s.svg"
+          {{- end }}
           branding_favicon: "{{ $assets }}/tockmox-favicon.svg"
           branding_default_flow_background: "{{ $assets }}/flow-background.svg"
           branding_title: {{ .Values.brand.title | quote }}

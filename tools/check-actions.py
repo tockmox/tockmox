@@ -65,11 +65,15 @@ WHAT IT ASSERTS:
      8080 and nothing else in Argo CD's namespace, its config names the webhook there,
      and no credential goes with it: actions.argocd stays off and its Secret is not mounted. With
      changes and argocd both off, there is no path to that namespace at all.
+ 13. THE SIGN-IN PAGE'S WORDMARK FOLLOWS ITS THEME: the brand's logo address holds %(theme)s, and the brand server holds
+     the light and the dark file it then names. A site's own tockmox-lockup-horizontal-steel.svg, the name until 0.8,
+     is still the one shown.
 Exit 2 (skipped) when helm or PyYAML is absent.
 """
 import copy
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -410,6 +414,15 @@ def blueprint(docs, name):
     return yaml.load(raw, Loader=_bp_loader()) if raw else None
 
 
+def check_wordmark(docs) -> list:
+    marks = next((d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "tockmox-brand-assets"), {}).get("data") or {}
+    logo = str(((blueprint(docs, "tockmox-branding.yaml") or {}).get("entries") or [{}])[0].get("attrs", {}).get("branding_logo", ""))
+    name = logo.rsplit("/", 1)[-1]
+    if "%(theme)s" not in name or any(name.replace("%(theme)s", t) not in marks for t in ("light", "dark")):
+        return [f"13: the sign-in page's wordmark does not follow its theme, or a file is missing: {logo}"]
+    return []
+
+
 def check_identity_layer(docs) -> list:
     errs = []
     bp = blueprint(docs, "tockmox-console-identity.yaml")
@@ -692,6 +705,11 @@ def selftest(docs) -> int:
             x["expression"] = re.sub(r"name in \[[^\]]*\]", "name in ['tockmox-forge-offsite', 'tockmox-forge-drill-check', 'tockmox-forge-move']", x["expression"])
     planted("the forge run-now pin admits an owner run-now does not list", pin_any_owner, check_forge_jobs, "11:")
     docs[:] = layer
+
+    def one_wordmark(d):
+        cm = next(x for x in d if x["kind"] == "ConfigMap" and x["metadata"]["name"] == "tockmox-brand-assets")
+        cm["data"].pop("tockmox-lockup-light.svg")
+    planted("the brand server has no wordmark for the light sign-in page", one_wordmark, check_wordmark, "13:")
     planted("the console role granted change_user", wide_role, check_identity_layer, "7:")
     planted("the console may change the admin group", admin_group, check_identity_layer, "7:")
 
@@ -737,7 +755,7 @@ def selftest(docs) -> int:
     planted("the Authentik server is given the token by key", server_gets_token, check_identity_layer, "7:")
     planted("the grants CronJob requires the token's Secret", token_required, check_identity_layer, "7:")
     clean = (check_on(iddocs) + check_identity_mount(iddocs) + check_identity_layer(layer) + check_changes(chdocs)
-             + check_refresh(chdocs)
+             + check_refresh(chdocs) + check_wordmark(layer)
              + check_forge_jobs(chdocs))
     print(("  ok    " if not clean else "  FAIL  ") + "the real renders are green" + ("" if not clean else f": {clean}"))
     return 1 if fails or clean else 0
@@ -794,7 +812,15 @@ def main():
     rc, layer = render(CONSOLE_ON, chart=ID_CHART, release="tockmox-identity", ns="tockmox-authentik")
     errs += [f"the identity layer with sso.consoleActions on failed to render: {layer}"] if rc else check_identity_layer(layer)
     rc, layer_off = render(chart=ID_CHART, release="tockmox-identity", ns="tockmox-authentik")
-    errs += [f"the identity layer failed to render: {layer_off}"] if rc else check_identity_off(layer_off)
+    errs += [f"the identity layer failed to render: {layer_off}"] if rc else check_identity_off(layer_off) + check_wordmark(layer_off)
+    with tempfile.TemporaryDirectory() as t:           # a chart whose old wordmark file a site replaced with its own
+        own = shutil.copytree(ID_CHART, os.path.join(t, "tockmox-identity"))
+        with open(os.path.join(own, "brand", "tockmox-lockup-horizontal-steel.svg"), "w") as f:
+            f.write("<svg>own</svg>")
+        rc, mine = render(chart=own, release="tockmox-identity", ns="tockmox-authentik")
+    logo = "" if rc else str(blueprint(mine, "tockmox-branding.yaml")["entries"][0]["attrs"]["branding_logo"])
+    if not logo.endswith("/tockmox-lockup-horizontal-steel.svg"):
+        errs.append(f"13: a site's own wordmark under the old file name is not shown: {logo or mine}")
     for e in errs:
         print("  FAIL  " + e)
     print("check-actions: " + ("ok (the UI is read-only; tockmox-actions is narrow, bounded and reachable from the UI only; "
