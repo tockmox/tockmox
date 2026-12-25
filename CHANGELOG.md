@@ -480,7 +480,7 @@ costs you, with the reasoning in the documentation rather than here.
 
 - **The built-in forge's image and chart in the air-gap list, and the
   charts repository served by the forge.** The forge's image,
-  `code.forgejo.org/forgejo/forgejo:15.0.11-rootless`, is now pinned in
+  `code.forgejo.org/forgejo/forgejo:15.0.15-rootless`, is now pinned in
   `install/bootstrap-forge.sh` and appears in `images.txt` (45 images, was 44), so
   `tools/mirror-images.sh` carries it with the rest. `tools/gen-images.sh` and
   `tools/gen-sbom.sh` read the pin from the installer, so the list and the SBOM cannot
@@ -1445,10 +1445,10 @@ costs you, with the reasoning in the documentation rather than here.
 
 - **Non-major dependency refresh.** kube-prometheus-stack 92.18.0 to 92.22.0 (Prometheus
   Operator v0.95.x, node-exporter chart v5, which now runs node-exporter with RuntimeDefault
-  seccomp, no capabilities and no privilege escalation), Loki chart 21.0.0 to 21.2.3 (Loki
-  3.7.10; the gateway image moves from `nginxinc/nginx-unprivileged` to
+  seccomp, no capabilities and no privilege escalation), Loki chart 21.0.0 to 21.6.7 (Loki
+  3.7.11; the gateway image moves from `nginxinc/nginx-unprivileged` to
   `nginx/nginx-unprivileged`, so a mirror that lists images by name takes the new path), Alloy
-  v1.22.1, the blackbox and SNMP exporter charts, Traefik chart 42.4.3, apprise 2.1.0, the
+  v1.23.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.3, apprise 2.4.0, the
   alert bridge on `python:3.15-slim`, and docs-site build packages. Traefik's image now
   follows `global.imageRegistry`, so the
   air-gap gate carries 21 exemptions, not 22, and a fallback-path site no longer wires
@@ -1980,10 +1980,19 @@ costs you, with the reasoning in the documentation rather than here.
   host in `user_url_allowed_hosts`, and a response cache you turned on is kept
   per key (LiteLLM's 1.108.32 and 1.108.33 release notes list the rest).
 
+- **The built-in forge moves to Forgejo 15.0.15, with upstream's security
+  fixes.** 15.0.15 is the current release on the same long-term-support line; the
+  release candidates of 0.9.0 carried 15.0.11. A new installation gets it.
+  **Action, if you already run the built-in forge:** Argo CD does not update it.
+  Run `tockmox-install.sh upgrade-forge`, which takes a fresh copy of your site
+  first (docs/deployment/upgrade.md, "On the built-in forge: upgrade the forge
+  first"). The forge is away while it restarts.
+
 - **Security updates in the components Tockmox installs.** Traefik v3.7.23,
   Argo Workflows v4.1.8, Grafana 13.3.4, cert-manager v1.21.4, Valkey 9.1.5,
-  PostgreSQL 18.7 for Authentik's CloudNativePG database, nginx 1.31.9 for the
-  pages Tockmox serves, and a newer Python base image for the alert bridge. ntfy
+  PostgreSQL 18.7 for Authentik's CloudNativePG database, nginx 1.31.11 for the
+  pages Tockmox serves, Prometheus 3.15.1, apprise 2.4.0, and newer Python base
+  images for the alert bridge and the console. ntfy
   has its own entry under Fixed. An Authentik database still on the bundled
   PostgreSQL server stays on version 17.
   **Expect** each database to restart once while the CloudNativePG operator moves
@@ -2012,32 +2021,34 @@ costs you, with the reasoning in the documentation rather than here.
 Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 
 - tockmox-common chart 0.8.7 -> 0.9.0 (Tockmox's shared chart, pinned in every layer)
-- open-webui chart 17.0.0 -> 19.0.0; `open-webui` 0.12.5 -> 0.14.3
+- open-webui chart 17.0.0 -> 19.3.0; `open-webui` 0.12.5 -> 0.14.3
 - litellm-helm chart 1.105.1 -> 1.108.33; `litellm-database` 1.105.1 -> 1.108.33
 - prometheus-operator-crds chart 32.0.2 -> 33.0.2
 - kube-prometheus-stack chart 92.17.0 -> 92.22.0
-- prometheus-blackbox-exporter chart 11.20.2 -> 11.21.3
-- prometheus-snmp-exporter chart 9.19.0 -> 9.21.1
-- prometheus-smartctl-exporter chart 0.19.3 -> removed (the exporters layer renders the SMART exporter itself; see Changed)
-- loki chart 18.17.1 -> 21.2.3; `loki` and `loki-canary` 3.7.8 -> 3.7.10
-- alloy chart 1.15.0 -> 1.16.1; `alloy` v1.21.3 -> v1.22.1
+- prometheus-blackbox-exporter chart 11.20.2 -> 11.26.2
+- prometheus-snmp-exporter chart 9.19.0 -> 9.22.0
+- prometheus-smartctl-exporter chart 0.19.3 -> removed (the exporters layer renders the SMART exporter itself, still at 0.15.0; see Changed)
+- loki chart 18.17.1 -> 21.6.7; `loki` and `loki-canary` 3.7.8 -> 3.7.11
+- alloy chart 1.15.0 -> 1.17.0; `alloy` v1.21.3 -> v1.23.0
 - traefik chart 41.7.1 -> 42.4.3; `traefik` v3.7.17 -> v3.7.23
 - longhorn 1.13.0 -> 1.13.1, with newer `csi-*`, `livenessprobe` and `support-bundle-kit` helper images
 - cert-manager v1.21.3 -> v1.21.4
 - cloudnative-pg chart 0.29.1 -> 0.29.2 (operator 1.30.1 -> 1.30.2)
 - argo-workflows chart 2.0.19 -> 2.0.23; Argo Workflows v4.1.7 -> v4.1.8
 - `grafana` 13.3.0 -> 13.3.4
+- `prometheus` 3.15.0 -> 3.15.1
 - `redis` 7.4.12-alpine is replaced by `valkey` 9.1.5-alpine
 - `postgres` 17.11-bookworm -> 17.12-bookworm
 - `ntfy` v2.36.0 -> v2.38.4
-- `apprise` 2.0.2 -> 2.1.0
-- `access-log-exporter` 0.5.1 -> 1.0.2
-- `kube-webhook-certgen` 1.11.0 -> 1.11.1
-- `k8s-sidecar` 2.14.1 -> 2.14.3
+- `alpine/k8s` 1.37.2 -> 1.37.4 (the kubectl jobs)
+- `apprise` 2.0.2 -> 2.4.0
+- `access-log-exporter` 0.5.1 -> 1.0.4
+- `kube-webhook-certgen` 1.11.0 -> 1.11.3
+- `k8s-sidecar` 2.14.1 -> 2.14.7
 - `python` 3.14-slim -> 3.15-slim
-- New in this release: the CloudNativePG `postgresql` 18.7 image (Authentik's database), and Forgejo 15.0.11 (the built-in forge)
+- New in this release: the CloudNativePG `postgresql` 18.7 image (Authentik's database), and Forgejo 15.0.15 (the built-in forge)
 - New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn chart in 0.8.7 already deployed (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
-- `nginx-unprivileged` 1.31-alpine -> 1.31.9-alpine, and both of its entries are now listed under `nginx/` rather than `nginxinc/`
+- `nginx-unprivileged` 1.31-alpine -> 1.31.11-alpine, and both of its entries are now listed under `nginx/` rather than `nginxinc/`
 - Tockmox UI 0.8.7 -> 0.9.0 (built from source by you until 0.8.7; from this release the project publishes its image, `ghcr.io/tockmox/tockmox-ui:0.9.0`)
 - AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
 - Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)

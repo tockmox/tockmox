@@ -9,6 +9,8 @@
 # The upstream chart host answers an uncompressed index request with an empty
 # file since the open-webui 19.0.0 release, so the archive comes from the
 # project's published chart branch instead.
+open-webui 19.3.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pages/open-webui-19.3.0.tgz
+# The 0.9.0 release candidates' lock names 19.0.0; the same fetch, for a comparison with one of them.
 open-webui 19.0.0 https://raw.githubusercontent.com/open-webui/helm-charts/gh-pages/open-webui-19.0.0.tgz
 # The baseline tag's lock still names 18.4.0; tools/check-immutable-fields.sh fetches it the same
 # way, held to the line the baseline tag's own subcharts.sha256 carries.

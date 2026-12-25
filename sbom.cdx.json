@@ -3,9 +3,9 @@
   "components": [
     {
       "name": "alpine/k8s",
-      "purl": "pkg:oci/k8s@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0?repository_url=alpine/k8s&tag=1.37.2",
+      "purl": "pkg:oci/k8s@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887?repository_url=alpine/k8s&tag=1.37.4",
       "type": "container",
-      "version": "sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0"
+      "version": "sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887"
     },
     {
       "name": "binwiederhier/ntfy",
@@ -15,15 +15,15 @@
     },
     {
       "name": "caronc/apprise",
-      "purl": "pkg:oci/apprise@sha256:bd7dc73b75882326b97d2963b7c3dd2a5e033df27d84c51f0090465d583fb316?repository_url=caronc/apprise&tag=2.1.0",
+      "purl": "pkg:oci/apprise@sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f?repository_url=caronc/apprise&tag=2.4.0",
       "type": "container",
-      "version": "sha256:bd7dc73b75882326b97d2963b7c3dd2a5e033df27d84c51f0090465d583fb316"
+      "version": "sha256:f45f635d939ec647b5f99a410020ee8fc17eea122290137072d3b5825af0703f"
     },
     {
       "name": "code.forgejo.org/forgejo/forgejo",
-      "purl": "pkg:oci/forgejo?repository_url=code.forgejo.org/forgejo/forgejo&tag=15.0.11-rootless",
+      "purl": "pkg:oci/forgejo?repository_url=code.forgejo.org/forgejo/forgejo&tag=15.0.15-rootless",
       "type": "container",
-      "version": "15.0.11-rootless"
+      "version": "15.0.15-rootless"
     },
     {
       "name": "docker.io/aquasec/kube-bench",
@@ -33,9 +33,9 @@
     },
     {
       "name": "docker.io/grafana/alloy",
-      "purl": "pkg:oci/alloy?repository_url=docker.io/grafana/alloy&tag=v1.22.1",
+      "purl": "pkg:oci/alloy?repository_url=docker.io/grafana/alloy&tag=v1.23.0",
       "type": "container",
-      "version": "v1.22.1"
+      "version": "v1.23.0"
     },
     {
       "name": "docker.io/grafana/grafana",
@@ -45,15 +45,15 @@
     },
     {
       "name": "docker.io/grafana/loki-canary",
-      "purl": "pkg:oci/loki-canary?repository_url=docker.io/grafana/loki-canary&tag=3.7.10",
+      "purl": "pkg:oci/loki-canary?repository_url=docker.io/grafana/loki-canary&tag=3.7.11",
       "type": "container",
-      "version": "3.7.10"
+      "version": "3.7.11"
     },
     {
       "name": "docker.io/grafana/loki",
-      "purl": "pkg:oci/loki?repository_url=docker.io/grafana/loki&tag=3.7.10",
+      "purl": "pkg:oci/loki?repository_url=docker.io/grafana/loki&tag=3.7.11",
       "type": "container",
-      "version": "3.7.10"
+      "version": "3.7.11"
     },
     {
       "name": "docker.io/library/busybox",
@@ -147,9 +147,9 @@
     },
     {
       "name": "docker.io/nginx/nginx-unprivileged",
-      "purl": "pkg:oci/nginx-unprivileged?repository_url=docker.io/nginx/nginx-unprivileged&tag=1.31.9-alpine",
+      "purl": "pkg:oci/nginx-unprivileged?repository_url=docker.io/nginx/nginx-unprivileged&tag=1.31.11-alpine",
       "type": "container",
-      "version": "1.31.9-alpine"
+      "version": "1.31.11-alpine"
     },
     {
       "name": "docker.io/traefik",
@@ -201,15 +201,15 @@
     },
     {
       "name": "ghcr.io/jkroepke/access-log-exporter",
-      "purl": "pkg:oci/access-log-exporter?repository_url=ghcr.io/jkroepke/access-log-exporter&tag=1.0.2",
+      "purl": "pkg:oci/access-log-exporter?repository_url=ghcr.io/jkroepke/access-log-exporter&tag=1.0.4",
       "type": "container",
-      "version": "1.0.2"
+      "version": "1.0.4"
     },
     {
       "name": "ghcr.io/jkroepke/kube-webhook-certgen",
-      "purl": "pkg:oci/kube-webhook-certgen?repository_url=ghcr.io/jkroepke/kube-webhook-certgen&tag=1.11.1",
+      "purl": "pkg:oci/kube-webhook-certgen?repository_url=ghcr.io/jkroepke/kube-webhook-certgen&tag=1.11.3",
       "type": "container",
-      "version": "1.11.1"
+      "version": "1.11.3"
     },
     {
       "name": "ghcr.io/kubereboot/kured",
@@ -231,9 +231,9 @@
     },
     {
       "name": "nginx/nginx-unprivileged",
-      "purl": "pkg:oci/nginx-unprivileged@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6?repository_url=nginx/nginx-unprivileged&tag=1.31.9-alpine",
+      "purl": "pkg:oci/nginx-unprivileged@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5?repository_url=nginx/nginx-unprivileged&tag=1.31.11-alpine",
       "type": "container",
-      "version": "sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6"
+      "version": "sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5"
     },
     {
       "name": "python",
@@ -291,9 +291,9 @@
     },
     {
       "name": "quay.io/kiwigrid/k8s-sidecar",
-      "purl": "pkg:oci/k8s-sidecar?repository_url=quay.io/kiwigrid/k8s-sidecar&tag=2.14.3",
+      "purl": "pkg:oci/k8s-sidecar?repository_url=quay.io/kiwigrid/k8s-sidecar&tag=2.14.7",
       "type": "container",
-      "version": "2.14.3"
+      "version": "2.14.7"
     },
     {
       "name": "quay.io/metallb/controller",
@@ -339,9 +339,9 @@
     },
     {
       "name": "quay.io/prometheus/prometheus",
-      "purl": "pkg:oci/prometheus?repository_url=quay.io/prometheus/prometheus&tag=v3.15.0-distroless",
+      "purl": "pkg:oci/prometheus?repository_url=quay.io/prometheus/prometheus&tag=v3.15.1-distroless",
       "type": "container",
-      "version": "v3.15.0-distroless"
+      "version": "v3.15.1-distroless"
     },
     {
       "name": "quay.io/prometheus/snmp-exporter",
@@ -351,9 +351,9 @@
     },
     {
       "name": "quay.io/prometheuscommunity/smartctl-exporter",
-      "purl": "pkg:oci/smartctl-exporter?repository_url=quay.io/prometheuscommunity/smartctl-exporter&tag=v0.14.0",
+      "purl": "pkg:oci/smartctl-exporter?repository_url=quay.io/prometheuscommunity/smartctl-exporter&tag=v0.15.0",
       "type": "container",
-      "version": "v0.14.0"
+      "version": "v0.15.0"
     },
     {
       "name": "registry.k8s.io/kube-state-metrics/kube-state-metrics",
@@ -376,9 +376,9 @@
     {
       "description": "Helm chart dependency of tockmox-ai",
       "name": "open-webui",
-      "purl": "pkg:generic/helm/open-webui@19.0.0",
+      "purl": "pkg:generic/helm/open-webui@19.3.0",
       "type": "application",
-      "version": "19.0.0"
+      "version": "19.3.0"
     },
     {
       "description": "Helm chart dependency of tockmox-ai",
@@ -404,16 +404,16 @@
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-blackbox-exporter",
-      "purl": "pkg:generic/helm/prometheus-blackbox-exporter@11.21.3",
+      "purl": "pkg:generic/helm/prometheus-blackbox-exporter@11.26.2",
       "type": "application",
-      "version": "11.21.3"
+      "version": "11.26.2"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-snmp-exporter",
-      "purl": "pkg:generic/helm/prometheus-snmp-exporter@9.21.1",
+      "purl": "pkg:generic/helm/prometheus-snmp-exporter@9.22.0",
       "type": "application",
-      "version": "9.21.1"
+      "version": "9.22.0"
     },
     {
       "description": "Helm chart dependency of tockmox-identity",
@@ -432,16 +432,16 @@
     {
       "description": "Helm chart dependency of tockmox-observability",
       "name": "loki",
-      "purl": "pkg:generic/helm/loki@21.2.3",
+      "purl": "pkg:generic/helm/loki@21.6.7",
       "type": "application",
-      "version": "21.2.3"
+      "version": "21.6.7"
     },
     {
       "description": "Helm chart dependency of tockmox-observability",
       "name": "alloy",
-      "purl": "pkg:generic/helm/alloy@1.16.1",
+      "purl": "pkg:generic/helm/alloy@1.17.0",
       "type": "application",
-      "version": "1.16.1"
+      "version": "1.17.0"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",
@@ -502,9 +502,9 @@
     {
       "description": "Helm chart of the built-in site forge (installed by tockmox-install.sh bootstrap-forge)",
       "name": "forgejo",
-      "purl": "pkg:generic/helm/forgejo@17.3.2",
+      "purl": "pkg:generic/helm/forgejo@17.3.5",
       "type": "application",
-      "version": "17.3.2"
+      "version": "17.3.5"
     }
   ],
   "metadata": {

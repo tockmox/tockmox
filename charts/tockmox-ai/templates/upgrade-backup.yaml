@@ -111,7 +111,7 @@ layer's to add.
 {{- end -}}
 {{- if and $targets (not (and (kindIs "bool" $ub.enabled) (not $ub.enabled))) }}
 {{- $timeout := int ($ub.timeoutSeconds | default 900) }}
-{{- $image := include "tockmox.image" (dict "ctx" $ "repo" ($ub.image | default "alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0")) }}
+{{- $image := include "tockmox.image" (dict "ctx" $ "repo" ($ub.image | default "alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887")) }}
 {{- $workloads := list -}}
 {{- $clusters := list -}}
 {{- $pods := list -}}

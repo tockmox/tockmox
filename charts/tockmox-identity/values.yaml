@@ -198,7 +198,7 @@ brand:
   # read-only root it fails during startup with a permission error that names a
   # path, not a cause. This variant listens on 8080 as UID 101 by design, and
   # the observability layer already pulls the same image family.
-  image: nginx/nginx-unprivileged:1.31.9-alpine@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6
+  image: nginx/nginx-unprivileged:1.31.11-alpine@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5
   priorityClassName: tockmox-apps
   resources:
     requests: {cpu: 10m, memory: 16Mi}
@@ -258,7 +258,7 @@ databaseBackup:
   # tools/check-identity-seams.sh S10 now fails the build when the two majors
   # differ, and `grep -c postgres: images.txt` reads 1 when they agree.
   postgresImage: docker.io/library/postgres:17.12-bookworm
-  uploaderImage: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+  uploaderImage: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
 
 # ---------------------------------------------------------------------------
 # THE IDENTITY DATABASE ON CLOUDNATIVEPG. Authentik's database as a
@@ -425,7 +425,7 @@ identity:
         # never hold a drill cluster at the same time. FIVE fields.
         schedule: "45 4 * * 1"
         suspend: false
-        image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+        image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
         # WHERE THE DRILL RECORDS ITS ROW: one JSON object per run in
         # a bucket of its own in the shipped Garage, read back and checksummed
         # before the run may end as a PASS. A run whose row cannot be written or

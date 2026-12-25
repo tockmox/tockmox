@@ -131,9 +131,10 @@ set -euo pipefail
 
 # PINNED: Forgejo's long-term-support line (v15 LTS, supported to 2027-07-15 at
 # the time of writing). The chart is the community forgejo-helm chart Forgejo's own
-# operators call the upstream one; chart 17.3.2 ships app 15.0.11.
+# operators call the upstream one; chart 17.3.5 ships app 15.0.14, and the
+# image below is one security release past it.
 CHART_REF_DEFAULT="oci://code.forgejo.org/forgejo-helm/forgejo"
-CHART_VERSION_DEFAULT="17.3.2"
+CHART_VERSION_DEFAULT="17.3.5"
 # The forge's image, pinned beside its chart: the one the chart picks on its own (its
 # appVersion, rootless), named here so that images.txt, the air-gap list and the SBOM can
 # carry it (tools/gen-images.sh, tools/gen-sbom.sh and tools/check-airgap.sh read these two
@@ -141,12 +142,12 @@ CHART_VERSION_DEFAULT="17.3.2"
 # workload, so no chart under charts/ renders it.
 # shellcheck disable=SC2034 # read by tools/gen-images.sh, which greps this line; the chart takes the repository from its own default
 FORGE_IMAGE_REPO_DEFAULT="code.forgejo.org/forgejo/forgejo"
-FORGE_IMAGE_TAG_DEFAULT="15.0.11"
+FORGE_IMAGE_TAG_DEFAULT="15.0.15"
 # The console's "Move to my own forge" Job (install/forge-move-template.sh): bash, git, curl,
 # python3 and kubectl in one image the AI layer already pins, so the air-gap set gains nothing.
 # Read by tools/gen-images.sh; Renovate moves it with the charts' alpine/k8s pins, and the
 # tockmox-actions admission policy pins the same string (tockmoxUi.actions.moveForge.image).
-MOVE_IMAGE_DEFAULT="alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0"
+MOVE_IMAGE_DEFAULT="alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887"
 FORGE_NS_DEFAULT="tockmox-forge"
 RELEASE="tockmox-forge"
 ORG="tockmox"
