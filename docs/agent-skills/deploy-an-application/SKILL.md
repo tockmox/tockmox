@@ -88,6 +88,14 @@ carries the Barman Cloud plugin and a `ScheduledBackup` alongside the `Cluster`,
 and [backup and restore](../../operations/backup-restore.md) has the ObjectStore
 CR and where the S3 credentials come from.
 
+**Give each database a `PodMonitor` in the same change, named after its
+`Cluster`.** Nothing creates one for them. Without it the database reads healthy
+while nobody watches it, and `TockmoxCNPGScrapeTargetAbsent` fires after half an
+hour. A PodMonitor under another name reads as absent too. The walkthrough's
+Prometheus policy already admits the scrape. On a site that declines
+observability, leave it out with the ServiceMonitor: the kind does not exist
+there, and `site-apps` would stop syncing.
+
 **Instance count follows the cluster.** One instance on a single node, three on
 a multi-node cluster. This is the same trap as the Longhorn replica counts: the
 shipped example is right for one node and silently wrong for three.
@@ -122,8 +130,17 @@ Two traps:
   check Blueprints in the admin UI reports theirs `successful` ... that is the
   artifact, not the apply.
 
-Users need no per-app setup on the Tockmox side: anyone in `tockmox-admins` or
-`tockmox-users` can sign in. **Whether an account is created for them on first
+**Ask the operator who may open it, and write the answer down.** An application
+with no group bound to it is open to every person who can sign in, including one
+who is in neither group, and the console's Status page warns about it. The
+walkthrough's blueprint is complete and binds `tockmox-admins` and
+`tockmox-users`. For admins only, set the second binding to `state: absent`. If
+the operator really wants everyone, name the application's slug in
+`sso.access.everyone` in `site/values/identity.yaml`; that is how the warning is
+accepted on purpose. Do not add it there just to silence the warning.
+
+Users need no per-app setup on the Tockmox side: anyone in a group you bound can
+sign in. **Whether an account is created for them on first
 login is the application's own setting, not something the platform does** ... in
 the worked example it is `OAUTH2_USER_CREATION=1` on the Miniflux Deployment.
 Find the equivalent in their app, or expect first-time logins to be rejected by
@@ -131,9 +148,10 @@ an app that has no account for them.
 
 ## Metrics, dashboards and alerts are discovery-based
 
-Prometheus discovers any `ServiceMonitor` in any namespace, deliberately. So a
-`ServiceMonitor` in their namespace is the whole wiring, and a `PrometheusRule`
-joins the same discovery. Grafana discovers any ConfigMap labelled
+Prometheus discovers any `ServiceMonitor` and any `PodMonitor` in any namespace,
+deliberately. So a `ServiceMonitor` for the application and a `PodMonitor` for
+its database are the whole wiring, and a `PrometheusRule` joins the same
+discovery. Grafana discovers any ConfigMap labelled
 `grafana_dashboard: "1"` in any namespace.
 
 **The proof is the target appearing `up` in Prometheus and the rule being
@@ -165,7 +183,8 @@ Walk their checklist, and for each row name the **proof**, not the manifest:
 | Backups | an on-demand backup completes and objects land in the bucket |
 | Ingress | the hostname serves through Traefik |
 | SSO | a group member signs in and their account is created |
-| Metrics | the target is `up` in Prometheus |
+| Who may open it | Status lists no warning for it under **Open applications** |
+| Metrics | the targets of the application and of its database are `up` in Prometheus |
 | Alerts | the rule is visible in Prometheus |
 | Dashboard | it appears in Grafana |
 
