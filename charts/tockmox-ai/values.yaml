@@ -697,7 +697,8 @@ modelGateway:
   # ------------------------------------------------------------------------
   upgradeBackup:
     enabled: null
-    # How long to wait for ONE Backup to reach `completed`. The 2026-10-18
+    # How long one database's backup may take to reach `completed`. A Backup that
+    # fails is taken again, six tries in all, within this time. The 2026-10-18
     # hand-run backup of the gateway's database took about five seconds; 900
     # leaves room for a large database and a slow object store.
     timeoutSeconds: 900

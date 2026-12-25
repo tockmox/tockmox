@@ -115,7 +115,9 @@ costs you, with the reasoning in the documentation rather than here.
   LiteLLM version (and Open WebUI's, when `modelGateway.upgradeBackup.openWebuiClusterName`
   names a CNPG Cluster) with the version being applied; if it differs it creates a
   CloudNativePG `Backup`, waits for `completed`, and fails the sync with nothing of
-  the new version applied if it does not. A first install and an unchanged version
+  the new version applied if it does not. A `Backup` that fails, for example because the
+  same upgrade restarts the backup store, is taken again, six tries in all within
+  `modelGateway.upgradeBackup.timeoutSeconds`. A first install and an unchanged version
   do nothing. Open WebUI's default SQLite database is covered too: see "An Open WebUI
   version change copies its database first" below.
   `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
