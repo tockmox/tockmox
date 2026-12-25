@@ -36,7 +36,7 @@ A console is missing if you declined its [capability](../administration/capabili
 
 **Next:** [the Tockmox console](../administration/tockmox-ui.md).
 
-## Today ... nine layers, 640 rendered resources
+## Today ... nine layers, 642 rendered resources
 
 Counts describe the revision you are reading, not the last tag. The release
 this page ships with is stamped in the footer.
@@ -48,7 +48,7 @@ this page ships with is stamped in the footer.
 | platform | 234 | Traefik, MetalLB, cert-manager, Longhorn, CloudNativePG, kured, snapshot-controller |
 | observability | 175 | kube-prometheus-stack, Loki, Alloy ... persisted, bounded retention, resource requests |
 | exporters | 7 | blackbox / SNMP / smartctl, separate so wrong-for-your-hardware is one flag |
-| identity | 41 | Authentik. Its credentials come from operator-created Secrets, so the pods wait with a config error until you supply them |
+| identity | 43 | Authentik. Its credentials come from operator-created Secrets, so the pods wait with a config error until you supply them |
 | devops | 36 | Argo Workflows (client auth, not authenticate-nobody). No registry: see [registry](../deployment/registry.md) |
 | ai | 50 | Open WebUI with **no cloud backend**, enforced by a CI check, routed through the LiteLLM model gateway on a key the chart mints and a CronJob checks (since 0.8.0). The gateway's model list ships empty: see "the one decision" below |
 | selfcheck | 5 | Alert rules for silent failures, plus a heartbeat that proves alerting works |
@@ -252,7 +252,7 @@ that is public, auditable, and testable.
   and `traefik.global.sendAnonymousUsage`); a site can set either back to `true`.
   The same goes for Grafana's update check, usage reporting and news feed, Loki's and
   Alloy's usage reporting, Longhorn's upgrade checker, and authentik's update check and
-  startup analytics; `tools/check-cloud-egress.sh` asserts each is off in the render.
+  startup analytics. Grafana, Authentik and the built-in forge do not ask Gravatar for profile pictures; `tools/check-cloud-egress.sh` asserts each is off in the render.
 - **Require an account.** Nothing to sign up for.
 - **Hold your secrets.** Sealed to your cluster's key.
 - **Stop working offline.** Degrades capability, not availability.

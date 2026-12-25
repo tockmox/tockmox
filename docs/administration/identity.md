@@ -697,6 +697,27 @@ so it asks for no username, sends no email, and cannot be used to change the
 password of whoever is signed in. Set
 `sso.recoveryFlow: false` to keep a recovery flow of your own on the brand.
 
+## Profile pictures
+
+Authentik draws people's initials. Its own default asks gravatar.com for a picture, and sends a hash of the person's email address. Tockmox turns that off:
+
+```yaml
+# site/values/identity.yaml
+authentik:
+  authentik:
+    avatars: initials      # Tockmox's default
+```
+
+To use Gravatar, set `gravatar,initials` there. Any [Authentik avatar mode](https://docs.goauthentik.io/sys-mgmt/settings/) works.
+
+**On an installation that already runs,** the setting is a row in Authentik's database. After each sync, the Job `tockmox-authentik-avatars` changes the row to your value if it holds `gravatar,initials` or `initials`. It leaves any other value alone, because a person chose it. If you chose one that names `gravatar`, change it in Authentik under **System > Settings**.
+
+The Job never fails a sync. If it could not do its work, it says so in its log, and the next sync tries again. To see what it did, run `kubectl -n tockmox-authentik logs job/tockmox-authentik-avatars`. It prints `avatars: initials`, with `(changed)` after it the first time.
+
+`avatars: ""` turns the Job off and leaves Authentik to its own setting.
+
+Grafana does not ask Gravatar either (`kube-prometheus-stack.grafana.grafana.ini.security.disable_gravatar`).
+
 ## Naming the first admins: `sso.adminUsers`
 
 A fresh install has the two groups and nobody in either. You can add the first

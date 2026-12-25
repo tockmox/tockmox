@@ -927,6 +927,10 @@ kube-prometheus-stack:
         check_for_plugin_updates: false
       news:
         news_feed_enabled: false
+      # No Gravatar: by default Grafana's server asks secure.gravatar.com for each
+      # person's picture, by a hash of their email address. false turns it back on.
+      security:
+        disable_gravatar: true
       plugins:
         preinstall_disabled: '{{ if or .Values.global.airGapped .Values.global.imageRegistry }}true{{ else }}false{{ end }}'
         public_key_retrieval_disabled: '{{ if or .Values.global.airGapped .Values.global.imageRegistry }}true{{ else }}false{{ end }}'

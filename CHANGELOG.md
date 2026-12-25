@@ -354,6 +354,15 @@ costs you, with the reasoning in the documentation rather than here.
   zone, with the commit under **Details** (docs/administration/site-forge.md, "Changing a
   setting from the console").
 
+- **Profile pictures no longer ask Gravatar.** Authentik and Grafana sent a hash of each
+  person's email address to gravatar.com to look for a picture. Authentik now draws initials
+  and Grafana a plain picture. An Authentik that already runs is changed after the upgrade,
+  unless you chose another avatar setting in it. To use Gravatar again, set
+  `authentik.authentik.avatars: gravatar,initials` (identity) or `disable_gravatar: false`
+  (Grafana, under `grafana.ini` `security`). `tools/check-cloud-egress.sh` fails if one comes
+  back, in the built-in forge too, which never asked (docs/administration/identity.md,
+  "Profile pictures").
+
 - **Fewer steps to sign in for a Save, and a narrower permission.** You sign in to
   Authentik first, only if your last sign-in is more than four minutes old, and the forge
   then signs you in from that session, without its own page with one button. The checks are
