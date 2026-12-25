@@ -67,7 +67,7 @@ def test_the_catalog_is_the_eight_capability_switches_in_the_file_every_layer_re
     assert {e.key.split(".")[1]: e.label for e in st.CATALOG} == names, "one name per capability, on every page"
 
 
-def test_the_catalogs_never_is_the_console_never_turning_single_sign_on_off():
+def test_the_catalogs_never_is_what_the_console_never_turns_off():
     never = {e.key.split(".")[1] for e in st.CATALOG if False in e.never}
     assert never == set(act.NEVER_OFF_FROM_THE_CONSOLE)
 
@@ -170,7 +170,7 @@ def test_an_open_change_to_another_key_does_not_stop_a_save(tmp_path):
     fg = forge()
     proposal(fg)
     s, fg, _ = tc.service(tmp_path, fg)
-    it = act.intent("set-capability", {"capability": "dataProtection", "enabled": False}, {}, "a")
+    it = act.intent("set-capability", {"capability": "aiPlane", "enabled": False}, {}, "a")
     code, out = tc.go(s, fg, it)
     assert code == 200 and out["result"] == "done", out
 
@@ -191,7 +191,8 @@ def page(tmp_path, fg=None, on=True, groups=("tockmox-admins",)):
     a = tc.actions_on(tmp_path) if on else None
     c, csrf, idp, am, kube, sent = base.console(
         tmp_path, actions=a, forge=fg.handler, groups=groups,
-        extra={"capabilities": {"identity": True, "dataProtection": True, "hardwareTelemetry": False}})
+        extra={"capabilities": {"identity": True, "dataProtection": True, "networkPolicy": True, "aiPlane": True,
+                                "hardwareTelemetry": False}})
     return c, fg
 
 

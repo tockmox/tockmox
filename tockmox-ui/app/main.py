@@ -838,6 +838,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         now = app.state.settings_state()
         for r in rows:
             g = r["git"] = now["rows"].get(r["key"])
+            r["always_why"] = capmod.ALWAYS_ON[r["key"]].why if r["key"] in capmod.ALWAYS_ON else ""
             r.update(applying.row(r, g, time.time(), sources_mod._parse_ts))
             if g and g["where"] in ("file", "default") and isinstance(g["value"], bool):
                 # saved in the site repository, which may be a few minutes ahead of what the AI layer last read
@@ -850,7 +851,9 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
             f["applying"] = ("on" if n["on"] else "off") if n and n["state"] == applying.WORKING else ""
         # Experimental ones get their own section: what is still maturing is seen as
         # such before it is turned on. Turning one on still goes through the same change as any other row.
-        return render(request, "capabilities.html", u, apps_reading=rd, now=now,
+        off_in_git = nav.docs_href(s.docs_url if docs_site.published() else "", docs_repo_link(),
+                                   "administration/capabilities.md") + "#turn-off-backups-or-network-isolation"
+        return render(request, "capabilities.html", u, apps_reading=rd, now=now, off_in_git=off_in_git,
                       rows=[r for r in rows if r["stability"] != "experimental"],
                       x_rows=[r for r in rows if r["stability"] == "experimental"],
                       features=[f for f in feats if f["stability"] != "experimental"],

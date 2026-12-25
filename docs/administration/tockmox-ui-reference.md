@@ -262,6 +262,10 @@ usual, and offers the button again. A row where the two disagree is marked. A la
 Argo CD has not reconciled recently, reads **Unknown**, never "Not deployed".
 On a site whose forge is built in, **Turn on** and **Turn off** open the Save panel
 ([changing a setting from the console](site-forge.md#changing-a-setting-from-the-console)).
+Backups and restores and Network isolation read **Always on** instead of **Turn off**, with a
+link to [how to do it in Git](capabilities.md#turn-off-backups-or-network-isolation). Metrics,
+logs and alerts reads **Turn Hardware telemetry off first.** while Hardware telemetry is on.
+Hardware telemetry reads **Turn Metrics, logs and alerts on first.** while metrics are off.
 On your own Git server the page changes nothing: set `capabilities.<name>.enabled`
 in your site values and commit it.
 

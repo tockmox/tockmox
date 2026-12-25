@@ -21,6 +21,8 @@
 {% macro switch(g, r) -%}
   {%- if r.applying %}<span class="muted small">Applying</span>
   {%- elif g and g.switch %}<a class="btn-ghost" href="/actions/confirm?kind=set-capability&amp;capability={{ g.capability | urlencode }}&amp;enabled={{ 'true' if g.next else 'false' }}">{{ "Turn on" if g.next else "Turn off" }}</a>
+  {%- elif g and g.always %}{% if r.always_why %}<strong>Always on</strong><br><span class="muted small">{{ r.always_why }} <a href="{{ off_in_git }}" rel="noopener">How to turn it off in Git<span class="visually-hidden">: {{ r.name }}</span></a></span>{% endif %}
+  {%- elif g and g.blocked %}<span class="muted small">{{ g.blocked }}</span>
   {%- elif g and g.proposals %}<span class="muted small">Approve or decline it first</span>{% endif %}
 {%- endmacro %}
 <h1>Settings</h1>

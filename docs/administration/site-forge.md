@@ -381,9 +381,16 @@ A **Revert** waits there too, so you read its diff before it is applied.
 - **A capability is switched in the file every layer reads,** `global.yaml`.
   If a layer's own values file also sets that capability, the console refuses
   and names the file: that layer reads its own file after `global.yaml`, so the
-  change would say one thing while the site did another. Single sign-on is never
-  turned off from the console, because the console signs in through it and that
-  change would lock out whoever approves it; set it by hand if you mean it.
+  change would say one thing while the site did another. Three are never turned off
+  from the console: single sign-on, because the console signs in through it and that
+  change would lock out whoever approves it, and
+  [backups and network isolation](capabilities.md#turn-off-backups-or-network-isolation).
+  Metrics, logs and alerts cannot be turned off while Hardware telemetry is on, and
+  Hardware telemetry cannot be turned on while metrics are off.
+- **A change made in Git is not blocked by that.** When approving a change, or
+  reverting one, would turn off one of those three, **Platform › Changes** and the
+  confirm page say so and say what stops. They read the values files, not the
+  change's title. If they cannot tell, they say that.
 - **An upgrade moves every layer, and only the revision.** The change sets
   `targetRevision` from the running release to the target in every file under
   `bootstrap/applications` that names it, and leaves the lines reading
@@ -433,9 +440,10 @@ its value, what is running now, the last change made to it in the console, and a
 open change that proposes it. **Show where these are set**, at the foot of the page,
 lists each setting's name and the file that sets it.
 
-**Turn on** opens a small panel: what it adds, how to turn it off, and **Turn on** or
+**Turn on** opens a small panel: what it adds, whether you can turn it off again there, and **Turn on** or
 **Cancel**. The exact edit, whose name goes on it and what the sign-in asks are under
-**Details**. **Turn off** opens the same small panel: what it removes, what happens to
+**Details**. Backups and network isolation read **Always on** and have no **Turn off**.
+**Turn off** on another setting opens the same small panel: what it removes, what happens to
 what you saved, and how to get it back. What is deleted or stops working is in a marked
 box, in view, one line each. A switch that holds something you saved asks you to type its
 name. Either button is the Save. Save checks the value, opens the change in
@@ -461,7 +469,8 @@ says it can take up to 4 minutes, which is how long Argo CD's own check takes to
   A token, a bot or an agent can only propose a change, which waits on
   Platform › Changes for an approver.
 - **Checked before anything is written.** A setting the console does not offer,
-  a value it refuses (single sign-on off), a setting a layer's own values file
+  a value it refuses (single sign-on, backups or network isolation off, metrics
+  off while hardware telemetry is on, or the reverse), a setting a layer's own values file
   also sets, or a file that changed since it was applied is refused, and nothing
   is changed. These are the console's own checks. The built-in forge runs no tests
   of a change, so no others stand between a Save and your site.

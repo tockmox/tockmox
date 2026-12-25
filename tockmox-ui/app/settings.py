@@ -124,7 +124,8 @@ def rows(state: dict | None, configured: dict, can_save: bool) -> list[dict]:
     /v1/changes/settings rows (None on a site where the change kinds are off, or when it did not answer): each row's
     value and where it was set. configured: what the AI layer resolved for the capabilities, used when state is None.
     A row has a switch only when Save is possible here, the key is not managed in a layer's own file, no open change
-    touches it, and the switch's value is not in its never."""
+    touches it, the switch's value is not in its never, and nothing has to be changed first (blocked, the service's
+    line). always: it is on, and the console never turns it off."""
     out: dict[str, list] = {}
     for e in CATALOG:
         s = (state or {}).get(e.key) if state is not None else None
@@ -137,9 +138,13 @@ def rows(state: dict | None, configured: dict, can_save: bool) -> list[dict]:
             value = configured.get(e.capability) if e.capability else None
             where, file, managed, proposals, saved = "resolved", "", [], [], None
         nxt = (not value) if isinstance(value, bool) else True
-        switch = (can_save and where != "managed" and not proposals and nxt not in e.never and bool(e.capability))
+        blocked = str((s or {}).get("blocked") or "")
+        always = value is True and False in e.never and where != "managed" and not proposals
+        switch = (can_save and where != "managed" and not proposals and nxt not in e.never and not blocked
+                  and bool(e.capability))
         out.setdefault(e.section, []).append({
             "key": e.key, "label": e.label, "says": e.says, "effect": e.effect, "page": PAGES[e.page],
             "capability": e.capability, "value": value, "where": where, "file": file, "managed": managed,
-            "proposals": proposals, "saved": saved, "next": nxt, "switch": switch})
+            "proposals": proposals, "saved": saved, "next": nxt, "switch": switch,
+            "blocked": blocked, "always": always})
     return [{"name": k, "rows": v} for k, v in out.items()]

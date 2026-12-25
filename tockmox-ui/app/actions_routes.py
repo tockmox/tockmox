@@ -362,12 +362,15 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             if kind in act.FORGE_PERSON_KINDS and not (sign_in and forge_redirect):
                 raise act.Refused("the console has no sign-in to the site forge configured (actions.changes.oauth)")
             it = act.check(cfg, act.intent(kind, target, draft, u.sub))
-            preview = None
+            preview, off = None, []
             # None is "not known": then it may have been, and the page says and shows as much
             by_hand = kind == "approve-change" and change_row(request, target["number"]).get("by_hand") is not False
+            if kind in ("approve-change", "revert-change"):
+                # never refused for what it turns off: someone chose that in Git. The page says so, in view.
+                code, j = service_get(f"/v1/changes/{target['number']}/diff")
+                off = act.turns_off_notes(j.get("turns_off") if code == 200 else None, revert=kind == "revert-change")
             if by_hand:                          # the exact diff, on the page that approves it; read, then still that commit
                 n = target["number"]
-                code, j = service_get(f"/v1/changes/{n}/diff")
                 if code != 200 or not j.get("diff"):
                     raise act.Refused(f"the diff could not be read: {j.get('error') or 'the forge gave none'}")
                 if change_row(request, n, fresh=True).get("head") != target["head"]:
@@ -388,7 +391,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         # The form's answer is a redirect to the forge's sign-in (to_forge) and then the identity provider's (to_idp).
         # A browser holds both to this page's form-action, and Chrome drops one it does not list without a word.
         request.state.form_origins = (act.web_origin(sign_in.get("authorize_url", "")), act.web_origin(s.oidc_issuer))
-        return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
+        return render(request, "action_confirm.html", u, kind=kind, d=d, turns_off=off, target_json=json.dumps(target, sort_keys=True),
                       preview=preview, propose=propose, saving=saving, sole=kind in act.SOLE_KINDS, forge_person=kind in act.FORGE_PERSON_KINDS, by_hand=by_hand,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,
                       choices=SILENCE_CHOICES, recovery_choices=RECOVERY_CHOICES, target=target)
@@ -814,6 +817,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             dc, dj = service_get(f"/v1/changes/{int(row.get('number', 0))}/diff")
             row["diff"], row["diff_cut"] = (str(dj.get("diff", "")), bool(dj.get("cut"))) if dc == 200 else ("", False)
             row["diff_err"] = "" if dc == 200 else str(dj.get("error") or "the diff could not be read")
+            row["turns_off"] = act.turns_off_notes(dj.get("turns_off")) if dc == 200 else []
         return render(request, "platform_changes.html", u, paused=paused, err=err, opened=opened,
                       two_people=bool(j.get("two_people")), applied=j.get("applied") or [], repo=j.get("repo", ""), base=j.get("base", ""),
                       person_ok=bool(isinstance(j.get("sign_in"), dict) and j["sign_in"].get("client_id") and forge_redirect))

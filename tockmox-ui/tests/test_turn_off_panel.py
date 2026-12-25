@@ -12,25 +12,23 @@ from app import actions as act
 from app.capabilities import CATALOG, OFF_DATA, OFF_PANEL
 from tests.test_save_flow import GLOBAL, main_of, panel, shown, site
 
-SWITCHABLE = [c.key for c in CATALOG if c.key != "identity"]
+SWITCHABLE = [c.key for c in CATALOG if c.key not in act.NEVER_OFF_FROM_THE_CONSOLE]
 NAMES = {c.key: c.name for c in CATALOG}
 HURTS = {
     "hardwareTelemetry": (),
-    "networkPolicy": ("Nothing keeps the platform's namespaces apart, or limits what Private AI can reach.",),
     "workflowAutomation": ("No job runs, on its schedule or by hand, while it is off.",),
     "aiPlane": ("Nobody can chat, and programs that use the gateway stop working, until it is on again.", "Check your backup first."),
     "notifications": ("No alert reaches your phone, or anywhere else you send them, while it is off.", "Check your backup first."),
     "observability": ("No alert reaches you while it is off.", "The platform and sign-in layers stop updating until you add a "
-                      "file. Details names it.", "Hardware telemetry, if it is on, stops updating too.", "Check your backup first."),
-    "dataProtection": ("Every VolumeSnapshot and backup ObjectStore is deleted for good, your own too.",
-                       "No new backup is made while it is off.",
-                       "Websites and programs that use its storage stop, the documentation site too.", "Check your backup first."),
+                      "file. Details names it.", "Check your backup first."),
 }
 
 
-def everything_on(tmp_path, **over):
+def everything_on(tmp_path, but="", **over):
+    """but: observability is turned off only once hardware telemetry is (test_always_on.py)."""
     c, _, _, fg, *_ = site(tmp_path, **over)
-    fg.files["main"][GLOBAL] = fg.files["main"][GLOBAL].replace("enabled: false", "enabled: true")
+    if but != "hardwareTelemetry":
+        fg.files["main"][GLOBAL] = fg.files["main"][GLOBAL].replace("enabled: false", "enabled: true")
     return c
 
 
@@ -47,7 +45,7 @@ def fold(t):
 
 @pytest.mark.parametrize("cap", SWITCHABLE)
 def test_the_panel_is_short_and_shows_only_what_could_hurt(tmp_path, cap):
-    c = everything_on(tmp_path)
+    c = everything_on(tmp_path, but="hardwareTelemetry" if cap == "observability" else "")
     t = panel(c, cap, "false").replace("&#39;", "'")
     see = shown(t)
     assert f"Turn {NAMES[cap]} off?" in see and "This removes" in see and "You can turn it on again in Settings." in see
@@ -62,7 +60,7 @@ def test_the_panel_is_short_and_shows_only_what_could_hurt(tmp_path, cap):
 
 @pytest.mark.parametrize("cap", SWITCHABLE)
 def test_nothing_the_page_said_before_is_lost(tmp_path, cap):
-    c = everything_on(tmp_path)
+    c = everything_on(tmp_path, but="hardwareTelemetry" if cap == "observability" else "")
     t = panel(c, cap, "false").replace("&#39;", "'")
     everything = fold(t)
     if cap in OFF_DATA:
@@ -71,12 +69,12 @@ def test_nothing_the_page_said_before_is_lost(tmp_path, cap):
             assert words in everything, words
         assert "This page cannot tell whether you have one" in everything + " ".join(box(t)) + shown(t)
         assert "Check your backup first" in everything + shown(t)
-    assert ("What is deleted does not come back" in everything) is (cap in ("dataProtection", "observability"))
+    assert ("What is deleted does not come back" in everything) is (cap == "observability")
 
 
 @pytest.mark.parametrize("cap", SWITCHABLE)
 def test_the_name_is_asked_where_it_was_and_nowhere_else(tmp_path, cap):
-    c = everything_on(tmp_path)
+    c = everything_on(tmp_path, but="hardwareTelemetry" if cap == "observability" else "")
     assert (f"Type {NAMES[cap]} to go on" in shown(panel(c, cap, "false"))) is (cap in OFF_DATA)
 
 
@@ -86,7 +84,7 @@ def test_something_deleted_is_never_called_kept():
         assert ("Nothing you saved is deleted" in kept) is (not deleted), cap
         assert not deleted or "are deleted" in kept or any("deleted for good" in h for h in hurts), cap
         assert not also or hurts, f"{cap}: what stops while it is off is in view"
-    assert set(OFF_PANEL) == set(NAMES)
+    assert set(OFF_PANEL) == set(SWITCHABLE)
 
 
 def test_hardware_telemetry_has_no_box_and_names_its_alerts_in_the_first_line(tmp_path):
@@ -107,10 +105,10 @@ def test_the_console_feature_reads_the_same_way(tmp_path):
 
 def test_a_proposal_says_who_is_next_and_still_warns(tmp_path):
     c = everything_on(tmp_path, selfApproval="never")
-    t = panel(c, "dataProtection", "false").replace("&#39;", "'")
+    t = panel(c, "aiPlane", "false").replace("&#39;", "'")
     see = shown(t)
-    assert "Propose turning Backups and restores off?" in see and ">Propose<" in t and "another administrator" in see
-    assert tuple(box(t)) == HURTS["dataProtection"]
+    assert "Propose turning Private AI off?" in see and ">Propose<" in t and "another administrator" in see
+    assert tuple(box(t)) == HURTS["aiPlane"]
 
 
 def test_approve_and_revert_are_as_they_were(tmp_path):

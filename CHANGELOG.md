@@ -277,8 +277,13 @@ costs you, with the reasoning in the documentation rather than here.
   console.** With `changes` on, **Platform › Settings** offers **Turn on**
   and **Turn off** for each capability: one change setting only
   `capabilities.<name>.enabled` in `site/values/global.yaml`, refused (naming
-  the file) when a layer's own values file also sets it; single sign-on is never
-  turned off from the console. **Platform › Updates** offers **Open the upgrade
+  the file) when a layer's own values file also sets it. Three are never turned off
+  from the console: single sign-on, and Backups and restores and Network isolation, which
+  read **Always on** with a link to how to do it in Git. A site that has one off is offered
+  **Turn on**. Metrics, logs and alerts waits until Hardware telemetry is off, and Hardware
+  telemetry waits until metrics are on. The service
+  refuses the same. **Approve and apply** and **Revert** do not block such a change made in
+  Git: the page says what it turns off. **Platform › Updates** offers **Open the upgrade
   as a change** when the release feed is verified, the preflight is green and no
   release on the way lists a breaking change: one change moving every layer's
   `targetRevision` from the running release to the target in
@@ -334,7 +339,7 @@ costs you, with the reasoning in the documentation rather than here.
   a change from a page").
 
 - **Turning something on is one short question, and you can watch it happen.** The
-  panel says what it adds and how to turn it off, with **Turn on** and **Cancel**; the
+  panel says what it adds and whether you can turn it off again here, with **Turn on** and **Cancel**; the
   exact edit and the rest are under **Details**. Turning something off is as short: what it
   removes, what happens to what you saved, and how to get it back. What is deleted or stops
   working stays in view, one line each. A Save now starts at once, because the console tells Argo CD's webhook, inside

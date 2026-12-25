@@ -24,6 +24,9 @@
   <h3 id="ch-{{ c.number }}">#{{ c.number }} {{ c.title }}</h3>
   <p class="muted small">From {{ c.by }}{% if c.requested_by %}, asked for by {{ c.requested_by }}{% endif %}{% if c.created %} · opened <time datetime="{{ c.created }}">{{ c.created[:16] | replace("T", " ") }}</time>{% endif %}{% if c.url %} · <a href="{{ c.url }}">Open on the Git server</a>{% endif %}</p>
   {% if c.summary %}<p>{{ c.summary }}</p>{% endif %}
+  {% if c.turns_off %}<div class="confirm-note hurts">
+    {% for n in c.turns_off %}<p><strong>{{ n.lead }}</strong> {{ n.text }}</p>{% endfor %}
+  </div>{% endif %}
   <p><span class="sr-only">Checks: </span>
   {%- if not c.checks %}{{ badge("unknown", "No checks reported") }}
   {%- else %}{% for k in c.checks %}{{ badge("ok" if k.state == "success" else "critical" if k.state in ("failure", "error") else "unknown", k.context ~ ": " ~ (k.state or "pending")) }} {% endfor %}{% endif %}

@@ -48,6 +48,9 @@
     {% if small.backup %}<p><strong>Check your backup first.</strong></p>{% endif %}
   </div>{% endif %}
   {% else %}
+  {% if turns_off %}<div class="confirm-note hurts">
+    {% for n in turns_off %}<p><strong>{{ n.lead }}</strong> {{ n.text }}</p>{% endfor %}
+  </div>{% endif %}
   {{ facts() }}
   {{ exact(kind in ("open-change", "bump-release", "approve-change")) }}
   {% endif %}

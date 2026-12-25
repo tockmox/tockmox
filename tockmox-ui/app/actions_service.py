@@ -814,10 +814,11 @@ class Service:
         path = self.cfg.values_file("global")
         folder = path.rsplit("/", 1)[0] if "/" in path else ""
         base = self.cfg.changes_base
-        others = []
+        others, docs = [], {}
         with self.forge._bot() as c:
             for f in self.forge.yaml_files(c, folder, base):
                 if f == path:
+                    docs[f] = self.forge._doc(c, f, base)
                     continue
                 text = self.forge._text(c, f, base)
                 try:
@@ -825,12 +826,17 @@ class Service:
                 except yaml.YAMLError as e:
                     raise act.Refused(f"{f} is not valid YAML on {base}, so whether it sets capabilities.{cap} "
                                       "cannot be told; fix it first") from e
-                caps = doc.get("capabilities") if isinstance(doc, dict) else None
+                docs[f] = doc if isinstance(doc, dict) else {}
+                caps = docs[f].get("capabilities")
                 if isinstance(caps, dict) and cap in caps:
                     others.append(f)
         if others:
             raise act.Refused(f"capabilities.{cap} is also set in {', '.join(others)}, which that layer reads after "
                               f"{path}; change it there by hand, or take it out of there first")
+        first = self._first(cap, en, docs)
+        if first:
+            raise act.Refused(f"{first[0].lower()}{first[1:-1]}: the Hardware telemetry layer cannot update while Metrics, "
+                              "logs and alerts is off")
         c = next((x for x in CATALOG if x.key == cap), None)
         name = c.name if c else cap
         word = "on" if en else "off"
@@ -842,6 +848,25 @@ class Service:
                            f"reads. Once applied, Argo CD {'adds' if en else 'removes'} what {name} owns across every "
                            f"layer ({c.components if c else 'its components'}).{note}",
                 "slug": f"capability-{cap.lower()}", "applied": ""}
+
+    def _first(self, cap: str, en: bool, docs: dict) -> str:
+        """What the row says instead of the switch, or "". The exporters layer refuses to render with hardware telemetry on
+        and observability off, unless apps.serviceMonitors.enabled says the site collects by itself; so neither switch
+        makes that pair. docs: the values files on main; that layer reads its own file after global.yaml, and with neither
+        setting them the chart has telemetry off and observability on."""
+        if (cap, en) not in (("observability", False), ("hardwareTelemetry", True)):
+            return ""
+        path = self.cfg.values_file("global")
+        own = (path.rsplit("/", 1)[0] + "/" if "/" in path else "") + "exporters.yaml"
+
+        def said(keys, default):
+            vals = (ve.get_path(docs.get(f) or {}, keys) for f in (own, path))
+            return next((v for v in vals if isinstance(v, bool)), default)
+        if not en:
+            return "Turn Hardware telemetry off first." if said(["capabilities", "hardwareTelemetry", "enabled"], False) else ""
+        if said(["capabilities", "observability", "enabled"], True) or said(["apps", "serviceMonitors", "enabled"], False):
+            return ""
+        return "Turn Metrics, logs and alerts on first."
 
     def _bump(self, t: dict) -> dict:
         """bump-release: every layer's Application moved from one release to the next (forge.bump_plan), with the
@@ -933,9 +958,10 @@ class Service:
             folder = path.rsplit("/", 1)[0] if "/" in path else ""
             managed = sorted(f for f, d in docs.items() if f != path and (f.rsplit("/", 1)[0] if "/" in f else "")
                              == folder and ve._has(d, kp[:-1]))
+            turn_on = not value if isinstance(value, bool) else e.capability != "observability"      # unset: the chart's default
             rows[e.key] = {"value": value if isinstance(value, bool) else None, "file": path, "managed": managed,
                            "where": "managed" if managed else ("file" if isinstance(value, bool) else "default"),
-                           "proposals": [], "saved": None}
+                           "blocked": "" if managed else self._first(e.capability, turn_on, docs), "proposals": [], "saved": None}
         by_file: dict[str, list] = {}
         for e in st.CATALOG:
             by_file.setdefault(files_by[e.key], []).append(e.path)
@@ -1403,6 +1429,11 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
             return JSONResponse({"error": "no such change"}, status_code=404)
         try:
             text, cut = svc.forge.diff(number)
+            try:                       # what approving it, or reverting it once applied, turns off; None: could not be told
+                off = svc.forge.turns_off(number, svc.cfg.values_file("global"), act.NEVER_OFF_FROM_THE_CONSOLE,
+                                          "" if cut else text)
+            except Exception:          # noqa: BLE001  whatever went wrong, the diff itself was read: Approve stays possible
+                off = None
         except Paused:
             return JSONResponse({"paused": True, "error": "the site forge is not answering"}, status_code=503)
         except act.Refused as e:
@@ -1410,7 +1441,7 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
         except Exception:  # noqa: BLE001
             log.warning("diff: the forge's answer could not be read", exc_info=True)
             return JSONResponse({"error": "the forge's answer could not be read"}, status_code=502)
-        return {"diff": text, "cut": cut}
+        return {"diff": text, "cut": cut, "turns_off": off}
 
     return app
 
