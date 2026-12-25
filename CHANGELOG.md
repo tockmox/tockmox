@@ -1958,6 +1958,14 @@ costs you, with the reasoning in the documentation rather than here.
   change. A new gate, `tests/litellm-metrics-port/render.sh`, and a new alert test
   cover it.
 
+- **The worked example for adding an application no longer leaves warnings on
+  Status.** It now has a PodMonitor for the database, named after it, so the
+  database is watched. Its sign-in blueprint is complete, with the group bindings
+  in place, and the page says what an application open to everyone means and how
+  to choose that on purpose. The agent skill says the same. **Action, if you
+  followed the page before:** add the PodMonitor, and bind a group to the
+  application (docs/administration/adding-an-application.md, steps 5 and 6).
+
 ### Security
 
 - **The model gateway moves to LiteLLM 1.108.33.** LiteLLM published five
