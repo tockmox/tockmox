@@ -854,7 +854,9 @@ Argo CD path, and Tockmox's supported install is Argo CD.
 the cluster with the version the new render is about to run. If LiteLLM's differs
 it creates a CloudNativePG `Backup` of the gateway's database
 (`tockmox-litellm-db-pre-<version>-<timestamp>`), waits until it is `completed`,
-and only then lets the sync go on. If the Backup fails or has not completed in
+and only then lets the sync go on. A `Backup` that fails is taken again after 30
+seconds, six tries in all, because the same upgrade can restart the backup store.
+If none has completed after six tries, or in
 `modelGateway.upgradeBackup.timeoutSeconds` (900), the Job fails, the sync fails,
 and nothing of the new version is applied: the old pods keep running. On a first
 install, or when the version has not changed, the Job logs that and does nothing.
@@ -874,7 +876,8 @@ To go back to this backup, follow
 A restore with no recovery target replays the archive to its end, this release's
 migrations included.
 
-**Success condition.** One `Backup` per upgraded database, `completed`. The hook
+**Success condition.** One `Backup` per upgraded database, `completed`. A `failed`
+one beside it is an earlier try. The hook
 Job's own log (`kubectl -n tockmox-ai logs job/tockmox-pre-upgrade-backup` while it
 runs) ends `pre-upgrade backup: done.`
 

@@ -14,7 +14,7 @@ the cluster which version each database's application runs now and compares it
 with the version this render is about to run. If they differ it backs that
 application's database up: a CNPG Backup, waited for until it is `completed`, or
 for Open WebUI's default database a checked copy of the SQLite file (below). Only
-then does it exit 0. If the backup fails or does not complete within
+then does it exit 0. If no backup completes within
 modelGateway.upgradeBackup.timeoutSeconds the Job exits 1, a failed PreSync hook
 fails the whole sync, and NOTHING of the new version is applied: the old pods
 keep running on the old schema. That refusal is the point.
@@ -24,6 +24,13 @@ upgrade from a resync. Argo CD renders with `helm template`, where `lookup`
 returns nothing (the GREENFIELD RULE in the identity layer's sso-blueprints.yaml
 says the same), so "the version changed" exists only in the cluster, and only
 before the sync replaces it.
+
+A FAILED BACKUP IS TAKEN AGAIN. The same upgrade can restart the object store, the
+database operator or its backup plugin while this Job runs, and the Backup in
+flight then fails (seen on a 0.8.7 to 0.9.0 upgrade). So a Backup that fails, or
+that the API refuses, is tried again every 30 seconds, six tries in all, inside the
+one timeout. Waiting for the store itself would need a network path this pod does
+not have; another Backup needs no new permission.
 
 ORDERING AGAINST THE MIGRATION. The LiteLLM migrations Job is an Argo Sync hook
 (litellm.migrationJob.jobAnnotations). PreSync hooks run to completion
@@ -294,7 +301,6 @@ spec:
               set -u
               NS={{ $ns }}
               TIMEOUT={{ $timeout }}
-              STAMP=$(date -u +%Y%m%d%H%M%S)
 
               fail_blind() {
                 echo "pre-upgrade backup: $1"
@@ -348,7 +354,24 @@ spec:
                 echo "$LABEL: $HAVE -> $WANT. Backing up $CLUSTER before the new version starts."
                 SAFE=$(printf '%s' "$WANT" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9.-]/-/g')
                 BASE=$(printf '%s-pre-%s' "$CLUSTER" "$SAFE" | cut -c1-48 | sed 's/[.-]*$//')
-                BNAME="${BASE}-${STAMP}"
+                # One clock for every try: the Job's own deadline allows each database TIMEOUT once.
+                END=$(( $(date +%s) + TIMEOUT )); TRY=1
+                until take_backup; do
+                  if [ "$TRY" -ge 6 ] || [ $(( $(date +%s) + 30 )) -ge "$END" ]; then
+                    echo "Nothing of $WANT has been applied; $HAVE keeps running. Fix the backup (kubectl -n $NS describe cluster.postgresql.cnpg.io $CLUSTER), or set modelGateway.upgradeBackup.enabled: false to upgrade without one."
+                    exit 1
+                  fi
+                  TRY=$(( TRY + 1 ))
+                  echo "$LABEL: trying again in 30 seconds (try $TRY of 6)."
+                  sleep 30
+                done
+              }
+
+              # take_backup: one Backup, waited for. 0 when it completed, 1 when it was refused or failed, which is worth
+              # another try. One that is still running when the time is up ends the Job. Each has a name of its own: a
+              # failed one stays, as the record.
+              take_backup() {
+                BNAME="${BASE}-$(date -u +%Y%m%d%H%M%S)"
                 # JSON through jq, not a heredoc: a heredoc inside a YAML block scalar needs its body
                 # and terminator at the scalar's own indentation, which reads as a mistake.
                 CREATED=$(jq -n --arg name "$BNAME" --arg ns "$NS" --arg cluster "$CLUSTER" --arg from "$HAVE" --arg to "$WANT" '
@@ -359,10 +382,9 @@ spec:
                    spec: {cluster: {name: $cluster}, method: "plugin",
                           pluginConfiguration: {name: "barman-cloud.cloudnative-pg.io"}}}' \
                   | kubectl -n "$NS" create -f - 2>&1) \
-                  || { echo "$LABEL: the Backup was refused: $(printf '%s' "$CREATED" | head -3)"; echo "Nothing of $WANT has been applied; $HAVE keeps running."; exit 1; }
+                  || { echo "$LABEL: the Backup was refused: $(printf '%s' "$CREATED" | head -3)"; return 1; }
                 echo "$CREATED"
 
-                END=$(( $(date +%s) + TIMEOUT ))
                 while :; do
                   PHASE=$(kubectl -n "$NS" get backup.postgresql.cnpg.io "$BNAME" -o jsonpath='{.status.phase}' 2>/dev/null || true)
                   case "$PHASE" in
@@ -371,8 +393,7 @@ spec:
                       return 0 ;;
                     failed)
                       echo "$LABEL: backup $BNAME FAILED: $(kubectl -n "$NS" get backup.postgresql.cnpg.io "$BNAME" -o jsonpath='{.status.error}' 2>/dev/null || true)"
-                      echo "Nothing of $WANT has been applied; $HAVE keeps running. Fix the backup (kubectl -n $NS describe cluster.postgresql.cnpg.io $CLUSTER), or set modelGateway.upgradeBackup.enabled: false to upgrade without one."
-                      exit 1 ;;
+                      return 1 ;;
                   esac
                   if [ "$(date +%s)" -ge "$END" ]; then
                     echo "$LABEL: backup $BNAME is still '${PHASE:-unknown}' after ${TIMEOUT}s."
