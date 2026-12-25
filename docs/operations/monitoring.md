@@ -94,8 +94,8 @@ of that, and `TockmoxNotificationSinkDown` fires from the bridge's side.
 cannot talk to APNs, so lock-screen notifications need
 `notifications.ntfy.upstreamBaseURL: "https://ntfy.sh"`. Only a wakeup and the
 topic *name* transit that relay; the message body is fetched from your server.
-It is off by default, because it is the one setting in the observability layer
-that causes any traffic to leave your network.
+It is off by default, because it makes traffic leave your network. What else
+connects out: [what leaves my network?](../usage/what-leaves-my-network.md)
 
 **Apprise is off by default** and fans out to every service Apprise supports
 once you give it URLs. It stays off until you do: an Apprise with no

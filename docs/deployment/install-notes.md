@@ -230,6 +230,13 @@ The list on the installation page was made from the charts on 2026-11-06, and th
 - **2026-11-06:** the command that counts the policy objects had not worked from a fresh clone since 0.8.0. It was fixed.
 - **2026-12-23:** the page was shortened, and the reasons moved here. The DNS record and the administrator password now come before the readiness check, which needs the first of them. The page also recommended a way to create credentials that refuses on a cluster prepared with these pages. It now gives the order that works.
 
+### The sign-in page
+
+- **2026-12-23, later:** a tester who knew nothing about Tockmox followed the page on clean machines. The certificate steps for Chrome on Linux, the help for a console that does not start, the missing `api_key` line and the username for a new user come from that walk.
+- **2026-12-23:** the page was rewritten after an administrator followed it on 0.9.0-rc3 and got stuck at a missing click on **Admin interface**. That walk also showed that a new user **does** appear in the list at once, which the page had denied, and that chat opens on a **What's New** window. The measurements that were here are in [identity](../administration/identity.md#day-to-day-administration).
+- **2026-09-01:** the page once said that the first password came from the `tockmox-authentik` Secret. It never did.
+- **2026-12-25:** trusting the certificate and creating the administrator moved from the sign-in page to a page of their own, so that the sign-in page is read once, from start to end.
+
 <!-- tockmox:footer:begin -->
 
 ---

@@ -63,7 +63,7 @@ The two experimental groups at the end are not covered by the stable values cont
 | [Serving documentation and static sites from Garage](serving-static-sites.md) | How the shipped Garage serves the product documentation at docs.<internalDomain> (published from your checkout by tools/publish-docs.sh, no image), and how to serve your own static sites from it with garage.web.sites |
 | [Feature pages](feature-pages.md) | How to let a feature contribute pages to the Tockmox UI by serving JSON page documents that the console draws with its own components |
 
-### AI & inference — experimental
+### AI & inference (experimental)
 
 | Page | What it covers |
 |---|---|
@@ -76,7 +76,7 @@ The two experimental groups at the end are not covered by the stable values cont
 | [Tockmox UI reference](tockmox-ui-reference.md) | The console's menus, trend panels, network policy, alerts, settings defaults and limits |
 | [The Context Analyzer add-on](context-analyzer.md) | Turn on the Context Analyzer in the AI layer: what the chart renders, the four things a site supplies, how the gateway hook loads, and what the render refuses |
 
-### Platform assurance — experimental
+### Platform assurance (experimental)
 
 | Page | What it covers |
 |---|---|

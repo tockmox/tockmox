@@ -15,7 +15,7 @@ tockmox:
 
 # Install Tockmox
 
-This page installs Tockmox on a cluster you have prepared. At the end, the whole platform is running. You then create your account on the [next page](../usage/getting-started.md).
+This page installs Tockmox on a cluster you have prepared. At the end, the whole platform is running. You then create your own account on the [next page](../usage/getting-started.md).
 
 | Phase | What happens | Does it change your cluster? |
 |---|---|---|
@@ -24,7 +24,7 @@ This page installs Tockmox on a cluster you have prepared. At the end, the whole
 | [2.5. Create credentials](#phase-25--mint-your-credentials) | Scripts create and encrypt your passwords, then put your site repository on the Git server that Tockmox runs for you | Yes |
 | [3. Apply](#phase-3--apply) | You apply one file, and ArgoCD installs everything else | Yes |
 
-**Time:** about 45 to 75 minutes. In two test walks, the commands and the waiting took about 20 minutes. The rest is an estimate of your reading.
+**Time:** about 55 to 85 minutes, with the short page on the certificate and the administrator. In two test walks, the commands and the waiting took about 20 minutes. The rest is an estimate of your reading.
 
 [Why the installation works this way](install-notes.md) has the reasons and the measurements. You do not need it to finish.
 
@@ -289,15 +289,7 @@ ls "$SITE_REPO/site/values/"
 
 The script also prints a list named "Next steps". [Follow this page instead](#follow-this-page-not-the-lists-on-the-screen).
 
-**Are you installing a release candidate,** a release whose name ends in `-rc` and a number? Then name the console's image now. Otherwise the Tockmox console does not start, because the candidate asks for the image of the final release, which does not exist yet. In `$SITE_REPO/site/values/ai.yaml`, find the line `tockmoxUi:`. Directly under it, add a line that starts with **two spaces**: `image: ghcr.io/tockmox/tockmox-ui:` followed by the candidate's name **without the `v`**. For a candidate named `v0.9.0-rc3`, it looks like this:
-
-```yaml
-tockmoxUi:
-  image: ghcr.io/tockmox/tockmox-ui:0.9.0-rc3
-  config:
-```
-
-When you move to another candidate, change the line to that candidate's name. When you move to the final release, remove it. Otherwise the old console keeps running.
+**Are you installing a release candidate,** a release whose name ends in `-rc` and a number? Then [name the console's image](install-extras.md#install-a-release-candidate) now. Otherwise the Tockmox console does not start.
 
 **Does your cluster already have a load balancer that you want to keep?** On a cluster you prepared with these pages, the answer is no. If yes, turn Tockmox's off now: in `$SITE_REPO/site/values/platform.yaml`, set `enabled: false` for `metallb` under `apps:`. If the file already has an `apps:` part, add to it. **Two load balancers compete, and one fails silently.** [Check 2](existing-cluster.md#check-2-exactly-one-loadbalancer-controller) shows the setting.
 
@@ -640,7 +632,7 @@ Then check that the backup opens: `age -d -i "$HOME/tockmox-backup/age-identity.
 
 <a id="the-bootstrap-route-bootstrap-secrets"></a>
 
-**No sealed-secrets on your cluster yet?** Then you did not follow the preparation pages. See [let the installer set up sealed-secrets](#let-the-installer-set-up-sealed-secrets).
+**No sealed-secrets on your cluster yet?** Then you did not follow the preparation pages. See [let the installer set up sealed-secrets](install-extras.md#let-the-installer-set-up-sealed-secrets).
 
 ### Publish to the built-in forge
 
@@ -848,8 +840,7 @@ The test prints two warnings that you can ignore: `would violate PodSecurity`, a
 **Do this before anything else.** From this moment, the first person to open the sign-in page can make themselves the administrator.
 
 1. Run `kubectl --context="$KUBE_CONTEXT" -n argocd get application tockmox-identity`, until it says `Healthy`.
-2. Do [steps 1 and 2 of the next page](../usage/getting-started.md#2-bootstrap-authentik--required): trust the certificate, and create the administrator.
-3. Come back here.
+2. [Trust the certificate, and create the administrator](first-administrator.md). It is one short page, and it ends with a link back to here.
 
 <a id="the-readiness-bar"></a>
 
@@ -940,7 +931,7 @@ kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get pods | grep open-webui
 
 **Success condition:** the first line says `created Secret tockmox-ai/tockmox-openwebui-gateway`, and the `open-webui` pod is `Running`. This can take ten minutes or more. Until then, the pod says `CreateContainerConfigError`, which is normal.
 
-If it is still waiting an hour after the gateway started, see [make the chat key by hand](#make-the-chat-key-by-hand).
+If it is still waiting an hour after the gateway started, see [make the chat key by hand](install-extras.md#make-the-chat-key-by-hand). If you set `modelLifecycle.productionKeys.defaultModels`, the key sees only those models.
 
 ### Let everyone in the console see the models
 
@@ -1044,30 +1035,24 @@ kubectl --context="$KUBE_CONTEXT" get validatingadmissionpolicy
 
 1. **On MicroOS, turn automatic updates back on,** unless you already did. Run this on every node, over SSH: `sudo systemctl enable --now transactional-update.timer rebootmgr.service`. Then check it with `systemctl is-enabled transactional-update.timer`, which prints `enabled`. A machine that never updates is a risk of its own.
 2. [Move your backups to a safe place](#move-your-backups-to-a-safe-place), if you have not yet.
-3. Optional, and useful: [publish the product documentation](#publish-the-product-documentation). It takes one command. Until you do, **Help** in the Tockmox console opens the same pages on GitHub, which needs internet access.
+3. Optional, and useful: [publish the product documentation](install-extras.md#publish-the-product-documentation). It takes one command. Until you do, **Help** in the Tockmox console opens the same pages on GitHub, which needs internet access.
 
-**The installation is finished.** Go on to [sign in for the first time](../usage/getting-started.md#3-make-yourself-a-real-user--required). You already did its first two steps.
+**The installation is finished.** Go on to [sign in for the first time](../usage/getting-started.md), where you create your own account.
 
 ## Optional steps
 
-### Publish the product documentation
+These are on [a page of their own](install-extras.md):
 
-Tockmox can show these pages at `docs.` and your internal domain, even without internet access. **Help** in the Tockmox console then opens them there, after a minute or two. Until you publish them, **Help** opens the same pages on GitHub, and the `docs.` address says "The documentation is not on this site yet".
+<a id="publish-the-product-documentation"></a>
+<a id="let-the-installer-set-up-sealed-secrets"></a>
+<a id="make-the-chat-key-by-hand"></a>
+<a id="save-the-log-of-the-workflows-server"></a>
 
-Wait until `tockmox-platform` says `Healthy`. This needs **Python 3.11 or newer**: check with `python3 --version`. On Debian or Ubuntu, first run `sudo apt-get install -y python3-venv`. **On Ubuntu 22.04,** which has Python 3.10, run `sudo apt-get install -y python3.11 python3.11-venv` instead, and write `python3.11 -m venv` in place of `python3 -m venv` in the block.
-
-**WORKSTATION**
-
-```sh
-: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-: "${TOCKMOX:?export TOCKMOX first, see Set these once}"
-cd "$TOCKMOX"
-python3 -m venv .venv-docs && . .venv-docs/bin/activate
-pip install -r docs-site/requirements.txt
-./install/tockmox-install.sh publish-docs --context "$KUBE_CONTEXT" --config tockmox.yaml --wait 600
-```
-
-If it warns that the documentation generator is missing, nothing else is affected. [Publishing the product documentation](../administration/serving-static-sites.md#publishing-the-product-documentation) has the details.
+- [Publish the product documentation](install-extras.md#publish-the-product-documentation)
+- [Install a release candidate](install-extras.md#install-a-release-candidate)
+- [Let the installer set up sealed-secrets](install-extras.md#let-the-installer-set-up-sealed-secrets), only for a cluster without it
+- [Make the chat key by hand](install-extras.md#make-the-chat-key-by-hand), only if the job failed
+- [Save the log of the workflows server](install-extras.md#save-the-log-of-the-workflows-server)
 
 ### Then un-default k3s's StorageClass
 
@@ -1146,79 +1131,6 @@ helm template "$TOCKMOX/charts/tockmox-policy" \
 
 If your numbers differ from ArgoCD's, check first which parts you turned off.
 
-### Let the installer set up sealed-secrets
-
-**Only for a cluster with no sealed-secrets.** If you followed the preparation pages you have it, and this command refuses.
-
-It installs sealed-secrets, makes the encrypted key backup and creates the credentials, all in one. Do it **instead of** the parts "Create the credentials" and "Back up the cluster's key". Make your [backup key](#make-a-key-for-your-backups) first.
-
-**WORKSTATION**
-
-```bash
-: "${SITE_REPO:?export SITE_REPO first, see 1c}"
-: "${TOCKMOX:?export TOCKMOX first, see Set these once}"
-: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-: "${AGE_PUBLIC_KEY:?export the age public key the backup is encrypted to}"
-"$TOCKMOX/install/tockmox-install.sh" bootstrap-secrets --mode new \
-  --site "$SITE_REPO" --context "$KUBE_CONTEXT" \
-  --backup-out "$HOME/tockmox-backup/sealed-secrets-key.enc" --age-recipient "$AGE_PUBLIC_KEY" \
-  --dry-run
-```
-
-This shows the plan. To run it, remove `--dry-run` and the `\` before it. It asks the same questions as the other scripts.
-
-To rebuild a lost cluster from a key backup, use `--mode recover`: see [escrow the sealed-secrets key](../operations/sealed-secrets-key-escrow.md).
-
-### Make the chat key by hand
-
-**Only if the job failed, or you turned it off with `modelGateway.consoleKey.enabled: false`.** Read the job's whole log first. It names what failed.
-
-1. Wait until the gateway is `Running`.
-
-    **WORKSTATION**
-
-    ```bash
-    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get pods | grep litellm
-    ```
-
-2. Ask the gateway for a key.
-
-    **WORKSTATION**
-
-    ```bash
-    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai exec -i deploy/tockmox-ai-litellm -- python3 - <<'PY'
-    import json, os, urllib.error, urllib.request
-    req = urllib.request.Request("http://127.0.0.1:4000/key/generate",
-        data=json.dumps({"key_alias": "open-webui"}).encode(),
-        headers={"Content-Type": "application/json",
-                 "Authorization": "Bearer " + os.environ["PROXY_MASTER_KEY"]})
-    try:
-        print(urllib.request.urlopen(req, timeout=30).read().decode())
-    except urllib.error.HTTPError as e:
-        raise SystemExit("HTTP %d: %s" % (e.code, e.read().decode()))
-    PY
-    ```
-
-3. **YOU SUPPLY:** copy the value after `"key":` from the answer. The next command asks for it and does not show it.
-
-    **WORKSTATION**
-
-    ```bash
-    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-    printf 'gateway key (sk-...): '; read -rs GW_KEY; echo
-    printf 'bytes read: %s\n' "$(printf '%s' "$GW_KEY" | wc -c | tr -d ' ')"
-    [ -n "$GW_KEY" ] || echo "STOP: nothing was read, no Secret will be created"
-    [ -n "$GW_KEY" ] && printf '%s' "$GW_KEY" | kubectl --context="$KUBE_CONTEXT" -n tockmox-ai \
-      create secret generic tockmox-openwebui-gateway --from-file=api-key=/dev/stdin
-    unset GW_KEY
-    ```
-
-**Success condition:** `bytes read:` is more than 0, and the `open-webui` pod changes to `Running`.
-
-If you set `modelLifecycle.productionKeys.defaultModels`, this key sees only those models: see [the chat key](install-notes.md#the-chat-key).
-
 ## If something fails
 
 | What you see | What to do |
@@ -1235,7 +1147,7 @@ If you set `modelLifecycle.productionKeys.defaultModels`, this key sees only tho
 | `cannot list resource "secrets"` | [A security rule blocked a role](../operations/troubleshooting.md#cannot-list-resource-secrets-is-forbidden) |
 | Certificates are never issued, and the platform part stalls | [The first platform sync wedges](../operations/troubleshooting.md#the-first-platform-sync-wedges) |
 | Pods restarted several times in the first hour | Usually normal. [How many restarts to expect](install-notes.md#restarts-in-the-first-hour) |
-| A restart count that keeps rising after the first hour, or `OOMKilled` | A real problem. Save the log with the command below, then see [troubleshooting](../operations/troubleshooting.md) |
+| A restart count that keeps rising after the first hour, or `OOMKilled` | A real problem. [Save the log](install-extras.md#save-the-log-of-the-workflows-server), then see [troubleshooting](../operations/troubleshooting.md) |
 
 ### A pod cannot get its image
 
@@ -1246,7 +1158,7 @@ An image is the package a program comes in. The cluster downloads it, and tries 
 
 | The message has | Why | What to do |
 |---|---|---|
-| `tockmox-ui` and `not found`, on a **release candidate** | The candidate asks for the image of the final release | Add the `image:` line from [step 1c](#1c-generate-the-site-repository) to `ai.yaml`. If your site is published already, [change it this way](../administration/changing-your-site.md) |
+| `tockmox-ui` and `not found`, on a **release candidate** | The candidate asks for the image of the final release | Add the [`image:` line](install-extras.md#install-a-release-candidate) to `ai.yaml`. If your site is published already, [change it this way](../administration/changing-your-site.md) |
 | `tockmox-ui` and `not found`, **right after a final release** | The image is published some minutes after the release | Wait 15 minutes |
 | `toomanyrequests` | A public server limits how much you may download | Wait. It can take some hours |
 | `no such host`, `timeout` or `connection refused` | The machine cannot reach the internet, or its DNS server does not answer | Check the network on that machine |
@@ -1254,44 +1166,23 @@ An image is the package a program comes in. The cluster downloads it, and tries 
 
 **Success condition:** the pod says `Running`.
 
-### Save the log of the workflows server
-
-This saves what the `tockmox-devops` server says, before the message disappears:
-
-**WORKSTATION**
-
-```bash
-: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Set these once}"
-{ date -u +%FT%TZ
-  kubectl --context="$KUBE_CONTEXT" -n tockmox-devops get pods
-  echo "--- current container"
-  kubectl --context="$KUBE_CONTEXT" -n tockmox-devops \
-    logs deploy/tockmox-devops-argo-workflows-server --tail=3
-  echo "--- previous container (the crashed one, if there was a crash)"
-  kubectl --context="$KUBE_CONTEXT" -n tockmox-devops \
-    logs deploy/tockmox-devops-argo-workflows-server --previous --tail=3
-} 2>&1 | tee -a tockmox-devops-first-sight.log
-```
-
-An error about "no previous container" only means that it has not restarted.
-
 **Want to start again?** Use [uninstall Tockmox](../operations/uninstall.md). Deleting the ArgoCD applications leaves most of the platform behind, and that breaks the next installation.
 
 ## What is not certified here
 
 - **This page was run from start to finish once, as it was then written,** on 2026-09-14, on a single test machine. Tockmox was served from inside the cluster, and the DNS steps could not be run. The page has been rewritten since.
-- `bootstrap-forge` was run on single-node k3s lab clusters only. Letting the installer set up sealed-secrets (`--mode new`) was tested with stand-ins, not on a live cluster.
+- `bootstrap-forge` was run on single-node k3s lab clusters only.
 - Nobody has run this page after [prepare a cluster you already have](existing-cluster.md) on a cluster the project does not control.
 
 The [testing standard](../testing-standard.md) says which pages are run by tests.
 
-## History and corrections
-
-Nothing here is needed to finish the page. [Why the installation works this way](install-notes.md#history) has the corrections made to earlier versions.
-
 ## Next
 
 [Sign in for the first time](../usage/getting-started.md).
+
+<a id="history-and-corrections"></a>
+
+Corrections to earlier versions of this page are in [why the installation works this way](install-notes.md#history).
 
 <!-- tockmox:footer:begin -->
 

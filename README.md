@@ -44,7 +44,7 @@ There is one installation, and you turn on what you want. Open the person who so
 Your chats and files are stored on your own cluster. With a model on your own hardware, the answers are made there too. The model list starts empty, so a hosted company's model is there only if you add it.
 
 - **Turn on:** nothing extra. Private chat is on by default.
-- **Start with:** [connecting a model](docs/usage/ai-plane.md).
+- **Start with:** [connecting a model](docs/usage/ai-plane.md), then [what leaves your network](docs/usage/what-leaves-my-network.md).
 
 </details>
 
@@ -126,8 +126,8 @@ You need one x86_64 machine (8 cores, 24 GB of memory and a 250 GB SSD for a def
 | 1 | [Collect what you need](docs/deployment/prerequisites.md) | Depends on what you have |
 | 2 | [Prepare a fresh cluster](docs/deployment/fresh-install.md), or [check one you already have](docs/deployment/existing-cluster.md) | 30 to 60 minutes for one machine |
 | 3 | [Verify your copy of Tockmox](docs/deployment/verify.md) | 5 minutes |
-| 4 | [Install Tockmox](docs/deployment/install.md) | 45 to 75 minutes |
-| 5 | [Sign in and send your first message](docs/usage/getting-started.md) | 25 to 45 minutes |
+| 4 | [Install Tockmox](docs/deployment/install.md) | 55 to 85 minutes |
+| 5 | [Sign in and send your first message](docs/usage/getting-started.md) | 15 to 35 minutes |
 
 The times are estimates for a person who reads along. The release gate tests one setup: a machine with openSUSE MicroOS (a small Linux that updates itself), running as a virtual machine on SUSE Harvester. You do not need Harvester. Other [deployment shapes](docs/deployment/deployment-shapes.md) are documented, but no release gate covers them.
 

@@ -15,8 +15,14 @@ tockmox:
 
 # What you get
 
-This page tells you what a Tockmox installation gives you, where to open it, and what is not built yet.
-Counts are from `helm template` with the CI values and are re-checked whenever this page changes.
+With Tockmox you can:
+
+- chat with the AI models you choose, on your own hardware or hosted;
+- give each person one account for the chat and the other consoles;
+- see how your machines and models are doing, and get an alert when something breaks;
+- run jobs on a schedule, and keep a history of every change.
+
+This page shows where to open each part, what is installed, and what is not built yet. For privacy, read [what leaves my network?](what-leaves-my-network.md)
 
 ## Open it
 
@@ -38,7 +44,8 @@ A console is missing if you declined its [capability](../administration/capabili
 
 ## Today ... nine layers, 642 rendered resources
 
-Counts describe the revision you are reading, not the last tag. The release
+Counts are from `helm template` with the CI values, and are re-checked whenever this page changes.
+They describe the revision you are reading, not the last tag. The release
 this page ships with is stamped in the footer.
 
 | Layer | Resources | The headline |
@@ -80,8 +87,9 @@ one. Name a model host in the gateway's `litellm.proxy_config.model_list`, one
 value, in [the AI plane](ai-plane.md). Through 0.7.x the gateway itself shipped
 off and pointing the console at it was a documented extra step; that is gone.
 
-**One identity for the three consoles wired to it:** the identity layer wires
-Grafana, Open WebUI and Argo Workflows into Authentik via shipped blueprints ... two groups (`tockmox-admins`,
+**One identity for the consoles wired to it:** the identity layer wires
+Grafana, Open WebUI, Argo Workflows and the Tockmox console into Authentik via shipped blueprints, and the
+built-in forge too if you use it ... two groups (`tockmox-admins`,
 `tockmox-users`) decide who may reach each app and which role they land in, a
 user in neither group is refused before any console sees the login, and local
 logins remain as break-glass. See [identity](../administration/identity.md).
