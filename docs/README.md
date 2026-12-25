@@ -39,7 +39,7 @@ After your first chat, read [Day-2 operations](operations/day-2.md) for the rout
 
 | I want to | Go to |
 |---|---|
-| Decide whether Tockmox is for me | [Why Tockmox?](why-tockmox.md) |
+| Decide whether Tockmox is for me | [Who is Tockmox for?](who-is-it-for.md), then [Why Tockmox?](why-tockmox.md) |
 | See exactly what Tockmox provides | [What you get](usage/what-you-get.md) |
 | Understand how the system works | [Architecture](architecture.md) |
 | Connect a model, or change models | [The AI plane](usage/ai-plane.md) |
