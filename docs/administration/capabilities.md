@@ -27,16 +27,15 @@ watch:
 
 - **`dataProtection`** stops your backups, and deletes every `VolumeSnapshot` and backup
   `ObjectStore` in the cluster, yours too. Websites and programs that use the backup storage
-  stop working, the documentation site too.
+  stop working, the documentation site too. The console has no switch for it.
 - **`observability`** keeps your data, but no alert reaches you while it is off, and the
   platform and sign-in layers stop updating until you add
-  `profiles/observability-off.yaml` to both. If `hardwareTelemetry` is on, its layer stops
-  updating too, until you turn that off.
+  `profiles/observability-off.yaml` to both. Turn `hardwareTelemetry` off first: with it on,
+  its layer stops updating. The console refuses the other order.
 - **`workflowAutomation`** keeps every workflow and template, but no job runs, on
   its schedule or by hand, while it is off.
 - **`networkPolicy`** stores no data, but **every network policy Tockmox ships is removed**,
-  also the ones that limit what Private AI can reach.
-  The console does not ask for its name first.
+  also the ones that limit what Private AI can reach. The console has no switch for it.
 
 **Copy anything you would miss to somewhere outside the cluster.** Turning a switch off and
 on again has not been tested on a cluster.
@@ -52,8 +51,13 @@ This works on a site whose forge is built in. Otherwise, [edit the file](#turnin
 5. Select **Turn off** or **Turn on**. **That is the approval.** If it asks, sign in again. You must be in the approvers team.
 
 If the button reads **Propose**, another approver approves the change on **Platform > Changes**.
-The console will not turn off single sign-on. **Do not turn it off by hand either:**
-[nobody could sign in to approve turning it back on](identity.md#break-glass-deliberately).
+The console never turns off three of them. It offers **Turn on** for one that is off:
+
+- **Backups and restores** and **Network isolation** read **Always on**. [Turn them off in Git](#turn-off-backups-or-network-isolation).
+- **Single sign-on** has no button. **Do not turn it off by hand either:** [nobody could sign in to approve turning it back on](identity.md#break-glass-deliberately).
+
+If **Metrics, logs and alerts** reads **Turn Hardware telemetry off first.**, do that, then come back.
+**Hardware telemetry** waits the same way until metrics are on.
 
 **In this release, some switches do nothing yet, or leave something running.** Argo CD refuses to empty a layer, so its programs keep running:
 
@@ -136,8 +140,8 @@ The block is closed, so a typo is refused rather than ignored ... see
 
 Set it in your site values, in the file every layer reads. On a site whose
 forge is built in, **Platform › Settings** in the console opens this change
-for you (**Turn off** or **Turn on**); single sign-on is the one it will not turn
-off.
+for you (**Turn off** or **Turn on**). It never turns off single sign-on, backups
+or network isolation.
 
 The confirm panel first says what stays and what is deleted. If the capability holds
 anything you saved, it asks you to type the capability's name. It cannot tell
@@ -204,6 +208,20 @@ component under that capability is pinned to an explicit `true` in your own
 values. If instead the second command **errors**, read the error ... it is
 probably the coherence guard telling you a component you pinned on belongs to
 the capability you just declined.
+
+### Turn off backups or network isolation
+
+Losing either one is easy to miss until you need it, so the console has no switch for it.
+You turn it off in the site repository.
+
+1. Read [what happens to your data](#what-happens-to-your-data), and copy what you would miss out of the cluster.
+2. In `site/values/global.yaml`, set `capabilities.dataProtection.enabled` or `capabilities.networkPolicy.enabled` to `false`. If `global.resilience.profile` is `resilient`, change that before you turn backups off, or the sign-in and AI layers refuse to render.
+3. Open a pull request. On a site whose forge is built in, it waits on **Platform › Changes**. The page says what the change turns off. So does the next one, after you select **Approve and apply**.
+4. Approve it.
+
+**The console does not block this, because someone chose it in Git.** The same holds for **Revert** on the change that turned one on: it opens the opposite change, says what that turns off, and the opposite change waits for an approval.
+
+**Success condition:** the row reads **Off** and **Not deployed**. To undo it, select **Turn on** in that row.
 
 ### What happens to your data
 

@@ -33,4 +33,4 @@ def test_the_page_offers_turn_off_for_a_capability_that_is_on_by_default(tmp_pat
     fg = tp.forge(**{tp.GLOBAL: "global:\n  siteForge: built-in\n"})
     c, _ = tp.page(tmp_path, fg)
     t = c.get("/platform/settings").text
-    assert "capability=dataProtection&amp;enabled=false" in t and "capability=dataProtection&amp;enabled=true" not in t
+    assert "capability=aiPlane&amp;enabled=false" in t and "capability=aiPlane&amp;enabled=true" not in t

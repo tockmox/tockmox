@@ -92,11 +92,12 @@ VALUES_PATH = re.compile(r"([A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,9}[A-Za-z0-9_-
 VALUES_FILES = {"models": "site/values/ai.yaml", "identity": "site/values/identity.yaml",
                 "global": "site/values/global.yaml", "ai": "site/values/ai.yaml"}
 # set-capability: the capability switches (docs/administration/capabilities.md), each in the file every layer reads.
-# identity is the console's own sign-in, so the console never opens a change turning it OFF (that change would lock
-# out the person approving it); it may turn it on.
+# Three of them the console never turns OFF; it may turn each of them on. Turning one off is a decision made in Git
+# (docs/administration/capabilities.md). check() refuses it, so a posted form or an old tab is refused as the page is; an
+# approval or a revert of someone's change in Git is not, and its page says what it turns off (turns_off_notes).
 CAPABILITIES = ("identity", "observability", "notifications", "aiPlane", "dataProtection", "hardwareTelemetry",
                 "workflowAutomation", "networkPolicy")
-NEVER_OFF_FROM_THE_CONSOLE = ("identity",)
+NEVER_OFF_FROM_THE_CONSOLE = ("identity", "dataProtection", "networkPolicy")
 # set-feature: the console's own optional areas, each one key in the AI layer's values (where tockmoxUi lives).
 FEATURES = {"platform": ("Platform Management", ("tockmoxUi", "config", "features", "platform", "enabled"))}
 # assign-job: scheduled work with no owner, given to a role by name in features.platform.assign (docs/administration/
@@ -442,9 +443,10 @@ def check(cfg: Config, it: dict) -> dict:
         if cap not in CAPABILITIES or not isinstance(en, bool) or set(t) - {"capability", "enabled"}:
             raise Refused("setting a capability names one of the eight capabilities and on or off")
         if cap in NEVER_OFF_FROM_THE_CONSOLE and not en:
-            raise Refused(f"{cap} is how you sign in to this console, so it is not turned off from here: that change "
-                          f"would lock out whoever approves it. Set capabilities.{cap}.enabled in site/values/global.yaml "
-                          "by hand if you mean it")
+            why = ("identity is how you sign in to this console, so it is not turned off from here: that change would "
+                   "lock out whoever approves it" if cap == "identity" else
+                   f"{turning(it)['name']} is always on, so it is not turned off from here")
+            raise Refused(f"{why}. Set capabilities.{cap}.enabled in site/values/global.yaml by hand if you mean it")
         if p:
             raise Refused("setting a capability takes no parameters")
     elif kind == "set-feature":
@@ -538,11 +540,36 @@ def capability_data(cap: str, en: bool) -> dict:
             "type_name": next((c.name for c in CATALOG if c.key == cap), cap)}
 
 
-def short_on(propose: bool, adds: str, stops: str = "") -> dict:
+def turns_off_notes(off, revert: bool = False) -> list[dict]:
+    """What the page says before someone approves a change, or reverts one, that turns off something the console itself
+    never does: [{"lead", "text"}]. off: the service's answer for that change, [{"capability", "files"}] (files: the
+    layers' own files that turn it off there only; none is every layer), or None when it could not be told."""
+    from .capabilities import ALWAYS_ON, CATALOG
+    names = {c.key: c.name for c in CATALOG}
+    what = "the revert" if revert else "this change"
+    if not isinstance(off, list):
+        every = [names[c] for c in NEVER_OFF_FROM_THE_CONSOLE]
+        return [{"lead": f"The console could not tell whether {what} turns off {', '.join(every[:-1])} or {every[-1]}.",
+                 "text": "Read the exact change first."}]
+    out = []
+    for o in off:
+        cap, files = o.get("capability"), o.get("files") or []
+        if cap not in ALWAYS_ON:
+            continue
+        where = f" for the layer that reads {' and '.join(files)}" if files else ""
+        out.append({"lead": f"{what.capitalize()} turns {names[cap]} off{where}{', once it is approved' if revert else ''}.",
+                    "text": "Read the exact change first." if files else ALWAYS_ON[cap].off})
+    return out
+
+
+def short_on(propose: bool, adds: str, stops: str = "", stays: bool = False) -> dict:
     """The small panel for turning something on: what it adds and how to turn it off (lines), and the one thing it stops, if
-    any (hurts), which stays in view. Everything else describe() says goes under the panel's Details."""
+    any (hurts), which stays in view. stays: the console has no switch to turn it off again. Everything else describe()
+    says goes under the panel's Details."""
     return {"lines": [f"This adds {adds}. The change waits for another administrator to approve it, then takes a few minutes."
-                      if propose else f"This adds {adds}, and takes a few minutes.", "You can turn it off again in Settings."],
+                      if propose else f"This adds {adds}, and takes a few minutes.",
+                      "It then stays on: this console has no switch to turn it off." if stays else
+                      "You can turn it off again in Settings."],
             "hurts": [stops] if stops else [], "backup": False}
 
 
@@ -685,9 +712,10 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         name, comps = (c.name, c.components) if c else (cap, "its components")
         word = "on" if en else "off"
         key = f"capabilities.{cap}.enabled"
+        stays = cap in NEVER_OFF_FROM_THE_CONSOLE
         data = capability_data(cap, en)
-        if c:
-            data = {**data, "short": short_on(propose, c.adds, c.stops) if en else short_off(propose, *OFF_PANEL[cap])}
+        if c and (en or cap in OFF_PANEL):
+            data = {**data, "short": short_on(propose, c.adds, c.stops, stays) if en else short_off(propose, *OFF_PANEL[cap])}
         if propose:
             return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Asked to turn {name} {word}",
                     "target": name,
@@ -697,7 +725,9 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         return {**data, "title": f"Turn {name} {word}?", "summary": f"Turned {name} {word}",
                 "press": f"Turn {word}", "target": name,
                 "effect": f"Your change is saved, and within minutes the platform {'adds' if en else 'removes'} {comps}.",
-                "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Settings, or press Revert "
+                "undo": "Press Revert next to this change on Platform > Changes. Platform > Settings has no switch to turn "
+                        f"{name} off." if en and stays else
+                        f"Turn {name} {'off' if en else 'on'} again from Platform > Settings, or press Revert "
                         "next to this change on Platform > Changes."}
     if k == "set-feature":
         f, en = t.get("feature", ""), bool(t.get("enabled"))

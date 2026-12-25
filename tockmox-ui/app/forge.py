@@ -357,6 +357,58 @@ class Forge:
             text = r.text
         return text[:DIFF_MAX], len(text) > DIFF_MAX
 
+    def turns_off(self, number: int, shared: str, caps, diff: str = "") -> list[dict]:
+        """Which of `caps` this change turns off: when it is approved, or, once it is applied, when it is reverted.
+        [{"capability", "files"}]; files is empty when `shared` (the file every layer reads) turns it off, else the
+        layers' own files that do. Read from the values themselves, never from the title: a change opened by hand has any
+        title. A layer reads its own file after the shared one, and a capability nothing sets is on. diff: its whole diff
+        when the caller has it."""
+        folder = shared.rsplit("/", 1)[0] + "/" if "/" in shared else ""
+        with self._bot() as c:
+            if not diff:
+                r = self._get(c, f"/repos/{self.repo}/pulls/{int(number)}.diff")
+                if r.status_code >= 300:
+                    raise self._refuse(r, "the diff")
+                diff = r.text
+            named = {p for m in re.finditer(r'^diff --git "?a/(.+?)"? "?b/(.+?)"?$', diff, flags=re.M) for p in m.groups()}
+            files = sorted(p for p in named if p.startswith(folder) and "/" not in p[len(folder):]
+                           and p.endswith((".yaml", ".yml")))
+            if not files:
+                return []
+            pr = self._pull(c, number)
+            if pr.get("merged"):
+                r = self._get(c, f"/repos/{self.repo}/git/commits/{pr.get('merge_commit_sha')}")
+                if r.status_code >= 300:
+                    raise self._refuse(r, "the applied commit")
+                parents = (r.json() or {}).get("parents") or []
+                if not parents:
+                    raise act.Refused("the applied commit has no parent to go back to")
+                after, since = str(parents[0].get("sha", "")), ""
+            else:
+                after, since = str((pr.get("head") or {}).get("sha", "")), str(pr.get("merge_base") or "")
+            now, then = {}, {}
+            for f in {*files, shared}:
+                main = self._doc(c, f, self.base)
+                new = self._doc(c, f, after) if f in files else main
+                was = self._doc(c, f, since) if since and f in files else None
+                for cap in caps:
+                    k = ["capabilities", cap, "enabled"]
+                    now[f, cap] = ve.get_path(main, k)
+                    v = ve.get_path(new, k)            # a key the change left alone stays as main has it
+                    then[f, cap] = now[f, cap] if was is not None and v == ve.get_path(was, k) else v
+        out = []
+        for cap in caps:
+            def on(values, f):
+                own = values[f, cap]
+                return (own if isinstance(own, bool) else values[shared, cap]) is not False
+            if on(now, shared) and not on(then, shared):
+                out.append({"capability": cap, "files": []})
+                continue
+            own = [f for f in files if f != shared and on(now, f) and not on(then, f)]
+            if own:
+                out.append({"capability": cap, "files": own})
+        return out
+
     def _pull(self, c, number: int) -> dict:
         r = self._get(c, f"/repos/{self.repo}/pulls/{int(number)}")
         if r.status_code == 404:
