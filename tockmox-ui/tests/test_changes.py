@@ -239,7 +239,7 @@ def actions_on(tmp_path, **over):
     a["changes"] = dict({"enabled": True, "apiUrl": API, "repo": REPO, "botTokenFile": str(bot),
                          "webUrl": "https://forge.int.example.com",
                          "oauth": {"authorizeUrl": AUTHORIZE, "tokenUrl": TOKEN_URL, "clientId": "tockmox-console",
-                                   "clientSecretFile": str(cs)}}, **over)
+                                   "clientSecretFile": str(cs), "signInSource": "authentik"}}, **over)
     return a
 
 
@@ -433,6 +433,26 @@ def wire(tmp_path, groups=("tockmox-admins",), on=True):
     return c, csrf, idp, fg, sent
 
 
+def authorize(r):
+    """The forge's authorize query, from the forge's sign-in link (redirect_to) or the authorize page itself."""
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    if "redirect_to" in q:
+        assert q["redirect_to"][0].startswith("/login/oauth/authorize?"), "a path on the forge, never an address"
+        q = parse_qs(urlsplit(q["redirect_to"][0]).query)
+    return q
+
+
+def sign_in(c, idp, fg, r, me="jeff"):
+    """From what /actions/go answered to the result page: the step-up, then the forge, then the result's address."""
+    assert r.status_code == 303 and r.headers["location"].startswith(base.ISS + "/authorize"), r.text
+    q = parse_qs(urlsplit(r.headers["location"]).query)
+    idp.next_claims = {"nonce": q["nonce"][0], "preferred_username": me}
+    r = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    q = authorize(r)
+    fg.person(me, me.title(), f"{me}@example.com")
+    return base.land(c, c.get(f"/actions/forge/callback?code={fg.code_for(me, q['code_challenge'][0])}&state={q['state'][0]}"))
+
+
 def test_the_page_lists_waiting_changes_with_checks_the_diff_and_the_buttons(tmp_path):
     c, csrf, idp, fg, sent = wire(tmp_path)
     t = c.get("/platform/changes").text
@@ -462,26 +482,26 @@ def test_a_forge_that_does_not_answer_reads_changes_paused(tmp_path):
     assert "Changes paused" in t and "approve-change" not in t
 
 
-def test_approve_end_to_end_through_the_forge_sign_in_then_the_step_up(tmp_path):
+def test_approve_end_to_end_through_the_step_up_then_the_forge_sign_in(tmp_path):
     c, csrf, idp, fg, sent = wire(tmp_path)
     t = c.get(f"/actions/confirm?kind=approve-change&number=7&head={H1}").text
     assert "Approve and apply #7?" in t and "in your name" in t
     form = {k: v.replace("&#34;", '"').replace("&quot;", '"')
             for k, v in re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)"', t)}
     r = c.post("/actions/go", data=form)
-    assert r.status_code == 303 and r.headers["location"].startswith(AUTHORIZE + "?"), "the forge's sign-in comes first"
-    q = parse_qs(urlsplit(r.headers["location"]).query)
+    assert r.status_code == 303 and r.headers["location"].startswith(base.ISS + "/authorize"), "the step-up comes first"
+    q2 = parse_qs(urlsplit(r.headers["location"]).query)
+    assert q2["max_age"] == ["240"]
+    idp.next_claims = {"nonce": q2["nonce"][0], "preferred_username": "jeff"}
+    r = c.get(f"/auth/callback?code=c&state={q2['state'][0]}")
+    assert r.status_code == 303 and r.headers["location"].startswith("https://forge.int.example.com/"), "then the forge's"
+    q = authorize(r)
     assert q["client_id"] == ["tockmox-console"] and q["code_challenge_method"] == ["S256"]
     assert q["redirect_uri"] == ["https://tockmox.int.example.com/actions/forge/callback"]
     assert "client_secret" not in r.headers["location"] and CLIENT_SECRET not in r.text
     fg.person("jeff", "Jeff", "jeff@example.com")
     code = fg.code_for("jeff", q["code_challenge"][0])
-    r = c.get(f"/actions/forge/callback?code={code}&state={q['state'][0]}")
-    assert r.status_code == 303 and r.headers["location"].startswith(base.ISS + "/authorize"), "then the step-up"
-    q2 = parse_qs(urlsplit(r.headers["location"]).query)
-    assert q2["max_age"] == ["300"]
-    idp.next_claims = {"nonce": q2["nonce"][0], "preferred_username": "jeff"}
-    r = c.get(f"/auth/callback?code=c&state={q2['state'][0]}")
+    r = base.land(c, c.get(f"/actions/forge/callback?code={code}&state={q['state'][0]}"))
     assert r.status_code == 200, r.text
     assert fg.merges and fg.merges[0]["message"].rstrip().endswith("Approved-by: Jeff <jeff@example.com>")
     assert "forge" in sent[0] and "client_secret" not in json.dumps(sent[0])

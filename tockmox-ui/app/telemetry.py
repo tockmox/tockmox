@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -45,9 +46,32 @@ _counters: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
 _server = None
 
 
+CALLBACKS = ("/auth/callback", "/actions/forge/callback")
+ERROR_WORD = re.compile(r"(?:^|&)error=([a-z_]{1,40})(?:&|$)")      # the words OAuth 2.0 and OpenID Connect define
+
+
+class CallbackQuery(logging.Filter):
+    """The access log keeps a sign-in callback's path and leaves its query out: the query is that sign-in's one-use
+    answer. The one word that says why a sign-in was refused stays (error=access_denied). Every other line is written
+    as it is."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        a = record.args
+        if isinstance(a, tuple) and len(a) == 5 and isinstance(a[2], str):      # uvicorn: client, method, path, http, status
+            path, _, query = a[2].partition("?")
+            if path in CALLBACKS:
+                why = ERROR_WORD.search(query)
+                record.args = (a[0], a[1], path + (f"?error={why[1]}" if why else "")) + a[3:]
+        return True
+
+
+_callback_query = CallbackQuery()
+
+
 def setup_logging() -> None:
     """Make WARNING from logger tockmox_ui reach stderr under uvicorn, without reconfiguring
     anything a caller already configured."""
+    logging.getLogger("uvicorn.access").addFilter(_callback_query)       # added once: the same object again is a no-op
     if not log.handlers:
         h = logging.StreamHandler()
         h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))

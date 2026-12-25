@@ -19,6 +19,10 @@ itself and does the one thing the intent names with one narrow credential per ki
                        a ternary does not compile, so presence and value are compared apart
   argocd               the site's Argo CD local account (get and sync on applications), a Secret this chart mounts;
                        a sync can never change an Application's source because the account cannot update one
+  changes              the change bot's token and the forge's OAuth2 client (Secrets this chart mounts). After a merge it
+                       also tells argocd-server's webhook, with no credential, that the site repository moved, so a Save
+                       starts at once. That path lets this pod ask for a refresh and open Argo CD's own sign-in page, as
+                       any pod without an egress rule can; it cannot sync, change or read an Application through it
   identity             an Authentik API token (tockmoxUi.actions.identity.tokenSecret, key token) for the service
                        account the identity layer's blueprint makes (sso.consoleActions in tockmox-identity). Its role
                        sees users; a recovery link only for users the identity layer's reconciler grants (never an
@@ -73,7 +77,9 @@ Off means absent: with no kind on, none of this renders, and the UI shows no but
       "valuesFiles" (dict "models" ($chv.modelsFile | default ((((.Values.modelLifecycle | default dict).watch | default dict).pullRequests | default dict).valuesPath) | default "site/values/ai.yaml")
                           "identity" ($chv.identityFile | default "site/values/identity.yaml"))
       "oauth" (dict "authorizeUrl" (printf "%s/login/oauth/authorize" $web) "tokenUrl" (printf "%s/login/oauth/access_token" $in)
-                    "clientIdFile" "/etc/tockmox-actions/forge-oauth/client_id" "clientSecretFile" "/etc/tockmox-actions/forge-oauth/client_secret")) -}}
+                    "clientIdFile" "/etc/tockmox-actions/forge-oauth/client_id" "clientSecretFile" "/etc/tockmox-actions/forge-oauth/client_secret"
+                    "signInSource" "authentik")
+      "refreshUrl" (printf "%s/api/webhook" (($ar.url | default (printf "https://argocd-server.%s.svc" $argoNs)) | trimSuffix "/"))) -}}
 {{- end -}}
 {{- $mvName := printf "%s-move" $fRel -}}
 {{- if $act.moveForge.enabled -}}
@@ -750,7 +756,9 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: {{ $trNs }} }
           podSelector:
             matchLabels: { app.kubernetes.io/name: traefik }
-    {{- if $act.argocd.enabled }}
+    {{- if or $act.argocd.enabled $act.changes.enabled }}
+    # Argo CD: its API, when the site gave the console an account there; and, with the change kinds on, its webhook, told
+    # after a merge which repository moved, with no credential, so it looks now instead of at its next poll.
     - to:
         - namespaceSelector:
             matchLabels: { kubernetes.io/metadata.name: {{ $argoNs }} }

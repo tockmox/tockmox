@@ -368,13 +368,16 @@ class Forge:
     # ------------------------------------------------------------ the person
 
     def sign_in(self) -> dict:
-        """What the UI needs to send a browser to the forge's own sign-in: the authorize URL and the console's client
-        id (public; the forge makes it up when bootstrap-forge registers the console). {} when not configured."""
+        """What the UI needs to send a browser to the forge's own sign-in: the authorize URL, the link that
+        starts its sign-in at the identity provider, and the console's client id (public; the forge makes it up when bootstrap-forge registers the console). {} when not configured."""
         c = self.cfg
         cid = c.changes_client_id or (self._read(c.changes_client_id_file) if c.changes_client_id_file else "")
         if not (c.changes_authorize_url and cid and c.changes_token_url and c.changes_client_secret_file):
             return {}
-        return {"authorize_url": c.changes_authorize_url, "client_id": cid}
+        out = {"authorize_url": c.changes_authorize_url, "client_id": cid}
+        if c.changes_sign_in_source and c.changes_web:       # skips the forge's own one-button sign-in page
+            out["sign_in_url"] = f"{c.changes_web}/user/oauth2/{c.changes_sign_in_source}"
+        return out
 
     def person_token(self, code: str, verifier: str, redirect_uri: str) -> str:
         """The forge's OAuth2 code, exchanged with the console's client secret (which only this pod holds) and the

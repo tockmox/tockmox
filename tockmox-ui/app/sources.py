@@ -219,9 +219,13 @@ class ApplicationsSource(Source):
                 # installer's), at the same index in status.sync.revisions. A page that renders a change from the
                 # applied values names it, so a change merged since is never undone by one opened from the page.
                 "site_revision": _site_revision(srcs, st.get("sync") or {}),
+                "site_repo": next((str(x.get("repoURL") or "") for x in srcs if isinstance(x, dict) and x.get("ref") == "site"), ""),
                 "sync": (st.get("sync") or {}).get("status") or "Unknown",
                 "health": (st.get("health") or {}).get("status") or "Unknown",
                 "reconciledAt": _parse_ts(st.get("reconciledAt")),
+                # The last sync's outcome and when it ended: a Save whose sync failed says so instead of waiting.
+                "op": {"phase": str((st.get("operationState") or {}).get("phase") or ""),
+                       "at": _parse_ts((st.get("operationState") or {}).get("finishedAt"))},
                 # What the application manages, as Argo CD lists it: kind and name only. The
                 # capabilities page reads which components a layer really deployed
                 # from this, so it needs no Kubernetes permission beyond the Applications.

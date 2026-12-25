@@ -11,6 +11,12 @@
    3. Arrow keys within a [data-roving] list of links.
    4. Copy buttons (kit 0.4.2): <button data-copy="id" hidden> copies the text of the element with that id
       and says so. It stays hidden without JavaScript or without clipboard access.
+   5. Times (kit 0.4.3): <time datetime="..." data-local> reads in the reader's own time zone. Without JavaScript it
+      keeps the text the server wrote, zone and all; [data-local-zone] is the line that names the zone.
+   6. A part that keeps itself current (kit 0.4.3): [data-refresh="/path"] asks that path on this origin for its new
+      inside every 10 seconds while it holds a [data-more]. When it no longer does, the element whose id is in
+      data-refresh-also is read again from this page's own address, once. Only a changed answer is written, so a
+      live region speaks once per change. Without JavaScript the next page says the same.
    Every storage access is wrapped: a blocked store means "follow the system", never an error. */
 (function () {
   "use strict";
@@ -68,7 +74,52 @@
     for (var i = 0; i < open.length; i++) { if (open[i] !== except) { open[i].removeAttribute("open"); } }
   }
 
+  function localTimes(within) {
+    var times = within.querySelectorAll("time[data-local][datetime]"), day = 86400000;
+    try {
+      for (var i = 0; i < times.length; i++) {
+        var d = new Date(times[i].getAttribute("datetime"));
+        if (isNaN(d.getTime())) { continue; }
+        var o = { weekday: "short", hour: "2-digit", minute: "2-digit" };
+        if (Math.abs(Date.now() - d.getTime()) > 5 * day) { o.day = "numeric"; o.month = "short"; }
+        times[i].textContent = d.toLocaleString(undefined, o);
+        times[i].title = d.toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+      }
+      var zones = within.querySelectorAll("[data-local-zone]");
+      for (var j = 0; j < zones.length; j++) { zones[j].textContent = "Times are in your own time zone."; }
+    } catch (e) { /* an engine without these options: the server's text stays */ }
+  }
+
+  function get(url, then) {
+    window.fetch(url, { credentials: "same-origin", redirect: "error", cache: "no-store" }).then(function (r) {
+      return r.ok ? r.text() : null;
+    }).then(function (t) { then(t); }, function () { then(null); });
+  }
+
+  function keepCurrent(el) {
+    if (!window.fetch || !el.querySelector("[data-more]")) { return; }
+    window.setTimeout(function () {
+      if (document.hidden) { keepCurrent(el); return; }
+      get(el.getAttribute("data-refresh"), function (html) {
+        if (html === null) { keepCurrent(el); return; }        /* signed out, or the app is restarting: ask again */
+        var next = document.createElement("div");
+        next.innerHTML = html;
+        if (next.textContent.trim() !== el.textContent.trim()) { el.innerHTML = html; }
+        if (el.querySelector("[data-more]")) { keepCurrent(el); return; }
+        var id = el.getAttribute("data-refresh-also"), old = id && document.getElementById(id);
+        if (!old || old.contains(document.activeElement)) { return; }
+        get(window.location.href, function (page) {
+          var fresh = page && new DOMParser().parseFromString(page, "text/html").getElementById(id);
+          if (fresh) { localTimes(fresh); old.innerHTML = fresh.innerHTML; }
+        });
+      });
+    }, 10000);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
+    localTimes(document);
+    var parts = document.querySelectorAll("[data-refresh]");
+    for (var p = 0; p < parts.length; p++) { keepCurrent(parts[p]); }
     var controls = document.querySelectorAll("[data-appearance]");
     for (var i = 0; i < controls.length; i++) { controls[i].hidden = false; }
     var buttons = document.querySelectorAll("[data-theme-set]");

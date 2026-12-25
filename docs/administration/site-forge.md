@@ -289,9 +289,11 @@ exact diff behind a fold, with **Approve and apply** and **Decline**. Recently
 applied changes are listed below with **Revert**.
 
 - **Approving goes through the forge as you, not as the console.** Your browser
-  visits the forge's sign-in (Authentik's, so with a live session you see no
-  prompt; the first time, the forge asks you once to allow the Tockmox console),
-  then Authentik for a fresh sign-in, and comes back. The console's actions
+  visits Authentik, which asks you to sign in again if you last did more than four
+  minutes ago, then the forge, which signs you in from that same session, and
+  comes back. The first time, the forge shows a page asking you to authorize
+  `tockmox-console`: choose **Authorize Application**. It asks once per person,
+  and has no setting to skip it. The console's actions
   service exchanges the forge's answer for a token that is yours, approves
   exactly the commit you were shown, and merges. The merge is a merge commit
   whose message ends in an `Approved-by:` line naming you, so who approved
@@ -340,7 +342,8 @@ inference-node pages offer **Review and save** beside **Download it**.
 `sso.adminUsers`. **Platform › Settings** offers **Turn on** and **Turn
 off** for each capability and for Platform Management. **Platform › Overview**
 offers **Give to a role** for scheduled work with no owner. The confirm page
-shows the exact edit to the file on `main` before anything is written, and
+shows the exact edit to the file on `main` before anything is written (under
+**Details** when you turn something on), and
 **Save** is the approval, as it is for
 [a setting](#changing-a-setting-from-the-console): the change is opened as the
 change bot, approved as you and merged, and Argo CD applies it within minutes.
@@ -408,8 +411,17 @@ another). To turn the page off, set `tockmoxUi.actions.changes.enabled: false`
 in the AI layer's values, in the `tockmoxUi` block you already have.
 
 The round trip through the forge's sign-in, for **Save**, **Approve and apply** and
-**Decline**, has been run end to end in Chrome on a single-node lab site with
-Forgejo 15.0.11.
+**Decline**, was run end to end in Chrome on a single-node lab site with
+Forgejo 15.0.11. The order above, Authentik first, was then run in Chromium against
+Authentik 2026.8.7 and Forgejo 15.0.11 and 15.0.15 on one machine, not yet on a cluster.
+
+**What the console may do for you in the forge.** It asks for `read:user`,
+`read:organization`, `write:repository` and `write:issue`: enough to see who you are
+and which team you are in, to review and merge a change, and to leave a comment when
+you decline one. A permission you gave before 0.9.0 covers your whole forge account,
+and stays that wide until you remove it. To narrow it, open the forge, go to
+**Settings › Applications**, revoke `tockmox-console`, and allow it again at your next
+Save.
 
 ### Changing a setting from the console
 
@@ -417,11 +429,29 @@ Forgejo 15.0.11.
 approval.** Platform › Settings lists every setting the console can change, with
 its value, what is running now, the last change made to it in the console, and any
 open change that proposes it. **Show where these are set**, at the foot of the page,
-lists each setting's name and the file that sets it. **Turn on** or **Turn off** opens
-the Save panel. Save checks the value, opens the change in
+lists each setting's name and the file that sets it.
+
+**Turn on** opens a small panel: what it adds, how to turn it off, and **Turn on** or
+**Cancel**. The exact edit, whose name goes on it and what the sign-in asks are under
+**Details**. **Turn off** opens the full panel, because turning something off can delete
+data: it says what stays, what is deleted and what stops working. Either button is the
+Save. Save checks the value, opens the change in
 the site repository as the change bot, approves it as you and merges it, and
 Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
 pull request.
+
+**You can watch it happen, or leave.** The setting's row reads **Turning on** (or off)
+until the platform matches, and offers no button meanwhile. A line at the top of every
+page says **Applying changes...** to the person who saved, and then that it is on. If it
+is not done in ten minutes, or Argo CD could not apply it, both say so and link to
+Status. Without JavaScript the next page you open says the same.
+
+**A Save starts at once.** After the merge the console tells Argo CD that the site
+repository changed, so Argo CD looks then and not at its next check. The message goes to
+Argo CD's webhook inside the cluster. It names the repository and the branch, and
+carries no credential, no name and no commit. If Argo CD does not answer, or your
+site set a webhook secret for Gogs in `argocd-secret`, the Save still counts: the page
+says it can take up to 4 minutes, which is how long Argo CD's own check takes to come round.
 
 - **Only a person can Save.** You must be in the admin group and have signed in
   within the last five minutes; the console asks you to sign in again if not.

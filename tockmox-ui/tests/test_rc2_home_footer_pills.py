@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The rc2 console fixes: a Home tile holds one line of description at a fixed height, the footer no longer carries an
-"is available" link, and a pill reads as text (no button background, inherited font, pointer, no wrapping in a row).
+"""The rc2 console fixes: a Home tile holds one line of description at a fixed height, and the footer no longer
+carries an "is available" link. (What a row's buttons look like is in test_save_flow.py.)
 A structural check on the stylesheet and the base template (no browser)."""
 import re
 from pathlib import Path
@@ -33,14 +33,3 @@ def test_h2_the_footer_has_no_update_link():
     assert "footer.newer" not in foot
     assert "/platform/updates" not in foot
     assert "Copyright &copy; 2026 Tockmox LLC" in foot
-
-
-def test_hi1_a_pill_has_no_button_background_and_inherits_the_font():
-    body = rule(".pill")
-    assert "background: none" in body
-    assert "font: inherit" in body
-    assert "cursor: pointer" in body
-
-
-def test_ca1_a_row_pill_does_not_wrap():
-    assert "white-space: nowrap" in rule(".row-acts .pill")

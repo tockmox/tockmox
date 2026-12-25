@@ -15,7 +15,7 @@
 <table>
   {#- Each page is 100 of what the record keeps (app/actions_routes.py activity_page), and says which ones: before,
       only the newest 100 could be seen, with no word of how many more were kept. -#}
-  <caption id="act-cap">Showing {{ rows | length }} of {{ pg.kept }} kept{% if pg.pages > 1 %} ({{ pg.first }} to {{ pg.last }}){% endif %}, newest first. Times in {{ site.timezone }}.</caption>
+  <caption id="act-cap">Showing {{ rows | length }} of {{ pg.kept }} kept{% if pg.pages > 1 %} ({{ pg.first }} to {{ pg.last }}){% endif %}, newest first. <span data-local-zone>Times in {{ site.timezone }}.</span></caption>
   <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Result</th></tr></thead>
   <tbody>
   {% for r in rows %}
@@ -25,11 +25,13 @@
       offered only for a silence Alertmanager still holds. -#}
   {%- set silenceish = r.kind in ("silence", "expire") %}
   {%- set refs = [] if silenceish else (r.ref | reject("in", r.detail or "") | list) %}
-  <tr><td><time datetime="{{ r.at | iso }}">{{ r.at | local(zone=true) }}</time></td><td>{{ r.who }}</td><th scope="row">{{ r.summary }}</th>
+  <tr><td><time datetime="{{ r.at | iso }}" data-local>{{ r.at | local(zone=true) }}</time></td><td>{{ r.who }}</td><th scope="row">{{ r.summary }}</th>
     <td>{{ badge("ok", "Done") if r.result == "done" else badge("warning", r.result) }}
       {%- if r.kind == "silence" and r.result == "done" and r.until %} until <time datetime="{{ r.until | iso }}">{{ r.until | local(zone=true) }}</time>
       {%- elif r.kind == "expire" and r.result == "done" %} {{ r.detail.split(" · ")[0] if r.detail else "expired" }}
-      {%- else %} {{ r.detail }}{% endif %}{% if refs %} <code>{{ refs | join(", ") }}</code>{% endif %}
+      {%- elif r.result == "done" and (r.detail or refs) and r.kind in folds %}
+      <details><summary>Details</summary><span class="muted small">{{ r.detail }}{% if refs %} <code>{{ refs | join(", ") }}</code>{% endif %}</span></details>
+      {%- else %} {{ r.detail }}{% if refs %} <code>{{ refs | join(", ") }}</code>{% endif %}{% endif %}
       {%- if r.kind == "silence" and expire_on %}{% for sid in r.ref if sid in active %} · <a href="/actions/confirm?kind=expire&amp;silence={{ sid | urlencode }}">Expire</a>{% endfor %}{% endif %}</td></tr>
   {% endfor %}
   </tbody>

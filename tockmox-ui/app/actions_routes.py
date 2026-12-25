@@ -5,7 +5,10 @@ confirmation to one intent, and Platform > Activity. Nothing here writes: the in
 
   GET  /actions/confirm        the confirm panel: target, effect, undo (and the silence's length and reason)
   POST /actions/go             CSRF, then off to the issuer with nonce = actions.nonce_for(intent)
-  (GET /auth/callback)         finish(): the ID token and the intent go to the service; the result is a page
+  (GET /auth/callback)         finish(): the ID token and the intent go to the service, or, for an action that needs the
+                               person in the forge, on to the forge's sign-in with the ID token kept here
+  GET  /actions/done/<key>     the result, at an address without the sign-in's code: a reload shows it again
+  GET  /actions/applying       the notice "Applying changes...", as a fragment the page asks for while it shows
   GET  /platform/activity      what was done, by whom, and how it ended
   GET  /platform/identity      the people Authentik knows, with a recovery link and user-group membership
   GET  /platform/changes       the changes waiting on the site forge: summary, checks, the diff behind a fold, and
@@ -17,8 +20,10 @@ confirmation to one intent, and Platform > Activity. Nothing here writes: the in
                                the last rebuild drill, recently applied changes with Revert, and Copy now
   (app.state.open_change)      a page that renders a change (models, inference nodes) stages it with the service and
                                sends the browser to the confirm panel, which shows the exact diff against main
-  GET  /actions/forge/callback for approve, decline and Save: the forge's own sign-in comes back here BEFORE the
-                               identity provider's step-up, so the service can act as that person in the forge
+  GET  /actions/forge/callback for approve, decline and Save: the forge's own sign-in comes back here AFTER the
+                               identity provider's step-up. In that order the person types a password at most once: the
+                               forge signs in through the identity provider, whose session is then minutes old. The
+                               service gets both proofs together and checks them exactly as before
   GET  /actions/move-forge     Move to my own forge (Status > Site repository): the target to check, and moves started
                                from here with Finish the move; each step is a move-forge intent (check, move, finish)
   GET  /platform/move-forge/<job>   one move run followed to done or to a named refusal, from its Job's STEP lines
@@ -32,6 +37,7 @@ import base64
 import hashlib
 import json
 import secrets
+import threading
 import time
 from urllib.parse import quote, urlencode, urlsplit
 
@@ -40,12 +46,19 @@ from fastapi import Form, Request
 from fastapi.responses import RedirectResponse
 
 from . import actions as act
+from . import applying
 
 ACT_COOKIE = "__Host-tockmox_ui_act"
 DEV_ACT_COOKIE = "tockmox_ui_act"
 FORGE_COOKIE = "__Host-tockmox_ui_forge"
 DEV_FORGE_COOKIE = "tockmox_ui_forge"
 COOKIE_MAX = 3800
+HOLD_S = 600                 # how long a step-up waits here for the forge's sign-in, and a result for its page
+HOLD_MOST = 200
+FORGE_LEG_S = 60             # kept back from the sign-in's age for the visit to the forge, which comes after it
+# What the console does as the person in the forge, and nothing more: read who they are and their team, review and merge a
+# change, and comment on one they decline.
+FORGE_SCOPES = "read:user read:organization write:repository write:issue"
 MOVE_STEPS = ((1, "The target is empty"), (2, "The whole history is pushed"), (3, "Argo CD can read the target"),
               (4, "The change that repoints Argo CD is opened"),
               (5, "Finish: main pushed again, the root re-applied, the built-in repository archived"))
@@ -132,7 +145,8 @@ def silences_on(pv) -> list[dict]:
 
 
 def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, oidc, placed_now, transport=None,
-             active_silences=lambda: {}, forge_jobs=None, alerts_now=None, site_revision=None, upgrade_plan=None):
+             active_silences=lambda: {}, forge_jobs=None, alerts_now=None, site_revision=None, upgrade_plan=None,
+             capability_rows=None, feature_on=None, site_repo=None):
     cfg: act.Config = s.actions or act.Config()
 
     def site_time(ts):
@@ -144,6 +158,26 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
     fcookie = FORGE_COOKIE if s.secure_cookies else DEV_FORGE_COOKIE
     _o = urlsplit(s.oidc_redirect_url or "")
     forge_redirect = f"{_o.scheme}://{_o.netloc}/actions/forge/callback" if _o.scheme and _o.netloc else ""
+
+    acookie = applying.COOKIE if s.secure_cookies else applying.DEV_COOKIE
+    held: dict = {}                  # handle -> {sub, id_token, at}: step-ups waiting for the forge's sign-in, one use each
+    results: dict = {}               # intent key -> what its page shows; Activity has it after a restart
+    lock = threading.Lock()
+    app.state.held_sign_ins, app.state.done_results = held, results
+
+    def keep(store: dict, key: str, value: dict) -> None:
+        now = time.time()
+        with lock:
+            for k in [k for k, v in store.items() if now - v["at"] > HOLD_S]:
+                del store[k]
+            while len(store) >= HOLD_MOST:
+                del store[min(store, key=lambda k: store[k]["at"])]
+            store[key] = dict(value, at=now)
+
+    def take(store: dict, key: str) -> dict | None:
+        with lock:
+            v = store.pop(key, None)
+        return v if v and time.time() - v["at"] <= HOLD_S else None
 
     def service_get(path, params=None):
         """(status, json) from tockmox-actions, or (0, {"error": ...}) when it did not answer."""
@@ -355,7 +389,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         # A browser holds both to this page's form-action, and Chrome drops one it does not list without a word.
         request.state.form_origins = (act.web_origin(sign_in.get("authorize_url", "")), act.web_origin(s.oidc_issuer))
         return render(request, "action_confirm.html", u, kind=kind, d=d, target_json=json.dumps(target, sort_keys=True),
-                      preview=preview, propose=propose, saving=saving, sole=kind in act.SOLE_KINDS, by_hand=by_hand,
+                      preview=preview, propose=propose, saving=saving, sole=kind in act.SOLE_KINDS, forge_person=kind in act.FORGE_PERSON_KINDS, by_hand=by_hand,
                       key=it["key"], back=back, step_up=act.step_up(kind), max_age_min=cfg.step_up_max_age // 60,
                       choices=SILENCE_CHOICES, recovery_choices=RECOVERY_CHOICES, target=target)
 
@@ -407,26 +441,34 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
                 move = {"handle": str(j["handle"])}
         except (ValueError, TypeError, act.Refused) as e:
             return nope(request, u, f"Not sent: {e}.", 400)
-        if kind in act.FORGE_PERSON_KINDS:
-            return to_forge(request, u, it, _back(back))
+        if kind in act.FORGE_PERSON_KINDS and not (forge_sign_in(request) and forge_redirect):
+            return nope(request, u, "Not sent: the console has no sign-in to the site forge configured.", 409)
         return to_idp(request, u, it, _back(back), move=move)
 
-    def to_forge(request, u, it, back):
-        """The forge's own sign-in first (Authentik behind it), with PKCE; the code comes back to forge_callback,
-        which then asks the identity provider for the step-up that binds the intent."""
+    def to_forge(request, u, it, back, claims, again=False):
+        """The second sign-in, for what the person does in the forge, with PKCE; the code comes back to forge_callback.
+        The step-up's ID token waits here meanwhile: the browser carries only a one-use handle to it."""
         si = forge_sign_in(request)
         if not (si and forge_redirect):
-            return nope(request, u, "Not sent: the console has no sign-in to the site forge configured.", 409)
+            return finished(request, u, it, back, code=409, reason="the console has no sign-in to the site forge configured")
         verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
-        state = secrets.token_urlsafe(24)
-        q = {"response_type": "code", "client_id": si["client_id"], "redirect_uri": forge_redirect,
-             "state": state, "code_challenge_method": "S256",
-             "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()}
-        val = sessions.l.dumps({"state": state, "verifier": verifier, "intent": it, "back": back})
+        state, handle = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+        url = si["authorize_url"] + "?" + urlencode(
+            {"response_type": "code", "client_id": si["client_id"], "redirect_uri": forge_redirect, "state": state,
+             "scope": FORGE_SCOPES, "code_challenge_method": "S256",
+             "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()})
+        link = str(si.get("sign_in_url") or "")
+        if link and act.web_origin(link) == act.web_origin(url):
+            # The forge's own link to its one sign-in source: straight through the identity provider and on to the
+            # authorize page, instead of a sign-in page that holds one button. redirect_to is a path on the forge.
+            w = urlsplit(url)
+            url = link + "?" + urlencode({"redirect_to": f"{w.path}?{w.query}"})
+        val = sessions.l.dumps({"state": state, "verifier": verifier, "intent": it, "back": back, "held": handle, "again": again})
         if len(val) > COOKIE_MAX:
-            return nope(request, u, "Not sent: this action names too much to carry through sign-in.", 400)
-        resp = RedirectResponse(si["authorize_url"] + "?" + urlencode(q), status_code=303)
-        resp.set_cookie(fcookie, val, max_age=600, **sessions.cookie_args())
+            return finished(request, u, it, back, code=400, reason="this action names too much to carry through sign-in")
+        keep(held, handle, {"sub": u.sub, "id_token": claims.get("_id_token", ""), "auth_time": claims.get("auth_time")})
+        resp = RedirectResponse(url, status_code=303)
+        resp.set_cookie(fcookie, val, max_age=HOLD_S, **sessions.cookie_args())
         return resp
 
     @app.get("/actions/forge/callback")
@@ -437,36 +479,46 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             return deny
         raw = request.cookies.get(fcookie)
         try:
-            st = sessions.l.loads(raw, max_age=600) if raw else None
+            st = sessions.l.loads(raw, max_age=HOLD_S) if raw else None
         except Exception:  # noqa: BLE001
             st = None
         if not st or not hmac.compare_digest(str(st.get("state", "")).encode(), str(state).encode()):
             return nope(request, u, "This sign-in to the forge was not started here, or took too long. Nothing was done.", 400)
-        if error or not code or len(code) > 512:
-            r = render(request, "action_result.html", u, status_code=400, ok=False, d=None, back=st.get("back") or "/platform/changes",
-                       reason="the sign-in to the site forge was cancelled or refused")
-            r.delete_cookie(fcookie, path="/", secure=s.secure_cookies, httponly=True)
-            return r
-        it = st.get("intent") or {}
+        it, back = st.get("intent") or {}, st.get("back") or "/platform/changes"
+        step = take(held, str(st.get("held", "")))            # taken now, whatever comes next: it is good for one use
         if it.get("sub") != u.sub:
-            return nope(request, u, "This action was started by someone else. Nothing was done.", 403)
-        resp = to_idp(request, u, it, st.get("back") or "/platform/changes",
-                      forge={"code": code, "verifier": st.get("verifier", ""), "redirect_uri": forge_redirect})
+            resp = nope(request, u, "This action was started by someone else. Nothing was done.", 403)
+        elif error or not code or len(code) > 512:
+            resp = finished(request, u, it, back, code=400, reason="the sign-in to the site forge was cancelled or refused")
+        elif not step or step["sub"] != u.sub:
+            resp = finished(request, u, it, back, code=400, reason="the sign-in took too long, or the console restarted "
+                            "meanwhile. Go back and confirm it again")
+        elif not st.get("again") and isinstance(step["auth_time"], (int, float)) \
+                and time.time() - step["auth_time"] > cfg.step_up_max_age:
+            # The forge's page was read for longer than the sign-in may be old. The service would refuse it, so ask for the
+            # sign-in again instead; the forge then has its permission and shows no page. Once: never a loop.
+            resp = to_idp(request, u, it, back, again=True)
+        else:
+            resp = carry_out(request, u, it, back, step["id_token"],
+                             forge={"code": code, "verifier": st.get("verifier", ""), "redirect_uri": forge_redirect})
         resp.delete_cookie(fcookie, path="/", secure=s.secure_cookies, httponly=True)
         return resp
 
-    def to_idp(request, u, it, back, forge=None, move=None):
+    def to_idp(request, u, it, back, move=None, again=False):
         kind = it["kind"]
         try:
-            url, st = oidc.begin(nonce=act.nonce_for(it), max_age=cfg.step_up_max_age if act.step_up(kind) else None)
+            # The service holds the sign-in to step_up_max_age when the intent arrives. A sign-in the issuer let through at
+            # the last second would be too old by the time the person is back from the forge.
+            age = max(30, cfg.step_up_max_age - (FORGE_LEG_S if kind in act.FORGE_PERSON_KINDS else 0))
+            url, st = oidc.begin(nonce=act.nonce_for(it), max_age=age if act.step_up(kind) else None)
         except Exception:  # noqa: BLE001
             return render(request, "error.html", u, status_code=503, title="Sign-in is unavailable",
                           message="The identity provider did not answer, so this action cannot be confirmed. Nothing was done.")
         st.update(intent=it, back=back)
-        if forge:
-            st["forge"] = forge
         if move:
             st["move"] = move
+        if again:
+            st["again"] = True
         val = sessions.l.dumps(st)
         if len(val) > COOKIE_MAX:
             return nope(request, u, "Not sent: this action names too much to carry through sign-in. Silence fewer alerts at a time.", 400)
@@ -487,45 +539,156 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         if not hmac.compare_digest(str(st.get("state", "")).encode(), str(state).encode()):
             return None
         u = user_of(request)
+        it, back = st.get("intent") or {}, st.get("back") or "/status"
 
-        def done(page, code_=200, **kw):
-            r = render(request, page, u, status_code=code_, back=st.get("back") or "/status", **kw)
-            r.delete_cookie(cookie, path="/", secure=s.secure_cookies, httponly=True)
-            return r
-        if u is None or not u.is_admin:
-            return done("error.html", 403, title="Not available", message="Sign in as an administrator to act. Nothing was done.")
-        if error or not code:
-            return done("action_result.html", 400, ok=False, reason="the sign-in was cancelled or refused", d=None)
-        it = st.get("intent") or {}
-        try:
-            claims = oidc.finish(code, st)
-        except Exception:  # noqa: BLE001
-            return done("action_result.html", 502, ok=False, reason="the identity provider's answer could not be verified", d=None)
-        if claims.get("sub") != u.sub:
-            return done("action_result.html", 403, ok=False, reason="you signed in as someone else than this session", d=None)
-        d = act.describe(it, fmt_time=site_time)
+        def answer():
+            if u is None or not u.is_admin:
+                return render(request, "error.html", u, status_code=403, title="Not available",
+                              message="Sign in as an administrator to act. Nothing was done.")
+            if error or not code:
+                return finished(request, u, it, back, code=400, reason="the sign-in was cancelled or refused")
+            try:
+                claims = oidc.finish(code, st)
+            except Exception:  # noqa: BLE001
+                return finished(request, u, it, back, code=502, reason="the identity provider's answer could not be verified")
+            if claims.get("sub") != u.sub:
+                return finished(request, u, it, back, code=403, reason="you signed in as someone else than this session")
+            if it.get("kind") in act.FORGE_PERSON_KINDS:
+                return to_forge(request, u, it, back, claims, again=bool(st.get("again")))
+            return carry_out(request, u, it, back, claims.get("_id_token", ""), move=st.get("move"))
+        r = answer()
+        r.delete_cookie(cookie, path="/", secure=s.secure_cookies, httponly=True)
+        return r
+
+    def finished(request, u, it, back, code=200, ok=False, reason="", out=None):
+        """Every result is a page of its own, /actions/done/<key>: the address of a sign-in callback holds that
+        sign-in's code, so nothing is ever drawn there."""
+        out = dict(out or {})
+        secret = out.pop("secret", "")
+        key = str(it.get("key") or "")
+        if not act.UUID.fullmatch(key):
+            key = act.new_key()
+        keep(results, key, {"sub": u.sub, "it": it, "back": back, "code": code, "ok": ok, "reason": reason, "out": out,
+                            "secret": secret})
+        return RedirectResponse(f"/actions/done/{key}", status_code=303)
+
+    def carry_out(request, u, it, back, id_token, forge=None, move=None):
+        """The confirmed intent and its proofs go to the service, which checks them all itself and acts."""
+        body = {"intent": it, "id_token": id_token}
+        if forge:
+            body["forge"] = forge
+        if move:
+            body["move"] = move
+        if it.get("kind") in act.FORGE_PERSON_KINDS and site_repo:
+            body["site_repo"] = site_repo()          # as Argo CD's Applications name it: what to look at after the merge
         try:
             with httpx.Client(base_url=cfg.url, timeout=max(s.source_timeout_s, 60), transport=transport) as c:
-                body = {"intent": it, "id_token": claims.get("_id_token", "")}
-                if st.get("forge"):
-                    body["forge"] = st["forge"]
-                if st.get("move"):
-                    body["move"] = st["move"]
                 r = c.post("/v1/intents", json=body)
             out = r.json()
         except Exception as e:  # noqa: BLE001
-            return done("action_result.html", 502, ok=False, d=d,
-                        reason=f"the actions service did not answer ({type(e).__name__}); nothing is known to have been done")
+            return finished(request, u, it, back, code=502, reason=f"the actions service did not answer "
+                            f"({type(e).__name__}); nothing is known to have been done")
         ok = out.get("result") == "done"
-        if out.get("mode") == "propose":
-            d = act.describe(it, fmt_time=site_time, propose=True)
         if ok and it.get("kind") == "move-forge" and act.MOVE_JOB.fullmatch(str(out.get("job", ""))):
-            r = RedirectResponse(f"/platform/move-forge/{out['job']}", status_code=303)
-            r.delete_cookie(cookie, path="/", secure=s.secure_cookies, httponly=True)
-            return r
-        # a recovery link is shown on this page once; every page here is sent no-store (main.py)
-        return done("action_result.html", 200 if ok else (r.status_code or 502), ok=ok, d=d, out=out,
-                    reason=out.get("reason", ""), secret=out.get("secret", ""))
+            return RedirectResponse(f"/platform/move-forge/{out['job']}", status_code=303)
+        resp = finished(request, u, it, back, code=200 if ok else (r.status_code if r.status_code >= 400 else 502), ok=ok,
+                        reason=str(out.get("reason") or ""), out=out)
+        what = act.turning(it)
+        if ok and what and out.get("mode") != "propose" and not out.get("repeat"):
+            follow(request, u, resp, applying.add(following(request, u), applying.entry(what, out.get("at") or time.time())))
+        return resp
+
+    @app.get("/actions/done/{key}")
+    def done(request: Request, key: str):
+        u, deny = admin(request)
+        if deny:
+            return deny
+        with lock:
+            res = results.get(key)
+            res = dict(res) if res and res["sub"] == u.sub and time.time() - res["at"] <= HOLD_S else None
+            if res:                       # a recovery link is shown on this page once; every page here is sent no-store
+                results[key]["secret"] = ""
+        if res is None and act.UUID.fullmatch(key):         # the console restarted since, as most Saves make it do
+            code, j = service_get("/v1/activity", {"limit": ACTIVITY_READ})
+            row = next((r for r in (j.get("rows") or []) if r.get("key") == key and r.get("sub") == u.sub), None) \
+                if code == 200 else None
+            if row and row.get("result") in ("done", "failed"):
+                ok = row["result"] == "done"
+                res = {"it": {"kind": row.get("kind", ""), "target": row.get("target") or {}, "at": row.get("at")},
+                       "back": "/platform/settings" if act.turning(row) else "/platform/activity", "code": 200, "ok": ok,
+                       "reason": "" if ok else str(row.get("detail") or ""), "out": row if ok else {}, "secret": ""}
+        if res is None:
+            return nope(request, u, "This result is not kept any more. Activity shows what was done.")
+        it, out = res["it"], res["out"]
+        d = act.describe(it, fmt_time=site_time, propose=out.get("mode") == "propose") if it.get("kind") else None
+        what = act.turning(it) if res["ok"] and out.get("mode") != "propose" else None
+        turn = None
+        if what:
+            e = applying.entry(what, out.get("at") or time.time())
+            st = state_of(e)
+            turn = {"words": applying.words(e, st), "state": st, "told": out.get("refresh") is not False}
+        return render(request, "action_result.html", u, status_code=res["code"], ok=res["ok"], d=d, out=out, back=res["back"],
+                      reason=res["reason"], secret=res["secret"], turn=turn)
+
+    # ------------------------------------------------------------ what a Save is still doing (applying.py)
+
+    def following(request, u) -> list:
+        """What this person's notice follows, from their own signed cookie."""
+        try:
+            d = sessions.l.loads(request.cookies.get(acookie) or "", max_age=applying.KEEP_S)
+            if d.get("applying") != u.sub:
+                return []
+            return [e for e in d["on"] if time.time() - e["at"] < applying.KEEP_S][:applying.MOST]
+        except Exception:  # noqa: BLE001 - none, too old, or not ours
+            return []
+
+    def follow(request, u, resp, entries: list) -> None:
+        if entries:
+            resp.set_cookie(acookie, sessions.l.dumps({"applying": u.sub, "on": entries}), max_age=applying.KEEP_S,
+                            **sessions.cookie_args())
+        elif request.cookies.get(acookie):
+            resp.delete_cookie(acookie, path="/", secure=s.secure_cookies, httponly=True)
+
+    def state_of(e: dict) -> str:
+        now = time.time()
+        if e["k"] == "feature":
+            on = bool(feature_on and feature_on(e["id"]))
+            return applying.DONE if on == e["on"] else applying.state(e["on"], "unknown", None, e["at"], now)
+        row = next((r for r in capability_rows()[1] if r["key"] == e["id"]), None) if capability_rows else None
+        return applying.state(e["on"], (row or {}).get("deployed", "unknown"), (row or {}).get("app"), e["at"], now)
+
+    def notice(request, u) -> list:
+        """What the notice says on this page: [{words, state, id, kind, on}], newest first."""
+        if u is None or not u.is_admin or not request.cookies.get(acookie):
+            return []
+        return [{"words": applying.words(e, st), "state": st, "id": e["id"], "kind": e["k"], "on": e["on"]}
+                for e in following(request, u) for st in (state_of(e),)]
+
+    def noticed(request, u, resp, shown: list) -> None:
+        """A change that is on is said once, then forgotten."""
+        if any(n["state"] == applying.DONE for n in shown):
+            over = {(n["kind"], n["id"]) for n in shown if n["state"] == applying.DONE}
+            follow(request, u, resp, [e for e in following(request, u) if (e["k"], e["id"]) not in over])
+
+    app.state.applying_notice, app.state.applying_noticed = notice, noticed
+
+    @app.get("/actions/applying")
+    def applying_fragment(request: Request):
+        u, deny = admin(request)
+        if deny:
+            return deny
+        return render(request, "_applying.html", u, bare=True)
+
+    @app.post("/actions/applying/close")
+    def applying_close(request: Request, csrf: str = Form(""), back: str = Form("")):
+        u, deny = admin(request)
+        if deny:
+            return deny
+        if not csrf_ok(u, csrf):
+            return nope(request, u, "The form expired. Open the page again.", 400)
+        resp = RedirectResponse(_back(back, "/"), status_code=303)
+        follow(request, u, resp, [])
+        return resp
 
     app.state.action_finish = finish
 
@@ -608,7 +771,8 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
                 active = set()
         pg = activity_page(rows, request.query_params.get("page"))
         return render(request, "platform_activity.html", u, rows=pg["rows"], pg=pg, err=err, now=time.time(),
-                      expire_on=cfg.on("expire"), active=active)
+                      expire_on=cfg.on("expire"), active=active,
+                      folds=act.CHANGE_KINDS + act.OPEN_KINDS)
 
     @app.get("/platform/identity")
     def identity(request: Request):

@@ -281,20 +281,9 @@ def ui(tmp_path, fg=None, actions=None, site_rev=AP):
 
 
 def follow(c, idp, r, fg):
-    """From a confirm panel's form to the result page, through the forge's sign-in and then the identity provider's."""
-    t = r.text
-    form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)"', t)}
-    r = c.post("/actions/go", data=form)
-    assert r.status_code == 303, r.text
-    q = parse_qs(urlsplit(r.headers["location"]).query)
-    me = next(iter(fg.approvers))
-    fg.person(me, me.title(), f"{me}@example.com")
-    code = fg.code_for(me, q["code_challenge"][0])
-    r = c.get(f"/actions/forge/callback?code={code}&state={q['state'][0]}")
-    assert r.status_code == 303, r.text
-    q = parse_qs(urlsplit(r.headers["location"]).query)
-    idp.next_claims = {"nonce": q["nonce"][0], "preferred_username": me}
-    return c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    """From a confirm panel's form to the result page, through the identity provider's sign-in and then the forge's."""
+    form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="([a-z]+)" value="([^"]*)"', r.text)}
+    return tc.sign_in(c, idp, fg, c.post("/actions/go", data=form), next(iter(fg.approvers)))
 
 
 def test_admit_from_the_page_is_one_saved_change(tmp_path):

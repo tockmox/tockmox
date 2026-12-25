@@ -1,10 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ d.title }}{% endblock %}
 {% block main %}
-{#- spec section 7: every action names its target, its effect and its undo, and asks once more. -#}
-<p class="crumb"><a href="{{ back }}">Back</a></p>
-<section class="panel confirm" aria-labelledby="confirm-h">
-  <h1 id="confirm-h">{{ d.title }}</h1>
+{% macro facts() %}
   <dl class="confirm-facts">
     <dt>Target</dt><dd>{{ d.target }}</dd>
     <dt>What happens</dt><dd>{{ d.effect }}</dd>
@@ -14,12 +11,40 @@
     {% endif %}<dt>Undo</dt><dd>{{ d.undo }}{% if d.data and d.data.deleted != "Nothing you saved." %} What is deleted does not come back.{% endif %}</dd>
   </dl>
   {% if d.data %}<p class="confirm-note"><strong>Check your backup first.</strong> This page cannot tell whether you have one.</p>{% endif %}
+{% endmacro %}
+{% macro exact(open, fold=true) %}
   {% if preview %}
   {#- the exact edit the change makes, against main now: the rest of the file stays as it is -#}
-  <details{% if kind in ("open-change", "bump-release", "approve-change") %} open{% endif %}>
-    <summary>The exact change to <code>{{ preview.path }}</code>{% if preview.cut %} (shortened: it is longer than the page shows){% endif %}</summary>
+  {% if fold %}<details{% if open %} open{% endif %}>
+    <summary>The exact change to <code>{{ preview.path }}</code>{% if preview.cut %} (shortened: it is longer than the page shows){% endif %}</summary>{% else %}<p class="muted small">The exact change to <code>{{ preview.path }}</code>{% if preview.cut %} (shortened: it is longer than the page shows){% endif %}</p>{% endif %}
     <pre class="diff" tabindex="0" aria-label="Diff of {{ preview.path }}">{{ preview.diff }}</pre>
-  </details>
+  {% if fold %}</details>{% endif %}
+  {% endif %}
+{% endmacro %}
+{% macro notes() %}
+    {% if sole and not propose %}<p class="confirm-note"><strong>This can take a second person.</strong> With another approver, the change waits on Platform &gt; Changes for one of them. If you are the only one, saving approves it.</p>
+    {% elif saving and not propose %}<p class="confirm-note"><strong>Saving approves this change in your name.</strong> Nobody else is asked. The console checks the value, and that nobody else is changing the same setting, before it saves. No other tests run before the change goes live.</p>
+    {% elif saving %}<p class="confirm-note"><strong>This site wants two people for every change.</strong> Yours waits on Platform &gt; Changes for another approver.</p>{% endif %}
+    {% if saving or kind in ("approve-change", "decline-change") %}<p class="muted small">The history will name you as the person who {{ "declined" if kind == "decline-change" else "asked for" if propose else "approved" }} it.</p>{% endif %}
+    {% if by_hand %}<p class="confirm-note"><strong>If this is your own pull request</strong> and you are the only approver, the Git server does not let you approve it. The console opens the same change again for you to approve, and closes yours with a link to the new one.</p>{% endif %}
+    {% if step_up %}<p class="confirm-note"><strong>You may be asked to sign in again.</strong> This action needs a sign-in from the last {{ max_age_min }} minutes. If yours is older, you sign in again and then come straight back to the result.{% if forge_person %} The first time, the Git server also shows a one-time page asking you to let this console act for you there: choose Authorize Application.{% endif %}</p>
+    {% else %}<p class="muted small">Confirming passes through your sign-in, so the action carries your name.</p>{% endif %}
+    <p class="muted small">It lands in <a href="/platform/activity">Activity</a>.</p>
+{% endmacro %}
+{#- spec section 7: every action names its target, its effect and its undo, and asks once more. -#}
+<p class="crumb"><a href="{{ back }}">Back</a></p>
+<section class="panel confirm" aria-labelledby="confirm-h">
+  <h1 id="confirm-h">{{ d.title }}</h1>
+  {%- set small = d.short %}
+  {% if small %}
+  {#- Turning something on that deletes nothing: what it adds, how to turn it off, two buttons. What is saved, where, in
+      whose name and what the sign-in will ask are the same as ever, one fold away. -#}
+  <p>{{ small.adds }}</p>
+  <p>{{ small.off }}</p>
+  {% if small.warn %}<p class="confirm-note"><strong>{{ small.warn }}.</strong></p>{% endif %}
+  {% else %}
+  {{ facts() }}
+  {{ exact(kind in ("open-change", "bump-release", "approve-change")) }}
   {% endif %}
   <form method="post" action="/actions/go" class="stack">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
@@ -66,15 +91,20 @@
     <label for="type_name">Type <strong>{{ d.type_name }}</strong> to go on</label>
     <input id="type_name" name="type_name" required maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false">
     {% endif %}
-    {% if sole and not propose %}<p class="confirm-note"><strong>This can take a second person.</strong> With another approver, the change waits on Platform &gt; Changes for one of them. If you are the only one, saving approves it.</p>
-    {% elif saving and not propose %}<p class="confirm-note"><strong>Saving approves this change in your name.</strong> Nobody else is asked. The console checks the value, and that nobody else is changing the same setting, before it saves. No other tests run before the change goes live.</p>
-    {% elif saving %}<p class="confirm-note"><strong>This site wants two people for every change.</strong> Yours waits on Platform &gt; Changes for another approver.</p>{% endif %}
-    {% if saving or kind in ("approve-change", "decline-change") %}<p class="muted small">The history will name you as the person who {{ "declined" if kind == "decline-change" else "asked for" if propose else "approved" }} it.</p>{% endif %}
-    {% if by_hand %}<p class="confirm-note"><strong>If this is your own pull request</strong> and you are the only approver, the Git server does not let you approve it. The console opens the same change again for you to approve, and closes yours with a link to the new one.</p>{% endif %}
-    {% if step_up %}<p class="confirm-note"><strong>You may be asked to sign in again.</strong> This action needs a sign-in from the last {{ max_age_min }} minutes. If yours is older, you sign in again and then come straight back to the result.</p>
-    {% else %}<p class="muted small">Confirming passes through your sign-in, so the action carries your name.</p>{% endif %}
-    <p class="muted small">It lands in <a href="/platform/activity">Activity</a>.</p>
-    <p class="confirm-acts"><button class="btn" type="submit">{{ ("Propose" if propose else "Save") if saving else d.title | replace("?", "") }}</button> <a class="btn-ghost" href="{{ back }}">Cancel</a></p>
+    {% if small %}
+    {% if propose %}<p>This site wants two people for every change, so another administrator approves yours on <a href="/platform/changes">Changes</a>.</p>{% endif %}
+    {% else %}
+    {{ notes() }}
+    {% endif %}
+    <p class="confirm-acts"><button class="btn" type="submit">{{ "Propose" if propose else d.press if d.press else "Save" if saving else d.title | replace("?", "") }}</button> <a class="btn-ghost" href="{{ back }}">Cancel</a></p>
   </form>
+  {% if small %}
+  <details>
+    <summary>Details</summary>
+    {{ facts() }}
+    {{ exact(true, false) }}
+    {{ notes() }}
+  </details>
+  {% endif %}
 </section>
 {% endblock %}

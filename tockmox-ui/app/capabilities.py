@@ -31,6 +31,8 @@ class Capability:
     layer: str                      # the layer chart that deploys the marker: charts/tockmox-<layer>
     markers: tuple                  # ((kind, name regex), ...): ANY present means deployed
     components: str
+    adds: str                       # what turning it on gives, in plain words: "This adds <adds>."
+    stops: str = ""                 # what turning it ON stops, said in full view on the panel; "" for nothing
     stability: str = "stable"       # experimental ones are listed in their own section, marked as such
 
 
@@ -38,24 +40,33 @@ class Capability:
 # rendered ones (release tockmox-<layer>); a regex so a site's release prefix does not matter.
 CATALOG = (
     Capability("identity", "Single sign-on", "One sign-in across every console (Authentik).",
-               "identity", (("Deployment", r"authentik-server$"),), "Authentik, its database and backup"),
+               "identity", (("Deployment", r"authentik-server$"),), "Authentik, its database and backup",
+               "one sign-in for every console"),
     Capability("observability", "Metrics, logs and alerts", "What the platform is doing right now.",
-               "observability", (("Prometheus", r"prometheus$"),), "Prometheus, Alertmanager, Grafana, Loki, Alloy"),
+               "observability", (("Prometheus", r"prometheus$"),), "Prometheus, Alertmanager, Grafana, Loki, Alloy",
+               "metrics, logs, dashboards and alerts for the whole platform"),
     Capability("notifications", "Alerts that reach a person", "The phone path for alerts, and its heartbeat.",
                "observability", (("Deployment", r"(^|-)ntfy$"), ("Deployment", r"alert-bridge$")),
-               "ntfy (or Apprise), the alert bridge"),
+               "ntfy (or Apprise), the alert bridge",
+               "alerts on your phone, and a regular check that they still arrive"),
     Capability("aiPlane", "Private AI", "A chat console and the model gateway in front of it.",
                "ai", (("StatefulSet", r"open-webui$"), ("Deployment", r"open-webui$"), ("Deployment", r"litellm$")),
-               "Open WebUI, LiteLLM"),
+               "Open WebUI, LiteLLM",
+               "a private chat console and the model gateway in front of your models"),
     Capability("dataProtection", "Backups and restores", "Backups that go somewhere, and restores that are exercised.",
-               "platform", (("StatefulSet", r"garage$"),), "Garage, the CNPG backup plugin, snapshot controller"),
+               "platform", (("StatefulSet", r"garage$"),), "Garage, the CNPG backup plugin, snapshot controller",
+               "scheduled backups, and the storage they are kept in"),
     Capability("hardwareTelemetry", "Hardware telemetry", "Disk SMART and SNMP from physical hardware.",
                "exporters", (("DaemonSet", r"smartctl-exporter"), ("Deployment", r"snmp-exporter$")),
-               "smartctl and SNMP exporters"),
+               "smartctl and SNMP exporters",
+               "disk health and readings from your network hardware"),
     Capability("workflowAutomation", "Workflow automation", "Jobs on a schedule or an event, with a console.",
-               "devops", (("Deployment", r"workflow-controller$"),), "Argo Workflows"),
+               "devops", (("Deployment", r"workflow-controller$"),), "Argo Workflows",
+               "jobs that run on a schedule or an event, with a console to watch them"),
     Capability("networkPolicy", "Network isolation", "Default-deny between namespaces.",
-               "policy", (("NetworkPolicy", r".+"),), "the policy layer's NetworkPolicies"),
+               "policy", (("NetworkPolicy", r".+"),), "the policy layer's NetworkPolicies",
+               "rules that keep the platform's namespaces apart",
+               "Connections into the platform's own namespaces that no rule allows stop working"),
 )
 
 # What turning a capability off does to what an owner saved: (what stays, what is deleted, what else to know). "" is
@@ -114,5 +125,7 @@ def evaluate(configured: dict, apps: list | None, stale_names: set) -> list[dict
         rows.append({"key": c.key, "name": c.name, "what": c.what, "components": c.components,
                      "stability": c.stability,
                      "configured": None if conf is None else (ON if conf else OFF),
-                     "deployed": dep, "evidence": why, "agree": agree})
+                     "deployed": dep, "evidence": why, "agree": agree,
+                     # the owning layer's application, for "Turning on" (applying.py); None: nothing to go by
+                     "app": app if app is not None and app["name"] not in stale_names else None})
     return rows

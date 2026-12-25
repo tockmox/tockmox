@@ -526,7 +526,8 @@ until it does, the check is for a feed you sign yourself.
 Where something is wrong you can act from the page that shows it. A part's
 drawer on Status gains **Actions**; Help gains **Send a test alert to your
 phone**. Every action opens a confirm panel that names the target, what will
-happen and how to undo it, and lands in **Platform › Activity**.
+happen and how to undo it, and lands in **Platform › Activity**. Turning something on
+opens a shorter one, with those facts under **Details**.
 
 | Kind | What it does | On by default |
 |---|---|---|

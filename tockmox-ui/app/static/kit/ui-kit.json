@@ -8,10 +8,10 @@
     "static/fonts/source-sans-3-latin-700-normal.woff2": "ae35266f2ab0d5314ff9a04127931eb26c793e4f1269bb240046d4d2db4b7bb1",
     "static/kit-base.css": "7390edf92e853ab275f0b6a4bd997a167d62576c03181ebf6e8800bf93f7af0a",
     "static/kit.css": "03d50c481ef4088b4be932fdf083bfdeddf4d49d749a375e202cd1a092eeb60e",
-    "static/shell.js": "863a1bd8d61d468e631f97aa0421c7b2dd1c518365797cd2a61b0f8f86816a98",
+    "static/shell.js": "2881db564ebb493eba4e91795d6f4bdf12905470c756bd77f0a76fc8fd89cfea",
     "static/tockmox-tokens.css": "ec1fac9d7b7cee0b8a12136525b830c72ef0ca09c6ce2ac02602ea9a289c7623",
     "templates/kit/macros.html": "6b799683848268dc3e848d394bdc3a7f3e7ccb6274249cc674a51e37474ab5e5",
     "templates/kit/shell.html": "387916caa89e0af561c11041558b39b9a92f803d9aae33732f98a232d401128a"
   },
-  "version": "0.4.2"
+  "version": "0.4.3"
 }

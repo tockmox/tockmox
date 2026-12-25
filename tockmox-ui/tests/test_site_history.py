@@ -174,7 +174,7 @@ def test_copy_now_is_a_run_now_of_the_copy_job(tmp_path):
     r = c.post("/actions/go", data=form)
     q = parse_qs(urlsplit(r.headers["location"]).query)
     idp.next_claims = {"nonce": q["nonce"][0]}
-    r = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    r = base.land(c, c.get(f"/auth/callback?code=c&state={q['state'][0]}"))
     assert r.status_code == 200, r.text
     assert kube.jobs and kube.jobs[0]["metadata"]["namespace"] == NS
     assert kube.jobs[0]["metadata"]["ownerReferences"][0]["name"] == "tockmox-forge-offsite"

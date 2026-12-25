@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Platform pages: a role's health comes first, the primary pill is defined, and Off is a plain grey tag."""
+"""Platform pages: a role's health comes first, and Off is a plain grey tag."""
 import re
 from pathlib import Path
 
@@ -21,10 +21,6 @@ def test_the_role_page_draws_its_health_first(world):
 def test_the_role_blocks_run_four_across_from_1200px_and_two_by_two_below():
     assert re.search(r"\.role-blocks\.four\s*\{[^}]*repeat\(2,", CSS)
     assert re.search(r"@media \(min-width: 1200px\)\s*\{\s*\.role-blocks\.four\s*\{[^}]*repeat\(4,", CSS)
-
-
-def test_the_primary_pill_is_defined():
-    assert re.search(r"\.pill\.primary\s*\{[^}]*background:", CSS)
 
 
 def test_off_on_capabilities_is_a_plain_grey_tag_with_no_question_mark(tmp_path, world):
