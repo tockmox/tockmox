@@ -626,6 +626,8 @@ PROC_SELFTEST = [
      'docs/x.md', '---\ntype: HowTo\n---\n```text\n1. The file is created by the installer and this line is far too long to pass the limit here.\n```\n'),
 ]
 
+
+SELFTEST = [
     # (should_fail, name, markdown)
     (True,  'emoji in a heading',        '# Status \U0001F680\n'),
     (True,  'emoji in a table row',      '| Release | Active |\n|---|---|\n| 1.12 | ✅ |\n'),
