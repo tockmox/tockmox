@@ -33,9 +33,9 @@
     },
     {
       "name": "docker.io/grafana/alloy",
-      "purl": "pkg:oci/alloy?repository_url=docker.io/grafana/alloy&tag=v1.22.0",
+      "purl": "pkg:oci/alloy?repository_url=docker.io/grafana/alloy&tag=v1.23.0",
       "type": "container",
-      "version": "v1.22.0"
+      "version": "v1.23.0"
     },
     {
       "name": "docker.io/grafana/grafana",
@@ -69,81 +69,81 @@
     },
     {
       "name": "docker.io/longhornio/backing-image-manager",
-      "purl": "pkg:oci/backing-image-manager?repository_url=docker.io/longhornio/backing-image-manager&tag=v1.13.0",
+      "purl": "pkg:oci/backing-image-manager?repository_url=docker.io/longhornio/backing-image-manager&tag=v1.13.1",
       "type": "container",
-      "version": "v1.13.0"
+      "version": "v1.13.1"
     },
     {
       "name": "docker.io/longhornio/csi-attacher",
-      "purl": "pkg:oci/csi-attacher?repository_url=docker.io/longhornio/csi-attacher&tag=v4.13.0",
+      "purl": "pkg:oci/csi-attacher?repository_url=docker.io/longhornio/csi-attacher&tag=v4.13.1-20261210",
       "type": "container",
-      "version": "v4.13.0"
+      "version": "v4.13.1-20261210"
     },
     {
       "name": "docker.io/longhornio/csi-node-driver-registrar",
-      "purl": "pkg:oci/csi-node-driver-registrar?repository_url=docker.io/longhornio/csi-node-driver-registrar&tag=v2.18.0",
+      "purl": "pkg:oci/csi-node-driver-registrar?repository_url=docker.io/longhornio/csi-node-driver-registrar&tag=v2.18.1-20261210",
       "type": "container",
-      "version": "v2.18.0"
+      "version": "v2.18.1-20261210"
     },
     {
       "name": "docker.io/longhornio/csi-provisioner",
-      "purl": "pkg:oci/csi-provisioner?repository_url=docker.io/longhornio/csi-provisioner&tag=v6.3.0",
+      "purl": "pkg:oci/csi-provisioner?repository_url=docker.io/longhornio/csi-provisioner&tag=v6.4.1-20261210",
       "type": "container",
-      "version": "v6.3.0"
+      "version": "v6.4.1-20261210"
     },
     {
       "name": "docker.io/longhornio/csi-resizer",
-      "purl": "pkg:oci/csi-resizer?repository_url=docker.io/longhornio/csi-resizer&tag=v2.2.1",
+      "purl": "pkg:oci/csi-resizer?repository_url=docker.io/longhornio/csi-resizer&tag=v2.3.1-20261210",
       "type": "container",
-      "version": "v2.2.1"
+      "version": "v2.3.1-20261210"
     },
     {
       "name": "docker.io/longhornio/csi-snapshotter",
-      "purl": "pkg:oci/csi-snapshotter?repository_url=docker.io/longhornio/csi-snapshotter&tag=v8.6.0",
+      "purl": "pkg:oci/csi-snapshotter?repository_url=docker.io/longhornio/csi-snapshotter&tag=v8.7.1-20261210",
       "type": "container",
-      "version": "v8.6.0"
+      "version": "v8.7.1-20261210"
     },
     {
       "name": "docker.io/longhornio/livenessprobe",
-      "purl": "pkg:oci/livenessprobe?repository_url=docker.io/longhornio/livenessprobe&tag=v2.20.0",
+      "purl": "pkg:oci/livenessprobe?repository_url=docker.io/longhornio/livenessprobe&tag=v2.20.1-20261210",
       "type": "container",
-      "version": "v2.20.0"
+      "version": "v2.20.1-20261210"
     },
     {
       "name": "docker.io/longhornio/longhorn-engine",
-      "purl": "pkg:oci/longhorn-engine?repository_url=docker.io/longhornio/longhorn-engine&tag=v1.13.0",
+      "purl": "pkg:oci/longhorn-engine?repository_url=docker.io/longhornio/longhorn-engine&tag=v1.13.1",
       "type": "container",
-      "version": "v1.13.0"
+      "version": "v1.13.1"
     },
     {
       "name": "docker.io/longhornio/longhorn-instance-manager",
-      "purl": "pkg:oci/longhorn-instance-manager?repository_url=docker.io/longhornio/longhorn-instance-manager&tag=v1.13.0",
+      "purl": "pkg:oci/longhorn-instance-manager?repository_url=docker.io/longhornio/longhorn-instance-manager&tag=v1.13.1",
       "type": "container",
-      "version": "v1.13.0"
+      "version": "v1.13.1"
     },
     {
       "name": "docker.io/longhornio/longhorn-manager",
-      "purl": "pkg:oci/longhorn-manager?repository_url=docker.io/longhornio/longhorn-manager&tag=v1.13.0",
+      "purl": "pkg:oci/longhorn-manager?repository_url=docker.io/longhornio/longhorn-manager&tag=v1.13.1",
       "type": "container",
-      "version": "v1.13.0"
+      "version": "v1.13.1"
     },
     {
       "name": "docker.io/longhornio/longhorn-share-manager",
-      "purl": "pkg:oci/longhorn-share-manager?repository_url=docker.io/longhornio/longhorn-share-manager&tag=v1.13.0",
+      "purl": "pkg:oci/longhorn-share-manager?repository_url=docker.io/longhornio/longhorn-share-manager&tag=v1.13.1",
       "type": "container",
-      "version": "v1.13.0"
+      "version": "v1.13.1"
     },
     {
       "name": "docker.io/longhornio/longhorn-ui",
-      "purl": "pkg:oci/longhorn-ui?repository_url=docker.io/longhornio/longhorn-ui&tag=v1.13.0",
+      "purl": "pkg:oci/longhorn-ui?repository_url=docker.io/longhornio/longhorn-ui&tag=v1.13.1",
       "type": "container",
-      "version": "v1.13.0"
+      "version": "v1.13.1"
     },
     {
       "name": "docker.io/longhornio/support-bundle-kit",
-      "purl": "pkg:oci/support-bundle-kit?repository_url=docker.io/longhornio/support-bundle-kit&tag=v0.0.98",
+      "purl": "pkg:oci/support-bundle-kit?repository_url=docker.io/longhornio/support-bundle-kit&tag=v1.1.5",
       "type": "container",
-      "version": "v0.0.98"
+      "version": "v1.1.5"
     },
     {
       "name": "docker.io/nginx/nginx-unprivileged",
@@ -153,9 +153,9 @@
     },
     {
       "name": "docker.io/traefik",
-      "purl": "pkg:oci/traefik?repository_url=docker.io/traefik&tag=v3.7.18",
+      "purl": "pkg:oci/traefik?repository_url=docker.io/traefik&tag=v3.7.20",
       "type": "container",
-      "version": "v3.7.18"
+      "version": "v3.7.20"
     },
     {
       "name": "dxflrs/garage",
@@ -195,9 +195,9 @@
     },
     {
       "name": "ghcr.io/goauthentik/server",
-      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.8.7",
+      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.11.1",
       "type": "container",
-      "version": "2026.8.7"
+      "version": "2026.11.1"
     },
     {
       "name": "ghcr.io/jkroepke/access-log-exporter",
@@ -237,51 +237,51 @@
     },
     {
       "name": "quay.io/argoproj/argocli",
-      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.6",
+      "purl": "pkg:oci/argocli?repository_url=quay.io/argoproj/argocli&tag=v4.1.8",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.8"
     },
     {
       "name": "quay.io/argoproj/argoexec",
-      "purl": "pkg:oci/argoexec?repository_url=quay.io/argoproj/argoexec&tag=v4.1.6",
+      "purl": "pkg:oci/argoexec?repository_url=quay.io/argoproj/argoexec&tag=v4.1.8",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.8"
     },
     {
       "name": "quay.io/argoproj/workflow-controller",
-      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.6",
+      "purl": "pkg:oci/workflow-controller?repository_url=quay.io/argoproj/workflow-controller&tag=v4.1.8",
       "type": "container",
-      "version": "v4.1.6"
+      "version": "v4.1.8"
     },
     {
       "name": "quay.io/jetstack/cert-manager-acmesolver",
-      "purl": "pkg:oci/cert-manager-acmesolver?repository_url=quay.io/jetstack/cert-manager-acmesolver&tag=v1.21.3",
+      "purl": "pkg:oci/cert-manager-acmesolver?repository_url=quay.io/jetstack/cert-manager-acmesolver&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.3"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-cainjector",
-      "purl": "pkg:oci/cert-manager-cainjector?repository_url=quay.io/jetstack/cert-manager-cainjector&tag=v1.21.3",
+      "purl": "pkg:oci/cert-manager-cainjector?repository_url=quay.io/jetstack/cert-manager-cainjector&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.3"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-controller",
-      "purl": "pkg:oci/cert-manager-controller?repository_url=quay.io/jetstack/cert-manager-controller&tag=v1.21.3",
+      "purl": "pkg:oci/cert-manager-controller?repository_url=quay.io/jetstack/cert-manager-controller&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.3"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-startupapicheck",
-      "purl": "pkg:oci/cert-manager-startupapicheck?repository_url=quay.io/jetstack/cert-manager-startupapicheck&tag=v1.21.3",
+      "purl": "pkg:oci/cert-manager-startupapicheck?repository_url=quay.io/jetstack/cert-manager-startupapicheck&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.3"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-webhook",
-      "purl": "pkg:oci/cert-manager-webhook?repository_url=quay.io/jetstack/cert-manager-webhook&tag=v1.21.3",
+      "purl": "pkg:oci/cert-manager-webhook?repository_url=quay.io/jetstack/cert-manager-webhook&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.3"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/kiwigrid/k8s-sidecar",
@@ -357,9 +357,9 @@
     },
     {
       "name": "registry.k8s.io/sig-storage/snapshot-controller",
-      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.0",
+      "purl": "pkg:oci/snapshot-controller?repository_url=registry.k8s.io/sig-storage/snapshot-controller&tag=v8.7.1",
       "type": "container",
-      "version": "v8.7.0"
+      "version": "v8.7.1"
     },
     {
       "name": "valkey/valkey",
@@ -391,9 +391,9 @@
     {
       "description": "Helm chart dependency of tockmox-devops",
       "name": "argo-workflows",
-      "purl": "pkg:generic/helm/argo-workflows@2.0.18",
+      "purl": "pkg:generic/helm/argo-workflows@2.0.23",
       "type": "application",
-      "version": "2.0.18"
+      "version": "2.0.23"
     },
     {
       "description": "Helm chart dependency of tockmox-exporters",
@@ -405,16 +405,16 @@
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-snmp-exporter",
-      "purl": "pkg:generic/helm/prometheus-snmp-exporter@9.21.1",
+      "purl": "pkg:generic/helm/prometheus-snmp-exporter@9.22.0",
       "type": "application",
-      "version": "9.21.1"
+      "version": "9.22.0"
     },
     {
       "description": "Helm chart dependency of tockmox-identity",
       "name": "authentik",
-      "purl": "pkg:generic/helm/authentik@2026.8.7",
+      "purl": "pkg:generic/helm/authentik@2026.11.1",
       "type": "application",
-      "version": "2026.8.7"
+      "version": "2026.11.1"
     },
     {
       "description": "Helm chart dependency of tockmox-observability",
@@ -433,16 +433,16 @@
     {
       "description": "Helm chart dependency of tockmox-observability",
       "name": "alloy",
-      "purl": "pkg:generic/helm/alloy@1.16.0",
+      "purl": "pkg:generic/helm/alloy@1.17.0",
       "type": "application",
-      "version": "1.16.0"
+      "version": "1.17.0"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "cert-manager",
-      "purl": "pkg:generic/helm/cert-manager@v1.21.3",
+      "purl": "pkg:generic/helm/cert-manager@v1.22.0",
       "type": "application",
-      "version": "v1.21.3"
+      "version": "v1.22.0"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",
@@ -454,16 +454,16 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "traefik",
-      "purl": "pkg:generic/helm/traefik@42.4.0",
+      "purl": "pkg:generic/helm/traefik@42.4.3",
       "type": "application",
-      "version": "42.4.0"
+      "version": "42.4.3"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "longhorn",
-      "purl": "pkg:generic/helm/longhorn@1.13.0",
+      "purl": "pkg:generic/helm/longhorn@1.13.1",
       "type": "application",
-      "version": "1.13.0"
+      "version": "1.13.1"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",
@@ -489,9 +489,9 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "snapshot-controller",
-      "purl": "pkg:generic/helm/snapshot-controller@5.4.0",
+      "purl": "pkg:generic/helm/snapshot-controller@5.4.1",
       "type": "application",
-      "version": "5.4.0"
+      "version": "5.4.1"
     },
     {
       "description": "Helm chart of the built-in site forge (installed by tockmox-install.sh bootstrap-forge)",

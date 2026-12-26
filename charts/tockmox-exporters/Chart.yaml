@@ -16,6 +16,6 @@ dependencies:
     repository: "https://prometheus-community.github.io/helm-charts"
     condition: apps.blackbox.enabled,capabilities.observability.enabled
   - name: prometheus-snmp-exporter
-    version: 9.21.1
+    version: 9.22.0
     repository: "https://prometheus-community.github.io/helm-charts"
     condition: apps.snmp.enabled,capabilities.hardwareTelemetry.enabled
