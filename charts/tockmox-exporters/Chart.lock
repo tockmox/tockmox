@@ -7,6 +7,6 @@ dependencies:
   version: 11.21.3
 - name: prometheus-snmp-exporter
   repository: https://prometheus-community.github.io/helm-charts
-  version: 9.21.1
-digest: sha256:1ba3e3feb9564d8c672932bc6ca1e2cddc7b1e305f98280260da0454c4dad41f
-generated: "2026-11-26T17:57:52.912820699Z"
+  version: 9.22.0
+digest: sha256:2ddb5e89609c001082c23bcf48fb113574bcd445ffb7cfde54ebeb70cbed5a23
+generated: "2026-12-26T01:45:52.532511851Z"
