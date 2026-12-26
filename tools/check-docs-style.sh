@@ -6,7 +6,9 @@
 # and cap of the Maintainer's-note heading, and no first person outside those
 # two note zones (three rule blocks below; the third was added 2026-09-04,
 # ), and no correction history inside a how-to page's procedure (the
-# fourth, added 2026-09-14).
+# fourth, added 2026-09-14), and the sentence rules for procedure steps (the
+# fifth, added 2026-12-26, which block only on the pages listed in
+# tools/docs-style-procedure-baseline.txt).
 #
 # NOT ENFORCED, deliberately: em-dashes. They were gated here until 2026-08-18,
 # when the rule was relaxed for public-repo docs surfaces to normal editorial
@@ -465,7 +467,165 @@ def first_person_violations(path, text):
     yield from flush()
 
 
-SELFTEST = [
+# ---- Procedure steps (the sentence rules in documentation-standard.md) -----
+# Scope is the frontmatter, as the archaeology rule's is: a how-to page is the
+# one whose numbered steps a reader follows. Each rule reads one step at a time.
+# Every count here is a proxy, and the standard says so. A gate can judge the
+# shape of a sentence (its length, how many it holds, its verb form and its
+# names); it cannot judge whether the sentence means what its author meant.
+STEP_RE = re.compile(r'^\s{0,3}\d+\.\s+(.*)$')
+CONT_RE = re.compile(r'^\s{2,}\S')
+FENCE_RE = re.compile(r'^\s*(```|~~~)')
+CODE_SPAN = re.compile(r'`[^`]*`')
+LINK_TEXT = re.compile(r'\[([^\]]*)\]\([^)]*\)')
+WORD = re.compile(r'[A-Za-z]+(?:-[A-Za-z]+)*')
+PRODUCT_WORDS = {'Forgejo', 'GitHub', 'Harbor', 'Helm', 'Kubernetes', 'Kustomize', 'Tockmox'}
+PASSIVE = re.compile(r'\b(?:is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?\w+(?:ed|en)\b', re.I)
+THEN = re.compile(r',\s+then\b', re.I)
+
+
+def procedure_steps(text):
+    # A step is a numbered item and the indented lines that continue it. Fenced
+    # code is skipped, so a numbered line in a transcript is not a step.
+    steps, cur, fence = [], None, False
+    for lineno, line in enumerate(text.split('\n'), 1):
+        if FENCE_RE.match(line):
+            fence = not fence
+            cur = None
+        elif fence:
+            continue
+        elif STEP_RE.match(line):
+            cur = [lineno, STEP_RE.match(line).group(1)]
+            steps.append(cur)
+        elif cur is not None and CONT_RE.match(line):
+            cur[1] += ' ' + line.strip()
+        else:
+            cur = None
+    return steps
+
+
+def step_words(step):
+    # Code spans, paths, versions, acronyms and CamelCase names do not count as
+    # words. A hyphenated word counts once.
+    words = []
+    for tok in CODE_SPAN.sub(' ', LINK_TEXT.sub(r'\1', step)).split():
+        tok = tok.strip('.,;:!?()"\'*_')
+        if not WORD.fullmatch(tok) or tok in PRODUCT_WORDS:
+            continue
+        if tok.isupper() and len(tok) > 1:
+            continue
+        if re.search(r'[a-z][A-Z]', tok):
+            continue
+        words.append(tok)
+    return words
+
+
+def step_sentences(step):
+    flat = CODE_SPAN.sub('`code`', LINK_TEXT.sub(r'\1', step)).strip()
+    return [s for s in SENTENCE_SPLIT.split(flat) if s.strip()]
+
+
+def variant_re(variant):
+    return re.compile(r'(?<![-\w])' + re.escape(variant) + r'(?![-\w])', re.I)
+
+
+def procedure_violations(path, text):
+    if not HOWTO_FM.search(text):
+        return
+    for lineno, step in procedure_steps(text):
+        excerpt = step.strip()[:110]
+        n = len(step_words(step))
+        if n > 20:
+            yield lineno, 'step over 20 words', f'{n} words: {excerpt}'
+        if len(step_sentences(step)) > 1 or THEN.search(step):
+            yield lineno, 'more than one instruction', excerpt
+        bare = CODE_SPAN.sub(' ', step)
+        if PASSIVE.search(bare):
+            yield lineno, 'passive voice', excerpt
+        for use, nots in NAMES:
+            for variant in nots:
+                if variant_re(variant).search(bare):
+                    yield lineno, f'name, use "{use}"', excerpt
+
+
+def agreed_names():
+    # The table under "### Agreed names" is the one source. The script reads it,
+    # so a name added to the doc is enforced without a second edit here.
+    rows, on = [], False
+    with open(os.path.join('docs', 'documentation-standard.md'), encoding='utf-8') as fh:
+        for line in fh:
+            line = line.strip()
+            if line.startswith('#'):
+                on = line == '### Agreed names'
+            elif on and line.startswith('|') and not line.startswith(('|-', '| Use')):
+                cells = [c.strip() for c in line.strip('|').split('|')]
+                rows.append((cells[0], [v.strip() for v in cells[1].split(',') if v.strip()]))
+    return rows
+
+
+NAMES = agreed_names()
+if not NAMES:
+    print('check-docs-style: no agreed-names table under "### Agreed names" in '
+          'docs/documentation-standard.md.', file=sys.stderr)
+    sys.exit(1)
+
+# The ratchet. A procedure page blocks only when it is listed here, so a page
+# joins the list only once it passes, and no page is rewritten to merge a rule.
+BASELINE_FILE = os.path.join('tools', 'docs-style-procedure-baseline.txt')
+
+
+def load_baseline():
+    if not os.path.exists(BASELINE_FILE):
+        return set()
+    with open(BASELINE_FILE, encoding='utf-8') as fh:
+        return {line.strip() for line in fh if line.strip() and not line.startswith('#')}
+
+
+def procedure_blocks(path, baseline):
+    return path in baseline
+
+
+BASELINE = load_baseline()
+
+
+def howto_page(steps):
+    return '---\ntype: HowTo\n---\n## Steps\n\n' + ''.join(
+        f'{i}. {s}\n' for i, s in enumerate(steps, 1))
+
+
+PROC_SELFTEST = [
+    (True, 'a step of 23 words',
+     'docs/x.md', howto_page(['Open the site repository file in your editor and change every value that the install guide lists for your cluster name and domain.'])),
+    (False, 'a step of exactly 20 words',
+     'docs/x.md', howto_page(['Open the site repository file in your editor and change every value that the install guide lists for your cluster.'])),
+    (True, 'two sentences in one step',
+     'docs/x.md', howto_page(['Open the file. Save it now.'])),
+    (True, 'a comma then joins two instructions',
+     'docs/x.md', howto_page(['Open the file, then save it.'])),
+    (False, 'one instruction, with a dotted path in code',
+     'docs/x.md', howto_page(['Run `helm lint ./chart.d.yaml` and read the result.'])),
+    (True, 'passive voice',
+     'docs/x.md', howto_page(['The config file is created by the installer.'])),
+    (False, 'active voice',
+     'docs/x.md', howto_page(['The installer creates the config file.'])),
+    (True, 'Argo CD in a step',
+     'docs/x.md', howto_page(['Open Argo CD and sync the application.'])),
+    (False, 'ArgoCD in a step',
+     'docs/x.md', howto_page(['Open ArgoCD and sync the application.'])),
+    (True, 'site repo in a step',
+     'docs/x.md', howto_page(['Commit the change to the site repo.'])),
+    (False, 'the Secret name inside code is an identifier',
+     'docs/x.md', howto_page(['Read the Secret with `kubectl get secret tockmox-site-repo`.'])),
+    (False, 'site repository is the agreed name',
+     'docs/x.md', howto_page(['Commit the change to the site repository.'])),
+    (True, 'k8s in a step',
+     'docs/x.md', howto_page(['Run the check on the k8s cluster.'])),
+    (False, 'a reference page is out of scope',
+     'docs/x.md', '---\ntype: Reference\n---\n1. The file is created by the installer and this step is far too long to pass the twenty word limit here.\n'),
+    (False, 'a numbered line inside a fence is not a step',
+     'docs/x.md', '---\ntype: HowTo\n---\n```text\n1. The file is created by the installer and this line is far too long to pass the limit here.\n```\n'),
+]
+
     # (should_fail, name, markdown)
     (True,  'emoji in a heading',        '# Status \U0001F680\n'),
     (True,  'emoji in a table row',      '| Release | Active |\n|---|---|\n| 1.12 | ✅ |\n'),
@@ -618,13 +778,28 @@ if mode == 'selftest':
         else:
             verdict = 'refused' if should_fail else 'accepted'
             print(f'  ok  first person, {name}: {verdict}')
+    for should_fail, name, path, md in PROC_SELFTEST:
+        got = list(procedure_violations(path, md))
+        if bool(got) != should_fail:
+            bad += 1
+            want = 'to be refused' if should_fail else 'to be accepted'
+            print(f'  SELFTEST FAIL  expected procedure case {name!r} {want}, got {got}')
+        else:
+            verdict = 'refused' if should_fail else 'accepted'
+            print(f'  ok  procedure, {name}: {verdict}')
+    if procedure_blocks('docs/x.md', set()) or not procedure_blocks('docs/x.md', {'docs/x.md'}):
+        bad += 1
+        print('  SELFTEST FAIL  the procedure ratchet does not hold: a page blocks only when baselined')
+    else:
+        print('  ok  procedure ratchet: a page blocks only when it is baselined')
     if bad:
         print(f'\ncheck-docs-style: {bad} selftest case(s) wrong. The gate does not '
               f'enforce what it claims to.', file=sys.stderr)
         sys.exit(1)
-    n_cases = len(SELFTEST) + len(M_SELFTEST) + len(FP_SELFTEST) + len(AR_SELFTEST)
+    n_cases = len(SELFTEST) + len(M_SELFTEST) + len(FP_SELFTEST) + len(AR_SELFTEST) + len(PROC_SELFTEST)
     n_refuse = (sum(1 for f, _, _ in SELFTEST if f) + sum(1 for f, _, _ in M_SELFTEST if f)
-                + sum(1 for f, _, _, _ in FP_SELFTEST if f) + sum(1 for f, _, _, _ in AR_SELFTEST if f))
+                + sum(1 for f, _, _, _ in FP_SELFTEST if f) + sum(1 for f, _, _, _ in AR_SELFTEST if f)
+                + sum(1 for f, _, _, _ in PROC_SELFTEST if f))
     print(f'\ncheck-docs-style: {n_cases} selftest cases pass. '
           f'{n_refuse} of them are refusals, so the gate '
           f'is proven to fail and not merely to run.')
@@ -650,6 +825,21 @@ for path in paths:
     for lineno, rule, excerpt in archaeology_violations(path, text):
         total += 1
         print(f'{path}:{lineno}: {rule}\n    {excerpt}')
+    if HOWTO_FM.search(text):
+        # Every how-to page prints its count, blocking or not, so the ratchet
+        # has a number to work from. Only a baselined page adds to the total.
+        found = list(procedure_violations(path, text))
+        tally = {}
+        for _, rule, _ in found:
+            tally[rule] = tally.get(rule, 0) + 1
+        blocking = procedure_blocks(path, BASELINE)
+        detail = ', '.join(f'{rule} {n}' for rule, n in sorted(tally.items())) or 'none'
+        print(f'procedure-style: {path}: {len(found)} hit(s), '
+              f'{"blocking" if blocking else "report only"}: {detail}')
+        if blocking:
+            for lineno, rule, excerpt in found:
+                total += 1
+                print(f'{path}:{lineno}: {rule}\n    {excerpt}')
 
 # Cross-file, so it runs once over everything rather than per file. Only
 # meaningful on a whole-repo run; skipped when specific files are named,
