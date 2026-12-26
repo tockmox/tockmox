@@ -27,9 +27,9 @@
     },
     {
       "name": "docker.io/aquasec/kube-bench",
-      "purl": "pkg:oci/kube-bench?repository_url=docker.io/aquasec/kube-bench&tag=v0.16.0",
+      "purl": "pkg:oci/kube-bench?repository_url=docker.io/aquasec/kube-bench&tag=v0.17.0",
       "type": "container",
-      "version": "v0.16.0"
+      "version": "v0.17.0"
     },
     {
       "name": "docker.io/grafana/alloy",
