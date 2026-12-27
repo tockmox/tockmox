@@ -49,6 +49,16 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **Install guide: a host name of more than 63 characters.** k3s then never reached
+  `Ready`. The preparation page now has a check for it, and gives the commands that install
+  the workstation tools on Rocky Linux and openSUSE Leap, and refreshes the package list
+  first on Debian and Ubuntu.
+- **`mint-secrets.sh` with podman.** It names the registry of the ntfy image, and says why
+  when the image does not run. Before, it could end without a message.
+- **The built-in Git server holds changes your folder does not.** Publishing still refuses
+  and pushes nothing. It now says how to get a current clone and run the command again.
+- **A restore from a bucket with an older curl.** When the copy cannot be read, the message
+  names the curl version you have, and `--restore-from file:PATH` as the way round.
 - **The console says things once, in plain words.** When a source is silent, Home and
   Status say so in one sentence and link to help. Status has no wave numbers, and a
   switch you left off reads Off.

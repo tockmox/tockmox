@@ -700,7 +700,7 @@ The cluster makes a new key about every 30 days, and this backup does not have i
 
 Without a copy, losing the cluster loses the history of your settings, and the Tockmox console reminds you. You can add one now or later.
 
-**Have you changed a setting since the installation?** Then the folder on your workstation is out of date, and the command refuses with `The forge holds history this directory does not`. First [clone the site from the forge](../administration/site-forge.md#changing-your-site), and set `SITE_REPO` to that clone.
+**Have you changed a setting since the installation?** Then the folder on your workstation is out of date, and the command refuses with `The forge holds history this directory does not`. It pushes nothing. [Clone the site from the forge](../administration/site-forge.md#changing-your-site), set `SITE_REPO` to that clone, and run the command again: the clone is what `--site` names. A change that exists only in the old folder is not in the clone. Send it to the forge as a pull request.
 
 Run the command from [publish to the built-in forge](#publish-to-the-built-in-forge) again, with a new `--kit-out` file name and one of these:
 
@@ -795,7 +795,7 @@ Traefik is the front door of the platform. Every Tockmox address leads to it.
       -l app.kubernetes.io/name=traefik
     ```
 
-    **Success condition:** `EXTERNAL-IP` is one of your free addresses. If it says `<pending>` for more than a few minutes, see [load balancing](../administration/load-balancing.md#exactly-one-controller-may-own-loadbalancer-services).
+    **Success condition:** `EXTERNAL-IP` is one of your free addresses. If it says `No resources found`, `tockmox-platform` is not `Synced` yet: wait, and run it again. If it says `<pending>` for more than a few minutes, see [load balancing](../administration/load-balancing.md#exactly-one-controller-may-own-loadbalancer-services).
 
 2. On your DNS server, add **one wildcard record**: `*.` and your internal domain, pointing to that address. How depends on your DNS server. [External integrations](../administration/external-integrations.md#dns-reference-unbound-on-the-firewall) has an example, and the alternative of one record for each name.
 

@@ -300,7 +300,7 @@ expect: 40
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 555
+expect: 556
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
@@ -328,7 +328,7 @@ expect: 1
 page:   tests/executed-docs/INVENTORY.md
 claim:  the procedures live on `fresh-install.md`
 test:   grep -cE '^[ \t]*```bash$' docs/deployment/fresh-install.md | tr -d ' '
-expect: 46
+expect: 47
 states: [0-9]+ bash blocks
 
 # 31 is the PAGE count and it is unchanged. It briefly read 35 on 2026-09-11
@@ -705,7 +705,7 @@ expect: 40
 page:   docs/deployment/fresh-install.md
 claim:  blocks run on a node
 test:   awk '{L=$0; sub(/^[ \t]+/,"",L)} L~/^\*\*NODE\*\*/{c="N"} L~/^\*\*WORKSTATION\*\*/{c="W"} L=="```bash"{n[c]++} END{print n["N"]}' docs/deployment/fresh-install.md | tr -d ' '
-expect: 33
+expect: 34
 states: [0-9]+ blocks run on a node
 
 page:   docs/deployment/fresh-install.md

@@ -764,7 +764,9 @@ ntfy_run() {
       kubectl "${KCTX[@]}" -n default delete "pod/$pod" --wait=false >/dev/null 2>&1
     fi
   else
-    "$NTFY_VIA" run --rm -i "$NTFY_IMAGE" "$@"
+    # The registry is named: podman will not guess one for a short name when it
+    # cannot ask, and here its input is a pipe.
+    "$NTFY_VIA" run --rm -i "docker.io/$NTFY_IMAGE" "$@"
   fi
 }
 
@@ -821,11 +823,11 @@ else
       grep -oE '\$2[aby]\$[0-9]{2}\$[A-Za-z0-9./]{53}' "$NTFY_RAW" | head -1
     }
     NTFY_RAW="$(mktemp)"
-    YOU_HASH=$(nhash "$NTFY_PASSWORD")
+    YOU_HASH=$(nhash "$NTFY_PASSWORD") || true
     YOU_RAW="$(grep -v '^[[:space:]]*$' "$NTFY_RAW" | tail -1 | cut -c1-200)"
-    BRIDGE_HASH=$(nhash "$(openssl rand -base64 18)")
+    BRIDGE_HASH=$(nhash "$(openssl rand -base64 18)") || true
     BRIDGE_TOKEN=$(ntfy_run token generate </dev/null \
-      | tr -d '\r' | grep -oE 'tk_[A-Za-z0-9]+' | head -1)
+      | tr -d '\r' | grep -oE 'tk_[A-Za-z0-9]+' | head -1) || true
     # Both assertions name the PATH that produced the value. A pull failure or a
     # missing egress route through the kubectl path yields an empty string, and
     # "not a bcrypt hash: " with nothing after it sends you looking at ntfy

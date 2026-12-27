@@ -76,7 +76,9 @@ Your workstation is the computer you type on. The commands are written for macOS
 
     **`git` 2.34 or newer, `ssh` and `curl`**
 
-    - Debian or Ubuntu: `sudo apt-get install -y git openssh-client curl`
+    - Debian or Ubuntu: `sudo apt-get update`, then `sudo apt-get install -y git openssh-client curl`
+    - Rocky Linux: `sudo dnf install -y git openssh-clients curl`
+    - openSUSE Leap: `sudo zypper install -y git openssh-clients curl tar`
     - macOS: `xcode-select --install`
     - Check: `git --version && ssh -V && curl --version`
 
@@ -98,7 +100,7 @@ Your workstation is the computer you type on. The commands are written for macOS
     If you already run a cluster, use its number in place of `1.36`. The [official instructions](https://kubernetes.io/docs/tasks/tools/) have more ways, and how to check the download.
 
 2. Choose how to get the other installation tools:
-    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page installs it when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
+    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get update`, then `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On Rocky Linux, `age` comes from the EPEL repository: run `sudo dnf install -y epel-release`, then `sudo dnf install -y age bind-utils openssl tar python3` (`dig` is in `bind-utils`). On openSUSE Leap, run `sudo zypper install -y age bind-utils openssl tar python3`. On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page installs it when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
     - **Use the [install kit](install-kit.md):** one container that you build, with the installation tools except `dig`. It needs a container runtime, such as Docker or Podman.
 3. On macOS, let your terminal reach your local network. Select **System Settings > Privacy & Security > Local Network**, and turn on the switch for your terminal application. Then quit the terminal with Cmd-Q and open it again.
 
