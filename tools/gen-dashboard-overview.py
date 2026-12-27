@@ -111,31 +111,38 @@ panels.append(stat("Platform", [t(f'(((({CRIT} > 0) + 1000) or ({WARN} or on() v
                    link=("Alert delivery", "tockmox-alert-delivery")))
 panels.append(stat("Local engines down", [t("count(tockmox_ai_node_engine_healthy == 0) or (count(tockmox_ai_node_engine_healthy) * 0)")],
                    4, y, w=3, h=5, thr=steps((None, GREEN), (1, RED)), mappings=unknown_map("no AI nodes enrolled", minus_one=False),
-                   desc="Inference engines on enrolled AI nodes that report unhealthy. Shows local capacity being down before a request fails on it. Grey: no AI node is enrolled."))
+                   desc="Inference engines on enrolled AI nodes that report unhealthy. Shows local capacity being down before a request fails on it. Grey: no AI node is enrolled.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append(stat("Gate errors (24h)", [t('sum(increase(tockmox_gate_served_total{status="error"}[24h])) / sum(increase(tockmox_gate_served_total[24h]))')],
                    7, y, w=3, h=5, unit="percentunit", decimals=1, thr=steps((None, GREEN), (0.02, AMBER), (0.1, RED)),
                    mappings=unknown_map("no gated traffic", minus_one=False),
-                   desc="Share of requests the policy gate could not serve, local and frontier together. The gate sees failures LiteLLM's own counter does not."))
+                   desc="Share of requests the policy gate could not serve, local and frontier together. The gate sees failures LiteLLM's own counter does not.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append(stat("Gateway errors (24h)", [t('(sum(increase(litellm_proxy_total_requests_metric_total{status_code!~"2.."}[24h])) or on() vector(0)) / sum(increase(litellm_proxy_total_requests_metric_total[24h]))')],
                    10, y, w=3, h=5, unit="percentunit", decimals=1, thr=steps((None, GREEN), (0.02, AMBER), (0.1, RED)),
                    mappings=unknown_map("no traffic", minus_one=False),
                    desc="Non-2xx share of LiteLLM requests over a day. A day, not 15 minutes: a site with a few requests an hour would otherwise read 'no traffic' most of the time. "
-                        "LiteLLM's counter is born at a series' first request, so increase() undercounts both sides after a restart; for request counts read the gate tiles."))
+                        "LiteLLM's counter is born at a series' first request, so increase() undercounts both sides after a restart; for request counts read the gate tiles.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append(stat("Gateway p95 (24h)", [t("histogram_quantile(0.95, sum by (le) (rate(litellm_request_total_latency_metric_bucket[24h])))")],
                    13, y, w=3, h=5, unit="s", decimals=1, thr=steps((None, GREEN), (120, AMBER), (300, RED)), mappings=unknown_map("no traffic", minus_one=False),
-                   desc="95th percentile of a whole request through the gateway over a day, long generations included, which is why the bands are minutes, not seconds."))
+                   desc="95th percentile of a whole request through the gateway over a day, long generations included, which is why the bands are minutes, not seconds.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append(stat("Restricted served off-site (24h)", [t('sum(increase(tockmox_gate_served_total{request_class="restricted",endpoint_tier="external",status="ok"}[24h])) or (count(tockmox_gate_served_total) * 0)')],
                    16, y, w=4, h=5, thr=steps((None, GREEN), (1, RED)), mappings=unknown_map("no gated traffic", minus_one=False),
-                   desc="Requests the gate classed restricted that were served by a frontier model. The policy says this is zero; anything else is a control that failed."))
+                   desc="Requests the gate classed restricted that were served by a frontier model. The policy says this is zero; anything else is a control that failed.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append(stat("AI nodes unverified", [t("count(tockmox_ai_node_converge_signature_ok == 0) or (count(tockmox_ai_node_converge_signature_ok) * 0)")],
                    20, y, w=4, h=5, thr=steps((None, GREEN), (1, RED)), mappings=unknown_map("no AI nodes enrolled", minus_one=False),
-                   desc="Enrolled inference nodes whose last converge ran a commit whose signature did not verify. Grey: no AI node is enrolled."))
+                   desc="Enrolled inference nodes whose last converge ran a commit whose signature did not verify. Grey: no AI node is enrolled.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 y += 5
 LOCAL = 'sum(increase(tockmox_gate_served_total{endpoint_tier="local",status="ok"}[24h])) / sum(increase(tockmox_gate_served_total{endpoint_tier=~"local|external",status="ok"}[24h]))'
 panels.append(stat("Served locally, last 24h", [t(LOCAL)], 0, y, w=4, h=6, unit="percentunit", decimals=0, color_mode="value",
                    thr=steps((None, BLUE)), mappings=unknown_map("no gated traffic", minus_one=False),
                    desc="Share of AI requests the policy gate served from a local model (tockmox_gate_served_total, endpoint_tier). The gate's tier is the authority: LiteLLM's api_provider says 'openai' for a local OpenAI-compatible server, so it cannot tell local from frontier. No threshold: the right share is a site decision. "
-                        "The gate is a LiteLLM callback, so every request through the gateway passes it. Its served counter is pre-created at 0, so increase() counts the first request too. LiteLLM's own request counter is born at a series' first request, and increase() cannot see a counter's first sample, so it drops the first value of every new key, model and pod series: after a restart it reads below this, while the raw totals agree."))
+                        "The gate is a LiteLLM callback, so every request through the gateway passes it. Its served counter is pre-created at 0, so increase() counts the first request too. LiteLLM's own request counter is born at a series' first request, and increase() cannot see a counter's first sample, so it drops the first value of every new key, model and pod series: after a restart it reads below this, while the raw totals agree.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append({"id": nid(), "type": "timeseries", "title": "AI requests served, by tier", "datasource": DS,
                "description": "Requests the policy gate saw served, per hour, by the tier that served them (tockmox_gate_served_total). " + "The gate is a LiteLLM callback, so every request through the gateway passes it. Its served counter is pre-created at 0, so increase() counts the first request too. LiteLLM's own request counter is born at a series' first request, and increase() cannot see a counter's first sample, so it drops the first value of every new key, model and pod series: after a restart it reads below this, while the raw totals agree.",
                "gridPos": {"x": 4, "y": y, "w": 6, "h": 6},
@@ -149,7 +156,8 @@ panels.append(stat("Frontier spend", [t("sum(increase(litellm_spend_metric_total
                                       t("sum(increase(litellm_spend_metric_total[30d]))", "last 30 days", "B")],
                    10, y, w=4, h=6, unit="currencyUSD", decimals=2, color_mode="value", thr=steps((None, BLUE)),
                    mappings=unknown_map("no gateway spend metric", minus_one=False), text_mode="value_and_name",
-                   desc="LiteLLM's computed cost (USD by its price map; not an invoice). Counts what went through the gateway only: a subscription used directly is not here. Local models cost 0 here unless a notional price is set."))
+                   desc="LiteLLM's computed cost (USD by its price map; not an invoice). Counts what went through the gateway only: a subscription used directly is not here. Local models cost 0 here unless a notional price is set.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 panels.append({"id": nid(), "type": "bargauge", "title": "Frontier spend by model, last 7 days", "datasource": DS,
                "gridPos": {"x": 14, "y": y, "w": 6, "h": 6},
                "targets": [t('sort_desc(sum by (model) (increase(litellm_spend_metric_total[7d])) > 0)', "{{model}}")],
@@ -159,7 +167,8 @@ panels.append(stat("Least budget left on a key", [t("min(litellm_remaining_api_k
                    20, y, w=4, h=6, unit="percentunit", decimals=0, thr=steps((None, RED), (0.05, AMBER), (0.2, GREEN)), mappings=unknown_map("no key budget reported", minus_one=False),
                    desc="The tightest key's remaining budget, over keys that have a max budget. By default LiteLLM reports a key's budget only after that key's first request "
                         "since the proxy started, so after a restart this reads grey until a budgeted key is used. With litellm_settings.prometheus_initialize_budget_metrics: true "
-                        "LiteLLM reads every key from its database every 5 minutes and reports them all. Grey means no budget was reported, not that none is set."))
+                        "LiteLLM reads every key from its database every 5 minutes and reports them all. Grey means no budget was reported, not that none is set.",
+                   link=("AI Gateway and Spend", "tockmox-ai-gateway")))
 y += 6
 
 # ---------------------------------------------------------------- capacity

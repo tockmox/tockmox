@@ -303,7 +303,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 6,
@@ -399,7 +405,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 7,
@@ -495,7 +507,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 8,
@@ -591,7 +609,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 9,
@@ -682,7 +706,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 10,
@@ -773,7 +803,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 11,
@@ -861,7 +897,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 12,
@@ -1050,7 +1092,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 14,
@@ -1196,7 +1244,13 @@
         "justifyMode": "center",
         "orientation": "auto",
         "wideLayout": true
-      }
+      },
+      "links": [
+        {
+          "title": "AI Gateway and Spend",
+          "url": "/d/tockmox-ai-gateway?${__url_time_range}"
+        }
+      ]
     },
     {
       "id": 16,
