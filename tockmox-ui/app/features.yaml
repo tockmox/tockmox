@@ -3,8 +3,8 @@
 #
 # DATA, no code, shipped in the UI image. One entry per first-party feature the console knows by id:
 #   name         the label the console uses; a site's features.<id>.name wins
-#   about        one line on what it is, for Platform > Capabilities
-#   stability    experimental, provisional or stable. Platform > Capabilities lists the experimental ones in their own
+#   about        one line on what it is, for Platform > Settings
+#   stability    experimental, provisional or stable. Platform > Settings lists the experimental ones in their own
 #                section, and their pages carry the word Experimental
 #   since        the release that first ships the feature (x.y.z). Until a release with that version is in the
 #                CHANGELOG this image bundles, its pages carry the word Preview; on a tagged build, never

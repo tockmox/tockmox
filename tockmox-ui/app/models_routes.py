@@ -41,8 +41,8 @@ import re
 from urllib.parse import quote
 
 import yaml
-from fastapi import Form, Request
-from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi import Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
 
 from . import budget as bg
 from . import candidate as cd
@@ -172,7 +172,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         checks.run(L.lifecycle, inv)
         node = back if inv.node(back) is not None else next((r.node for _e, r in ml.drift_targets(L.lifecycle, inv)), "")
         return RedirectResponse(f"/nodes/{node}#builds-h" if node else "/models", status_code=303)
@@ -338,7 +338,8 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
 
         items = needs_you(gate=gate, drift=drift, inbox_why=inbox_why, inbox_count=len(cands), frontier=groups, nexts=nexts, runs=running, vr=vr)
         return render(request, "models.html", u, catalog=cat, uncatalogued=unc, reading=rep, gate=gate, gate_notes=ml.promotion_notes(L.lifecycle),
-                      nexts=nexts, verdict_reading=vr, lc=L.lifecycle, cards=cards, counts=counts, groups=groups, fcount=fcount, fin=fin,
+                      # what the gateway routes counts too: a model named there by hand is on no list of this page
+                      no_models=dp.no_models(s), nexts=nexts, verdict_reading=vr, lc=L.lifecycle, cards=cards, counts=counts, groups=groups, fcount=fcount, fin=fin,
                       items=items, upstream=upstream_line(rep), cat_line=catalog_line(cat, gate), drift_by=drift_by, checked_at=checks.at,
                       probe_on=checks.probe_on, nodes=inv.nodes, inbox_count=len(cands), hidden_count=len(snoozed) + len(dismissed))
 
@@ -400,7 +401,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         rep = src_report.read()
         cand = next((c for c in (rep.data.candidates if rep.data else []) if c.id == cid), None)
         if cand is None:
@@ -483,7 +484,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         if inv.node(node) is None:
             return bad(request, u, "There is no such node.", 404)
         rec, cfg, why = recommend_for(node)
@@ -700,7 +701,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         return inbox_change(request, u, "snooze", cid, fmt)
 
     @app.post("/models/inbox/dismiss")
@@ -709,7 +710,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         return inbox_change(request, u, "dismiss", cid, fmt)
 
     # ------------------------------------------------------------ the candidate for an alias: plan and run strip
@@ -752,7 +753,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         base = alias[: -len(ml.NEXT)] if alias.endswith(ml.NEXT) else alias
         runs, _problem = cd.read_runs(cd.status_dir(L.raw))
         run = next((r for r in cd.runs_for(runs, base) if str(r.get("run_id", "")) == run_id), None)
@@ -835,7 +836,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         t, why = _eval_target(alias, entry, target)
         if t is None:
             return bad(request, u, why, 404)
@@ -873,7 +874,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         vr, vs = verdicts()
         row = next((x for x in next_rows(vs) if x["route"].alias == alias), None)
         if row is None:
@@ -916,7 +917,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         e = L.lifecycle.entry(entry)
         if e is None or e.source.kind != "hosted":
             return bad(request, u, "That is not a hosted model in the catalog.", 404)
@@ -1037,7 +1038,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         vr, vs = verdicts()
         v = next((x for x in vs if x.run_id == run_id), None)
         if v is None:
@@ -1152,7 +1153,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         h = hosted_alias(alias)
         if h is None:
             return bad(request, u, "There is no such hosted alias.", 404)
@@ -1177,7 +1178,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_report
         if deny:
             return deny
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         if alias_view(alias) is None:
             return bad(request, u, "There is no such live alias.", 404)
         try:

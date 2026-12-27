@@ -27,18 +27,18 @@ Single sign-on across the shipped consoles, backed by Authentik, with OIDC as
 the protocol. The identity layer ships the wiring as blueprints; you supply the
 client secrets (see [secrets](secrets.md)).
 
-![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI and Argo Workflows; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Each console keeps a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
+![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI and Argo Workflows; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Those three keep a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
 
 **Text equivalent.** You reach the ingress over HTTPS from a machine that trusts the Tockmox CA ([TLS and trust](tls-and-trust.md)), and the ingress sends you to Authentik.
 Authentik is the OIDC provider for three shipped consoles: Grafana, Open WebUI
-and Argo Workflows. Forgejo is the built-in forge, drawn dashed because it is
+and Argo Workflows. The installer adds a fourth, [the Tockmox console](tockmox-ui.md), which the picture does not show. Forgejo is the built-in forge, drawn dashed because it is
 opt-in (`site.forge: built-in`): when the installer's `bootstrap-forge` step runs,
 it signs in through Authentik too, with the admin group as its approvers. ntfy has a tile on the portal too, but only as a link: it
 has no OIDC, so Authentik signs nobody in to it
 ([below](#tiles-for-consoles-that-have-no-sso)). The two groups decide who reaches each
 console ([below](#two-groups-drive-every-role-mapping)), consoles with no sign-in of
-their own can sit behind [forward-auth](#consoles-behind-forward-auth), and every
-OIDC console keeps a [break-glass](#break-glass-deliberately) login.
+their own can sit behind [forward-auth](#consoles-behind-forward-auth), and each of
+those three consoles keeps a [break-glass](#break-glass-deliberately) login.
 
 ## Two groups drive every role mapping
 
@@ -134,7 +134,7 @@ Before 0.8.0, and on a site that sets its own `extraEnvFrom`, the two ways to
 close the window:
 
 1. **Sign in first, as a `tockmox-admins` member**, before you give anyone else
-   the chat address ([getting started, step 4](../usage/getting-started.md#4-sign-in-to-the-chat-console--required)).
+   the chat address ([getting started, step 5](../usage/getting-started.md#4-sign-in-to-the-chat-console--required)).
    Measured: administrator first, then a `tockmox-users` member, read `admin`,
    `user`, `user`.
 2. **Let Open WebUI create a local administrator before anyone arrives.** Open
@@ -154,6 +154,10 @@ close the window:
        - secretRef:
            name: tockmox-openwebui-bootstrap-admin
            optional: true
+       # keeps other people's chats closed to administrators
+       - configMapRef:
+           name: tockmox-ai-openwebui-env
+           optional: true
    ```
 
    Create the Secret (as a SealedSecret in a GitOps site) **before** the AI layer
@@ -168,6 +172,47 @@ close the window:
 **Accounts made with a console's own login form are invisible to Authentik** and
 carry none of the roles a group grants. That form is the break-glass path below,
 not a second way to add people.
+
+**From 0.9.0, the chat console's own sign-up form is off while single sign-on is on.**
+Authentik makes the accounts. Before, the form could open again when the console
+restarted. Single sign-on, the local accounts you already have, and accounts an
+administrator adds in the console all still work. To let people sign up in the
+console itself, set this and then
+[restart the console](../deployment/upgrade.md#admin-settings-changes-reset-on-every-restart-and-upgrade):
+
+```yaml
+# site/values/ai.yaml
+openWebUI:
+  localSignUp:
+    enabled: true
+```
+
+**A site without Authentik** sets `sso.enabled: false`, and the form is then Open
+WebUI's own again. If such a site left `sso.enabled` on, set it to `false`.
+
+### What a chat administrator can see of other people's chats
+
+From 0.9.0, the console no longer offers an administrator other people's chats, and
+refuses the direct ways to open, search or export them. Before, it allowed them,
+because that is how Open WebUI ships. **It is not a wall.** An administrator can
+still give themselves access to a folder, or join a group, that chats are shared
+with. They can open chats made by scheduled automations, and read rated
+conversations, uploaded files, notes, canvases and saved memories. They can set a
+person's password and sign in as them, or add a function, which can read
+everything the console stores. They also see who uses which model, and how much.
+Anyone who administers the cluster can read the console's database.
+
+To let administrators open and export chats again, set this and then
+[restart the console](../deployment/upgrade.md#admin-settings-changes-reset-on-every-restart-and-upgrade):
+
+```yaml
+# site/values/ai.yaml
+openWebUI:
+  adminChatAccess:
+    enabled: true
+```
+
+Tell the people who use your chat console which of the two you chose.
 
 ## Applications open to every signed-in user
 
@@ -252,16 +297,21 @@ already registered. Set `subMode` to what the previous provider used (commonly
 `user_username`) before the first login. Changing it on a provider that already
 has logins changes every user's `sub`, so decide it once.
 
-Open WebUI has one more value, in the AI layer: `sso.mergeAccountsByEmail`
-(default `true`), which sets `OAUTH_MERGE_ACCOUNTS_BY_EMAIL`. With it on, an SSO
-login lands in the existing Open WebUI account that has the same email.
-**Authentik does not enforce unique emails**, so two Authentik users who share
-an address merge into one Open WebUI account on the second sign-in, with the
-first user's role and history; and anyone who can edit their own email in
-Authentik can reach another user's account the same way. Leave it `true` while
-you move local accounts onto SSO and control every address, then set `false`.
-With `false`, a login whose email matches an existing local account is refused
-rather than merged.
+Open WebUI has one more value, in the AI layer: `sso.mergeAccountsByEmail`, which
+sets `OAUTH_MERGE_ACCOUNTS_BY_EMAIL`. **From 0.9.0 the installer writes `false` into
+a new site. The chart's default stays `true`,** so an existing site changes only
+when you set it. It matters the first time someone signs in to chat through SSO;
+after that, chat knows them by their Authentik ID, not by their email.
+
+| Value | A first SSO sign-in with an email that chat already knows |
+|---|---|
+| `true` | Lands in the account that has that email, with its history. The role comes from the person's own groups. **Authentik does not enforce unique emails**, so two users who share an address share one chat account |
+| `false` | Is refused, with "This email is already registered" |
+
+Use `true` while you move local accounts onto SSO and control every address, then
+set `false`. With `false`, someone you delete and create again in Authentik is new
+to chat and is refused as well. An administrator then changes the email of the old
+chat account, or deletes it with its chats.
 
 ## The built-in forge: sign-in and approvers
 
@@ -513,15 +563,30 @@ All user management happens in Authentik, at `auth.<internalDomain>`, behind
 the **Admin interface** button: create the user, set credentials, add them to
 one of the two groups. **No per-app account creation.**
 
-**Every user needs an email address, and no two users may share one.** A user
-without one cannot sign in to Open WebUI, whose error reads "The email or
-password provided is incorrect. Please check for typos and try logging in again."
-(there is no password; sign-in is SSO), and Grafana has failed on it with "Login
-failed / InternalError". Two users with the same address are merged into one
-Open WebUI account, because Open WebUI merges accounts that sign in with the same
-email and Authentik does not enforce unique emails. The chart's merge-by-email
-setting is in the [values reference](../values.md). Why, with the measurements:
+**Every user needs an email address, and no two users may share one.** Authentik
+lets you leave the address blank or use one twice, so nothing stops you.
+
+| Console | A user with no email address |
+|---|---|
+| Open WebUI | Refuses, with "The email or password provided is incorrect. Please check for typos and try logging in again." Sign-in is SSO, so there is no password to correct |
+| Grafana | Signs the user in as Viewer, with the login from `preferred_username` (measured 2026-10-04 on a 0.7.1 rc4 lab install). On the 0.6.0 release candidate it failed with "Login failed" and "InternalError"; that is fixed |
+| Argo Workflows, Miniflux | Signed the user in on the 0.6.0 release candidate. Not measured again since |
+
+**Two users with the same address cannot both use Open WebUI.** On a site made with
+0.9.0 or later, the second person is refused. On an older site, the second person
+lands in the first person's account, with its history. The value
+`sso.mergeAccountsByEmail` decides which:
+[SSO values that follow your site](#sso-values-that-follow-your-site).
+Authentik does not let people change their own email unless an administrator
+allows it (read in the source of Authentik 2026.8.7). Leave it that way.
+
+The steps to create a user are in
 [getting started § 3](../usage/getting-started.md#3-make-yourself-a-real-user--required).
+Managing users needs `akadmin`, or another account you made an administrator of
+Authentik itself: `tockmox-admins` is not an administrator group in Authentik.
+
+**Applications you add yourself are not bound to the two groups** unless their
+own blueprint binds them, so any signed-in user can open them.
 
 Removing someone is removing their group membership or deactivating the user.
 Their next token refresh or login fails everywhere at once.
@@ -632,6 +697,27 @@ so it asks for no username, sends no email, and cannot be used to change the
 password of whoever is signed in. Set
 `sso.recoveryFlow: false` to keep a recovery flow of your own on the brand.
 
+## Profile pictures
+
+Authentik draws people's initials. Its own default asks gravatar.com for a picture, and sends a hash of the person's email address. Tockmox turns that off:
+
+```yaml
+# site/values/identity.yaml
+authentik:
+  authentik:
+    avatars: initials      # Tockmox's default
+```
+
+To use Gravatar, set `gravatar,initials` there. Any [Authentik avatar mode](https://docs.goauthentik.io/sys-mgmt/settings/) works.
+
+**On an installation that already runs,** the setting is a row in Authentik's database. After each sync, the Job `tockmox-authentik-avatars` changes the row to your value if it holds `gravatar,initials` or `initials`. It leaves any other value alone, because a person chose it. If you chose one that names `gravatar`, change it in Authentik under **System > Settings**.
+
+The Job never fails a sync. If it could not do its work, it says so in its log, and the next sync tries again. To see what it did, run `kubectl -n tockmox-authentik logs job/tockmox-authentik-avatars`. It prints `avatars: initials`, with `(changed)` after it the first time.
+
+`avatars: ""` turns the Job off and leaves Authentik to its own setting.
+
+Grafana does not ask Gravatar either (`kube-prometheus-stack.grafana.grafana.ini.security.disable_gravatar`).
+
 ## Naming the first admins: `sso.adminUsers`
 
 A fresh install has the two groups and nobody in either. You can add the first
@@ -656,9 +742,9 @@ it, and the Job runs after that sync. On a running install, adding a name is
 therefore a values change and a push, nothing more.
 
 On a site whose forge is built in, **Platform › Identity** in the console makes
-that change for you: **Make an administrator** opens a change adding the name to
-`sso.adminUsers` in `site/values/identity.yaml`, and it waits for an
-administrator's approval like any other ([site forge, "Opening a change from a
+that change for you: **Make an administrator** shows a change adding the name to
+`sso.adminUsers` in `site/values/identity.yaml`, and your **Save**
+applies it if you are the only approver, or leaves it waiting for another one ([site forge, "Saving a change from a
 page"](site-forge.md#opening-a-change-from-a-page)).
 
 It only adds. It never removes a member, and a user who is already a member is
@@ -886,7 +972,18 @@ Local logins stay enabled alongside SSO:
 | Open WebUI | Email login |
 | Argo Workflows | Client token auth |
 
-**If Authentik is down you can still reach every console.** That is the point.
+**If Authentik is down, you can still sign in to these three.** Argo Workflows needs
+Authentik to start, so its token works only until its server restarts.
+
+**You cannot sign in to the Tockmox UI or the built-in forge.** Both accept only
+Authentik. So nobody can approve a change to your site either.
+
+**Do not turn single sign-on off** (`capabilities.identity.enabled: false`). Turning
+it on again is a change that somebody has to approve, and nobody could sign in to do
+it. The way back would be the
+[emergency merge](site-forge-recovery.md#emergency-only-merge-a-change-when-nobody-can-approve-it),
+which skips the review.
+
 Treat local credentials as sealed break-glass rather than daily drivers: they
 are outside the group model, so nothing about them shows up in a review of who
 has access.

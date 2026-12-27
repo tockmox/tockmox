@@ -8,7 +8,7 @@
 #
 #   docker build -t tockmox-kit -f install/kit/Dockerfile https://github.com/tockmox/tockmox.git#<tag>
 #
-# Tockmox publishes no image (ADR-0036: source, not binaries), so the image is built on your machine
+# Tockmox publishes no image of this kit (ADR-0036), so the image is built on your machine
 # from this file. Any OCI runtime that builds a Dockerfile works: Docker, Podman, nerdctl.
 #
 # Behind a TLS-intercepting proxy, hand the build your proxy's CA as a build secret. It is used for the

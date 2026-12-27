@@ -10,7 +10,7 @@ app/feature_pages.py; specs/tockmox-ui/SPEC.md sections 9 and 10 in the planning
                off, not greyed out; a firing health alert lands on its part and turns the health pill red
   markers      Preview shows on an untagged build for an item whose release is not in the bundled CHANGELOG, and never
                on a tagged build; Private comes from origin: private on a feature or an app; one word per item
-  experimental Platform > Capabilities lists experimental features in their own section with the word Experimental and
+  experimental Platform > Settings lists experimental features in their own section with the word Experimental and
                their on or off state; a stable one stays in Console features; the word shows on the feature's own
                pages; an unknown stability is refused
 
@@ -241,7 +241,7 @@ def test_an_app_origin_other_than_private_is_refused(tmp_path, world):
         preview_client(tmp_path, world, UNTAGGED, apps_origin={"chat": "site"})
 
 
-# ---------------------------------------------------------------- Experimental on Platform > Capabilities
+# ---------------------------------------------------------------- Experimental on Platform > Settings
 
 def section(t, h2_id):
     m = re.search(rf'<h2 id="{h2_id}">.*?</table>', t, re.S)
@@ -254,7 +254,7 @@ def test_experimental_features_get_their_own_section_with_the_word_and_their_sta
     st = feature(name="Steady", stability="stable", contributes={"rail": {"section": "platform", "group": "Steady"},
                                                                     "pages": [{"id": "flow", "title": "Steady flow"}]})
     st.pop("origin")
-    t = client(tmp_path, world, feats={"delivery": x, "steady": st}).get("/capabilities").text
+    t = client(tmp_path, world, feats={"delivery": x, "steady": st}).get("/platform/settings").text
     xs, cf = section(t, "experimental"), section(t, "console-features")
     assert "Delivery" in xs and '>Experimental</span>' in xs and "On" in xs
     assert "still maturing" in t

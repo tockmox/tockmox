@@ -39,16 +39,19 @@
 <div class="stack-main">
 {% if view == "list" %}
   <div class="table-wrap" role="region" aria-labelledby="parts-cap" tabindex="0">
-  <table class="parts-table">
+  <table class="parts-table id-table" role="table">
     <caption id="parts-cap">Parts of the stack{% if only %}, problems only{% endif %}</caption>
-    <thead><tr><th scope="col">State</th><th scope="col">Part</th><th scope="col">Band</th><th scope="col">What is wrong</th><th scope="col">Since</th></tr></thead>
-    <tbody>
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader">Part</th><th scope="col" role="columnheader">Band</th><th scope="col" role="columnheader">What is wrong</th><th scope="col" role="columnheader">Since</th></tr></thead>
+    <tbody role="rowgroup">
     {% for pv in placed.ranked() if not only or pv.state != "ok" %}
       {% set w = pv.wrong %}
-      <tr><td>{{ badge(pv.state) }}</td><th scope="row"><a href="/status/{{ pv.id }}{{ qs }}#drawer-h">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
-        <td>{{ pv.band_name }}</td>
-        <td>{% if w %}{{ w[0].what }}{% if w|length > 1 %} <span class="muted small">and {{ w|length - 1 }} more</span>{% endif %}{% elif pv.state == "unknown" %}<span class="muted">{{ pv.reason }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
-        <td class="num muted">{{ (w | map(attribute="since") | select | first) if (w | map(attribute="since") | select | list) else "–" }}</td></tr>
+      <tr role="row"><td role="cell">{{ badge(pv.state) }}</td><th scope="row" role="rowheader"><a href="/status/{{ pv.id }}{{ qs }}#drawer-h">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
+        <td role="cell" data-label="Band">{{ pv.band_name }}</td>
+        <td role="cell">{% if w %}{{ w[0].say }}{% set go = next_step(pv) %}
+          <a class="small next" href="{{ go.href if go else '/status/' ~ pv.id ~ qs ~ '#drawer-h' }}"{% if go %} rel="noopener"{% if go.ext %} target="_blank"{% endif %}{% endif %}>{{ go.label if go else "Open this part" }}<span class="visually-hidden">: {{ pv.part.name }}{% if go and go.ext %} (opens in a new tab){% endif %}</span></a>
+          <details class="facts"><summary>Details{% if w|length > 1 %} <span class="muted small">and {{ w|length - 1 }} more</span>{% endif %}</summary>
+          <ul class="plain small">{% for x in w %}<li>{% if not loop.first and x.say != x.what %}{{ x.say }} {% endif %}<code>{{ x.what }}</code>{% if x.detail and x.detail.rstrip(".") != x.say.rstrip(".") %} <span class="muted">{{ x.detail }}</span>{% endif %}</li>{% endfor %}</ul></details>{% elif pv.state == "unknown" %}<span class="muted">{{ pv.reason }}</span>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td class="num muted" role="cell" data-label="Since">{{ (w | map(attribute="since") | select | first) if (w | map(attribute="since") | select | list) else "–" }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -85,10 +88,13 @@
   <h3>What is wrong</h3>
   {% if sel.wrong %}
   <ul class="plain sigs">
-    {% for x in sel.wrong %}<li class="st-{{ x.state }}">{{ state_icon(x.state) }}<span><span class="visually-hidden">{{ state_word(x.state) }}: </span><strong>{% if x.href %}<a href="{{ x.href }}">{{ x.what }}</a>{% else %}{{ x.what }}{% endif %}</strong>{% if x.detail %}<span class="muted small d">{{ x.detail }}</span>{% endif %}{% if x.silenced %}<span class="small d silenced">Silenced by {{ x.silenced.by }}{% if x.silenced.until %} until <time datetime="{{ x.silenced.until | iso }}">{{ x.silenced.until | local(zone=true) }}</time>{% endif %}</span>{% endif %}</span><span class="muted small num">{{ x.since }}</span></li>{% endfor %}
+    {% for x in sel.wrong %}<li class="st-{{ x.state }}">{{ state_icon(x.state) }}<span><span class="visually-hidden">{{ state_word(x.state) }}: </span><strong>{% if x.href %}<a href="{{ x.href }}">{{ x.say }}</a>{% else %}{{ x.say }}{% endif %}</strong>{% if x.say != x.what %}<span class="muted small d"><code>{{ x.what }}</code></span>{% endif %}{% if x.detail and x.detail.rstrip(".") != x.say.rstrip(".") %}<span class="muted small d">{{ x.detail }}</span>{% endif %}{% if x.silenced %}<span class="small d silenced">Silenced by {{ x.silenced.by }}{% if x.silenced.until %} until <time datetime="{{ x.silenced.until | iso }}">{{ x.silenced.until | local(zone=true) }}</time>{% endif %}</span>{% endif %}</span><span class="muted small num">{{ x.since }}</span></li>{% endfor %}
   </ul>
   {% elif sel.state == "unknown" %}<p class="small">{{ badge("unknown") }} {{ sel.reason }}</p>
   {% else %}<p class="small">Nothing is wrong.</p>{% endif %}
+  {#- What to do comes before Silence: a part in trouble offers its steps first, and then not again under Go to. -#}
+  {% set steps = goto | selectattr("label", "equalto", "Runbook") | list if sel.wrong else [] %}
+  {% if steps %}<h3>What to do</h3><p class="goto"><a class="btn-ghost" href="{{ steps[0].href }}" rel="noopener">Read the steps<span class="visually-hidden">: {{ sel.part.name }}</span></a></p>{% endif %}
   {% if actions or silences %}<h3>Actions</h3>
   {% if actions %}<p class="goto acts">{% for a in actions %}<a class="btn-ghost" href="{{ a.href }}">{{ a.label }}</a>{% endfor %}</p>{% endif %}
   {% if silences and expire_on %}<ul class="plain small">{% for x in silences %}<li>Silenced by {{ x.by }}{% if x.until %} until <time datetime="{{ x.until | iso }}">{{ x.until | local(zone=true) }}</time>{% endif %}: {{ x.alerts | unique | join(", ") }} · <a href="/actions/confirm?kind=expire&amp;part={{ sel.part.id | urlencode }}&amp;silence={{ x.id | urlencode }}">Expire</a></li>{% endfor %}</ul>{% endif %}
@@ -99,8 +105,9 @@
   <h3>Sources</h3>
   <p class="small">{% for d in sel.deps %}{% set r = readings[d] %}{% if not loop.first %} · {% endif %}<strong>{{ r.source }}</strong> <span class="muted">answered {{ r.age_text() }}</span>{% else %}<span class="muted">None: nothing reports on this part.</span>{% endfor %}</p>
   {% if sel.part.alerts %}<p class="small muted">Watches alerts {% for a in sel.part.alerts %}<code>{{ a }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% if sel.part.namespaces %} and any alert in {% for n in sel.part.namespaces %}<code>{{ n }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}.</p>{% endif %}
-  {% if goto %}<h3>Go to</h3>
-  <p class="goto">{% for gt in goto %}<a class="btn-ghost{% if gt.down %} not-responding{% endif %}" href="{{ gt.href }}" rel="noopener"{% if gt.down %} aria-disabled="true"{% endif %}{% if gt.ext %} target="_blank"{% endif %}>{{ gt.label }}{% if gt.down %} <span class="small">not responding</span>{% endif %}{% if gt.ext %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% endfor %}</p>{% endif %}
+  {% set places = goto | rejectattr("label", "equalto", "Runbook") | list if steps else goto %}
+  {% if places %}<h3>Go to</h3>
+  <p class="goto">{% for gt in places %}<a class="btn-ghost{% if gt.down %} not-responding{% endif %}" href="{{ gt.href }}" rel="noopener"{% if gt.down %} aria-disabled="true"{% endif %}{% if gt.ext %} target="_blank"{% endif %}>{{ gt.label }}{% if gt.down %} <span class="small">not responding</span>{% endif %}{% if gt.ext %}<span class="visually-hidden"> (opens in a new tab)</span>{% endif %}</a>{% endfor %}</p>{% endif %}
 </aside>
 {% endif %}
 </div>
@@ -199,5 +206,5 @@
   </details>
   {% endif %}
 </section>
-<p class="muted small">For dashboards and history, open {% if grafana %}<a href="{{ grafana.url }}/" rel="noopener" target="_blank">Grafana<span class="visually-hidden"> (opens in a new tab)</span></a>{% else %}Grafana{% endif %}. This page reads Argo CD, Kubernetes, Prometheus and Alertmanager directly and changes nothing.</p>
+<p class="muted small">For dashboards and history, open {% if grafana %}<a href="{{ grafana.url }}/" rel="noopener" target="_blank">Grafana<span class="visually-hidden"> (opens in a new tab)</span></a>{% else %}Grafana{% endif %}. This page reads Argo CD, Kubernetes, Prometheus and Alertmanager directly.</p>
 {% endblock %}

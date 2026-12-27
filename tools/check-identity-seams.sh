@@ -53,7 +53,8 @@
 #       comes from authentik's vendored subchart, the client is
 #       databaseBackup.postgresImage. pg_dump refuses a server newer than itself,
 #       and in a CronJob that refusal is a log line, so the nightly dump stops
-#       and only the freshness alert says so. Rendered with the bundled server
+#       and only the freshness alert says so. And both stay on 17: a server on 18
+#       does not start on version 17 data. Rendered with the bundled server
 #       kept (BUNDLED below), because from 0.9.0 a default render has neither.
 #   S13 Authentik's database is a CNPG Cluster by default: the
 #       Cluster pins PostgreSQL 18, bootstraps database and owner `authentik`
@@ -87,6 +88,10 @@
 #       kept renders none of it. Its script is EXTRACTED and RUN against a stub
 #       kubectl: an empty list passes; a bundled volume refuses and names both
 #       ways out; an API error and an answer that is not a list both refuse.
+#   S19 every portal tile's icon is a file the brand server serves, the Tockmox
+#       tile shows the medallion, and the browser tab keeps the favicon. A
+#       meta_icon that names a missing file renders cleanly and shows a broken
+#       image.
 #   S5  tools/mint-secrets.sh --only sso mints the four sso files and nothing
 #       else, and refuses an unknown group.
 #   S11 the Authentik worker restarts onto a changed blueprint. The
@@ -96,6 +101,10 @@
 #       any mounted directory, a new file, fails; a failing `ak healthcheck` still
 #       fails; a missing baseline is recorded rather than failing. Read as text it
 #       would pass a probe that never compares anything.
+#   S20 the profile-picture Job: at the default it is an Argo PostSync hook on
+#       the server's image, asking for initials; a site's own value reaches both
+#       the server's setting and the Job; an empty value renders no Job; a Job that
+#       cannot do its work says so and exits 0, so it never fails a sync.
 #   S12 the Authentik worker never runs beside its replacement. Its
 #       Deployment renders a RollingUpdate with maxSurge 0 and maxUnavailable
 #       100%: the old worker is gone before the new one starts, so the startup
@@ -171,6 +180,12 @@ s7_quiet() { lacks "$1" 'TockmoxModelGatewayDatabaseUnbacked' && lacks "$1" 'kin
 s10_majors() { local m; m=$(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9]+' "$1" | sed -E 's/.*:([0-9]+)$/\1/' | sort)
   [ "$(printf '%s\n' "$m" | grep -c .)" -ge 2 ] && [ "$(printf '%s\n' "$m" | sort -u | grep -c .)" = 1 ]; }
 
+# S10: the major itself. Two pins that move together to 18 pass s10_majors, and a
+# server on 18 does not start on the version 17 data directory a site already has.
+S10_MAJOR=17
+s10_stays() { ! grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9]+' "$1" | grep -Ev ":${S10_MAJOR}\$" | grep . >/dev/null \
+  && has "$1" "/postgres:${S10_MAJOR}." && lacks "$1" 'imageName:' && ! grep -qx 'kind: Cluster' "$1"; }
+
 # S6: the mapping and the setting that makes it effective.
 s6_default() { has "$1" "GF_AUTH_GENERIC_OAUTH_ROLE_ATTRIBUTE_PATH: \"contains(groups[*], 'tockmox-admins') && 'GrafanaAdmin' || 'Viewer'\"" \
   && has "$1" 'GF_AUTH_GENERIC_OAUTH_ALLOW_ASSIGN_GRAFANA_ADMIN: "true"' \
@@ -205,6 +220,40 @@ s9_on() { local d; d=$(s9_doc "$1"); [ -n "$d" ] && has <(echo "$d") 'kind: Conf
   && has <(echo "$d") 'users: "alice bob"' && has <(echo "$d") 'group: "tockmox-admins"'; }
 # The list changing must change the compared object, or the sync never starts.
 s9_moves() { [ "$(s9_doc "$1")" != "$(s9_doc "$2")" ]; }
+
+# S20: the profile-picture Job, by its own YAML document.
+s20_doc() { awk 'BEGIN{RS="\n---\n"} /kind: Job/ && index($0, "\n  name: tockmox-authentik-avatars\n") {print}' "$1"; }
+s20_on() { local d; d=$(s20_doc "$1"); [ -n "$d" ] && has <(echo "$d") "value: \"$2\"" && has "$1" "AUTHENTIK_AVATARS: \"$(printf %s "$2" | base64)\"" \
+  && has <(echo "$d") 'argocd.argoproj.io/hook: PostSync' && has <(echo "$d") 'automountServiceAccountToken: false' \
+  && has <(echo "$d") 'avatars__in=["gravatar,initials", "initials"]' \
+  && has <(echo "$d") "$(awk 'BEGIN{RS="\n---\n"} /kind: Deployment/ && /component: "server"/ {print}' "$1" | grep -o 'image: ghcr.io/goauthentik/server:[^ ]*' | head -1)"; }
+# The Job's two scripts, run for real around a stub `ak`: its answer is passed on, and an `ak` that fails is one plain line and exit 0.
+s20_run() {
+  local t rc=0; t=$(mktemp -d); s20_doc "$1" | python3 -c '
+import sys, yaml
+c = yaml.safe_load(sys.stdin)["spec"]["template"]["spec"]["containers"][0]
+assert c["command"][:2] == ["bash", "-c"] and c["command"][3:] == ["avatars"] and len(c["args"]) == 1
+compile(c["args"][0], "job", "exec")
+open(sys.argv[1] + "/sh", "w").write(c["command"][2]); open(sys.argv[1] + "/py", "w").write(c["args"][0])' "$t" || { rm -rf "$t"; return 1; }
+  cat > "$t/timeout" <<'SH'
+#!/bin/sh
+shift; exec "$@"
+SH
+  cat > "$t/ak" <<'SH'
+#!/bin/sh
+[ "$1 $2" = "shell -c" ] || exit 9
+case "$3" in *TOCKMOX_AVATARS*) ;; *) exit 9 ;; esac
+if [ -n "$AK_FAIL" ]; then echo "Traceback: no database" >&2; exit 1; fi
+echo "{log}"; echo "avatars: initials"
+SH
+  chmod +x "$t/ak" "$t/timeout"
+  [ "$(AK_FAIL='' PATH="$t:$PATH" bash -c "$(cat "$t/sh")" avatars "$(cat "$t/py")" 2>&1)" = "avatars: initials" ] || rc=1
+  AK_FAIL=1 PATH="$t:$PATH" bash -c "$(cat "$t/sh")" avatars "$(cat "$t/py")" > "$t/out" 2>&1 || rc=1
+  [ "$(wc -l < "$t/out" | tr -d ' ')" = 1 ] || rc=1
+  grep '^avatars: not set this time' "$t/out" >/dev/null || rc=1
+  rm -rf "$t"; return "$rc"
+}
+s20_none() { [ -z "$(s20_doc "$1")" ] && lacks "$1" 'AUTHENTIK_AVATARS'; }
 
 # S11: the worker's restart-on-blueprint-change scripts, run for real. $1 is the
 # FULL identity render. The scripts are lifted out of the worker Deployment's own
@@ -326,6 +375,31 @@ open(sys.argv[1], "w").write(c["args"][0])
 # --- the render ---------------------------------------------------------------
 render() { helm template t "$@" 2>&1; }
 
+# S19: tile icons, on a FULL identity render with every tile on.
+s19_icons() { python3 - "$1" <<'PY'
+import re, sys, yaml
+served, tiles, favicon = set(), {}, None
+for d in re.split(r'(?m)^---\s*$', open(sys.argv[1]).read()):
+    if 'tockmox-brand-assets' in d and re.search(r'(?m)^kind: ConfigMap$', d):
+        served |= set((yaml.safe_load(d) or {}).get('data') or {})
+    app = None
+    for line in d.splitlines():
+        m = re.match(r'  tockmox-app-(\S+)\.yaml: \|', line)
+        if m:
+            app = m[1]
+        m = re.match(r'\s+(meta_icon|branding_favicon): "[^"]*/tockmox/logos/([^"/]+)"$', line)
+        if m and m[1] == 'meta_icon':
+            tiles[app] = m[2]
+        elif m:
+            favicon = m[2]
+missing = sorted(set(tiles.values()) - served)
+if missing:
+    print('  tile icons nothing serves: ' + ', '.join(missing), file=sys.stderr)
+sys.exit(not (len(tiles) > 1 and not missing and favicon in served
+              and tiles.get('tockmoxui') == 'tockmox-medallion.svg' and favicon == 'tockmox-favicon.svg'))
+PY
+}
+
 DB=(-f $CI --set apps.litellm.enabled=true --set modelGateway.database.backup.enabled=true)
 # The two keys an existing install sets to keep the bundled server.
 BUNDLED=(--set identity.database.enabled=false --set authentik.postgresql.enabled=true)
@@ -390,10 +464,20 @@ run_checks() {
   s18_hooks "$t/s8-default"   && ok "S18 the upgrade guard is a PreSync (and pre-install/pre-upgrade) hook with a list-only PVC Role" || fail "S18 upgrade guard hooks wrong"
   s18_none "$t/id-migrated"   && s18_none "$t/id-bundled" && ok "S18 bundledDataMigrated=true, or the bundled server kept, renders no guard" || fail "S18 guard rendered where it must not"
   s18_run "$t/s8-default"     && ok "S18 the guard's script passes an empty namespace, refuses a bundled volume naming both ways out, and refuses when it cannot see" || fail "S18 the guard's script does not refuse what it must"
+  render $IDC -f $CI -f ci/values-all-on.yaml > "$t/id-all-on"
+  if s19_icons "$t/id-all-on"; then ok "S19 every tile's icon is a file the brand server serves; the Tockmox tile shows the medallion and the browser tab the favicon"; else fail "S19 a tile icon is missing or wrong"; fi
   s11_probe "$t/s8-default"   && ok "S11 the worker's postStart and liveness scripts restart it onto a changed or new blueprint in any mounted directory, and still fail on a failing healthcheck" || fail "S11 the worker does not restart onto a changed blueprint"
   s12_strategy "$t/s8-default" && ok "S12 the worker rolls with maxSurge 0 and maxUnavailable 100%, so an old worker never takes the new pod's blueprint discovery" || fail "S12 the worker can run beside its replacement during a rollout"
+  render $IDC -f $CI --set 'authentik.authentik.avatars=gravatar\,initials' > "$t/av-site"
+  render $IDC -f $CI --set authentik.authentik.avatars= > "$t/av-none"
+  if s20_on "$t/s8-default" initials; then ok "S20 profile pictures are initials: the server's setting, and a PostSync Job for a database that has the old default"; else fail "S20 the profile-picture setting or its Job is wrong"; fi
+  if s20_run "$t/s8-default"; then ok "S20 the picture Job passes its answer on, and one that cannot do its work says so in a line and exits 0"; else fail "S20 the picture Job can fail an identity sync, or fails without a word"; fi
+  if s20_on "$t/av-site" "gravatar,initials"; then ok "S20 a site's own avatars value reaches the setting and the Job"; else fail "S20 a site's own avatars value is not followed"; fi
+  if s20_none "$t/av-none"; then ok "S20 an empty avatars value renders no setting and no Job"; else fail "S20 an empty avatars value still renders something"; fi
   s8_default "$t/s8-default"  && ok "S8 sso.adminUsers empty renders no admin-membership Job" || fail "S8 Job rendered at the default"
   s10_majors "$t/id-bundled"  && ok "S10 the bundled PostgreSQL server and the pg_dump client run one major ($(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[0-9.]+' "$t/id-bundled" | sed -E 's/.*://' | sort -u | tr '\n' ' '))" || fail "S10 server and pg_dump client majors differ, or one of them is missing: $(grep -Eo 'image: *"?[^ "]*/postgres(ql)?:[^ "]+' "$t/id-bundled" | sort -u | tr '\n' ' ')"
+  if s10_stays "$t/id-bundled"; then ok "S10 a site that keeps the bundled PostgreSQL server stays on 17, and renders no CloudNativePG database"
+  else fail "S10 the bundled PostgreSQL server or its pg_dump client left 17, or a CloudNativePG database renders beside it"; fi
   s8_on "$t/s8-on"            && ok "S8 sso.adminUsers renders one PostSync Job: usernames, server image and Secret, restricted securityContext" || fail "S8 Job shape wrong"
   s8_group "$t/s8-group"      && ok "S8 sso.adminGroup is the group the Job targets" || fail "S8 adminGroup not followed"
   s8_default "$t/s8-off"      && ok "S8 sso.enabled=false renders no Job" || fail "S8 Job rendered with sso off"
@@ -446,6 +530,7 @@ selftest() {
   render $OBC -f $CI -s templates/sso-env.yaml > "$t/ob"
   render $OBC -f $CI -s templates/sso-env.yaml --set sso.adminGroup=site-admins > "$t/obg"
   render $IDC -f $CI > "$t/s8d"
+  render $IDC -f $CI -f ci/values-all-on.yaml > "$t/ico"
   render $IDC -f $CI --set 'sso.adminUsers={alice,bob}' > "$t/s8"
   render $IDC -f $CI --set 'sso.adminUsers={alice,bob}' --set sso.adminGroup=site-admins > "$t/s8g"
   render $IDC -f $CI "${BUNDLED[@]}" > "$t/idb"
@@ -455,7 +540,7 @@ selftest() {
   # The unmutated inputs must pass, or "red" below proves nothing.
   s1_default "$t/id" && s1_override "$t/idh" && s2_default "$t/id" && s2_values "$t/ids" && s3_default "$t/ai" \
     && s8_default "$t/s8d" && s11_probe "$t/s8d" && s12_strategy "$t/s8d" && s10_majors "$t/idb" \
-    && s13_cnpg "$t/s8d" && s14_bundled "$t/idb" && s15_recovery "$t/idr" && s16_unbacked "$t/idoff" && s16_quiet "$t/idq" && s17_drill "$t/s8d" && s18_hooks "$t/s8d" && s18_run "$t/s8d" && s18_none "$t/idb" && s8_on "$t/s8" && s8_group "$t/s8g" && s9_default "$t/s8d" && s9_on "$t/s8" \
+    && s13_cnpg "$t/s8d" && s14_bundled "$t/idb" && s15_recovery "$t/idr" && s16_unbacked "$t/idoff" && s16_quiet "$t/idq" && s17_drill "$t/s8d" && s18_hooks "$t/s8d" && s18_run "$t/s8d" && s18_none "$t/idb" && s19_icons "$t/ico" && s8_on "$t/s8" && s8_group "$t/s8g" && s9_default "$t/s8d" && s9_on "$t/s8" \
     && s4_default "$t/db" && s4_recovery "$t/dbr" && s6_default "$t/ob" && s6_group "$t/obg" && s7_backed "$t/ai7" && s7_unbacked "$t/ai7off" && s7_quiet "$t/ai7q" || { echo "selftest: the unmutated renders do not pass; fix the tree first"; rm -rf "$t"; return 1; }
   # S1: the old behaviour, host ignored.
   sed 's#https://llm.int.example.com#https://chat.int.example.com#g' "$t/idh" > "$t/m"; red "S1 host override ignored" s1_override "$t/m"
@@ -493,6 +578,11 @@ selftest() {
   # Write and move, not bare `sed -i`: BSD sed reads -i's next argument as a suffix.
   sed 's/"override" \.Values\.modelGateway\.database\.backup\.enabled/"override" false/' "$t/mut/tockmox-ai/templates/_backup.tpl" > "$t/mut/_backup.tpl" && mv "$t/mut/_backup.tpl" "$t/mut/tockmox-ai/templates/_backup.tpl"
   render "$t/mut/tockmox-ai" -f $CI > "$t/m"; red "S7 chart default pinned off (helper mutated)" s7_backed "$t/m"
+  sed 's/avatars__in=\["gravatar,initials", "initials"\]/avatars__isnull=False/' "$t/s8d" > "$t/m"; red "S20 the Job overwrites a person's own choice" s20_on "$t/m" initials
+  sed '/name: TOCKMOX_AVATARS/{n;s/initials/gravatar,initials/;}' "$t/s8d" > "$t/m"; red "S20 the Job asks for Gravatar" s20_on "$t/m" initials
+  sed 's/said:-avatars: not set this time/said:-/' "$t/s8d" > "$t/m"; red "S20 the Job does not say it could not do its work" s20_run "$t/m"
+  awk '/name: tockmox-authentik-avatars$/{f=1} f && /^ *exit 0$/{sub(/exit 0/,"[ -n \"$said\" ]"); f=0} {print}' "$t/s8d" > "$t/m"; red "S20 the Job fails the sync" s20_run "$t/m"
+  red "S20 a Job where none should be" s20_none "$t/s8d"
   # S8: a Job at the default; the hook gone; the delete policy gone; run as root;
   # privilege escalation allowed; capabilities kept; a different image from the
   # server's; a name dropped; the group ignored; the config Secret dropped.
@@ -516,6 +606,10 @@ selftest() {
   { cat "$t/s8d"; echo "name: $CMN"; } > "$t/m"; red "S9 ConfigMap at default" s9_default "$t/m"
   # S10: the client moved a major alone (the Renovate PR the hold exists to stop); the client gone.
   render $IDC -f $CI "${BUNDLED[@]}" --set databaseBackup.postgresImage=docker.io/library/postgres:18.6-bookworm > "$t/m"; red "S10 pg_dump client on 18, server on 17" s10_majors "$t/m"
+  # The major itself: both pins moved to 18 together; a CNPG database beside the bundled server.
+  render $IDC -f $CI "${BUNDLED[@]}" --set databaseBackup.postgresImage=docker.io/library/postgres:18.7-bookworm --set-string authentik.postgresql.image.tag=18.7-bookworm > "$t/m"; red "S10 server and client both moved to 18" s10_stays "$t/m"
+  { cat "$t/idb"; echo '  imageName: "ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie"'; } > "$t/m"; red "S10 a CNPG database beside the bundled server" s10_stays "$t/m"
+  { cat "$t/idb"; printf '%s\n' '---' 'apiVersion: postgresql.cnpg.io/v1' 'kind: Cluster'; } > "$t/m"; red "S10 a CNPG database with no image name beside the bundled server" s10_stays "$t/m"
   awk '/image: .*\/postgres:/ && !d {d=1; next} {print}' "$t/idb" > "$t/m"; red "S10 only one postgres image left to compare" s10_majors "$t/m"
   # S11: the comparison made unable to fail; the glob narrowed to one
   # directory; the content replaced by a listing; the healthcheck dropped; the
@@ -552,6 +646,10 @@ selftest() {
   sed 's/^\( *\)exit 1$/\1exit 0/' "$t/s8d" > "$t/m"; red "S18 the guard never refuses" s18_run "$t/m"
   python3 -c 'import sys; s = open(sys.argv[1]).read(); a = "|| fail_blind \"$(printf '"'"'%s'"'"' \"$JSON\" | head -3)\""; assert a in s; print(s.replace(a, "|| JSON='"'"'{\"items\":[]}'"'"'"), end="")' "$t/s8d" > "$t/m"; red "S18 the guard reads an API refusal as an empty namespace" s18_run "$t/m"
   sed 's/,!cnpg.io\/cluster//' "$t/s8d" > "$t/m"; red "S18 the guard counts CNPG's own volumes" s18_run "$t/m"
+  sed 's#/tockmox-medallion.svg"#/tockmox-favicon.svg"#' "$t/ico" > "$t/m"; red "S19 the Tockmox tile back on the favicon" s19_icons "$t/m"
+  sed 's#^  tockmox-medallion.svg:#  renamed.svg:#' "$t/ico" > "$t/m"; red "S19 the medallion not served" s19_icons "$t/m"
+  sed 's#/app-grafana.svg"#/app-grafama.svg"#' "$t/ico" > "$t/m"; red "S19 a tile naming a file that does not exist" s19_icons "$t/m"
+  sed 's#^\( *branding_favicon: .*\)/tockmox-favicon.svg"#\1/tockmox-medallion.svg"#' "$t/ico" > "$t/m"; red "S19 the browser tab on the medallion" s19_icons "$t/m"
   # S5: the mint script with --only neutered must mint extra files. Run a mutated copy.
   mkdir -p "$t/tools"; sed 's/^want() {.*$/want() { return 0; }/' tools/mint-secrets.sh > "$t/tools/mint-secrets.sh"
   local bin; bin=$(mktemp -d); echo x > "$bin/cert.pem"

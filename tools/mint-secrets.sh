@@ -62,7 +62,7 @@ set -euo pipefail
 # walkthrough, 2026-08-25.
 OUT=secrets
 ONLY=""
-CERT=""; CONTEXT=""; DRY=false; WITH_LITELLM=true; WITH_APPRISE=false; WITH_UI=false; WITH_EVAL=false; WITH_CA=false; YES=false
+CERT=""; CONTEXT=""; DRY=false; WITH_LITELLM=true; WITH_APPRISE=false; WITH_UI=true; WITH_EVAL=false; WITH_CA=false; YES=false
 # kubeseal's OWN default is a Service named `sealed-secrets-controller`, and it
 # is wrong for every install this repository documents: fresh-install.md #7
 # names the Helm release `sealed-secrets`, and the chart names the Service after
@@ -238,8 +238,13 @@ usage: tools/mint-secrets.sh [options]
   --without-litellm  do not mint them: for a site that set
                      apps.litellm.enabled: false, or already owns both files
   --with-apprise     also mint an empty Apprise config to edit
-  --with-tockmox-ui  also mint the Tockmox UI's session key and OIDC client
-                     secret (tockmox-ui-session, tockmox-sso-tockmox-ui)
+  --with-tockmox-ui  mint the Tockmox UI's session key and OIDC client secret
+                     (tockmox-ui-session, tockmox-sso-tockmox-ui): the default
+                     since 0.9.0, when the UI is on by default. Kept as a flag
+                     so older runbooks still work.
+  --without-tockmox-ui
+                     do not mint them: for a site that set tockmoxUi.enabled:
+                     false, or already owns all three files
   --with-eval-gateway
                      also mint the eval gateway's master key (tockmox-litellm-eval)
   --with-console-actions
@@ -284,6 +289,7 @@ while [ $# -gt 0 ]; do
     --without-litellm) WITH_LITELLM=false; shift ;;
     --with-apprise) WITH_APPRISE=true; shift ;;
     --with-tockmox-ui) WITH_UI=true; shift ;;
+    --without-tockmox-ui) WITH_UI=false; shift ;;
     --with-eval-gateway) WITH_EVAL=true; shift ;;
     --with-console-actions) WITH_CA=true; shift ;;
     --out) OUT="$2"; shift 2 ;;
@@ -466,7 +472,10 @@ else
       echo "Re-run with --yes (-y) to seal against '${CONTEXT}' without confirming." >&2
       exit 1
     fi
-    printf 'Seal against %s? [y/N] ' "$CONTEXT"
+    # The address too: a context NAME can be reused across clusters, and the
+    # server is what it reaches.
+    SERVER=$(kubectl config view --minify --context "$CONTEXT" -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)
+    printf 'Seal against %s (API server %s)? [y/N] ' "$CONTEXT" "${SERVER:-unknown}"
     read -r a </dev/tty || a=""
     case "$a" in y|Y|yes|YES) ;; *) echo "nothing done."; exit 1 ;; esac
   fi
@@ -886,9 +895,19 @@ fi
 if $WITH_APPRISE; then
   # Keeping the ntfy:// line matters: adding email or Slack without it quietly
   # costs you the phone path.
+  #
+  # The shipped ntfy refuses an anonymous publish (403). When this run minted the
+  # ntfy bridge token, the URL carries it (Apprise's ntfy://TOKEN@host/topic form),
+  # so a stock install's notify route reaches ntfy. A token sealed by an earlier
+  # run cannot be read back, so then the URL stays bare and the summary says so.
+  APPRISE_AUTH=""
+  [ -n "${BRIDGE_TOKEN:-}" ] && APPRISE_AUTH="${BRIDGE_TOKEN}@"
+  if [ -z "$APPRISE_AUTH" ] && ! $DRY && [ ! -e "$OUT/apprise-config.sealed.yaml" ]; then
+    NOTMADE="${NOTMADE}tockmox-apprise-config ... minted with an ntfy URL that carries no credentials, because this run did not mint the ntfy token (ntfy-auth.sealed.yaml was skipped or already existed). ntfy refuses an anonymous publish, so add the alertbridge token to that URL (ntfy://TOKEN@tockmox-ntfy.tockmox-monitoring.svc/alerts) before relying on notifications.\n"
+  fi
   have apprise-config.sealed.yaml tockmox-apprise-config || \
   mk apprise-config.sealed.yaml tockmox-monitoring tockmox-apprise-config \
-    --from-literal=tockmox="tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts"
+    --from-literal=tockmox="tockmox=ntfy://${APPRISE_AUTH}tockmox-ntfy.tockmox-monitoring.svc/alerts"
 else
   [ -z "$ONLY" ] && { have apprise-config.sealed.yaml tockmox-apprise-config || \
   NOTMADE="${NOTMADE}tockmox-apprise-config ... not requested. Needed only with notifications.apprise.enabled; re-run with --with-apprise.\n"; }
@@ -918,7 +937,7 @@ else
   have tockmox-ui-session.sealed.yaml tockmox-ui-session && _u1=true
   have sso-tockmox-ui.sealed.yaml tockmox-sso-tockmox-ui && _u2=true
   if [ -z "$ONLY" ] && { ! $_u1 || ! $_u2; }; then
-    NOTMADE="${NOTMADE}tockmox-ui-session and tockmox-sso-tockmox-ui ... not requested. Needed only with tockmoxUi.enabled; re-run with --with-tockmox-ui.\n"
+    NOTMADE="${NOTMADE}tockmox-ui-session and tockmox-sso-tockmox-ui ... not requested. Needed while tockmoxUi.enabled (the default); re-run without --without-tockmox-ui.\n"
   fi
 fi
 
@@ -967,19 +986,20 @@ $NO_NEXT && exit 0
 cat <<'ENDNOTE'
 
 NEXT
-  1. Commit secrets/ to the repository. SealedSecrets are safe to commit; that
-     is the whole point of them.
+  1. On your own git server, commit secrets/ to your site repository.
+     SealedSecrets are safe to commit; that is the whole point of them. On the
+     built-in forge, `tockmox-install.sh bootstrap-forge` publishes them.
   2. BACK UP THE CONTROLLER'S PRIVATE KEY, encrypted and OUTSIDE this
      repository. Without it these files are undecryptable and every credential
      here has to be minted again. The procedure, with the encryption, is
-     docs/operations/sealed-secrets-key-escrow.md. A plaintext copy decrypts
-     every secret above: never write it inside a git repository, never commit
-     it. If you must take one now, this writes it to your home directory:
-       ( umask 077; kubectl -n kube-system get secret \
-           -l sealedsecrets.bitnami.com/sealed-secrets-key \
-           -o yaml > "$HOME/sealed-secrets-key-BACKUP.yaml" )
+     docs/operations/sealed-secrets-key-escrow.md. This writes an encrypted
+     copy, and leaves the files you already sealed alone:
+       install/tockmox-install.sh bootstrap-secrets --mode reuse \
+         --site YOUR_SITE_REPOSITORY --backup-out KEYFILE \
+         --age-recipient AGE_PUBLIC_KEY
      Then move it off this machine. It is the one file in this process that a
-     cluster rebuild cannot regenerate.
+     cluster rebuild cannot regenerate. Never save the key unencrypted: whoever
+     holds it can read every secret above.
   3. Rotating one half of a pair breaks the pair. The four pairs are listed at
      the top of this script; delete both files and re-run.
 ENDNOTE

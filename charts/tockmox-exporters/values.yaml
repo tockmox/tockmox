@@ -393,7 +393,7 @@ prometheus-smartctl-exporter:
   # smartctl.powermode-check: never
   image:
     repository: quay.io/prometheuscommunity/smartctl-exporter
-    tag: v0.14.0
+    tag: v0.15.0
     pullPolicy: IfNotPresent
     pullSecrets: []
   updateStrategy:

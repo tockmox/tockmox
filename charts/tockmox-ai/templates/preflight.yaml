@@ -445,7 +445,7 @@ Job is what the new one's template is immutable against. */ -}}
 {{- end -}}
 {{- /* PROMPT CONTENT IN AN OBSERVABILITY CALLBACK (SEC-04 of the 2026-10-29 council).
 LiteLLM's otel, Langfuse and Arize callbacks send each request's messages and response to the collector unless
-litellm_settings.turn_off_message_logging is true (its default is false, LiteLLM 1.106.6). On a gateway whose whole
+litellm_settings.turn_off_message_logging is true (its default is false, LiteLLM 1.108.33). On a gateway whose whole
 point is that a restricted request stays on the site, a trace exporter that copies the prompt to a collector
 elsewhere is the same leak by another door, and it renders cleanly. So a render that registers one of them with
 message logging on fails, unless the site says, in a value a reviewer can see, that the collector is one it trusts

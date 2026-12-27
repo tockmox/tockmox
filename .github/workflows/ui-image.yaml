@@ -1,0 +1,286 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The Tockmox UI image, built from a release tag and published to the GitHub
+# Container Registry, with the full source of the copyleft packages in its
+# layers attached to the tag's GitHub Release first, for every release and
+# every release candidate. A fresh install runs the console
+# on this image. It is the one image the project publishes: the repository
+# otherwise distributes source only (ADR-0036), and
+# tools/check-no-published-images.sh allows this file by name and nothing else
+# (docs/development/releasing-background.md, "The one published image").
+#
+# THE ORDER IS THE POINT: no image without its source beside it. Publishing the
+# Release starts the run; for vX.Y.Z-rcN that is a published pre-release, and a
+# tag without one gets no image. Job `build` builds the image into a file and
+# collects the source from that file; it can write nothing. Job `publish`
+# attaches the source to the Release, reads it back, checks that anyone can
+# download it, says so in the Release notes, and only then pushes that same
+# file to the registry. Any step that fails stops
+# the run there, so a source that cannot be fetched, checked or attached means
+# no image is published.
+#
+# WHAT IT ATTACHES to the Release:
+#   tockmox-ui-X.Y.Z-sources.tar               the source of every package in any
+#                                              layer whose license names the GPL,
+#                                              LGPL or MPL family, and of the
+#                                              Python interpreter (about 325 MiB;
+#                                              GitHub's limit is 2 GiB a file)
+#   tockmox-ui-X.Y.Z-sources.json              the manifest: the image's digest,
+#                                              every package, license and checksum
+#   tockmox-ui-X.Y.Z-sources.sha256            checksums of the two files above
+#   tockmox-ui-X.Y.Z-sources.tar.intoto.jsonl  the tar's signed build provenance
+#   (tools/ui-image-sources.py makes the first two; its header says what it
+#   reads, what it refuses and what it does not cover)
+# WHAT IT PUBLISHES: ghcr.io/<owner>/tockmox-ui:X.Y.Z (or X.Y.Z-rcN), for
+#   linux/amd64 and linux/arm64, from tockmox-ui/Dockerfile at the tag, with
+#   signed build provenance beside it. Its labels name the Release and the
+#   source tar. Verify with
+#   `gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:X.Y.Z --repo tockmox/tockmox`.
+#
+# WHAT IT REFUSES: a tag that is not vX.Y.Z or vX.Y.Z-rcN, or that does not
+# verify against .gitsigners; a tag with no published Release, or a candidate
+# whose Release is not a pre-release; a tag whose AI chart would
+# not pull this image by default (tockmoxUi.imageRepository, and the chart's
+# version); a version already published with other bytes; and a Release that
+# already carries different source files. It never overwrites either one.
+#
+# WHEN A RUN FAILS. Use "Re-run failed jobs": `publish` works on the files
+# `build` kept (for 7 days), leaves alone what is already attached or pushed
+# with the same bytes, and does the rest. A new run builds a new image, whose
+# source files differ, so delete the four files from the Release before one,
+# and do that only while the version is not published.
+#
+# By hand (Actions, ui-image, Run workflow, with the tag) GitHub offers it only
+# once this file is on the default branch as well.
+
+name: ui-image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "an existing signed tag with a Release, vX.Y.Z or vX.Y.Z-rcN"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-image-${{ github.event.inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash   # GitHub runs this as: bash --noprofile --norc -eo pipefail
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/tockmox-ui
+
+jobs:
+  build:
+    name: Build the image and collect its source (publishes nothing)
+    runs-on: ubuntu-24.04   # pinned: its skopeo and qemu-user-static do the work here
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.sources.outputs.digest }}
+    env:
+      # BuildKit for the multi-platform build, pinned by digest (v0.29.0).
+      BUILDKIT_IMAGE: docker.io/moby/buildkit@sha256:0039c1d47e8748b5afea56f4e85f14febaf34452bd99d9552d2daa82262b5cc5
+    steps:
+      - name: the tag is vX.Y.Z or vX.Y.Z-rcN
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]] || { echo "::error::$TAG is not vX.Y.Z or vX.Y.Z-rcN"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+
+      - name: the tag verifies against .gitsigners
+        run: |
+          git fetch -q --no-tags --depth=1 --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          [ "$(git cat-file -t "$TAG")" = tag ] || { echo "::error::$TAG is a lightweight tag: no signature"; exit 1; }
+          [ "$(git rev-parse HEAD)" = "$(git rev-parse "$TAG^{commit}")" ] || { echo "::error::checkout is not $TAG"; exit 1; }
+          git -c gpg.format=ssh -c gpg.ssh.allowedSignersFile=.gitsigners verify-tag "$TAG"
+
+      - name: the tag has a Release, and its chart pulls this image by default
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '"draft=\(.isDraft) pre=\(.isPrerelease)"')" \
+            || { echo "::error::$TAG has no Release to carry the image's source; publish the Release, which starts this workflow"; exit 1; }
+          case "$TAG $state" in
+            *" draft=true "*) echo "::error::the Release for $TAG is a draft, which nobody can download from; publish it"; exit 1 ;;
+            *-rc*" pre=false") echo "::error::the Release for $TAG is not marked a pre-release"; exit 1 ;;
+          esac
+          VER="${TAG#v}"
+          BASE="${VER%%-rc*}"
+          repo="$(awk '/^[^ #]/ {in_ui = ($1 == "tockmoxUi:")} in_ui && /^  imageRepository:/ {print $2}' charts/tockmox-ai/values.yaml)"
+          chart="$(awk '/^version:/ {print $2}' charts/tockmox-ai/Chart.yaml)"
+          # the owner part of a GitHub name is case-insensitive; registry names are lower case
+          [ "${repo,,}" = "${IMAGE,,}" ] || { echo "::error::tockmoxUi.imageRepository is '$repo'; at $TAG it must be '$IMAGE'"; exit 1; }
+          [ "$chart" = "$BASE" ] || { echo "::error::charts/tockmox-ai is version $chart; $TAG needs $BASE"; exit 1; }
+
+      - name: set up the arm64 emulator and BuildKit
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static
+          [ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || { echo "::error::no arm64 binfmt handler after installing qemu-user-static"; exit 1; }
+          docker buildx create --name tockmox --driver docker-container --driver-opt "image=$BUILDKIT_IMAGE" --use
+          docker buildx inspect --bootstrap
+
+      - name: build both platforms into a file
+        run: |
+          mkdir -p out
+          docker buildx build -f tockmox-ui/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.url=https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --label "com.tockmox.source=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/tockmox-ui-${TAG#v}-sources.tar" \
+            --provenance=false --sbom=false \
+            --output type=oci,dest=out/image.tar .
+
+      - name: the image in the file starts, as the user it runs as
+        run: |
+          skopeo copy -q --override-os linux --override-arch amd64 oci-archive:out/image.tar docker-daemon:tockmox-ui:check
+          docker run --rm --read-only --entrypoint python tockmox-ui:check -c 'import app.main; print("import ok")'
+          uid="$(docker run --rm --entrypoint sh tockmox-ui:check -c 'test -s /srv/notes/CHANGELOG.md && test -s /srv/ai-node/schema/desired.v1.schema.json && id -u')"
+          [ "$uid" = 65534 ] || { echo "::error::the image runs as '$uid', want 65534"; exit 1; }
+
+      # This job's token can only read, and is not in this step's environment: the tool evaluates
+      # each package's APKBUILD (from the aports commit the image names) to read its source list.
+      - name: collect the source of every copyleft package in any layer
+        id: sources
+        run: |
+          P="tockmox-ui-${TAG#v}-sources"
+          python3 -I tools/ui-image-sources.py --selftest
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct HEAD)"
+          export SOURCE_DATE_EPOCH
+          python3 -I tools/ui-image-sources.py manifest --image "${IMAGE,,}" --version "${TAG#v}" \
+            --image-archive out/image.tar -o manifest.json
+          python3 -I tools/ui-image-sources.py bundle --manifest manifest.json \
+            --out "out/$P.tar" --manifest-out "out/$P.json"
+          (cd out && sha256sum "$P.tar" "$P.json" > "$P.sha256")
+          digest="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["digest"])' "out/$P.json")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest in the manifest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-image
+          path: out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    name: Attach the source, then publish the image
+    needs: build
+    runs-on: ubuntu-24.04   # pinned: its skopeo and qemu-user-static do the work here
+    timeout-minutes: 45
+    permissions:
+      contents: write       # attach the source files to the Release
+      packages: write       # push the tockmox-ui image and nothing else (the no-published-images gate checks the name)
+      id-token: write       # sign the two provenances (Sigstore, keyless, this run's identity)
+      attestations: write   # record them in the repository's attestations
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ui-image
+          path: out
+
+      - name: the files are the ones the build made, for this image
+        id: files
+        run: |
+          P="tockmox-ui-${TAG#v}-sources"
+          (cd out && sha256sum -c "$P.sha256")
+          got="$(skopeo inspect --raw oci-archive:out/image.tar | sha256sum | cut -d' ' -f1)"
+          named="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["digest"])' "out/$P.json")"
+          if [ "sha256:$got" != "$DIGEST" ] || [ "$named" != "$DIGEST" ]; then
+            echo "::error::the image is sha256:$got, its source manifest names $named, and the build reported $DIGEST"; exit 1
+          fi
+          echo "prefix=$P" >> "$GITHUB_OUTPUT"
+
+      - name: sign the source's build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: out/${{ steps.files.outputs.prefix }}.tar
+
+      - name: attach the source to the Release, and read it back
+        env:
+          P: ${{ steps.files.outputs.prefix }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "out/$P.tar.intoto.jsonl"
+          names="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for f in "$P.tar" "$P.json" "$P.sha256" "$P.tar.intoto.jsonl"; do
+            if grep -Fqx -- "$f" <<<"$names"; then echo "on the Release already: $f"
+            else gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "out/$f"; fi
+          done
+          rm -rf back; mkdir back
+          # without a token, as anyone who pulls the image would
+          for f in "$P.tar" "$P.json" "$P.sha256" "$P.tar.intoto.jsonl"; do
+            curl -fsSL --retry 5 --retry-all-errors -o "back/$f" "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f" \
+              || { echo "::error::$f cannot be downloaded from the Release without signing in"; exit 1; }
+          done
+          (cd back && sha256sum -c "$P.sha256")
+          for f in "$P.tar" "$P.json" "$P.sha256"; do
+            cmp "out/$f" "back/$f" || { echo "::error::$f on the Release is not this build's; nothing is overwritten and no image is published (see the header, WHEN A RUN FAILS)"; exit 1; }
+          done
+          gh attestation verify "back/$P.tar" --bundle "back/$P.tar.intoto.jsonl" --repo "$GITHUB_REPOSITORY"
+
+      - name: the Release notes say where the source is
+        env:
+          P: ${{ steps.files.outputs.prefix }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          if grep -Fq -- "$P.tar" notes.md; then echo "the notes name $P.tar already"
+          else
+            printf '\n### Source for the Tockmox UI image\n\n%s\n' "The full source of the GPL, LGPL and MPL packages in \`${IMAGE,,}:${TAG#v}\`, and of its Python interpreter, is attached below as \`$P.tar\`; \`$P.json\` lists every package. It stays here for as long as the image can be pulled." >> notes.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+            grep -Fq -- "$P.tar" notes.md || { echo "::error::the Release notes do not name $P.tar"; exit 1; }
+          fi
+
+      # Only now, with the source on the Release: the same bytes the source was collected from.
+      - name: publish the image
+        run: |
+          ref="${IMAGE,,}:${TAG#v}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if there="$(skopeo inspect --raw "docker://$ref" 2>err)"; then
+            there="sha256:$(printf '%s' "$there" | sha256sum | cut -d' ' -f1)"
+            [ "$there" = "$DIGEST" ] || { echo "::error::$ref is already published as $there; a published version is never overwritten"; exit 1; }
+            echo "$ref is already published with these bytes"
+          else
+            grep -Eiq 'manifest unknown|name unknown|not found|denied' err || { cat err; echo "::error::cannot tell whether $ref is published; not pushing blind"; exit 1; }
+            skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$ref"
+          fi
+          there="sha256:$(skopeo inspect --raw "docker://$ref" | sha256sum | cut -d' ' -f1)"
+          [ "$there" = "$DIGEST" ] || { echo "::error::$ref reads back as $there, want $DIGEST"; exit 1; }
+          echo "published $ref ($DIGEST)"
+
+      - name: sign the image's build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+
+      - name: the image's provenance verifies
+        run: gh attestation verify "oci://${IMAGE,,}@$DIGEST" --repo "$GITHUB_REPOSITORY"
+
+      - name: log out
+        if: always()
+        run: docker logout ghcr.io || true

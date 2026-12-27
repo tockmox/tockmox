@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# Tockmox UI. Tockmox publishes no image (ADR-0036); for 0.8.0 the site builds
-# this one (PA-S-5) and names it in the AI layer's tockmoxUi.image:
+# Tockmox UI. The project publishes this image for each release
+# (.github/workflows/ui-image.yaml). To run your own build, build it and name it in
+# the AI layer's tockmoxUi.image:
 #
 #   docker build -f tockmox-ui/Dockerfile -t <your-registry>/tockmox/tockmox-ui:<tag> .
 #
@@ -13,7 +14,7 @@
 # The UI's packages ship musllinux wheels, except PyYAML, which has no cp315 wheel yet and installs from its
 # sdist. /etc/ssl/certs/ca-certificates.crt, which the chart's trust-bundle initContainer reads, is present.
 # The base is pinned by digest (the multi-arch index) as well as by tag; Renovate moves both together.
-FROM python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
+FROM python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /srv
 COPY tockmox-ui/requirements.txt .
@@ -27,11 +28,16 @@ COPY tockmox-ui/requirements.txt .
 # lockfile already names every dependency.
 # git: tockmox-actions (the same image) makes Site history's "Download a copy", a git bundle of the site's main,
 # the way the off-site copy job does (app/forge.py, Forge.bundle). The console itself never runs it.
+# Last, apk itself goes: nothing installs at run time, and the copy `apk upgrade` just fetched then never lands in a
+# layer, so the release does not have to offer its source (Alpine's source mirror can be days behind a new apk-tools).
+# The base image's own copy stays in the base's layer, and its source is offered. The package database,
+# lib/apk/db/installed, stays too: image scanners and tools/ui-image-sources.py read the package list from it.
 RUN apk upgrade --no-cache \
  && apk add --no-cache git \
  && pip install --no-cache-dir --require-hashes --no-deps -r requirements.txt \
  && pip uninstall -y pip \
- && rm -rf /usr/local/lib/python3.*/ensurepip
+ && rm -rf /usr/local/lib/python3.*/ensurepip \
+ && apk del --no-cache apk-tools
 COPY tockmox-ui/app ./app
 # The ai-node schemas sit beside app/ so app/ai_nodes.py finds them at ../ai-node/schema (the renderer's check and the enroll flow).
 COPY ai-node/schema ./ai-node/schema

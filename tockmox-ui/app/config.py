@@ -94,6 +94,7 @@ class Settings:
     stack_site: dict | None = None         # the site's additions to app/stack.yaml; checked at start
     actions: object = None                 # app/actions.Config: which kinds this console may ask for
     timezone: str = "UTC"                  # the site's zone (global.timezone), for times people read (the lab walk, 2026-11-01)
+    namespaces: "Namespaces" = None        # for the commands on the recovery page
     open_apps: "OpenAppsSettings | None" = None   # sources.openApplications: None = not read, no Status part
 
     def app(self, app_id: str) -> App | None:
@@ -107,6 +108,14 @@ class Settings:
             if f.id == fid:
                 return f
         return None
+
+
+@dataclass(frozen=True)
+class Namespaces:
+    """Where this install runs, for the commands the console shows. The AI layer's chart writes them."""
+    console: str = "tockmox-ai"
+    identity: str = "tockmox-authentik"
+    monitoring: str = "tockmox-monitoring"
 
 
 @dataclass(frozen=True)
@@ -322,6 +331,7 @@ def parse(doc: dict) -> Settings:
     if len(secret) < 32:
         raise ConfigError("session secret missing or shorter than 32 characters")
 
+    mount_file = str(kube.get("tokenFile", "/var/run/secrets/kubernetes.io/serviceaccount/token"))
     return Settings(
         site_name=str(site.get("name", "Tockmox")),
         domain=str(site.get("domain", "")),
@@ -337,7 +347,7 @@ def parse(doc: dict) -> Settings:
         apps=tuple(apps),
         features=tuple(feats),
         kube_url=str(kube.get("url", "https://kubernetes.default.svc")).rstrip("/"),
-        kube_token_file=str(kube.get("tokenFile", "/var/run/secrets/kubernetes.io/serviceaccount/token")),
+        kube_token_file=mount_file,
         kube_ca_file=str(kube.get("caFile", "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")),
         argocd_namespace=str(kube.get("argocdNamespace", "argocd")),
         argocd_stale_s=float(kube.get("argocdStaleSeconds", 600)),
@@ -372,6 +382,7 @@ def parse(doc: dict) -> Settings:
         stack_site=_parse_stack(doc.get("stack")),
         timezone=_parse_tz(site.get("timezone", "UTC")),
         actions=_parse_actions(doc.get("actions")),
+        namespaces=_parse_namespaces(doc.get("namespaces"), mount_file),
         open_apps=_parse_open_apps(src.get("openApplications")),
     )
 
@@ -384,6 +395,25 @@ class OpenAppsSettings:
 
 
 _K8S_NAME = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
+
+
+def _parse_namespaces(raw, mount_file: str) -> Namespaces:
+    """namespaces: console, identity, monitoring. With no console set, the one this pod runs in (Kubernetes mounts it
+    beside the token). Each ends up in a command a person copies, so anything but a Kubernetes name is refused."""
+    raw = raw or {}
+    out = {}
+    for k, default in (("console", ""), ("identity", Namespaces.identity), ("monitoring", Namespaces.monitoring)):
+        v = str(raw.get(k) or default)
+        if not v:
+            try:
+                with open(os.path.join(os.path.dirname(mount_file), "namespace"), encoding="utf-8") as fh:
+                    v = fh.read().strip()
+            except OSError:
+                v = Namespaces.console
+        if not _K8S_NAME.match(v) or len(v) > 63:
+            raise ConfigError(f"namespaces.{k} {v!r} is not a Kubernetes name")
+        out[k] = v
+    return Namespaces(**out)
 
 
 def _parse_open_apps(raw):

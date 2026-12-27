@@ -61,8 +61,9 @@ wedged. Propose them; let the operator run them.
 ## What Tockmox is, in one screen
 
 A Kubernetes platform for a private AI stack and its own observability on
-hardware the operator controls, distributed as **source, never binaries**:
-charts and a site-repository generator, not an installer image.
+hardware the operator controls, distributed as **source, and one container
+image**, its console's: charts and a site-repository generator, not an installer
+image.
 
 - **Three repositories, not one.** The platform is here; the operator's
   configuration is in a **site repository** the installer generates; ArgoCD

@@ -587,9 +587,10 @@ run_gate "Knowledge mode renders as designed and refuses what it must" bash test
 run_gate "per-tool egress renders as designed and refuses what it must" bash tests/agent-egress/render.sh
 run_gate "a content-logging observability callback is refused" bash tests/content-logging/render.sh
 run_gate "the gateway's dedicated metrics port renders as designed, and only Prometheus is admitted to it when the policy value is set" bash tests/litellm-metrics-port/render.sh
-run_gate "the Context Analyzer add-on renders as designed, refuses what it must, and its hook loads" bash tests/context-analyzer/render.sh
-run_gate "the console's API-keys switch renders as designed" bash tests/open-webui-api-keys/render.sh
-run_gate "every aggregated ClusterRole we ship is allowlisted"bash tools/check-rbac-aggregation-allowlist.sh
+run_gate "turning Private AI or Workflow automation off stops before it deletes what is not marked to be kept, and only the layers the docs name can end up empty" bash tests/layer-never-empty/render.sh
+run_gate "Open WebUI administrators cannot open or export other people's chats unless the site says so" bash tests/open-webui-admin-chats/render.sh
+run_gate "with single sign-on, Open WebUI's local sign-up stays off after a restart unless the site turns it on, and a site's own values win" bash tests/open-webui-sign-in/render.sh
+run_gate "every aggregated ClusterRole we ship is allowlisted" bash tools/check-rbac-aggregation-allowlist.sh
 run_gate "the alert rules we author are tested" bash tools/check-alert-rules.sh
 run_gate "every alert we author has a kured reboot-gate decision, and the printed regexp is what the decisions imply" bash tools/check-kured-gate.sh
 run_gate "the kured-gate check goes red on an unclassified alert, a stale line, a renamed upstream alert and a drifted regexp" bash tools/check-kured-gate.sh --selftest
@@ -666,6 +667,8 @@ run_gate "a lanCIDR containing the clusterCIDR is refused when nodeOriginSources
 run_gate "garage.blockSize renders block_size only when set, above the tables" bash tools/check-garage-block-size.sh
 run_gate "Garage key rotation: the old key is deleted before the new Secret, no orphan keeps a grant, every copy follows, under the Job's own Roles" bash tests/garage-bootstrap/key-rotation.sh
 run_gate "the garage-key-rotation gate goes red on every mutation" bash tests/garage-bootstrap/key-rotation.sh --selftest
+run_gate "the documentation address before the docs are published: branded pages, only in a bucket that holds nothing else" bash tests/garage-bootstrap/docs-placeholder.sh
+run_gate "the docs-placeholder gate goes red on every mutation" bash tests/garage-bootstrap/docs-placeholder.sh --selftest
 run_gate "SSO blueprints are parseable YAML" bash tools/check-blueprint-discovery.sh
 run_gate "every SSO application is bound to a role group" bash tools/check-sso-bindings.sh
 run_gate "forward-auth consoles: provider, Middleware, callback and route name each other across layers" bash tools/check-forward-auth.sh

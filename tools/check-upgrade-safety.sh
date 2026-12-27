@@ -45,8 +45,10 @@
 #     kubectl: no Cluster or no workload yet (a first install) passes with no
 #     Backup; the same version passes with no Backup; a changed version creates
 #     one Backup of the right Cluster and exits 0 only after the phase reaches
-#     completed; a failed Backup, a Backup that never completes, a refused
-#     create, an API that cannot be asked and a running image that cannot be
+#     completed; a failed or refused Backup is taken again under a new name, six
+#     tries in all and never past the timeout, so a store that restarts during the
+#     upgrade does not refuse it; a Backup that keeps failing, one that never
+#     completes, a create that keeps being refused, an API that cannot be asked and a running image that cannot be
 #     read each exit 1; with Open WebUI's Cluster named, only the application
 #     whose version changed is backed up. `--selftest` proves each leg goes red.
 #     Open WebUI's DEFAULT database is a SQLite file on its volume, so on the
@@ -222,7 +224,7 @@ if [ "${1:-}" = "--selftest" ]; then
     bash tools/check-upgrade-safety.sh "$1" 2>&1
   }
   if [ "$sjobs" -gt 1 ]; then
-    for m in presync hashname nohook wave guard seam ub-hooksync ub-rolesecrets ub-nowait ub-failok ub-alwaysbackup ub-failopen-cluster ub-failopen-workload ub-unknownimage ub-wrongcluster ub-createfail sync cron default placeholder rulewave webhookphase failpolicy patchphase ingresswave ns-missing ns-twice; do
+    for m in presync hashname nohook wave guard seam ub-hooksync ub-rolesecrets ub-nowait ub-failok ub-alwaysbackup ub-failopen-cluster ub-failopen-workload ub-unknownimage ub-wrongcluster ub-createfail ub-noretry ub-samename ub-oneclock sync cron default placeholder rulewave webhookphase failpolicy patchphase ingresswave ns-missing ns-twice; do
       while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$sjobs" ]; do sleep 0.2; done
       ( set +e; bash tools/check-upgrade-safety.sh "--mutate-$m" > "$sdir/--mutate-$m.out" 2>&1
         echo "$?" > "$sdir/--mutate-$m.rc.tmp"; mv "$sdir/--mutate-$m.rc.tmp" "$sdir/--mutate-$m.rc" ) &
@@ -250,6 +252,8 @@ if [ "${1:-}" = "--selftest" ]; then
   for ub in "ub-hooksync:F7: .*is not a PreSync hook" "ub-rolesecrets:F7: .*Role" "ub-nowait:F7: .*completed" "ub-failok:F7: .*failed Backup" \
             "ub-alwaysbackup:F7: .*no version change" "ub-failopen-cluster:F7: .*cannot be asked" "ub-failopen-workload:F7: .*cannot be asked" \
             "ub-unknownimage:F7: .*cannot be read" "ub-wrongcluster:F7: .*wrong Cluster" "ub-createfail:F7: .*refused" \
+            "ub-noretry:F7: .*restarts while" "ub-samename:F7: .*restarts while" \
+            "ub-oneclock:F7: .*slow failures" \
             "ub-copyanypod:F7: .*wider than the console" "ub-copysilent:F7: .*says nothing" "ub-copyfailok:F7: .*cannot be entered" \
             "ub-copyunchecked:F7: .*damaged database" "ub-copynolog:F7: .*changed console version" "ub-restorelog:F7: .*restoring the console" \
             "ub-restoreblind:F7: .*restoring the console"; do
@@ -549,7 +553,10 @@ if [ -s "$tmp/ub.sh" ]; then
     ub-failopen-workload)  sed 's#|| fail_blind "\$LABEL: cannot read \$KIND#|| echo "$LABEL: cannot read $KIND#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
     ub-unknownimage)       grep -v 'none of its containers runs an image named' "$tmp/ub.sh" > "$tmp/ub.mut" || true ;;
     ub-wrongcluster)       sed 's#name: \$cluster#name: "tockmox-authentik-db"#; s#cluster: {name: \$cluster}#cluster: {name: "tockmox-authentik-db"}#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-createfail)         sed '/the Backup was refused/s#exit 1; }$#:; }#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
+    ub-createfail)         sed '/the Backup was refused/s#return 1; }$#return 0; }#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
+    ub-noretry)            sed 's#\[ "\$TRY" -ge 6 \]#[ "$TRY" -ge 1 ]#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
+    ub-samename)           sed 's#date -u +%Y%m%d%H%M%S#echo 20261027000000#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
+    ub-oneclock)           sed 's#^\( *\)echo "\$CREATED"$#\1echo "$CREATED"; END=$(( $(date +%s) + TIMEOUT ))#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
     *) cp "$tmp/ub.sh" "$tmp/ub.mut" ;;
   esac
   mkdir -p "$tmp/ubbin"
@@ -557,7 +564,8 @@ if [ -s "$tmp/ub.sh" ]; then
 #!/bin/sh
 # Stub for F7. Files in $STUB_DIR steer it: cluster.<name> (the Cluster exists), workload.<name>.json (the
 # Deployment or StatefulSet), phases (one Backup phase per line, the last repeats), fail.cluster, fail.workload,
-# refuse.create. It records the Backup the script creates in created.json and counts phase reads in polls.
+# refuse.create (every create; a number inside it: only that many). It records the Backup the script creates in
+# created.json and its name in names, refuses a name it has seen, and counts phase reads in polls.
 a="$*"; prev=""; name=""
 for x in "$@"; do
   case "$prev" in cluster.postgresql.cnpg.io|backup.postgresql.cnpg.io|Deployment|StatefulSet) name="$x" ;; esac
@@ -573,8 +581,12 @@ case "$a" in
     [ ! -e "$STUB_DIR/env" ] || . "$STUB_DIR/env"
     export DATA_DIR="$STUB_DIR/data"; exec "$@" ;;
   *" create -f -"*)
-    if [ -e "$STUB_DIR/refuse.create" ]; then cat > /dev/null; echo 'Error from server (Forbidden): backups.postgresql.cnpg.io is forbidden' >&2; exit 1; fi
+    left=$(cat "$STUB_DIR/refuse.create" 2>/dev/null || echo 0)
+    if [ -e "$STUB_DIR/refuse.create" ] && [ "$left" != 0 ]; then [ -z "$left" ] || echo $((left - 1)) > "$STUB_DIR/refuse.create"; cat > /dev/null; echo 'Error from server (Forbidden): backups.postgresql.cnpg.io is forbidden' >&2; exit 1; fi
     cat > "$STUB_DIR/created.json"
+    made=$(jq -r .metadata.name "$STUB_DIR/created.json")
+    if grep -Fx "$made" "$STUB_DIR/names" >/dev/null 2>&1; then echo "Error from server (AlreadyExists): backups.postgresql.cnpg.io \"$made\" already exists" >&2; exit 1; fi
+    echo "$made" >> "$STUB_DIR/names"
     echo "backup.postgresql.cnpg.io/created" ;;
   *"get cluster.postgresql.cnpg.io"*)
     if [ -e "$STUB_DIR/fail.cluster" ]; then echo 'The connection to the server was refused' >&2; exit 1; fi
@@ -600,7 +612,7 @@ SH
 # The wall clock jumps 100 seconds per read: a Backup that never completes meets the 900s timeout after nine polls, and a slow one still gets its third poll.
 case "$*" in
   *"+%s"*) n=$(cat "$STUB_DIR/clock" 2>/dev/null || echo 1000); echo $((n + 100)) > "$STUB_DIR/clock"; echo "$n" ;;
-  *) exec /bin/date "$@" ;;
+  *) printf '20261027%06d\n' "$(cat "$STUB_DIR/clock" 2>/dev/null || echo 1000)" ;;
 esac
 SH
   chmod +x "$tmp/ubbin/kubectl" "$tmp/ubbin/sleep" "$tmp/ubbin/date"
@@ -614,6 +626,7 @@ SH
       case "$f" in
         workload=*) w="${f#workload=}"; wname="${w%%=*}"; wimg="${w#*=}"
                     jq -n --arg i "$wimg" '{spec:{template:{spec:{containers:[{name:"x",image:"busybox:1"},{name:"app",image:$i}]}}}}' > "$d/workload.$wname.json" ;;
+        refuse=*) echo "${f#refuse=}" > "$d/refuse.create" ;;
         *) : > "$d/$f" ;;
       esac
     done
@@ -654,6 +667,19 @@ PY
   grep -F 'keeps running' "$tmp/ub.s5/out" >/dev/null || bad "F7: a failed Backup does not say the old version keeps running"
   ubrun s6 "running" "cluster.$C" "workload=$WL=$LITOLD" ;               ubcheck s6 1 "still 'running' after 900s" created "a Backup that never completes"
   ubrun s7 "completed" "cluster.$C" "workload=$WL=$LITOLD" "refuse.create" ; ubcheck s7 1 "the Backup was refused" none "a refused create"
+  [ "$(grep -c 'the Backup was refused' "$tmp/ub.s7/out")" = 6 ] || bad "F7: a refused create: tried $(grep -c 'the Backup was refused' "$tmp/ub.s7/out") times, want 6"
+  [ "$(wc -l < "$tmp/ub.s5/names")" = 6 ] || bad "F7: a failed Backup: $(wc -l < "$tmp/ub.s5/names") Backups were made, want 6"
+  # The object store restarts while the upgrade runs: the Backup in flight fails, and a later one completes.
+  ubrun s12 "running failed failed running completed" "cluster.$C" "workload=$WL=$LITOLD" ; ubcheck s12 0 "completed (backupId 20261027T000000)" created "an object store that restarts while the Backup runs"
+  [ "$(sort -u "$tmp/ub.s12/names" 2>/dev/null | wc -l)" = 3 ] || bad "F7: an object store that restarts while the Backup runs: $(sort -u "$tmp/ub.s12/names" 2>/dev/null | wc -l) differently named Backups, want 3"
+  ubrun s13 "completed" "cluster.$C" "workload=$WL=$LITOLD" "refuse=2" ; ubcheck s13 0 "completed (backupId 20261027T000000)" created "a refused first create, then an accepted one"
+  # Every try shares one timeout: at 100 seconds a read, three phases to a failure leave no room for a sixth try.
+  ubrun s14 "running running failed running running failed running running failed running running failed running running failed running running failed" "cluster.$C" "workload=$WL=$LITOLD"
+  ubcheck s14 1 "keeps running" created "slow failures"
+  [ "$(cat "$tmp/ub.s14/clock")" -le 2200 ] || bad "F7: slow failures: the tries went on past the one timeout they share, and the Job's own deadline would end them without a word"
+  # Both databases change and the first needs a second try: each gets its own Backup, and its own tries.
+  ubrun s15 "failed completed failed completed" "cluster.$C" "workload=$WL=$LITOLD" "cluster.$OW" "workload=$OWL=$OWOLD" ; ubcheck s15 0 "pre-upgrade backup: done." created "two databases that each need a second try"
+  [ "$(grep -c "^$C-pre-" "$tmp/ub.s15/names") $(grep -c "^$OW-pre-" "$tmp/ub.s15/names")" = "2 2" ] || bad "F7: two databases that each need a second try: the Backups were $(tr '\n' ' ' < "$tmp/ub.s15/names")"
   ubrun s8 "completed" "cluster.$C" "workload=$WL=$LITOLD" "fail.cluster" ; ubcheck s8 1 "cannot read Cluster" none "an API that cannot be asked about the Cluster"
   ubrun s9 "completed" "cluster.$C" "workload=$WL=$LITOLD" "fail.workload" ; ubcheck s9 1 "cannot read Deployment" none "an API that cannot be asked about the workload"
   ubrun s10 "completed" "cluster.$C" "workload=$WL=registry.example.com/team/other-image:1" ; ubcheck s10 1 "cannot be read" none "a running image that cannot be read"

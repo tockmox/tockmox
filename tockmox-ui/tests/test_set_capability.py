@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Platform > Capabilities: turn a capability on or off as a change to the site values.
+"""Platform > Settings: turn a capability on or off as a change to the site values.
 
   plan     the change sets only capabilities.<name>.enabled in site/values/global.yaml (the file every layer reads),
            keeps the rest of the file and its comments, records who asked, and waits for an approval
@@ -7,6 +7,7 @@
            change would say one thing while the site did another); main already saying it; single sign-on OFF (the
            console signs in through it, so that change would lock out whoever approves it); a name that is not one
            of the eight; anything but true or false
+  always   what the console never turns off, and what has to be turned off first, is in test_always_on.py
   page     an administrator sees Turn on or Turn off per row when the change kinds are on; never Turn off for single
            sign-on; nothing when they are off; the confirm panel shows the diff before anyone confirms
 
@@ -73,18 +74,18 @@ def test_turning_one_on_edits_only_its_switch_in_global_yaml(tmp_path):
 
 def test_turning_one_off_adds_its_switch_when_global_yaml_has_none(tmp_path):
     s, fg, _ = tc.service(tmp_path, forge())
-    code, out = setcap(s, fg, "dataProtection", False)
+    code, out = setcap(s, fg, "workflowAutomation", False)
     assert code == 200 and out["result"] == "done", out
     _, _, _, text = written(fg)
     doc = yaml.safe_load(text)
-    assert doc["capabilities"] == {"hardwareTelemetry": {"enabled": False}, "dataProtection": {"enabled": False}}
+    assert doc["capabilities"] == {"hardwareTelemetry": {"enabled": False}, "workflowAutomation": {"enabled": False}}
     assert "# a VM: nothing to poll" in text
 
 
 def test_a_layer_file_that_also_sets_it_is_refused_and_named(tmp_path):
-    fg = forge(**{"site/values/platform.yaml": "capabilities:\n  dataProtection:\n    enabled: true\n"})
+    fg = forge(**{"site/values/platform.yaml": "capabilities:\n  workflowAutomation:\n    enabled: true\n"})
     s, fg, _ = tc.service(tmp_path, fg)
-    code, out = setcap(s, fg, "dataProtection", False)
+    code, out = setcap(s, fg, "workflowAutomation", False)
     assert code == 403 and "site/values/platform.yaml" in out["reason"], out
     assert fg.contents_posts == [] and fg.opened == []
 
@@ -92,7 +93,7 @@ def test_a_layer_file_that_also_sets_it_is_refused_and_named(tmp_path):
 def test_a_layer_file_setting_another_capability_does_not_block_this_one(tmp_path):
     fg = forge(**{"site/values/platform.yaml": "capabilities:\n  observability:\n    enabled: true\n"})
     s, fg, _ = tc.service(tmp_path, fg)
-    code, out = setcap(s, fg, "dataProtection", False)
+    code, out = setcap(s, fg, "workflowAutomation", False)
     assert code == 200 and out["result"] == "done", out
 
 
@@ -142,18 +143,18 @@ def page(tmp_path, on=True, caps=None):
 
 
 def test_the_page_offers_turn_on_and_turn_off_but_never_sso_off(tmp_path):
-    c, _ = page(tmp_path)
-    t = c.get("/capabilities").text
-    assert "kind=set-capability&amp;capability=dataProtection&amp;enabled=false\">Turn off" in t
+    c, _ = page(tmp_path, caps={"identity": True, "aiPlane": True, "hardwareTelemetry": False})
+    t = c.get("/platform/settings").text
+    assert "kind=set-capability&amp;capability=aiPlane&amp;enabled=false\">Turn off" in t
     assert "kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true\">Turn on" in t
     assert "capability=identity&amp;enabled=false" not in t
-    assert "<strong>Save</strong> is your approval" in t
+    assert "show you what will happen before anything changes" in t
 
 
 def test_off_means_no_buttons(tmp_path):
     c, _ = page(tmp_path, on=False)
-    t = c.get("/capabilities").text
-    assert "set-capability" not in t and "this page changes nothing" in t
+    t = c.get("/platform/settings").text
+    assert "set-capability" not in t and "edit the site's files on your Git server" in t
 
 
 def test_the_confirm_panel_shows_the_diff_before_anything_is_opened(tmp_path):
@@ -162,3 +163,58 @@ def test_the_confirm_panel_shows_the_diff_before_anything_is_opened(tmp_path):
     assert r.status_code == 200, r.text[:500]
     assert "Turn Hardware telemetry on?" in r.text and "+    enabled: true" in r.text
     assert fg.opened == [], "previewing opens nothing"
+
+
+# ---------------------------------------------------------------- what an owner saved, before it is turned off
+
+def off(c, cap):
+    r = c.get(f"/actions/confirm?kind=set-capability&capability={cap}&enabled=false")
+    assert r.status_code == 200, r.text[:500]
+    return r.text
+
+
+def test_the_page_says_what_stays_what_is_deleted_and_asks_for_the_name(tmp_path):
+    c, fg = page(tmp_path)
+    t = off(c, "aiPlane")
+    assert "<dt>Stays</dt><dd>Your chats, accounts and uploaded files" in t and "<dd>Nothing you saved.</dd>" in t
+    assert "This page cannot tell whether you have one" in t
+    assert "Type <strong>Private AI</strong>" in t and 'name="type_name" required' in t
+    t = off(c, "observability")
+    assert "<dt>Deleted</dt><dd>Every PodLogs object in the cluster" in t
+    assert "What is deleted does not come back" in t
+
+
+def test_nothing_is_asked_when_no_data_is_at_stake(tmp_path):
+    c, fg = page(tmp_path)
+    fg.files["main"][GLOBAL] = GLOBAL_TEXT.replace("enabled: false", "enabled: true")
+    assert "type_name" not in off(c, "hardwareTelemetry")
+    fg.files["main"][GLOBAL] = GLOBAL_TEXT
+    assert "type_name" not in c.get("/actions/confirm?kind=set-capability&capability=hardwareTelemetry&enabled=true").text
+
+
+@pytest.mark.parametrize("typed,sent", [("", False), ("private", False), ("Private AI", True), ("  private  ai ", True)])
+def test_the_name_is_checked_on_the_server_not_only_in_the_page(tmp_path, typed, sent):
+    import html
+    import re
+    c, fg = page(tmp_path)
+    t = off(c, "aiPlane")
+    form = {k: html.unescape(v) for k, v in re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)"', t)}
+    r = c.post("/actions/go", data=dict(form, type_name=typed), follow_redirects=False)
+    assert (r.status_code == 303) is sent, r.text[:300]
+    if not sent:
+        assert r.status_code == 400 and "nothing was changed" in r.text
+    assert fg.opened == []
+
+
+def test_every_capability_that_removes_something_saved_has_an_entry():
+    from app.capabilities import CATALOG, OFF_DATA
+    assert set(OFF_DATA) == {c.key for c in CATALOG} - {"hardwareTelemetry"} - set(act.NEVER_OFF_FROM_THE_CONSOLE)
+
+
+def test_the_change_tells_a_second_approver_what_is_deleted(tmp_path):
+    s, fg, _ = tc.service(tmp_path, forge())
+    note = s._capability_plan("observability", False)["summary"]
+    assert "Deleted: Every PodLogs object in the cluster" in note
+    note = s._capability_plan("workflowAutomation", False)["summary"]
+    assert "Stays: Every Workflow, CronWorkflow and workflow template in the cluster" in note
+    assert "Deleted:" not in s._capability_plan("hardwareTelemetry", True)["summary"]

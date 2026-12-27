@@ -187,7 +187,9 @@ apps:
 #
 # REPLACING THE MARKS. "Tockmox" and the Tockmox logo are trademarks
 # (TRADEMARKS.md): a modified distribution must not identify itself as Tockmox.
-# Swap the SVGs in charts/tockmox-identity/brand/ for your own and set `title`,
+# Swap the SVGs in charts/tockmox-identity/brand/ for your own (the sign-in page
+# shows tockmox-lockup-light.svg or -dark.svg, by its theme, or your own
+# tockmox-lockup-horizontal-steel.svg in both) and set `title`,
 # or set enabled: false for stock Authentik branding.
 # ---------------------------------------------------------------------------
 brand:
@@ -198,7 +200,7 @@ brand:
   # read-only root it fails during startup with a permission error that names a
   # path, not a cause. This variant listens on 8080 as UID 101 by design, and
   # the observability layer already pulls the same image family.
-  image: nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+  image: nginx/nginx-unprivileged:1.31.11-alpine@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5
   priorityClassName: tockmox-apps
   resources:
     requests: {cpu: 10m, memory: 16Mi}
@@ -258,7 +260,7 @@ databaseBackup:
   # tools/check-identity-seams.sh S10 now fails the build when the two majors
   # differ, and `grep -c postgres: images.txt` reads 1 when they agree.
   postgresImage: docker.io/library/postgres:17.12-bookworm
-  uploaderImage: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+  uploaderImage: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
 
 # ---------------------------------------------------------------------------
 # THE IDENTITY DATABASE ON CLOUDNATIVEPG. Authentik's database as a
@@ -332,7 +334,7 @@ identity:
     # reads a Cluster's imageName), so a mirror built from that list carries
     # it; global.imageRegistry does not rewrite it, so a fallback-path site
     # sets this value to its mirror by hand.
-    imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie
+    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
     # The postgres container's resources (spec.resources on the Cluster). The
     # bundled server's figures, carried over: request 128Mi from the 0.8.0
     # greenfield peak; limit 512Mi, raised after Authentik's migrations and
@@ -425,7 +427,7 @@ identity:
         # never hold a drill cluster at the same time. FIVE fields.
         schedule: "45 4 * * 1"
         suspend: false
-        image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+        image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
         # WHERE THE DRILL RECORDS ITS ROW: one JSON object per run in
         # a bucket of its own in the shipped Garage, read back and checksummed
         # before the run may end as a PASS. A run whose row cannot be written or
@@ -795,6 +797,11 @@ authentik:
   authentik:
     disable_update_check: true
     disable_startup_analytics: true
+    # Profile pictures from people's initials. Authentik's own default,
+    # `gravatar,initials`, sends a hash of each person's email address to
+    # gravatar.com. Set that here to use Gravatar. templates/authentik-avatars.yaml
+    # brings an Authentik that already runs to this value; "" leaves it alone.
+    avatars: initials
     # WHICH DATABASE AUTHENTIK DIALS. A template, evaluated by the
     # vendored chart against ITS values, so the host follows the bundled
     # server's own switch: `<release>-postgresql` (upstream's default) while

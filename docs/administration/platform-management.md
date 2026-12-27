@@ -24,8 +24,8 @@ scheduled work it owns and the numbers it watches, live today) and how its
 **agent** is doing (from an agent ledger, if you run one). A role with no agent
 yet reads **Not started**; it never makes a practice look healthy or broken.
 
-> **Experimental, and off by default.** It needs the Tockmox UI turned on
-> (`tockmoxUi.enabled`) and then its own switch. The values keys may change
+> **Experimental, and off by default.** It needs the Tockmox UI, which is on
+> by default since 0.9.0 (`tockmoxUi.enabled`), and then its own switch. The values keys may change
 > before they are marked stable.
 
 The page runs nothing and changes nothing. It has no write routes and renders
@@ -49,9 +49,9 @@ tockmoxUi:
 
 Only administrators (`roles.adminGroup`) see it. With the switch off there is
 no route and no menu entry: `/platform` answers 404. With the console's
-`changes` actions on, **Platform › Capabilities** lists it under **Console
-features** and opens this change for you (**Turn on** or **Turn off**); it waits
-for an approval like any change
+`changes` actions on, **Platform › Settings** lists it under **Console
+features** and makes this change for you (**Turn on** or **Turn off**); your
+**Save** applies it
 ([site forge](site-forge.md#opening-a-change-from-a-page)).
 
 Optional keys under `config.features.platform`:
@@ -103,7 +103,7 @@ Nothing on it reads healthy.
 Platform has a rail: **Overview** (the verdict, one line per team,
 what waits on you, the next 24 hours), **Cases**, **Organization** (every role,
 one team at a time; roles with no live check or scheduled job yet fold under
-**Not started**), **Schedule**, **Specialists**, then **Capabilities** (with a
+**Not started**), **Schedule**, **Specialists**, then **Settings** (with a
 warning on the rail when a capability's switch and what is deployed disagree),
 each installed feature, and **Updates** (the update check, the upgrade steps,
 and the release notes folded by section).
@@ -147,7 +147,7 @@ and the release notes folded by section).
   role it names. Work no role owns in a namespace under `siteNamespaces` is listed
   as a site application's own; anywhere else it is listed as **No owner**, so
   nothing scheduled is invisible. With the console's `changes` actions on, each one has
-  **Give to a role**, which opens a change adding it to `assign`.
+  **Give to a role**, which shows a change adding it to `assign`; your **Save** applies it.
 - **Planned and external.** Work a role will own but that is not deployed shows
   as **Planned**. Work that runs somewhere this page cannot see (another tool)
   can be listed as external; it is never shown healthy.
@@ -242,7 +242,7 @@ Each specialist's tier, cell and recovery time are facts about your
 deployment, not about the specialist, so they live in your values and not in
 its spec: the same specialist can be on the write path in one cell and
 scheduled work in another. List them under `tockmoxUi.specialistPlacement`
-(experimental, as everything under `tockmoxUi`), one line per specialist:
+(experimental, as Platform Management is), one line per specialist:
 
 ```yaml
 tockmoxUi:

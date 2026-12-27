@@ -33,6 +33,13 @@
 # ============================================================================
 set -euo pipefail
 
+# macOS ships bash 3.2, and this installer needs a newer one: 3.2 stops on a here-document inside $(...) while the site
+# is written, and on an empty array while the forge is installed. Said here, before anything is written.
+if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
+  printf 'This installer needs bash 4.4 or newer, and this is bash %s.\nOn macOS: brew install bash, then open a new terminal and run the same command again.\nNothing was written.\n' "$BASH_VERSION" >&2
+  exit 1
+fi
+
 # MUST MATCH charts/tockmox-common/Chart.yaml. This is the fifth edit of the
 # version bump and it was missing from the list until 2026-09-01, so it read
 # 0.1.0 through two releases: every generated site file was stamped with a
@@ -1011,9 +1018,13 @@ EOF
 # The built-in site forge's sign-in (site.forge: built-in). Members of the
 # admin group become the forge's approvers when they sign in. Its client
 # secret (tockmox-sso-forge) is written by tockmox-install.sh bootstrap-forge.
+# The Tockmox UI's sign-in (on by default). Its client secret
+# (tockmox-sso-tockmox-ui) is minted by bootstrap-secrets.
 sso:
   apps:
     forge:
+      enabled: true
+    tockmoxUi:
       enabled: true
 # Feature switches. To enable something, replace the empty map on the last line
 # of this block with your entries, indented under the key.
@@ -1034,6 +1045,29 @@ sso:
 #     capability tier and quietly undoes any component you turned off (until
 #     0.8.0 that switched on the model gateway, which then shipped off, with
 #     no NetworkPolicy over its database). Measured 2026-09-11.
+#
+# Both are checked by: ./install/tockmox-install.sh --lint <site path>
+apps: {}
+EOF
+    elif [[ "$l" == "identity" ]]; then
+      wr "$SITE_PATH/site/values/${l}.yaml" <<EOF
+# Overrides for tockmox-${l}. Globals are inherited from global.yaml.
+# Anything you set here wins.
+# The Tockmox UI's sign-in (on by default). Its client secret
+# (tockmox-sso-tockmox-ui) is minted by bootstrap-secrets; turn this off with
+# the UI (tockmoxUi.enabled: false in ai.yaml) if you minted without it.
+sso:
+  apps:
+    tockmoxUi:
+      enabled: true
+# Feature switches. To enable something, replace the empty map on the last line
+# of this block with your entries, indented under the key.
+#
+# Two ways to get this wrong, and neither reports an error:
+#   - appending a SECOND "apps:" block lower down. YAML keeps only the LAST
+#     occurrence of a top-level key and silently discards this one.
+#   - leaving "apps:" with nothing under it. That is null, which DELETES this
+#     layer's switch map rather than leaving it at defaults.
 #
 # Both are checked by: ./install/tockmox-install.sh --lint <site path>
 apps: {}
@@ -1117,6 +1151,30 @@ apps: {}
 EOF
     fi
   done
+  # The Tockmox UI is on by default (the AI layer's chart). Its sign-in is
+  # derived here, like Argo Workflows' above, because the identity layer
+  # registers it at auth.<internalDomain> and the AI layer cannot see that.
+  if [[ " ${LAYERS_ON[*]} " == *" ai "* && " ${LAYERS_ON[*]} " == *" identity "* ]]; then
+    SCHEME="http"; [[ -n "${G_ISSUER// }" ]] && SCHEME="https"
+    cat >> "$SITE_PATH/site/values/ai.yaml" <<EOF
+
+# The Tockmox UI (the console) is on by default. To turn it off, add
+# "enabled: false" under tockmoxUi here and turn off sso.apps.tockmoxUi in
+# identity.yaml. Its sign-in, derived from your internalDomain:
+tockmoxUi:
+  config:
+    oidc:
+      issuer: ${SCHEME}://auth.${G_INT}/application/o/tockmox-ui
+      clientId: tockmox-ui
+      redirectUrl: ${SCHEME}://tockmox.${G_INT}/auth/callback
+
+# Two people with the same email address stay two people in the chat console: the
+# second one is refused, not merged. Set this to true only while you move existing
+# chat accounts onto single sign-on: docs/administration/identity.md
+sso:
+  mergeAccountsByEmail: false
+EOF
+  fi
   # The built-in forge's alerts live in the observability layer: the
   # off-site copy falling behind, and no off-site copy at all.
   if [[ "$SITE_FORGE" == built-in && " ${LAYERS_ON[*]} " == *" observability "* ]]; then
@@ -1450,10 +1508,11 @@ printf '\n'
 # any` (measured 2026-09-14). The Applications this script just wrote target
 # `main`, so the branch name is not the operator's to vary.
 info "0. seal your credentials (writes to a CLUSTER; confirms the context first):"
-info "     $ME bootstrap-secrets --mode new --site $SITE_PATH --backup-out KEYFILE --age-recipient AGE_PUBLIC_KEY"
-info "   --mode recover restores an existing deployment's key; --mode reuse uses a running"
-info "   controller. Prefer to do it by hand? docs/administration/secrets.md still works."
-info "   Installed sealed-secrets by hand (fresh-install.md section 7)? Use --mode reuse, not --mode new."
+info "     $ME bootstrap-secrets --mode reuse --site $SITE_PATH --backup-out KEYFILE --age-recipient AGE_PUBLIC_KEY"
+info "   --mode reuse is for a cluster that already runs sealed-secrets, as it does after"
+info "   fresh-install.md. On a cluster without it, use --mode new, which installs it."
+info "   --mode recover restores an existing deployment's key. Prefer to do it by hand?"
+info "   docs/administration/secrets.md still works."
 # since 0.8.0 the policy layer refuses to render the platform
 # namespace's node-network rule without the per-node gateway list, and that list
 # can only be read from a running cluster. Site generation deliberately reads

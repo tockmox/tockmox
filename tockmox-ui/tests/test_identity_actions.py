@@ -265,10 +265,12 @@ def test_a_recovery_link_end_to_end(tmp_path):
     q = parse_qs(urlsplit(r.headers["location"]).query)
     assert q["max_age"] == ["300"]                                                   # a fresh sign-in
     idp.next_claims = {"nonce": q["nonce"][0]}
-    r = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    r = base.land(c, c.get(f"/auth/callback?code=c&state={q['state'][0]}"))
     assert r.status_code == 200, r.text
     assert LINK.replace("&", "&amp;") in r.text or LINK in r.text
     assert r.headers.get("cache-control") == "no-store"
+    again = c.get(str(r.url))
+    assert "SECRET-FLOW-TOKEN" not in again.text, "shown once"
     assert sent[0]["intent"]["params"] == {"hours": 72}
     a = c.get("/platform/activity").text
     assert "Made a recovery link for dawn" in a and "SECRET-FLOW-TOKEN" not in a
@@ -376,14 +378,14 @@ def test_lab_the_confirm_page_names_no_length_over_a_choice_of_lengths(tmp_path)
     assert "three days" in act.describe(it)["effect"]                     # the record still names the length chosen
 
 
-def test_lab_the_identity_actions_are_pills(tmp_path):
+def test_lab_the_identity_actions_are_buttons(tmp_path):
     c, *_ = wire(tmp_path)
     t = c.get("/platform/identity").text
-    assert 'class="pill" href="/actions/confirm?kind=recovery-link' in t
-    assert 'class="pill danger" href="/actions/confirm?kind=remove-member' in t
+    assert 'class="btn-ghost" href="/actions/confirm?kind=recovery-link' in t
+    assert 'class="btn-ghost danger" href="/actions/confirm?kind=remove-member' in t
     assert '<tr role="row">' in t and 'role="rowheader"' in t                  # still a table when a phone shows cards
     css = (Path(__file__).resolve().parents[1] / "app" / "static" / "app.css").read_text()
-    assert re.search(r"\.row-acts \.pill\s*\{", css)
+    assert re.search(r"\.btn-ghost\.danger\s*\{", css)
 
 
 def test_lab_no_page_layout_rule_takes_the_class_every_form_uses():

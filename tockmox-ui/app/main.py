@@ -26,12 +26,13 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 import time
 from dataclasses import dataclass
 from urllib.parse import quote, urlsplit
 
 import httpx
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -39,6 +40,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from . import actions as act
 from . import actions_routes
+from . import applying
+from . import deployments
+from . import docs_site as docs_mod
 from . import feed as feedmod
 from . import models_routes
 from . import nav
@@ -59,16 +63,26 @@ from .build_checks import BuildChecks
 from .config import Settings, load
 from .notes import ReleaseNotes
 from .probe import Prober
+from .site_history import NO_COPY
 from .sources import (CRIT, OK, UNKNOWN, WARN, AlertmanagerSource, ApplicationsSource,
                       DemandSource, InferenceNodesSource, KubeClient, ModelReportSource, NodesSource, PostureSource, PrometheusSource, ConsoleReachSource,
                       OpenApplicationsSource, VerdictSource)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_VERSION = "0.0.1-proto"
+NEW_FORGE_DAYS = 14                     # how long a missing off-site copy may read as a to-do; under the 15 days of metrics
 
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "
        "form-action 'self'; frame-ancestors 'none'")
+
+
+def with_form_origins(csp: str, origins) -> str:
+    """csp with each of these origins (actions.web_origin) added to form-action, once; nothing else is widened."""
+    head, sep, rest = csp.partition("form-action ")
+    listed, end, tail = rest.partition(";")
+    new = [o for o in dict.fromkeys(origins) if o and o not in listed.split()]
+    return head + sep + " ".join([listed, *new]) + end + tail
 
 
 def csp_for(issuer: str, end_session: bool) -> str:
@@ -87,6 +101,17 @@ VERDICT_TEXT = {
     WARN: ("Some things need a look", "Nothing is down, but something is out of sync or degraded."),
     CRIT: ("Needs attention", "At least one check reports a problem."),
     UNKNOWN: ("Status can't be confirmed", "At least one check did not answer, so this page will not call it healthy."),
+}
+# Home for someone who is not an administrator: (the badge and tab title, the headline, one line under it).
+_MEMBER_RUNNING = ("Running", "The platform is running.", "")
+MEMBER_WORDS = {
+    "ok": _MEMBER_RUNNING,
+    # one app that is down can be only a warning here (chat, for example), so this never says that all is well
+    "warning": (*_MEMBER_RUNNING[:2], "If an app does not open, tell an administrator."),
+    "critical": ("Problem", "Part of the platform has a problem.",
+                 "Some apps may not open. Your administrators can see what is wrong."),
+    "unknown": ("Unknown", "The console cannot tell how the platform is doing right now.",
+                "Your apps may still work. If one does not open, tell an administrator."),
 }
 
 
@@ -124,8 +149,15 @@ class SecurityHeaders(BaseHTTPMiddleware):
             resp = await call_next(request)
         except Exception:  # noqa: BLE001 - a crash still gets every header (A10)
             resp = PlainTextResponse("Something went wrong. See /recovery.", status_code=500)
+            page = getattr(request.app.state, "crash_page", None)
+            if page and not request.url.path.startswith(("/api/", "/static/")):
+                try:
+                    resp = page(request)
+                except Exception:  # noqa: BLE001 - the page itself may be what broke: the plain line stands
+                    pass
         h = resp.headers
-        h["Content-Security-Policy"] = self.csp
+        # a confirm page names where its own form is redirected to (actions_routes.confirm); no other page does
+        h["Content-Security-Policy"] = with_form_origins(self.csp, getattr(request.state, "form_origins", ()))
         h["X-Frame-Options"] = "DENY"
         h["X-Content-Type-Options"] = "nosniff"
         h["Referrer-Policy"] = "same-origin"
@@ -152,6 +184,7 @@ class Transports:
     oidc: httpx.BaseTransport | None = None
     feed: httpx.BaseTransport | None = None
     posture: httpx.BaseTransport | None = None
+    docs: httpx.BaseTransport | None = None       # the site's own documentation host (docs_site.py)
     probe: httpx.BaseTransport | None = None      # inference-node probe (REQ-0047)
     ledger: httpx.BaseTransport | None = None     # agent ledger (Platform Management)
     specialists: httpx.BaseTransport | None = None  # the specialist host: Service Desk and index (Platform Management)
@@ -237,6 +270,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     build = registry_mod.Build.from_notes(notes.by_version)
     app.state.settings, app.state.checker, app.state.oidc = s, checker, oidc
     src_inodes = InferenceNodesSource(s.prometheus_url, s.nodes.inventory, s.source_timeout_s, tp.prometheus)
+    docs_site = docs_mod.DocsSite(s.docs_url, tp.docs)
     prober_kw = {"resolver": tp.resolver} if tp.resolver else {}
     prober = Prober(s.nodes.probe_allowed, s.nodes.probe_denied, s.nodes.probe_timeout_s,
                     s.nodes.probe_max_bytes, tp.probe, **prober_kw)
@@ -330,13 +364,17 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
 
     def docs_repo_link() -> str:
         """The docs folder in the source repository AT THE RUNNING RELEASE, so the page a reader
-        lands on matches what is installed; main when the version is not a release. Read through
+        lands on matches what is installed: the release, or the commit when the layers come from that same
+        repository (a commit of a mirror may not exist there); else main. Read through
         the cached Applications source; a failure reads as main, never as an error."""
         ref = "main"
         try:
             ver = running_version(src_apps.read())
             if ver.get("version"):
                 ref = "v" + str(ver["version"]).lstrip("v")
+            elif re.fullmatch(r"[0-9a-f]{40}", str(ver.get("ref") or "")) and ver["layers"] and all(
+                    a["repo"].rstrip("/").removesuffix(".git") == s.docs_repo_url.rstrip("/") for a in ver["layers"]):
+                ref = ver["ref"]
         except Exception:  # noqa: BLE001
             pass
         return f"{s.docs_repo_url}/tree/{ref}/docs"
@@ -361,10 +399,14 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     def platform_on() -> bool:
         return bool(s.feature("platform") and s.feature("platform").enabled)
 
-    def shell_for(u: User | None, path: str, footer: dict | None, repo_link: str) -> dict:
-        """What the top bar, the rail and the Help menu show on this page (nav.py)."""
-        docs_home = (s.docs_url.rstrip("/") + "/") if s.docs_url else repo_link
-        out = {"docs_home": docs_home, "sections": [], "section_item": None, "rail": [], "rail_item": None,
+    def shell_for(u: User | None, path: str, footer: dict | None, repo_link: str, busy=()) -> dict:
+        """What the top bar, the rail and the Help menu show on this page (nav.py). busy: capabilities whose Save is
+        still being applied, which the notice already speaks for."""
+        # the site's own documentation once it is published there; until then the public repository
+        own = docs_site.published(look=u is not None)
+        docs_url = s.docs_url if own else ""
+        docs_home = (docs_url.rstrip("/") + "/") if docs_url else repo_link
+        out = {"docs_home": docs_home, "docs_own": own, "sections": [], "section_item": None, "rail": [], "rail_item": None,
                "health": None, "help_href": None, "newer": None, "version_short": "", "initials": "",
                "report_href": f"{s.docs_repo_url.rstrip('/')}/issues", "first_name": "",
                "test_alert": bool(u is not None and u.is_admin and s.actions and s.actions.on("test-alert"))}
@@ -388,7 +430,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
             if cap_rd.fetched_at is None:
                 cap_state = "unknown"          # Argo CD did not answer: absence is not green
             else:
-                cap_state = "warning" if any(not x["agree"] for x in cap_rows) else None
+                cap_state = "warning" if any(not x["agree"] and x["key"] not in busy for x in cap_rows) else None
         inbox_n = None
         if u.is_admin and sec == "ai":
             # the Inbox item carries the count of candidates still to decide (what the Models page's Needs you shows)
@@ -408,9 +450,10 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                           operations_marker=feature_marker(s.feature("platform")) if platform_on() else None)
         out["rail"], out["rail_item"] = groups, nav.rail_current(groups, path) if groups else None
         if u.is_admin:
-            out["health"] = stack_mod.pill(placed(readings()))     # parts, not signals
+            pl = placed(readings())
+            out["health"] = stack_mod.pill(pl, more_to_set_up(pl))     # parts, not signals
         page = nav.help_for(path, feature_help)
-        out["help_href"] = nav.docs_href(s.docs_url, repo_link, page) if page else None
+        out["help_href"] = nav.docs_href(docs_url, repo_link, page) if page else None
         if footer:
             out["newer"] = footer.get("newer")
             out["version_short"] = footer.get("version") or (footer.get("ref") or "")[:7]
@@ -425,13 +468,20 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         foot = footer_version(u)
         # signed out, the footer links main: no source is read for an anonymous page
         repo_link = docs_repo_link() if u else f"{s.docs_repo_url}/tree/main/docs"
+        look = getattr(app.state, "applying_notice", None)          # "Applying changes...", for whoever saved one
+        ctx["applying"] = look(request, u) if look else []
+        busy = {n["id"] for n in ctx["applying"] if n["state"] in (applying.WORKING, applying.DONE)}
         ctx.update(request=request, user=u, site=s, tabs=tabs_for(u) if u else [],
                    platform_on=platform_on(),
                    app_version=APP_VERSION, path=request.url.path, verdict_text=VERDICT_TEXT,
                    footer=foot, asset_v=asset_v, kit_static="/static/kit", docs_repo_link=repo_link,
-                   shell=shell_for(u, request.url.path, foot, repo_link),
+                   docs_page=lambda page: nav.docs_href(s.docs_url if docs_site.published() else "", repo_link, page),
+                   shell=shell_for(u, request.url.path, foot, repo_link, busy),
                    trend_panels=lambda page: trends(page, u))
-        return tpl.TemplateResponse(request, name, ctx, status_code=status_code)
+        resp = tpl.TemplateResponse(request, name, ctx, status_code=status_code)
+        if ctx["applying"]:
+            app.state.applying_noticed(request, u, resp, ctx["applying"])
+        return resp
 
     def need_login(request: Request):
         nxt = request.url.path + (("?" + request.url.query) if request.url.query else "")
@@ -492,11 +542,60 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         cron_cache.update(t=time.time(), v=v)
         return v
 
+    copy_cache = {"t": 0.0, "v": False}
+
+    def copy_never_configured() -> bool:
+        """True only for a built-in forge younger than NEW_FORGE_DAYS that has never held an off-site copy's Secret. The
+        alert for "no off-site copy" is the same when none was ever set up and when the copy was deleted; bootstrap-forge
+        writes that Secret with the copy job, so one seen at any time in those days, gone now or not, means there was a
+        copy. The window is inside the chart's 15 days of metrics and covers the forge's whole life. No answer, no Secret
+        seen, or an older forge: False, and the alert stays a warning."""
+        if not s.prometheus_url:
+            return False
+        if time.time() - copy_cache["t"] < 60:
+            return copy_cache["v"]
+        v = False
+        ns = next((p.namespaces[0] for p in the_stack.side if p.id == "site-repository" and p.namespaces), "")
+        try:
+            with httpx.Client(base_url=s.prometheus_url, timeout=s.source_timeout_s, transport=tp.prometheus) as c:
+                def ask(q):
+                    r = c.get("/api/v1/query", params={"query": q})
+                    r.raise_for_status()
+                    return r.json()["data"]["result"]
+                made = [float(x["value"][1]) for x in ask('kube_namespace_created{namespace="%s"}' % ns)]
+                if made and 0 <= time.time() - min(made) < NEW_FORGE_DAYS * 86400:
+                    names = [x["metric"].get("secret", "") for x in
+                             ask('last_over_time(kube_secret_info{namespace="%s"}[%dd])' % (ns, NEW_FORGE_DAYS))]
+                    v = bool(names) and all(names) and not any(n.endswith("-offsite") for n in names)
+        except Exception:  # noqa: BLE001 - no proof means the alert stays a warning
+            v = False
+        copy_cache.update(t=time.time(), v=v)
+        return v
+
+    def day_or_time(ts):
+        """'29 Sep', or '14:05 CST' for something since yesterday, in the site's zone."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        d = datetime.fromtimestamp(ts, ZoneInfo(s.timezone))
+        return d.strftime("%H:%M %Z") if time.time() - ts < 86400 else f"{d.day} {d.strftime('%b')}"
+
     def placed(r):
         """Every signal on its part of the stack (app/stack.py)."""
         apps = r["apps"].data if r.get("apps") is not None and r["apps"].data else []
+        am = r.get("alertmanager")
+        firing = {x.get("name") for x in (am.data or [])} if am is not None else set()
+        never = {NO_COPY} if NO_COPY in firing and copy_never_configured() else ()
         return stack_mod.place(the_stack, r, sources_mod.pipeline_alerts(s.alertmanager_heartbeat),
-                               {a["name"] for a in src_apps.stale(apps)}, since=views.since)
+                               {a["name"] for a in src_apps.stale(apps)}, since=views.since, never_set_up=never, when=day_or_time)
+
+    def more_to_set_up(pl) -> tuple:
+        """A model for chat, when chat and the model gateway both run here and the configuration names no model. The
+        chart writes the gateway's block, and its model list only when there is a model. No block, or an empty list a
+        site wrote itself, cannot say what the gateway routes: then nothing is said."""
+        gw = (s.nodes.raw or {}).get("gateway")
+        known = isinstance(gw, dict) and gw.get("modelList") != []
+        runs = {"model-gateway", "chat-console"} <= set(pl.by_id) and dict(s.capabilities).get("aiPlane", True)
+        return (("a model for chat", "/models"),) if known and runs and deployments.no_models(s) else ()
 
     def running_version(apps_reading):
         # Stale data never vouches for the running version (fresh-eyes review,
@@ -538,7 +637,16 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
 
     @app.get("/recovery", response_class=HTMLResponse)
     def recovery(request: Request):
-        return render(request, "recovery.html", user_of(request), argocd_ns=s.argocd_namespace)
+        u = user_of(request)
+        iss, am = urlsplit(s.oidc_issuer), urlsplit(s.alertmanager_url)
+        own = docs_site.published(look=u is not None)
+        return render(request, "recovery.html", u, argocd_ns=s.argocd_namespace, ns=s.namespaces,
+                      auth_url=f"{iss.scheme}://{iss.netloc}/" if iss.netloc else "",
+                      alert_svc=(am.hostname or "alertmanager").split(".")[0], alert_port=am.port or 9093,
+                      consoles=[a for a in s.apps if u and a.id in ("grafana", "argocd") and a.visible_to(set(u.groups))],
+                      help_link=nav.docs_href(s.docs_url if own else "",
+                                              docs_repo_link() if u else f"{s.docs_repo_url}/tree/main/docs",
+                                              nav.HELP_MAP["/recovery"]))
 
     @app.get("/login")
     def login(request: Request, next: str = "/"):
@@ -593,7 +701,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     def logout(request: Request, csrf: str = Form("")):
         u = user_of(request)
         if u and not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         if u:
             revoked.add(u.sid)
         # SIGN OUT ENDS THE IDENTITY PROVIDER'S SESSION TOO (0.8.0 testing 2026-10-11):
@@ -628,12 +736,13 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if u.is_admin:
             checker.check()
             pl = placed(r)                  # Home reads the same part states as Status
-        return render(request, "home.html", u, verdict=v, readings=r, apps=apps, version=ver,
+        hm = stack_mod.home(pl, more_to_set_up(pl)) if pl is not None else None
+        return render(request, "home.html", u, verdict=v, member_words=MEMBER_WORDS.get(v, MEMBER_WORDS["unknown"]), readings=r, apps=apps, version=ver,
                       home_area=home_area_for(u),
                       tile_markers={a.id: tile_marker(a) for a in apps},
                       target=_latest_target(ver.get("version")) if ver else None,
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),
-                      placed=pl, home=stack_mod.home(pl) if pl is not None else None)
+                      placed=pl, home=hm, home_rule=stack_mod.rule_state(hm) if hm else None)
 
     def goto_for(u: User, pv) -> list[dict]:
         """The drawer's "Go to" buttons: only what the part declares and the viewer can open. The part's own
@@ -657,8 +766,18 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                 if g and g.visible_to(groups):
                     out.append({"label": "Grafana board", "href": f"{g.url.rstrip('/')}/d/{quote(val)}", "ext": True})
         if pv.part.runbook:
-            out.append({"label": "Runbook", "href": nav.docs_href(s.docs_url, docs_repo_link(), pv.part.runbook), "ext": False})
+            out.append({"label": "Runbook", "href": nav.docs_href(s.docs_url if docs_site.published() else "", docs_repo_link(), pv.part.runbook), "ext": False})
         return out
+
+    def next_step(u: User, pv) -> dict | None:
+        """The one link beside a row's sentence: Argo CD for an application, else what to do about the part; None when
+        the part has neither, and the row links its own drawer."""
+        if not pv.wrong:
+            return None
+        links = {g["label"]: g for g in goto_for(u, pv)}
+        if pv.wrong[0]["source"] == "apps" and "Argo CD app" in links:
+            return dict(links["Argo CD app"], label="Open in Argo CD")
+        return dict(links["Runbook"], label="What to do") if "Runbook" in links else None
 
     def status_page(request: Request, pid: str | None):
         u = user_of(request)
@@ -681,7 +800,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                       now=time.time(), heartbeat=s.alertmanager_heartbeat or "Watchdog",
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),
                       hb_purpose=sources_mod.HEARTBEAT_PURPOSE, placed=pl, sel=sel, view=view, only=only,
-                      goto=goto_for(u, sel) if sel else [], stack_summary=stack_mod.summary(pl),
+                      goto=goto_for(u, sel) if sel else [], next_step=lambda pv: next_step(u, pv), stack_summary=stack_mod.summary(pl),
                       actions=actions_routes.part_actions(s.actions, sel, cron_known()) if sel else [],
                       silences=actions_routes.silences_on(sel) if sel else [],
                       expire_on=bool(s.actions and s.actions.on("expire")),
@@ -711,25 +830,48 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         stale = {a["name"] for a in src_apps.stale(apps)} if apps else set()
         return rd, capmod.evaluate(dict(s.capabilities), apps, stale)
 
-    @app.get("/capabilities", response_class=HTMLResponse)
-    def capabilities(request: Request):
+    @app.get("/capabilities")
+    def capabilities_moved(request: Request):
+        # The page is Platform > Settings since 0.9.0; the old address keeps working for bookmarks and links.
+        q = request.url.query
+        return RedirectResponse("/platform/settings" + (f"?{q}" if q else ""), status_code=308)
+
+    @app.get("/platform/settings", response_class=HTMLResponse)
+    def settings_page(request: Request):
+        """Platform > Settings: every capability, what it is set to, what runs, and who set it; then the console's own
+        features. Turn on and Turn off open the Save panel. What the site repository holds comes from tockmox-actions
+        (app.state.settings_state); without it the page shows what the AI layer resolved and changes nothing."""
         u = user_of(request)
         if not u:
             return need_login(request)
         if not u.is_admin:
             return forbidden(request, u)
         rd, rows = capability_rows()
-        change_on = bool(s.actions and s.actions.any and s.actions.on("set-capability"))
+        now = app.state.settings_state()
+        for r in rows:
+            g = r["git"] = now["rows"].get(r["key"])
+            r["always_why"] = capmod.ALWAYS_ON[r["key"]].why if r["key"] in capmod.ALWAYS_ON else ""
+            r.update(applying.row(r, g, time.time(), sources_mod._parse_ts))
+            if g and g["where"] in ("file", "default") and isinstance(g["value"], bool):
+                # saved in the site repository, which may be a few minutes ahead of what the AI layer last read
+                r["configured"] = "on" if g["value"] else "off"
+                r["agree"] = r["deployed"] == "unknown" or r["deployed"] == r["configured"]
         feats = console_features()
+        mine = {n["id"]: n for n in app.state.applying_notice(request, u) if n["kind"] == "feature"}
+        for f in feats:                      # the site's file is not read for these: the person's own notice says it
+            n = mine.get(f["id"])
+            f["applying"] = ("on" if n["on"] else "off") if n and n["state"] == applying.WORKING else ""
         # Experimental ones get their own section: what is still maturing is seen as
         # such before it is turned on. Turning one on still goes through the same change as any other row.
-        return render(request, "capabilities.html", u, apps_reading=rd, change_on=change_on,
+        off_in_git = nav.docs_href(s.docs_url if docs_site.published() else "", docs_repo_link(),
+                                   "administration/capabilities.md") + "#turn-off-backups-or-network-isolation"
+        return render(request, "capabilities.html", u, apps_reading=rd, now=now, off_in_git=off_in_git,
                       rows=[r for r in rows if r["stability"] != "experimental"],
                       x_rows=[r for r in rows if r["stability"] == "experimental"],
-                      never_off=act.NEVER_OFF_FROM_THE_CONSOLE,
                       features=[f for f in feats if f["stability"] != "experimental"],
                       x_features=[f for f in feats if f["stability"] == "experimental"],
-                      feature_change_on=bool(s.actions and s.actions.any and s.actions.on("set-feature")))
+                      feature_change_on=bool(s.actions and s.actions.any and s.actions.on("set-feature")
+                                             and not now["paused"] and not now["err"]))
 
     def console_features() -> list[dict]:
         """Every console feature the registry knows or the site configures: on or off, how mature, and whether
@@ -789,7 +931,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         if not u.is_admin:
             return forbidden(request, u)
         if not csrf_ok(u, csrf):
-            return PlainTextResponse("bad request", status_code=400)
+            raise HTTPException(400)
         checker.check(force=True)
         return RedirectResponse("/platform/updates", status_code=303)
 
@@ -924,6 +1066,14 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
     src_report = ModelReportSource(s.lifecycle.report_file, s.lifecycle.report_max_age_s)
     build_checks = BuildChecks(prober)       # the last build check: read by POST /models/builds, shown on the node pages
     src_forge_jobs = platform_mod.CronJobsSource(s.prometheus_url, s.source_timeout_s, tp.prometheus)
+    def site_repo() -> str:
+        """The site repository's address as the layers' own Applications name it, "" when they do not agree on one."""
+        try:
+            named = {a.get("site_repo") for a in src_apps.read().data or []} - {"", None}
+        except Exception:  # noqa: BLE001
+            return ""
+        return named.pop() if len(named) == 1 else ""
+
     def ai_site_revision() -> str:
         """The site commit Argo CD last synced for the AI layer (whose values the models and nodes pages render)."""
         try:
@@ -937,7 +1087,8 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                             lambda: placed(readings()), transport=tp.actions,
                             active_silences=lambda: src_am._console_silences(),
                             forge_jobs=src_forge_jobs.read, alerts_now=src_am.read, site_revision=ai_site_revision,
-                            upgrade_plan=upgrade_plan)
+                            upgrade_plan=upgrade_plan, capability_rows=capability_rows, site_repo=site_repo,
+                            feature_on=lambda f: platform_on() if f == "platform" else False)
     nodes_routes.register(app, s, render, user_of, need_login, forbidden, csrf_ok, src_inodes, prober, APP_VERSION,
                           src_report=src_report, build_checks=build_checks)
 
@@ -978,19 +1129,56 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         try:
             dest = redirects.target(a.url, rest_raw, request.url.query)
         except redirects.Refused:
-            return PlainTextResponse("refused", status_code=400)
+            raise HTTPException(400)
         return RedirectResponse(dest, status_code=302)
 
     # a page that does not exist gets the console's own not-found page (signed in) instead of the framework's
     # JSON. The status API and static files keep their plain answers.
+    from fastapi.exceptions import RequestValidationError
     from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    def back_to(request: Request) -> str:
+        """The page of this console the person came from, as a path; Home when there is none."""
+        ref = urlsplit(request.headers.get("referer", ""))
+        ok = ref.netloc == request.headers.get("host") and ref.path.startswith("/") and not ref.path.startswith("//")
+        return ref.path if ok else "/"
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_fields(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith(("/api/", "/static/")):
+            from fastapi.exception_handlers import request_validation_exception_handler
+            return await request_validation_exception_handler(request, exc)
+        return refused(request, 422)
+
+    def refused(request: Request, code: int, headers=None):
+        """The page for a request the console did not accept."""
+        if code == 405:
+            title, msg = "That does not work here", "This address does not accept that kind of request. Start again from the page you came from."
+        elif code in (400, 422):
+            title, msg = "That did not go through", ("Nothing was changed. The page may have been open for a long time, or a "
+                                                     "field may be missing. Go back, reload the page, and try again.")
+        else:
+            title, msg = "That did not work", "The console could not answer this request. Try again in a minute."
+        r = render(request, "error.html", user_of(request), status_code=code, title=title, message=msg, back=back_to(request))
+        r.headers.update(headers or {})
+        return r
+
+    def crash_page(request: Request):
+        # rendered as for a stranger: no source is read, because a source may be what failed
+        return render(request, "error.html", None, status_code=500, title="Something went wrong",
+                      message="The console could not make this page. Load it again in a minute. If it still fails, "
+                              "the page below shows where to look.")
+
+    app.state.crash_page = crash_page
 
     @app.exception_handler(StarletteHTTPException)
     async def not_found(request: Request, exc: StarletteHTTPException):
         path = request.url.path
-        if exc.status_code != 404 or path.startswith(("/api/", "/static/")):
+        if path.startswith(("/api/", "/static/")):
             from fastapi.exception_handlers import http_exception_handler
             return await http_exception_handler(request, exc)
+        if exc.status_code != 404:
+            return refused(request, exc.status_code, exc.headers)
         u = user_of(request)
         return render(request, "error.html", u, status_code=404, title="Not found",
                       message="There is no page at this address. It may have moved in the new layout: the "

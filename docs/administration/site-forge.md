@@ -57,41 +57,6 @@ What gets installed:
 | The fence | A NetworkPolicy admitting ArgoCD's repo-server, the console's actions service, the model watcher and the forge's own copy jobs, and nothing else. A browser reaches the forge through Traefik at `forge.<your internal domain>`, unless it was installed with `--no-sign-in` |
 | Machine users | `tockmox-argocd` reads; `tockmox-changes` opens changes and cannot approve them; `tockmox-offsite` reads `main` for the off-site copy; `tockmox-approver-watch` reads the approvers team and the open pull requests, for [the approvers watcher](#the-approvers-watcher). Their tokens are minted in the cluster and live only in Secrets |
 
-## Two organisations, two projects
-
-> **This arrives in 0.10.0.** A 0.9.0 site has one organisation, and every
-> Application runs in Argo CD's `default` project.
-
-**One forge holds two organisations, and Argo CD has two projects, so a user's
-apps and the platform's own repository are kept apart.** Users reach the user
-side only; [the developer pages](../developers/README.md) describe it for them,
-and this section is the operator's side.
-
-| | Platform | User |
-|---|---|---|
-| Forge organisation | `tockmox`, holding the private `site` repository | a second organisation (its name is a value), holding the private `apps` repository |
-| Who can reach it | Nobody but approvers and the forge's administrator. No user team exists, and signing in does not add anyone | The people you add |
-| Argo CD project | `tockmox-platform` | `tockmox-user` |
-| What the project allows | The platform repository and the charts repository; cluster-scoped kinds, because the layers need them | Only the user repository, only into user namespaces, with no cluster-scoped kind, no `Application` or `AppProject`, and no RBAC escalation |
-| Read credential | `tockmox-argocd` | a separate one, read-only on the user repository |
-
-- **The project is the cluster boundary,** and the forge's rules are the
-  repository boundary. Neither stands in for the other: keep both.
-- **Keep the user project's repository address a value,** not a literal host,
-  so a later separate user forge changes one line.
-- **Never put an `Application` in the Argo CD namespace for a user.** A user who
-  can create one is outside every project. Users reach Argo CD only through the
-  application the installer creates for the user project.
-- **No user org owner is a platform owner,** and the approver watcher is a member
-  of the platform organisation's owners only.
-- **Existing sites keep their Applications in the `default` project** until you
-  run the hand step in
-  [install § move an existing site to the two projects](../deployment/install.md#move-an-existing-site-to-the-two-projects).
-- **Hiding is not locking.** Leaving the forge out of user pages does not stop a
-  signed-in person from opening it. The lock is the organisation's visibility and
-  teams, and, if you want the page itself closed, an Authentik policy that limits
-  the forge application to a group.
-
 ## Who can approve a change
 
 **`main` takes no direct pushes, and nothing merges without one approval from the
@@ -164,9 +129,11 @@ The same run writes two switches into your site's values before it pushes them:
 the scrape, and `sso.apps.forge.approverWatch` in `identity.yaml`, which makes the
 Authentik account. A value you have already set there, true or false, is left
 alone. If a file has no `siteForge` or `sso.apps.forge` block to attach to, the
-run says so and you add the line by hand. **If tockmox-identity is already running,
-restart the Authentik worker once** after the first run: it reads the token when it
-starts and does not re-apply a blueprint whose file has not changed.
+run says so and you add the line by hand. **If Authentik already runs when you run
+`bootstrap-forge` yourself, restart its worker once** after the first run: the run
+prints the command. The worker reads the token when it starts, and does not re-apply
+a blueprint whose file has not changed. [A move](#move-a-running-site-in) needs no
+restart by hand.
 
 The watcher's pod is fenced. It accepts connections only from Prometheus, on its
 metrics port, and opens connections only to the forge, to Authentik's server and
@@ -196,6 +163,11 @@ A site installed with `--no-sign-in` has no admin group to compare with, so it h
 no watcher and neither alert.
 
 ## Changing your site
+
+**For one change in the browser, follow [change a setting after the
+installation](changing-your-site.md).** It goes step by step, and covers the
+approval. This section is for working in a clone, from a
+terminal.
 
 **Every change to `main` is a pull request an approver approves.** The branch
 rule refuses a direct push, from anyone. So where another page says to commit
@@ -255,27 +227,44 @@ end; the branch rule they meet is tested on the lab.
 
 ### If you are the only admin
 
-**A branch you push yourself cannot be merged by you alone.** The branch rule
-needs one approval from the `approvers` team, and Forgejo does not let the
-author of a pull request approve it. The sole-approver exception described under
-[Approving in the console](#approving-in-the-console) applies only to a change
-the console opened for you, whose author is the change bot. A pull request you
-opened from your own branch has you as its author, so with one admin it has no
-one who can approve it.
+**Approve your own pull request in the console, not in the forge.** The branch
+rule needs one approval from the `approvers` team, and Forgejo does not let the
+author of a pull request approve it. So the forge's own page refuses you, and the
+console does it this way:
 
-- **Interim recommendation: add a second admin.** In Authentik, make a second
+1. Push your branch and open the pull request, as in
+   [Changing your site](#changing-your-site).
+2. In the console, open **Platform › Changes**. Your pull request is listed as
+   opened by hand, with its exact diff.
+3. Choose **Approve and apply**, read the diff once more, and confirm.
+
+The change bot opens the same commit again as its own pull request, you approve
+that one, it merges, and yours is closed with a pointer to it. No new commit is
+made. The merge commit names you as the one who asked and the one who approved,
+and ends in `Self-approved: sole approver`. It works only while you are the only
+member of `approvers`, and never with
+`tockmoxUi.actions.changes.selfApproval: never`: then someone else approves.
+If the merge is refused, the copy is closed and yours stays open.
+
+- **A second admin is still worth having,** so that somebody else reads a change
+  and you are not the only way in ([step by
+  step](changing-your-site.md#1-get-a-second-approver--once)). In Authentik, make a second
   user a member of the admin group (`tockmox-admins` by default) and give them an
   email address ([why](#an-email-address-is-required-to-register)). They sign in
   to the forge once, which registers them and puts them in `approvers`, and then
   they approve your pull request in the forge's pages or on Platform › Changes.
   The exception ends by itself once the team has a second member.
-- **Console steps, for a change the console can open.** Where a page offers
-  **Open as a change** or one of the other buttons listed under [Opening a change
-  from a page](#opening-a-change-from-a-page), use it instead of a branch: sign
-  in to the console as the admin, open **Platform › Changes**, open the change,
-  and choose **Approve and apply**. While you are the only member of `approvers`
-  (and `tockmoxUi.actions.changes.selfApproval` is not `never`), the approval goes
-  through and the merge commit ends in `Self-approved: sole approver`.
+- **Use the console where it has a page for the change.** The pages listed under
+  [Saving a change from a page](#opening-a-change-from-a-page) end in **Save**, which
+  is your approval: one step, with nobody else asked. An upgrade and a revert
+  wait on **Platform › Changes**, where you choose **Approve and apply**. While
+  you are the only member of `approvers`, that goes through and the merge commit
+  ends in `Self-approved: sole approver`. With
+  `tockmoxUi.actions.changes.selfApproval: never` neither works alone: every
+  change waits for a second person.
+- **Everything else is still a hand edit,** approved with the steps above. That
+  includes naming your first model in the gateway's `model_list`, the domain,
+  volume sizes and where alerts go.
 - **Whoever approves or signs in to the forge must be in the admin group.** The
   forge app is admin-only in Authentik, so a person outside the group cannot sign
   in at all, and so cannot approve.
@@ -302,9 +291,11 @@ exact diff behind a fold, with **Approve and apply** and **Decline**. Recently
 applied changes are listed below with **Revert**.
 
 - **Approving goes through the forge as you, not as the console.** Your browser
-  visits the forge's sign-in (Authentik's, so with a live session you see no
-  prompt; the first time, the forge asks you once to allow the Tockmox console),
-  then Authentik for a fresh sign-in, and comes back. The console's actions
+  visits Authentik, which asks you to sign in again if you last did more than four
+  minutes ago, then the forge, which signs you in from that same session, and
+  comes back. The first time, the forge shows a page asking you to authorize
+  `tockmox-console`: choose **Authorize Application**. It asks once per person,
+  and has no setting to skip it. The console's actions
   service exchanges the forge's answer for a token that is yours, approves
   exactly the commit you were shown, and merges. The merge is a merge commit
   whose message ends in an `Approved-by:` line naming you, so who approved
@@ -313,7 +304,10 @@ applied changes are listed below with **Revert**.
 - **The forge decides, not the console.** Someone outside `approvers` who
   approves here is refused by the branch rule, and the page says so. A change
   that moved after you opened it is refused before anything is done.
-- **The person who asked for a change does not approve it.** Every change the
+- **On this page, the person who asked for a change does not approve it.** The
+  exception is **Save**, on the pages that have it: pressing Save is both asking and
+  approving, so no second person is asked
+  ([Saving a change from a page](#opening-a-change-from-a-page)). Every change the
   console opens, and every revert, records who asked for it
   (`Tockmox-Requested-By:`, their Authentik username), so the person is never
   hidden behind the change bot, and the merge commit carries `Requested-by:`
@@ -323,7 +317,9 @@ applied changes are listed below with **Revert**.
   change with no one to approve it, so the approval goes through, the merge
   commit ends in `Self-approved: sole approver`, and Recently applied shows the
   change with a **Self-approved** badge. Adding a second approver ends the
-  exception by itself. `tockmoxUi.actions.changes.selfApproval: never` refuses
+  exception by itself. A pull request you opened from your own branch follows the
+  same rule ([if you are the only admin](#if-you-are-the-only-admin)).
+  `tockmoxUi.actions.changes.selfApproval: never` refuses
   even then; the default is `sole-approver-only`. When the console cannot read
   who is in `approvers`, it refuses rather than guess. The forge's own pages do
   not apply this rule, because the change bot, not you, is the change's author
@@ -338,19 +334,32 @@ applied changes are listed below with **Revert**.
 - **While the forge does not answer**, the page reads **Changes paused** and
   offers nothing. Argo CD keeps running what is already applied.
 
-### Opening a change from a page
+<a id="opening-a-change-from-a-page"></a>
 
-**A page that renders a change can open it for you.** The models and
-inference-node pages offer **Open as a change** beside **Download it**, and
+### Saving a change from a page
+
+**A page that renders a change can save it for you.** The models and
+inference-node pages offer **Review and save** beside **Download it**.
 **Platform › Identity** offers **Make an administrator**, which adds a name to
-`sso.adminUsers`, **Platform › Capabilities** offers **Turn on** and **Turn
-off** for each capability and for Platform Management, **Platform › Overview**
-offers **Give to a role** for scheduled work with no owner, and **Platform ›
-Updates** offers **Open the upgrade as a change**. The confirm page shows the exact edit to the file on `main`
-before anything is opened; confirming opens it as the change bot, and it waits
-on Platform › Changes for an approval like any other. Nothing is applied until
-an administrator approves it. A capability is the exception: its Save is the
-approval ([below](#changing-a-setting-from-the-console)).
+`sso.adminUsers`. **Platform › Settings** offers **Turn on** and **Turn
+off** for each capability and for Platform Management. **Platform › Overview**
+offers **Give to a role** for scheduled work with no owner. The confirm page
+shows the exact edit to the file on `main` before anything is written (under
+**Details** when you turn something on), and
+**Save** is the approval, as it is for
+[a setting](#changing-a-setting-from-the-console): the change is opened as the
+change bot, approved as you and merged, and Argo CD applies it within minutes.
+This is so however many approvers the site has, with one exception. **Make an
+administrator** hands out the right to approve, so it applies at once only when you
+are the only approver; with another one, the change waits on Platform › Changes for
+them. A site that wants two people for
+every change sets `tockmoxUi.actions.changes.selfApproval: never`; the button then
+reads **Propose**, and the change waits on Platform › Changes for someone else.
+
+**An upgrade takes two steps.** **Platform › Updates** offers **Open the upgrade
+as a change**, which waits on Platform › Changes for an approval, because its
+description lists what to do first (upgrade the built-in forge, take a backup).
+A **Revert** waits there too, so you read its diff before it is applied.
 
 - **Only what the page set changes.** The console edits the keys the change
   names (`modelLifecycle`, `inferenceNodes` and the gateway's rolling
@@ -366,13 +375,22 @@ approval ([below](#changing-a-setting-from-the-console)).
   the confirm page refuses and asks you to wait for the sync.
 - **Asking twice opens one change.** The same edit asked for again answers with
   the change already open. **Save** never approves a change it did not just open:
-  it stops and sends you to **Platform › Changes** to read that one first.
+  it stops and sends you to **Platform › Changes** to read that one first. It
+  stops the same way while another open change sets the same thing: a models
+  change waits until you decide the model watcher's open one.
 - **A capability is switched in the file every layer reads,** `global.yaml`.
   If a layer's own values file also sets that capability, the console refuses
   and names the file: that layer reads its own file after `global.yaml`, so the
-  change would say one thing while the site did another. Single sign-on is never
-  turned off from the console, because the console signs in through it and that
-  change would lock out whoever approves it; set it by hand if you mean it.
+  change would say one thing while the site did another. Three are never turned off
+  from the console: single sign-on, because the console signs in through it and that
+  change would lock out whoever approves it, and
+  [backups and network isolation](capabilities.md#turn-off-backups-or-network-isolation).
+  Metrics, logs and alerts cannot be turned off while Hardware telemetry is on, and
+  Hardware telemetry cannot be turned on while metrics are off.
+- **A change made in Git is not blocked by that.** When approving a change, or
+  reverting one, would turn off one of those three, **Platform › Changes** and the
+  confirm page say so and say what stops. They read the values files, not the
+  change's title. If they cannot tell, they say that.
 - **An upgrade moves every layer, and only the revision.** The change sets
   `targetRevision` from the running release to the target in every file under
   `bootstrap/applications` that names it, and leaves the lines reading
@@ -395,37 +413,67 @@ approval ([below](#changing-a-setting-from-the-console)).
 **It is on wherever the console is,** on a site whose forge is built in: the
 installer writes `siteForge: built-in` into `global.yaml`, and the AI layer reads
 it. `bootstrap-forge` writes the two Secrets the page needs into the AI layer's
-namespace: `tockmox-forge-actions-bot` (the bot's token) and
+namespace: `tockmox-forge-actions-bot` (the bot's name and token) and
 `tockmox-forge-console-oauth` (the console's OAuth2 application, which sends
 people back to `tockmox.<your internal domain>`; `--console-host` if yours is
 another). To turn the page off, set `tockmoxUi.actions.changes.enabled: false`
 in the AI layer's values, in the `tockmoxUi` block you already have.
 
-The approval round trip through the forge's sign-in is tested against a stand-in
-forge that models what was measured on Forgejo 15.0.11; it has not yet been run
-end to end on a lab site.
+The round trip through the forge's sign-in, for **Save**, **Approve and apply** and
+**Decline**, was run end to end in Chrome on a single-node lab site with
+Forgejo 15.0.11. The order above, Authentik first, was then run in Chromium against
+Authentik 2026.8.7 and Forgejo 15.0.11 and 15.0.15 on one machine, not yet on a cluster.
+
+**What the console may do for you in the forge.** It asks for `read:user`,
+`read:organization`, `write:repository` and `write:issue`: enough to see who you are
+and which team you are in, to review and merge a change, and to leave a comment when
+you decline one. A permission you gave before 0.9.0 covers your whole forge account,
+and stays that wide until you remove it. To narrow it, open the forge, go to
+**Settings › Applications**, revoke `tockmox-console`, and allow it again at your next
+Save.
 
 ### Changing a setting from the console
 
 **On a site whose forge is built in, choosing a setting and clicking Save is the
-approval.** Platform › Settings lists every setting the console can change, by
-section, with its value and where it was set (**Default**, the values file, or
-**Managed in git**), the last change made to it in the console, and any open
-change that proposes it. The pages a setting affects, such as Platform ›
-Capabilities, show the same switch in place. **Turn on**, **Turn off** or
-**Change** opens the Save panel. Save checks the value, opens the change in
+approval.** Platform › Settings lists every setting the console can change, with
+its value, what is running now, the last change made to it in the console, and any
+open change that proposes it. **Show where these are set**, at the foot of the page,
+lists each setting's name and the file that sets it.
+
+**Turn on** opens a small panel: what it adds, whether you can turn it off again there, and **Turn on** or
+**Cancel**. The exact edit, whose name goes on it and what the sign-in asks are under
+**Details**. Backups and network isolation read **Always on** and have no **Turn off**.
+**Turn off** on another setting opens the same small panel: what it removes, what happens to
+what you saved, and how to get it back. What is deleted or stops working is in a marked
+box, in view, one line each. A switch that holds something you saved asks you to type its
+name. Either button is the Save. Save checks the value, opens the change in
 the site repository as the change bot, approves it as you and merges it, and
 Argo CD applies it within minutes. Nobody else is asked, and you do not approve a
 pull request.
+
+**You can watch it happen, or leave.** The setting's row reads **Turning on** (or off)
+until the platform matches, and offers no button meanwhile. A line at the top of every
+page says **Applying changes...** to the person who saved, and then that it is on. If it
+is not done in ten minutes, or Argo CD could not apply it, both say so and link to
+Status. Without JavaScript the next page you open says the same.
+
+**A Save starts at once.** After the merge the console tells Argo CD that the site
+repository changed, so Argo CD looks then and not at its next check. The message goes to
+Argo CD's webhook inside the cluster. It names the repository and the branch, and
+carries no credential, no name and no commit. If Argo CD does not answer, or your
+site set a webhook secret for Gogs in `argocd-secret`, the Save still counts: the page
+says it can take up to 4 minutes, which is how long Argo CD's own check takes to come round.
 
 - **Only a person can Save.** You must be in the admin group and have signed in
   within the last five minutes; the console asks you to sign in again if not.
   A token, a bot or an agent can only propose a change, which waits on
   Platform › Changes for an approver.
 - **Checked before anything is written.** A setting the console does not offer,
-  a value it refuses (single sign-on off), a setting a layer's own values file
+  a value it refuses (single sign-on, backups or network isolation off, metrics
+  off while hardware telemetry is on, or the reverse), a setting a layer's own values file
   also sets, or a file that changed since it was applied is refused, and nothing
-  is changed.
+  is changed. These are the console's own checks. The built-in forge runs no tests
+  of a change, so no others stand between a Save and your site.
 - **Recorded in git.** Each Save is a merge commit naming you (`Requested-by:`,
   `Approved-by:`, and `Approved-via: console save`, which tells a Save apart from
   an approval on Platform › Changes and from a sole approver's self-approval), in
@@ -436,27 +484,23 @@ pull request.
   switch, and a Save of it is refused with nothing written: approve or decline the
   change on Platform › Changes first.
 - **Settings changed by hand** in the site repository show their new value after
-  the next sync. A setting a layer's own values file also sets reads **Managed in
-  git**, names the file, and is changed there: that layer reads its own file
+  the next sync. A setting a layer's own values file also sets reads **Set by
+  hand**, is listed with its file under **Show where these are set**, and is
+  changed there: that layer reads its own file
   after `global.yaml`.
 - **Only what the catalog lists.** The settings the console can change are a
   list in the console's image: stable or provisional keys with a plain value, no
   secret, and no other page that owns them. In this release that is the eight
-  capability switches, the console reachability checks and their alerts
-  (`probes.enabled`, `probes.alerts.enabled`), and the Pod Security levels that
-  warn and audit (`podSecurity.warn`, `podSecurity.audit`), which refuse nothing.
-  Everything else is changed in the site repository.
-- **Only a value the layer takes.** Each value is checked against the layer's own
-  schema as this release ships it. A setting that does nothing while another is
-  off names the one to turn on first, and a setting of a layer the site does not
-  install has no control.
+  capability switches. [Other pages](#opening-a-change-from-a-page) save the changes
+  they render. Everything else is changed in the site repository.
 - **Two people for every change.** Set
   `tockmoxUi.actions.changes.selfApproval: never` in the AI layer's values. Save
   then reads **Propose** before you click, and the change waits for another
   approver; nothing is opened only to be refused.
 - **On your own forge**, the change kinds are off, so Platform › Settings is
   read-only and shows what the AI layer resolved; make the change in your
-  repository, or move the site to the built-in forge.
+  repository. To change settings from the console, move the site to the built-in
+  forge.
 
 ## Where its settings live
 
@@ -558,6 +602,14 @@ AGE_RECIPIENT=YOUR_AGE_PUBLIC_KEY
 The dry run makes every check and shows the migration commit's files. Run it
 again without `--dry-run` to move; it asks you to type the context name.
 
+**Time:** about 5 minutes on a small single-node site (4 minutes, measured once),
+longer where images are pulled slowly. Sign-ins can pause for a few minutes, while
+Authentik restarts.
+
+**Before you move, make sure that `forge.<your internal domain>` can be found** from
+the computers of the people who approve changes. A site with one wildcard DNS record
+has this already. Without it, nobody can save a change in the console.
+
 When `bootstrap-forge` will connect sign-in (your site has the identity layer and
 you do not pass `--no-sign-in` after `--`), the migration commit also holds the
 approvers watcher's two switches described above, so the forge's `main` is your
@@ -584,11 +636,13 @@ they reach its volume, which can be a minute or more after Argo CD synced them;
 Argo CD cannot see that restart coming. So the wait also reads the worker and
 counts a read only once it runs on the blueprints the cluster now holds. It calls
 that settled only on two reads in a row, ten seconds apart, so an Application
-caught Healthy for a moment between two syncs does not end the wait. Then the credential copy is removed, and only then does `bootstrap-forge` run
-once more to make your old repository the off-site copy, which pushes the
+caught Healthy for a moment between two syncs does not end the wait. Then the
+credential copy is removed. The command connects the forge's sign-in, and tries for
+up to 3 minutes, because Authentik has to learn about the forge first. Only then does
+`bootstrap-forge` run once more to make your old repository the off-site copy, which pushes the
 migration commit there. Until that moment the old repository is exactly what
-Argo CD read before the move. That second run upgrades the forge and connects
-its sign-in, which can set an Application syncing again, so the command then
+Argo CD read before the move. That second run writes the
+forge's settings again, which can set an Application syncing again, so the command then
 checks every Application once more, the same way (two clean reads in a row,
 within `--wait-seconds`), and prints its success line only after that last
 check. Nothing that can change an Application runs after it.
@@ -598,6 +652,13 @@ Synced and Healthy, and nothing was pruned`. Run it again: it says `Nothing to
 do`. Both make the same two reads, ten seconds apart, before they say so.
 Set `site.forge: built-in` in your `tockmox.yaml` before you run the installer
 again.
+
+**If only the sign-in is missing,** the site is moved, and the command says that the
+forge's sign-in is not connected and stops with exit code 2, not as a success. Until
+it is connected, nobody can sign in to the forge, and **Save** and **Approve** in the
+console do not work. The command prints the one command that finishes it: run it once
+`tockmox-identity` is Synced and Healthy. It connects the sign-in and changes nothing
+else.
 
 **If the cutover does not settle,** nothing is undone for you. The command
 prints what is wrong and the one command that points Argo CD back at your old
@@ -716,10 +777,6 @@ again. The forge and its off-site copy job stay installed until you remove them.
   belongs elsewhere. **Keep no other repository here:** only `tockmox/site` is
   copied off-site, so any other is lost with the forge's volume, and
   [a forge repair](site-forge-recovery.md#repair-only-the-forge) deletes it.
-- **The second organisation, when it arrives in 0.10.0, will not be a second
-  forge.** One administrator credential, one database and one failure domain will
-  serve both. A tenant that must not share those needs a forge of its own, which
-  this design does not block.
 - **It has been run end to end on single-node k3s lab clusters only.** Nothing here
   has been run against a multi-node cluster.
 

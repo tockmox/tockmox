@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Sourced by run.sh after forge-move-tests.sh, whose stand-in it uses (dp_start, dp_stop,
-# lib/forge-stub.py). Groups MI1-MI11: install/forge-move-in.sh, reached as
+# lib/forge-stub.py). Groups MI1-MI14: install/forge-move-in.sh, reached as
 # `tockmox-install.sh move-in-forge`.
 #
 # HERMETIC, and git is REAL: the site checkout, the forge's repository and the old
@@ -27,7 +27,13 @@ cat > "$MI_BIN/kubectl" <<'STUB'
 printf 'kubectl %s\n' "$*" >> "$MI_STATE/calls.log"
 a=" $* "
 case "$a" in
+  *" forgejo admin auth list "*) printf 'ID|Name|Type|Enabled\n'; [[ -f "$MI_STATE/signed-in" ]] && printf '1|authentik|OAuth2|true\n'; exit 0 ;;
   *" exec "*) exec python3 "$MI_STATE/worker.py" exec ;;
+  *" get secret tockmox-forge-oidc "*) [[ -f "$MI_STATE/no-sign-in" ]] || echo secret/tockmox-forge-oidc; exit 0 ;;
+  *" get applications.argoproj.io tockmox-root -o go-template="*) [[ -f "$MI_STATE/root-created" ]] || printf yes; exit 0 ;;
+  *" get ingress tockmox-forge "*host*) [[ -f "$MI_STATE/no-sign-in" ]] || printf 'forge.lab.example.invalid'; exit 0 ;;
+  *" get ingress tockmox-forge "*secretName*) printf 'tockmox-forge-tls'; exit 0 ;;
+  *" apply set-last-applied --create-annotation=true -f "*) rm -f "$MI_STATE/root-created"; exit 0 ;;
   *" -n tockmox-authentik get pods -o json "*) exec python3 "$MI_STATE/worker.py" pods ;;
   *" -n tockmox-authentik get configmap tockmox-sso-blueprints -o json "*) exec python3 "$MI_STATE/worker.py" configmap ;;
   *" config view "*) printf 'https://lab.example.invalid:6443'; exit 0 ;;
@@ -39,7 +45,8 @@ case "$a" in
   *" get secret -l "*) printf '{"items":[{"metadata":{"name":"repo-site"},"data":{"url":"%s"}}]}' "$(printf '%s' "$MI_FROM_SSH" | base64 | tr -d '\n')"; exit 0 ;;
   *" get secret repo-site -o json "*) printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"repo-site","namespace":"argocd","uid":"x"},"type":"Opaque","data":{"url":"dXJs","sshPrivateKey":"a2V5"}}'; exit 0 ;;
   *" apply -f - "*) n=$(ls "$MI_STATE"/applied-* 2>/dev/null | wc -l | tr -d ' '); cat > "$MI_STATE/applied-$n"; exit 0 ;;
-  *" apply -f "*) cp "${@: -1}" "$MI_STATE/root-applied.yaml"; exit 0 ;;
+  *" apply -f "*) [[ ! -f "$MI_STATE/root-created" ]] || echo "Warning: resource applications/tockmox-root is missing the kubectl.kubernetes.io/last-applied-configuration annotation" >&2
+    cp "${@: -1}" "$MI_STATE/root-applied.yaml"; exit 0 ;;
   *" delete secret "*) exit 0 ;;
 esac
 echo "kubectl stub: unhandled: $*" >&2; exit 99
@@ -158,6 +165,16 @@ PY
 # which can set an Application syncing again after the cutover check.
 cat > "$MI_BIN/bootstrap-forge.sh" <<'BF'
 #!/usr/bin/env bash
+# --connect-sign-in is recorded apart (si-args-N). As the real one, it needs a site that names the forge. The file
+# si-fails holds how many more tries fail (Authentik does not know the forge yet), one fewer after each.
+if [[ " $* " == *" --connect-sign-in "* ]]; then
+  n=$(ls "$MI_STATE"/si-args-* 2>/dev/null | wc -l | tr -d ' '); printf '%s\n' "$@" > "$MI_STATE/si-args-$n"
+  while [[ $# -gt 0 ]]; do [[ "$1" == --site ]] && site="$2"; shift; done
+  grep -q "$MI_IN" "$site/bootstrap/root.yaml" || { echo "  ✗ the site does not name the forge" >&2; exit 1; }
+  left="$(cat "$MI_STATE/si-fails" 2>/dev/null || echo 0)"
+  if [[ "$left" -gt 0 ]]; then echo $((left - 1)) > "$MI_STATE/si-fails"; echo "  ! the forge refused the sign-in source: 404"; echo "  ✗ sign-in is not connected yet" >&2; exit 1; fi
+  touch "$MI_STATE/signed-in"; exit 0
+fi
 n=$(ls "$MI_STATE"/bf-args-* 2>/dev/null | wc -l | tr -d ' '); printf '%s\n' "$@" > "$MI_STATE/bf-args-$n"
 site=""; while [[ $# -gt 0 ]]; do [[ "$1" == --site ]] && site="$2"; [[ "$1" == --offsite-git ]] && touch "$MI_STATE/offsite-ran"; shift; done
 cur="$(git --git-dir "$MI_FORGE" rev-parse -q --verify refs/heads/main || true)"
@@ -197,6 +214,7 @@ mi_start() {
   mkdir -p "$D/state"; : > "$D/state/calls.log"
   cp "$MI_BIN/apps.py" "$D/state/apps.py"; cp "$MI_BIN/worker.py" "$D/state/worker.py"
   printf '%s\n' "$2" > "$D/state/mi-mode"
+  case "$2" in moved*) touch "$D/state/signed-in" ;; esac   # a move that finished
   mi_git -C "$MI_SITE" rev-parse HEAD > "$D/state/rev"
   printf 'pusher\ntok\n' > "$D/creds"; mkdir -p "$D/tmp"
 }
@@ -541,4 +559,85 @@ mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --from-credentials "$D/
 assert_artifact "a re-run that finds an Application at an older revision than the root refuses, names it, writes nothing" \
   "echo $MI_STATUS; grep -c \"tockmox-identity is synced to $(cut -c1-12 "$D/state/rev"), not the forge's main\" '$D/out/stderr' || true; grep -c 'Nothing to do' '$D/out/stdout' || true; mi_writes" \
   "$(printf '1\n1\n0\n0')"
+dp_stop
+
+mi_si() { find "$D/state" -name 'si-args-*' | wc -l | tr -d ' '; }   # how often the sign-in was tried
+
+path_begin "MI12" "the forge's sign-in is the move's own last step, with or without the off-site copy; a move that cannot connect it does not end as a success, says what to run, and that command finishes it"
+mi_start i12 settle
+echo 2 > "$D/state/si-fails"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy -- --kit-out "$D/kit" --age-recipient age1test --admin-group ops --charts-tag v1
+assert_artifact "with --no-offsite-copy: refused twice while Authentik learns about the forge, connected on the third try, and only then done" \
+  "echo $MI_STATUS; mi_si; ls '$D/state/signed-in' | wc -l | tr -d ' '; mi_order '== Done' 'people sign in to the forge through Authentik' 'the cutover settled'" "$(printf '0\n3\n1\nordered')"
+assert_artifact "it is told where the forge and Authentik are (the options after -- that say so) and gets none of the others" \
+  "grep -A1 -- '--admin-group' '$D/state/si-args-0' | tail -1; grep -cE -- '--kit-out|--charts-tag|--age-recipient' '$D/state/si-args-0' || true" "$(printf 'ops\n0')"
+dp_stop
+mi_start i12b settle
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --from-credentials "$D/creds" -- --kit-out "$D/kit" --age-recipient age1test
+assert_artifact "with the off-site copy: connected once, before the off-site pass, so a copy that fails does not leave the forge without it" \
+  "echo $MI_STATUS; mi_si; mi_order 'the off-site copy (bootstrap-forge again' 'people sign in to the forge through Authentik' 'the cutover settled'" "$(printf '0\n1\nordered')"
+dp_stop
+mi_start i12c settle
+echo 9 > "$D/state/si-fails"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy --wait-seconds 0 -- --kit-out "$D/kit" --age-recipient age1test --admin-group ops
+assert_artifact "never connected: exit 2, no Done, the reason, and what does not work until then" \
+  "echo $MI_STATUS; grep -c '== Done' '$D/out/stdout' || true; grep -c 'the forge refused the sign-in source: 404' '$D/out/stderr'; grep -c 'the forge.s sign-in is not connected, so nobody can sign in' '$D/out/stderr'" "$(printf '2\n0\n1\n1')"
+CMD="$(sed -n 's/^ *\(.*tockmox-install.sh move-in-forge .*\)$/\1/p' "$D/out/stdout")"
+assert_artifact "it prints one command: this one, with the site, the cluster and where the admin group is, and nothing temporary" \
+  "printf '%s\n' \"\$CMD\"" "$INSTALLER move-in-forge --site $MI_SITE --context lab --from $MI_FROM --no-offsite-copy -- --admin-group ops"
+echo 0 > "$D/state/si-fails"; : > "$D/state/calls.log"
+eval "set -- ${CMD#*move-in-forge }"
+mi_run --yes-context lab --yes-server https://lab.example.invalid:6443 "$@"
+assert_artifact "that command, run as printed, connects the sign-in and changes nothing else" \
+  "echo $MI_STATUS; grep -c 'people sign in to the forge through Authentik' '$D/out/stdout'; mi_writes; ls '$D/state' | grep -c '^bf-args-'; mi_forge rev-list --count main" "$(printf '0\n1\n0\n1\n3')"
+mi_run --yes-context lab --yes-server https://lab.example.invalid:6443 "$@"
+assert_artifact "and once more: Nothing to do" "echo $MI_STATUS; grep -c 'Nothing to do' '$D/out/stdout'; mi_si" "$(printf '0\n1\n2')"
+dp_stop
+mi_start i12f unsettled
+echo 9 > "$D/state/si-fails"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy --wait-seconds 0 --accept-unsettled tockmox-ai -- --kit-out "$D/kit" --age-recipient age1test
+CMD="$(sed -n 's/^ *\(.*tockmox-install.sh move-in-forge .*\)$/\1/p' "$D/out/stdout")"
+echo 0 > "$D/state/si-fails"
+eval "set -- ${CMD#*move-in-forge }"
+mi_run --yes-context lab --yes-server https://lab.example.invalid:6443 "$@"
+assert_artifact "a site with an Application accepted as it is: the command names it again, so it works as printed" \
+  "printf '%s\n' \"\$CMD\" | grep -c -- '--accept-unsettled tockmox-ai'; echo $MI_STATUS; grep -c 'people sign in to the forge through Authentik' '$D/out/stdout'" "$(printf '1\n0\n1')"
+dp_stop
+mi_start i12d settle
+touch "$D/state/no-sign-in"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy -- --no-sign-in --kit-out "$D/kit" --age-recipient age1test
+assert_artifact "with --no-sign-in after --: nothing to connect, a success, and it says the forge has no address outside the cluster" \
+  "echo $MI_STATUS; mi_si; grep -c 'no address outside the cluster' '$D/out/stdout'; grep -c 'git clone' '$D/out/stdout' || true" "$(printf '0\n0\n1\n0')"
+dp_stop
+
+mi_start i12e settle
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --from-credentials "$D/creds" -- --kit-out "$D/kit" --age-recipient age1test
+assert_artifact "only the off-site pass, whose kit goes to a scratch file, is told so" \
+  "echo $MI_STATUS; grep -c -- '--scratch-kit' '$D/state/bf-args-0' || true; grep -c -- '--scratch-kit' '$D/state/bf-args-1'" "$(printf '0\n0\n1')"
+dp_stop
+
+path_begin "MI13" "what the move prints is about the reader's site: one Done, the forge's real address, no placeholder and no option they did not type"
+mi_start i13 settle
+touch "$D/state/root-created"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy -- --kit-out "$D/kit" --age-recipient age1test
+assert_artifact "one Done, and it is the last heading" \
+  "echo $MI_STATUS; grep -c 'Done' '$D/out/stdout'; grep '^== ' '$D/out/stdout' | tail -1" "$(printf '0\n1\n== Done')"
+assert_artifact "the clone command names the forge's own address, and no line holds a <placeholder>" \
+  "grep -c 'git clone https://forge.lab.example.invalid/tockmox/site.git' '$D/out/stdout'; grep -cE '<[a-z]' '$D/out/stdout' || true" "$(printf '1\n0')"
+assert_artifact "no option of a command the reader did not run, and no temporary folder" \
+  "grep -cE -- '--replace-argocd-credential|--connect-sign-in|--offsite-|--inside-move|$D/tmp' '$D/out/stdout' || true" "0"
+assert_artifact "a root Application kubectl apply did not make is cut over with no warning from kubectl" \
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c 'last-applied-configuration' || true; grep -c '$MI_IN' '$D/state/root-applied.yaml'" "$(printf '0\n1')"
+assert_artifact "both bootstrap-forge calls are told they are inside this move, with your checkout" \
+  "cat '$D/state/bf-args-0' '$D/state/si-args-0' | grep -A1 -- '--inside-move' | grep -c '^$MI_SITE\$'" "2"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy -- --inside-move /elsewhere
+assert_artifact "--inside-move after -- is refused" "echo $MI_STATUS; grep -c -- \"--inside-move is this command's to set\" '$D/out/stderr'" "$(printf '1\n1')"
+dp_stop
+
+path_begin "MI14" "a re-run on a moved site whose sign-in is missing: a dry run only says so; when the forge's Secrets cannot be read it refuses to guess"
+mi_start i14 moved
+rm "$D/state/signed-in"
+mi_run "${MI_OK[@]}" --site "$MI_SITE" --from "$MI_FROM" --no-offsite-copy --dry-run
+assert_artifact "--dry-run says it is not connected, and connects nothing" \
+  "echo $MI_STATUS; grep -c 'it is not connected' '$D/out/stdout'; mi_si; grep -c 'Nothing to do' '$D/out/stdout' || true" "$(printf '0\n1\n0\n0')"
 dp_stop

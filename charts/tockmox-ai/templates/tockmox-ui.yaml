@@ -1,9 +1,8 @@
 {{- /*
 SPDX-License-Identifier: Apache-2.0
 
-The Tockmox UI (Jeff 2026-10-07: package it with 0.8.0). OFF by default: tockmoxUi.enabled. Experimental.
-
-The UI ships as source: the site builds its image and names it in tockmoxUi.image. It reads the cluster
+The Tockmox UI. ON by default since 0.9.0 (tockmoxUi.enabled), on the published image for this chart's version
+unless tockmoxUi.image names the site's own build (templates/_ui-image.tpl). It reads the cluster
 (nodes, Argo CD applications), Prometheus and Alertmanager, and this chart's inferenceNodes and modelLifecycle
 blocks; it never changes anything itself. Actions from the console go to the separate tockmox-actions
 Deployment (templates/tockmox-actions.yaml), which holds the credentials; the UI keeps the read-only RBAC below.
@@ -39,8 +38,9 @@ ServiceMonitor scrapes it and a PrometheusRule alerts on failed sign-in steps an
 */ -}}
 {{- $ui := .Values.tockmoxUi | default dict -}}
 {{- if $ui.enabled -}}
-{{- if not $ui.image -}}
-{{- fail "tockmoxUi.enabled is true but tockmoxUi.image is empty: the Tockmox UI ships as source. Build its image from the Dockerfile, push it to your registry, and name it here." -}}
+{{- $uiImage := include "tockmox-ai.uiImage" . -}}
+{{- if not $uiImage -}}
+{{- fail "tockmoxUi.enabled is true but there is no image: tockmoxUi.image and tockmoxUi.imageRepository are both empty. Leave imageRepository at its default for the published image, or name your own build in tockmoxUi.image." -}}
 {{- end -}}
 {{- $ns := .Values.namespaces | default dict -}}
 {{- $monNs := $ns.monitoring | default "tockmox-monitoring" -}}
@@ -205,6 +205,9 @@ UI config, so the pages have one source. With no list the key is absent, which t
 {{- $_ := set $acts "url" (printf "http://tockmox-actions.%s.svc:8081" .Release.Namespace) -}}
 {{- $_ := set $cfg "actions" $acts -}}
 {{- end -}}
+{{- /* Where this install runs, for the commands on the console's "If something is down" page. A copy in values would
+    drift from the release's own namespace, so the chart writes it. */ -}}
+{{- $_ := set $cfg "namespaces" (dict "console" .Release.Namespace "identity" ($ns.identity | default "tockmox-authentik") "monitoring" $monNs) -}}
 {{- $cfgText := $cfg | toYaml -}}
 {{- $api := $np.apiServer | default list -}}
 {{- if and (not $api) ((.Values.global | default dict).lanCIDR) -}}
@@ -330,7 +333,7 @@ spec:
         # Builds "this image's own CA store, plus the Tockmox CA" into an emptyDir. MUST run the UI's image: the
         # bundle is that image's store (tools/check-inference-nodes.sh asserts it, and runs this script).
         - name: tockmox-trust-bundle
-          image: {{ $ui.image | quote }}
+          image: {{ $uiImage | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - { name: TOCKMOX_EXPECT_CA, value: {{ ternary "true" "false" $expectCa | quote }} }
@@ -373,7 +376,7 @@ spec:
             - { name: tockmox-ca, mountPath: /tockmox-ca, readOnly: true }
       containers:
         - name: ui
-          image: {{ $ui.image | quote }}
+          image: {{ $uiImage | quote }}
           imagePullPolicy: IfNotPresent
           env:
             - { name: TOCKMOX_UI_CONFIG, value: /etc/tockmox-ui/config.yaml }
@@ -385,6 +388,12 @@ spec:
           ports:
             - { name: http, containerPort: 8080 }
             - { name: metrics, containerPort: 9464 }
+          # A Save that changes the console's own settings restarts it. The old pod is told to stop while the ingress
+          # may still send to it for a moment, and those pages got 502, or 504 after 30 seconds. So it answers for five
+          # seconds more. The kubelet does the waiting (on by default from Kubernetes 1.30, the oldest supported).
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
           readinessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10

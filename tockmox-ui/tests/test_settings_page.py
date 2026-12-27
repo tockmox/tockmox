@@ -9,7 +9,7 @@
             which is Managed in git), the open changes that touch it, and the last Save of it
   proposal  a Save is refused, with nothing opened, while another open change touches the same key
   page      every catalog key by section, with its value and where it was set; Turn on and Turn off open the same
-            Save panel as Platform > Capabilities and come back here; a row managed in git has no switch
+            Save panel and come back here; a row managed in git has no switch; /capabilities, the old address, leads here
   external  on a site whose forge is not the built-in one, the page is read-only and says where to change it
 
 Run from tockmox-ui/: python -m pytest tests/test_settings_page.py
@@ -58,17 +58,16 @@ def proposal(fg, n=9, text=GLOBAL_TEXT.replace("hardwareTelemetry:\n    enabled:
 
 # ---------------------------------------------------------------- catalog
 
-def test_the_catalog_holds_the_eight_capability_switches_in_the_file_every_layer_reads():
-    caps = [e for e in st.CATALOG if e.key.startswith("capabilities.")]
-    keys = [e.key for e in caps]
+def test_the_catalog_is_the_eight_capability_switches_in_the_file_every_layer_reads():
+    keys = [e.key for e in st.CATALOG]
     assert keys == [f"capabilities.{c}.enabled" for c in act.CAPABILITIES]
-    assert all(e.file == "global" and e.page == "capabilities" and e.section == "Capabilities" for e in caps)
-    assert all(e.since == "0.9.0" and e.risk in ("low", "medium") for e in caps)
+    assert all(e.file == "global" and e.page == "capabilities" and e.section == "Capabilities" for e in st.CATALOG)
+    assert all(e.since == "0.9.0" and e.risk in ("low", "medium") for e in st.CATALOG)
     names = {c.key: c.name for c in capmod.CATALOG}
-    assert {e.key.split(".")[1]: e.label for e in caps} == names, "one name per capability, on every page"
+    assert {e.key.split(".")[1]: e.label for e in st.CATALOG} == names, "one name per capability, on every page"
 
 
-def test_the_catalogs_never_is_the_console_never_turning_single_sign_on_off():
+def test_the_catalogs_never_is_what_the_console_never_turns_off():
     never = {e.key.split(".")[1] for e in st.CATALOG if False in e.never}
     assert never == set(act.NEVER_OFF_FROM_THE_CONSOLE)
 
@@ -171,7 +170,7 @@ def test_an_open_change_to_another_key_does_not_stop_a_save(tmp_path):
     fg = forge()
     proposal(fg)
     s, fg, _ = tc.service(tmp_path, fg)
-    it = act.intent("set-capability", {"capability": "dataProtection", "enabled": False}, {}, "a")
+    it = act.intent("set-capability", {"capability": "aiPlane", "enabled": False}, {}, "a")
     code, out = tc.go(s, fg, it)
     assert code == 200 and out["result"] == "done", out
 
@@ -192,7 +191,8 @@ def page(tmp_path, fg=None, on=True, groups=("tockmox-admins",)):
     a = tc.actions_on(tmp_path) if on else None
     c, csrf, idp, am, kube, sent = base.console(
         tmp_path, actions=a, forge=fg.handler, groups=groups,
-        extra={"capabilities": {"identity": True, "dataProtection": True, "hardwareTelemetry": False}})
+        extra={"capabilities": {"identity": True, "dataProtection": True, "networkPolicy": True, "aiPlane": True,
+                                "hardwareTelemetry": False}})
     return c, fg
 
 
@@ -203,8 +203,8 @@ def test_the_page_lists_every_catalog_key_with_its_value_and_where_it_was_set(tm
     t = r.text
     for e in st.CATALOG:
         assert e.label in t and e.key in t
-    assert "Default" in t and "Managed in git" in t and "site/values/policy.yaml" in t
-    assert ("kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true&amp;back=/platform/settings"
+    assert "Default" in t and "Set by hand" in t and "site/values/policy.yaml" in t
+    assert ("kind=set-capability&amp;capability=hardwareTelemetry&amp;enabled=true"
             in t)
     assert "capability=networkPolicy&amp;enabled" not in t, "a row managed in git has no switch"
     assert "capability=identity&amp;enabled=false" not in t
@@ -238,5 +238,29 @@ def test_on_another_forge_the_page_is_read_only_and_says_where_to_change_it(tmp_
     assert r.status_code == 200, r.text[:500]
     t = r.text
     assert "set-capability" not in t
-    assert "your own forge" in t and "built-in forge" in t
+    assert "the site's files on your Git server" in t and "built-in forge" not in t
     assert "Hardware telemetry" in t
+
+
+def test_the_old_address_leads_to_settings_and_keeps_its_query(tmp_path):
+    c, _ = page(tmp_path)
+    r = c.get("/capabilities?a=b", follow_redirects=False)
+    assert r.status_code == 308 and r.headers["location"] == "/platform/settings?a=b"
+    r = c.get("/actions/confirm?kind=set-capability&capability=hardwareTelemetry&enabled=true&back=/capabilities")
+    assert r.status_code == 200, "an old link's way back still works, through the redirect"
+
+
+def test_one_page_has_the_switches_what_runs_who_changed_a_row_and_the_console_features(tmp_path):
+    c, fg = page(tmp_path)
+    t = c.get("/platform/settings").text
+    assert "<h1>Settings</h1>" in t and "<title>Settings" in t and "<h1>Capabilities</h1>" not in t
+    for x in ("Set to", "Deployed", "Turn on", "Console features", "Show where these are set"):
+        assert x in t, x
+
+
+def test_when_the_service_does_not_answer_the_page_shows_what_it_knows_and_offers_no_switch(tmp_path):
+    c, _ = page(tmp_path)
+    s = c.app.state.settings_state
+    c.app.state.settings_state = lambda: dict(s(), rows={}, paused=True)
+    t = c.get("/platform/settings").text
+    assert "Changes paused" in t and "Single sign-on" in t and "kind=set-" not in t

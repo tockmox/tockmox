@@ -6,7 +6,7 @@
    for and taking an update is an admin task on Platform > Updates. The notes fold by section, so a long
    Unreleased block is three lines until opened. #}
 <div class="page-head">
-  <div class="titled">{{ mascot("at-work", 56) }}<div><h1>About Tockmox</h1><p class="lede">An on-premises platform for private AI and the operations around it, run from your own Git repository.</p></div></div>
+  <div class="titled">{{ mascot("at-work", 160) }}<div><h1>About Tockmox</h1><p class="lede">An on-premises platform for private AI and the operations around it. It runs on your own hardware, and you control it.</p></div></div>
   {% if user.is_admin %}<div class="page-actions"><a class="btn-ghost" href="/platform/updates">Updates</a></div>{% endif %}
 </div>
 
@@ -36,12 +36,12 @@
 <section class="panel" aria-labelledby="help-h">
   <h2 id="help-h">Help</h2>
   <ul class="plain">
-    <li><a href="{{ shell.docs_home }}" rel="noopener">Documentation</a>{% if not site.docs_url %} <span class="muted small">(the source repository, at the version you run)</span>{% endif %}</li>
-    {% if site.docs_url %}<li><a href="{{ docs_repo_link }}" rel="noopener">The same documentation in the source repository</a> <span class="muted small">at the version you run, for when this site's docs are down</span></li>{% endif %}
+    <li><a href="{{ shell.docs_home }}" rel="noopener">Documentation</a>{% if not shell.docs_own %} <span class="muted small">({{ "on GitHub" if "://github.com/" in docs_repo_link else "in the source repository" }}, for the version you run)</span>{% endif %}</li>
+    {% if shell.docs_own %}<li><a href="{{ docs_repo_link }}" rel="noopener">The same documentation {{ "on GitHub" if "://github.com/" in docs_repo_link else "in the source repository" }}</a> <span class="muted small">at the version you run, for when this site's docs are down</span></li>{% endif %}
     <li><a href="/recovery">If something is down</a> <span class="muted small">works without signing in</span></li>
     <li><a href="{{ shell.report_href }}" rel="noopener">Report a problem</a></li>
   </ul>
-  <p class="muted small">This console reads the platform and, where a page offers it, opens a change for you to review. Changes to configuration always arrive as a pull request in your site repository.</p>
+  <p class="muted small">This console shows how the platform is doing and lets administrators change its settings. Every settings change is kept in the site's history, so it can be undone.</p>
 </section>
 
 <section class="panel notes" aria-labelledby="notes-h" id="notes">

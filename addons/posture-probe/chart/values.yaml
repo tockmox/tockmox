@@ -14,7 +14,7 @@
 enabled: false
 
 # The site builds the image from addons/posture-probe/Dockerfile and names it
-# here. Tockmox publishes no image (ADR-0036). Required when enabled.
+# here. Tockmox publishes no image of it (ADR-0036). Required when enabled.
 image: ""
 imagePullPolicy: IfNotPresent
 

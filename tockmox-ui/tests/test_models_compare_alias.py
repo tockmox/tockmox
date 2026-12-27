@@ -126,7 +126,7 @@ def test_a_revert_renders_the_change(tmp_path):
     assert "Revert local-medium" in t and "Nothing has changed yet" in t
     assert f"local-medium goes back to {OLD}" in t and f"{NEW} is marked rejected: tool calls broke" in t
     assert f"model: {OLD}" in t.split("What the production gateway will get")[1]
-    assert "stage: rejected" in t.split("The values blocks")[1]
+    assert "stage: rejected" in t.split("The change</h2>")[1]
     y = c.post("/models/a/local-medium/revert", data={"csrf": u.csrf, "reason": "tool calls broke", "fmt": "yaml"})
     assert y.headers["content-type"].startswith("application/yaml") and "rejected" in y.text
 

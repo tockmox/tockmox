@@ -156,6 +156,25 @@ cluster). That is not SQLite, so it satisfies the same need as grafanaDatabase
 {{- end -}}
 {{- end -}}
 {{- /*
+TWO PROMETHEUS REPLICAS AND THE SERVICE IN FRONT OF THEM. Each replica
+evaluates the rules itself and keeps its own `for:` clock, so two replicas can
+answer the same `ALERTS` query with `firing` and `pending`. The Service selects
+both pods and upstream leaves `sessionAffinity: None`, so a consumer such as the
+reboot gate gets whichever replica kube-proxy picks, request by request.
+
+Affinity keeps one consumer on one replica. It does not make the replicas agree.
+It is not set by default because it means nothing at one replica and would
+change what a one-replica install renders, so a site that raises the count is
+refused until it has said so. docs/operations/monitoring.md has the rest.
+*/ -}}
+{{- if (include "tockmox.appEnabled" (dict "ctx" $ "app" "kubePrometheusStack")) -}}
+{{- $prom := $kps.prometheus | default dict -}}
+{{- $promReplicas := int ((($prom.prometheusSpec | default dict).replicas) | default 1) -}}
+{{- if and (gt $promReplicas 1) (not (($prom.service | default dict).sessionAffinity | default "")) -}}
+{{- fail (printf "kube-prometheus-stack.prometheus.prometheusSpec.replicas is %d and kube-prometheus-stack.prometheus.service.sessionAffinity is unset, so the Prometheus Service sends each request to whichever replica kube-proxy picks, and the replicas can disagree about ALERTS (their `for:` clocks start when each pod started). A consumer such as the reboot gate then gets a coin flip. Affinity keeps each consumer on one replica; it does not make the replicas agree. Paste this into your values:\n\nkube-prometheus-stack:\n  prometheus:\n    prometheusSpec:\n      replicas: %d\n    service:\n      sessionAffinity: ClientIP\n      sessionAffinityConfig:\n        clientIP:\n          timeoutSeconds: 10800\n" $promReplicas $promReplicas) -}}
+{{- end -}}
+{{- end -}}
+{{- /*
 THE NODE AGENTS' NAMESPACE. node-exporter and Alloy's log DaemonSet are
 subcharts, and a subchart's namespace is its `namespaceOverride`, a value Helm does not
 run through `tpl`: it is a literal in values.yaml, not a reference to

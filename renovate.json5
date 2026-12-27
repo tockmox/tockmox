@@ -31,7 +31,7 @@
   // against SECURITY.md. The name flips to the new line at the next minor's
   // final tag (RELEASING.md "The patch train", checklist). Merging to the line
   // stays a human act; Renovate only opens the PRs.
-  baseBranchPatterns: ["main", "release-0.8"],
+  baseBranchPatterns: ["main", "release-0.9"],
 
   timezone: "America/Chicago",
 
@@ -496,7 +496,7 @@
       // ORDER MATTERS in two directions. AFTER the AI-plane rule above, or its
       // `minimumReleaseAge: null` would win for LiteLLM. BEFORE the release
       // line below, because packageRules are last-wins and the line's seven
-      // days must override these three for PRs against release-0.8; this rule
+      // days must override these three for PRs against release-0.9; this rule
       // is also pinned to main by name, so moving it later cannot shorten the
       // line's wait. Security alerts keep their exemption in
       // vulnerabilityAlerts at the bottom.
@@ -520,12 +520,12 @@
       // Seven days for everything, the AI plane included: main dogfoods the
       // day-0 releases, the line does not. Security alerts keep the exemption
       // in vulnerabilityAlerts below.
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       minimumReleaseAge: "7 days",
     },
     {
       // Patch updates open on their own, in one PR per batch.
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       matchUpdateTypes: ["patch"],
       groupName: "release line patch updates",
       groupSlug: "release-patch",
@@ -535,7 +535,7 @@
       // Minor updates wait for a dashboard tick; the tick is the nomination
       // for the next train. Their own group, so an unticked minor never holds
       // a patch batch back.
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       matchUpdateTypes: ["minor"],
       groupName: "release line minor updates",
       groupSlug: "release-minor",
@@ -544,7 +544,7 @@
     {
       // No majors on a release line, ever. Main takes them under the rule near
       // the top; they reach operators with the next minor.
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       matchUpdateTypes: ["major"],
       enabled: false,
     },
@@ -552,7 +552,7 @@
       // No lockfile refresh on the line either: it moves every transitive
       // Python package at once, which is a minor's worth of change, not a
       // patch. A fix the line needs arrives as a named pin bump above.
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       matchUpdateTypes: ["lockFileMaintenance"],
       enabled: false,
     },
@@ -560,27 +560,27 @@
       // Workflow pins stay off the line: a change under .github/workflows
       // needs the `workflows` permission the regen App does not have, and a
       // CI change is not something a patch carries.
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       matchManagers: ["github-actions"],
       enabled: false,
     },
     {
-      // traefik 42 is a major and Python 3.15 is a new runtime under the
-      // tockmox-ui and posture-probe images; neither belongs in a patch.
-      // allowedVersions keeps them off the line's PR queue entirely instead of
-      // relying on nobody ticking a dashboard box (traefik 42 was listed under
-      // pending status checks despite the majors rule above). Scoped to the
-      // line only: main is the next minor's cycle and takes them now.
-      matchBaseBranches: ["release-0.8"],
+      // A new traefik chart major and a new Python runtime (under the
+      // tockmox-ui and posture-probe images) do not belong in a patch, so the
+      // line keeps what 0.9.0 shipped: chart 42 and Python 3.15. allowedVersions
+      // keeps the next ones off the line's PR queue entirely instead of relying
+      // on nobody ticking a dashboard box. Scoped to the line only: main is the
+      // next minor's cycle.
+      matchBaseBranches: ["release-0.9"],
       matchDatasources: ["helm"],
       matchPackageNames: ["traefik"],
-      allowedVersions: "<42.0.0",
+      allowedVersions: "<43.0.0",
     },
     {
-      matchBaseBranches: ["release-0.8"],
+      matchBaseBranches: ["release-0.9"],
       matchDatasources: ["docker"],
       matchPackageNames: ["python"],
-      allowedVersions: "<3.15",
+      allowedVersions: "<3.16",
     },
   ],
 

@@ -164,12 +164,60 @@ kubectl "${K[@]}" -n "$FORGE_NS" rollout status "deploy/$RELEASE" --timeout="${W
   || die "the forge did not become ready within ${WAIT_SECONDS}s after the upgrade. If it does not, repair it:
          $REPAIR"
 # The forge's own API, read from inside its pod: a version answer, not a download (nothing is run from it).
+# SIGNED IN, as bootstrap-forge reads it: REQUIRE_SIGNIN_VIEW refuses even /version to an
+# anonymous caller (403), which is the setting working and says nothing about the upgrade.
+# curl's credential arrives as a config on stdin, never in an argv or in what this prints.
 VERSION_API="http://127.0.0.1:3000/api/v1/version"
-ANSWER="$(kubectl "${K[@]}" -n "$FORGE_NS" exec "deploy/$RELEASE" -c forgejo -- \
-  curl -sS --max-time 10 "$VERSION_API" 2>/dev/null || true)"
-GOT="$(printf '%s' "$ANSWER" | sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p')"
-[[ "$GOT" == "$PIN_IMAGE"* ]] || die "the forge answers as '${GOT:-nothing}', not Forgejo ${PIN_IMAGE}. Do not move the Tockmox pin.
+admin_field() {
+  kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath="{.data.$1}" 2>/dev/null | base64 -d 2>/dev/null || true
+}
+ADMIN_USER="$(admin_field username)"; ADMIN_PASS="$(admin_field password)"
+# read_version sets CODE (curl's HTTP status, 000 for no answer, empty when the pod could not be
+# asked at all), GOT (the version, or empty) and SEEN (what to tell the reader).
+read_version() {
+  local out
+  out="$({ [[ -z "$ADMIN_USER" || -z "$ADMIN_PASS" ]] || printf 'user = "%s:%s"\n' "$ADMIN_USER" "$ADMIN_PASS"; } \
+    | kubectl "${K[@]}" -n "$FORGE_NS" exec -i "deploy/$RELEASE" -c forgejo -- \
+        curl -sS --max-time 5 -w '\nHTTP=%{http_code}\n' -K - "$VERSION_API" 2>&1 || true)"
+  CODE="$(printf '%s\n' "$out" | sed -n 's/^HTTP=\([0-9]*\)$/\1/p' | tail -1)"; GOT=""
+  case "$CODE" in
+    "")  SEEN="$(printf '%s\n' "$out" | tail -1 | cut -c1-300)" ;;
+    000) SEEN="$(printf '%s\n' "$out" | sed -n '/^curl: /p' | tail -1 | cut -c1-300)" ;;
+    200) GOT="$(printf '%s\n' "$out" | sed -n 's/.*"version" *: *"\([^"]*\)".*/\1/p' | head -1)"
+         SEEN="HTTP 200${GOT:+, version $GOT}" ;;
+    *)   SEEN="HTTP $CODE" ;;
+  esac
+}
+# A forge that has just restarted gets about a minute to settle. A refused sign-in does not settle.
+CODE=""; GOT=""; SEEN=""
+for try in $(seq 1 20); do
+  [[ "$try" == 1 ]] || sleep 3
+  read_version
+  [[ "${GOT%%+*}" != "$PIN_IMAGE" ]] || break
+  case "$CODE" in 401|403) break ;; esac
+done
+# The repair replaces the forge's data, so it is advised only for a forge that does not answer or
+# runs another version. Not having read the version is neither.
+if [[ "${GOT%%+*}" != "$PIN_IMAGE" ]]; then
+  if [[ -n "$GOT" ]]; then
+    die "the forge answers as '${GOT}', not Forgejo ${PIN_IMAGE}. Do not move the Tockmox pin.
        If it does not settle, repair it from the copy just taken:
          $REPAIR"
+  elif [[ "$CODE" == 000 ]]; then
+    die "the forge does not answer on its own port (${SEEN:-no reply}). Do not move the Tockmox pin.
+       Look at: kubectl --context $CONTEXT -n $FORGE_NS logs deploy/$RELEASE -c forgejo
+       If it does not come back, repair it from the copy just taken:
+         $REPAIR"
+  elif [[ -z "$CODE" ]]; then
+    die "could not ask the forge for its version: kubectl exec into deploy/$RELEASE failed (${SEEN:-no message}).
+       This does not say that the upgrade failed. Do not move the Tockmox pin yet.
+       Look at: kubectl --context $CONTEXT -n $FORGE_NS get pods,events
+       Then sign in to the forge as an administrator and check that it runs Forgejo ${PIN_IMAGE}."
+  else
+    die "the forge answers, but its version could not be read ($SEEN, with the sign-in in Secret ${RELEASE}-admin).
+       This does not say that the upgrade failed. Do not move the Tockmox pin yet.
+       Sign in to the forge as an administrator and check that it runs Forgejo ${PIN_IMAGE}."
+  fi
+fi
 ok "the forge answers as Forgejo ${GOT} (was ${HAVE_TAG})"
 info "next: move the site's Tockmox pin (docs/deployment/upgrade.md, 5. Move the revision)"

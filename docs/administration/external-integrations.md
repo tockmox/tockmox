@@ -272,7 +272,13 @@ litellm:
         litellm_params:
           model: openai/<model-id-the-host-serves>
           api_base: http://192.168.1.20:8080/v1      # YOU SUPPLY
+          api_key: no-auth                           # keep it, even if the host wants no key
 ```
+
+A server that checks no key still needs the
+`api_key` line: without one, LiteLLM's `openai/` provider refuses to send the
+request (`The api_key client option must be set`). `no-auth` is a placeholder,
+not a secret.
 
 A host on the LAN also needs an `aiEgress.litellm.extraEgress` entry in
 `site/values/policy.yaml` (the policy layer reads it; `ai.yaml` does not reach

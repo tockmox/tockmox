@@ -40,3 +40,7 @@ session:
   secretFile: /etc/tockmox-ui/session/secret
   maxAgeSeconds: 28800
   secureCookies: true
+namespaces:                         # where this install runs, for the commands on "If something is down"; the chart writes them
+  console: tockmox-ai               # unset: the namespace this pod runs in
+  identity: tockmox-authentik
+  monitoring: tockmox-monitoring

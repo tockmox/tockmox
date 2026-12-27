@@ -3,12 +3,12 @@
 {% block title %}Inference Nodes{% endblock %}
 {% block main %}
 <h1>Inference Nodes</h1>
-<p class="lede">Machines outside the cluster that serve models: Macs, DGX boxes, GPU workstations. Each one can carry several engines, and each model it serves is a route in the gateway. This page changes nothing: adding, importing and placing all end in a change for you to commit to your site repository.</p>
+<p class="lede">Machines outside the cluster that serve models: Macs, DGX boxes, GPU workstations. Chat and your programs reach their models through the gateway. When you add or import a node, you see the change first. Nothing changes until you save it.</p>
 <ul class="actions">
   <li><a class="btn" href="/nodes/add">Add a node</a></li>
   <li><a class="btn-ghost btn-link" href="/nodes/import">Import from the gateway</a></li>
 </ul>
-{% if not probe_on %}<p class="muted">Probing is off, so nodes are added from the gateway's route list or by typing their endpoints. To let this page ask a node what it serves, set <code>inferenceNodes.probe.allowedCidrs</code> to the range your nodes live in.</p>{% endif %}
+{% if not probe_on %}<p class="muted">This console may not contact your nodes yet, so you type in what a node serves, or import it from the gateway. To let it ask a node directly, set <code>inferenceNodes.probe.allowedCidrs</code> to your nodes' network.</p>{% endif %}
 
 {% if rows %}
 <p>{{ source_line(reading) }}</p>
