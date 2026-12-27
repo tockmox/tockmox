@@ -1,0 +1,108 @@
+{{- if and .Values.tandoor.enabled (not .Values.tandoor.restore.rehearsal) }}
+{{- $t := .Values.tandoor }}
+{{- $issuer := (.Values.global | default dict).certIssuer }}
+{{- $host := include "tandoor.host" . }}
+{{- $page := printf "%s%s" (.Files.Get "files/first-sign-in.html") (.Files.Get "files/first-sign-in.conf") }}
+# SPDX-License-Identifier: Apache-2.0
+# Until the first account exists, Tandoor sends every visitor to /setup/, and whoever fills that page in
+# becomes its administrator. So /setup never reaches Tandoor: a page of our own answers there, with one
+# button that starts the sign-in.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tandoor
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tandoor.labels" . | nindent 4 }}
+  {{- with $issuer }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ . }}
+  {{- end }}
+spec:
+  {{- if $issuer }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: tandoor-tls
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /setup
+            pathType: Prefix
+            backend:
+              service: { name: tandoor-first-sign-in, port: { number: 8080 } }
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: tandoor, port: { number: 8080 } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tandoor-first-sign-in
+  namespace: {{ .Release.Namespace }}
+data:
+  index.html: |
+    {{- .Files.Get "files/first-sign-in.html" | nindent 4 }}
+  default.conf: |
+    {{- .Files.Get "files/first-sign-in.conf" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tandoor-first-sign-in
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: tandoor-first-sign-in
+    {{- include "tandoor.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: tandoor-first-sign-in }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tandoor-first-sign-in
+        {{- include "tandoor.labels" . | nindent 8 }}
+      annotations:
+        checksum/page: {{ $page | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          image: {{ include "tandoor.image" (dict "ctx" . "image" $t.images.web) }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            {{- include "tandoor.locked" . | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /setup/, port: http }
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          volumeMounts:
+            - { name: page, mountPath: /etc/nginx/conf.d, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: page
+          configMap: { name: tandoor-first-sign-in }
+        - name: tmp
+          emptyDir: { sizeLimit: 16Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tandoor-first-sign-in
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector: { app.kubernetes.io/name: tandoor-first-sign-in }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- end }}
