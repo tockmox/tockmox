@@ -77,12 +77,24 @@ not a frozen interface.
   installed a layer somewhere other than the default, substitute accordingly.
 - Secrets are operator-created (sealed in your site repo), never plaintext
   in manifests.
+- Pin every image as `tag@sha256:digest`. Take the digest from the registry, so
+  a tag that is pushed again cannot change what runs. Run
+  `docker buildx imagetools inspect <image>:<tag>` to read it.
+- Before you set `runAsUser` and `containerPort`, read the image's user and its
+  exposed ports (`docker image inspect <image>@sha256:<digest>` shows
+  `Config.User` and `Config.ExposedPorts`). A non-root process cannot bind a port
+  below 1024.
+- Check the upstream project is still maintained: a release in the last year,
+  and no open security advisory on the version you pin. An image nobody updates
+  gets no fixes.
 
 ## 1. Namespace + network policy
 
 Site namespaces get NO policy from Tockmox ... bring your own, using the same
-recipe the guarded namespaces use (default-deny ingress, then explicit
-allows):
+recipe the guarded namespaces use (default deny for incoming and outgoing
+traffic, then explicit allows). Allow only what the application needs. A bare
+egress deny also cuts DNS and the pod's own namespace, so the DNS and database
+allows below are part of the deny, not extras:
 
 ```yaml
 apiVersion: v1
@@ -151,6 +163,114 @@ spec:
       ports:
         - { protocol: TCP, port: 8000 }
         - { protocol: TCP, port: 5432 }
+---
+# Outgoing traffic is denied for every pod in the namespace. The allows below
+# are the only ways out. Add one only if the application needs it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default-deny-egress, namespace: news }
+spec: { podSelector: {}, policyTypes: [Egress] }
+---
+# DNS, to the cluster's resolver. Every pod needs it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-egress-dns, namespace: news }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Sign-in. The application fetches the sign-in server's discovery document through
+# Traefik. Keep this only if the application uses single sign-on. The rule names
+# Traefik's pods and their own ports, 8000 and 8443: the Service's 80 and 443 are
+# already translated when the rule is checked, so a rule on 80 and 443, or on the
+# load balancer's address, blocks the sign-in.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-egress-sign-in, namespace: news }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: miniflux }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 8443 }
+---
+# The internet, on the web ports only. This example reads news feeds, so it needs
+# it. Leave it out for an application that does not. Fill in the except list with
+# your own ranges, or this rule opens your network too. The cluster refuses the
+# rule until you do.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-egress-internet, namespace: news }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: miniflux }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: ["<your LAN range>", "<your pod range>", "<your service range>"]
+      ports:
+        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 443 }
+---
+# The application to its database. Keep this only for an application that has
+# one. The database's ingress side is already open to the namespace by
+# allow-intra-namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-egress-database-link, namespace: news }
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: miniflux }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/podRole: instance }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# The database's own pods, which need two things: the Kubernetes API (the
+# instance manager talks to it) and the object store for WAL and backups. Keep
+# this only for an application with a database. Replace the example address with
+# the address of your API server.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: allow-egress-database, namespace: news }
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/podRole: instance }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 192.0.2.10/32 }   # your API server
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 6443 }
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: tockmox-garage }
+      ports:
+        - { protocol: TCP, port: 3900 }
 ```
 
 ## 2. A managed database (CNPG), with backups from day one
@@ -180,11 +300,18 @@ kind: ScheduledBackup
 metadata: { name: miniflux-db-nightly, namespace: news }
 spec:
   schedule: "0 0 3 * * *"
+  immediate: true           # one backup now, so you learn at once whether it works
   backupOwnerReference: self
   cluster: { name: miniflux-db }
   method: plugin
   pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
 ```
+
+**One instance blocks a node drain.** With `instances: 1` there is no second pod
+to move to, so a drain of the database's node waits on that pod. Run three
+instances on a multi-node cluster. On a single node, open a maintenance window
+for the drain with `nodeMaintenanceWindow` in the `Cluster` spec, and close it
+afterwards.
 
 **Let the namespace reach the backup store.** The shipped object store refuses a
 namespace it was not told about. The database then runs and reads healthy while
@@ -214,8 +341,88 @@ platformNetpol:
 **Success condition.** The `ContinuousArchiving` condition on the `Cluster` reads
 `True`, and an on-demand `Backup` completes. A healthy `Cluster` proves neither.
 
+**The first backup can fail.** `immediate: true` starts a backup as soon as the
+`ScheduledBackup` exists. If the backup key has not reached the namespace yet,
+that backup fails, and the nightly one is the next try. Look at the first
+`Backup` object:
+
+```sh
+kubectl get backups.postgresql.cnpg.io -n news
+```
+
+If it shows `phase: failed`, apply one more `Backup`, once the key is in place:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata: { name: miniflux-db-retry, namespace: news }
+spec:
+  cluster: { name: miniflux-db }
+  method: plugin
+  pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
+```
+
 CNPG mints `miniflux-db-app` with a ready-made connection `uri` key ... your
 app never sees a hand-managed database password.
+
+### If the application keeps its data in SQLite
+
+Skip the `Cluster` and the `ScheduledBackup`. The example here is an application
+called `notes`, with its database file on the claim `notes-data`.
+
+Run one replica, `replicas: 1`, with `strategy: { type: Recreate }`. The claim is
+`ReadWriteOnce`, so two pods cannot both mount it. `Recreate` stops the old pod
+before the new one starts. Give the copies a claim of their own, `notes-backup`,
+sized for several days of copies.
+
+The backup job copies the file with SQLite's online backup, which is safe while
+the application writes, and then checks the copy. The job mounts the application's
+claim, so it must run on the same node as the application's pod. The
+`podAffinity` below keeps it there.
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: notes-sqlite-backup, namespace: notes }
+spec:
+  schedule: "30 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: { app.kubernetes.io/name: notes }
+          containers:
+            - name: backup
+              image: "<sqlite-image>@sha256:<digest>"   # an image with the sqlite3 command
+              command:
+                - sh
+                - -c
+                - |
+                  set -e
+                  out="/backup/notes-$(date +%Y%m%d%H%M).db"
+                  sqlite3 /data/notes.db ".backup $out"
+                  sqlite3 "$out" "PRAGMA integrity_check;" | grep -qx ok
+              volumeMounts:
+                - { name: data, mountPath: /data }
+                - { name: backup, mountPath: /backup }
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: notes-data }
+            - name: backup
+              persistentVolumeClaim: { claimName: notes-backup }
+```
+
+The last line of the script fails the job unless `PRAGMA integrity_check` returns
+`ok`, so a bad copy shows as a failed run. If the application's pod is not running
+when the job starts, the job pod stays `Pending` until the two share a node.
 
 ## 3. The application, consuming everything by reference
 
@@ -229,17 +436,22 @@ spec:
   template:
     metadata: { labels: { app.kubernetes.io/name: miniflux } }
     spec:
+      enableServiceLinks: false   # no service variables in the environment
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65534
+        runAsUser: 65534          # read from the image's user, not assumed
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: miniflux
-          image: miniflux/miniflux:2.3.3
+          image: miniflux/miniflux:2.3.3@sha256:<digest>
           securityContext:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
             readOnlyRootFilesystem: true
+          resources:                # example values; measure your own
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          # 8080, not 80: a non-root process cannot bind below 1024. The Service maps 80 to it.
           ports: [{ name: http, containerPort: 8080 }]
           env:
             - name: DATABASE_URL
@@ -276,6 +488,12 @@ spec:
   selector: { app.kubernetes.io/name: miniflux }
   ports: [{ name: http, port: 80, targetPort: http }]
 ```
+
+**Open the first-run page at once.** As soon as the address works (section 4),
+open it yourself, before anyone else does. Some applications hand the admin
+account to the first visitor to their first-run page. If yours does, sign in
+first and claim the account, or close the page. The example sets `CREATE_ADMIN`
+above, so its admin comes from your sealed secret and not from the first visitor.
 
 ## 4. The way in ... Ingress + DNS
 
@@ -586,14 +804,22 @@ provider-less Application is a menu entry, not a lock.
 | Metrics | ServiceMonitor, and a PodMonitor with the database's name | both targets `up` in Prometheus |
 | Alerts | PrometheusRule | rule visible in Prometheus |
 | Dashboard | labelled ConfigMap | appears in Grafana |
+| Egress | `default-deny-egress`, then only the allows the application needs | a test pod cannot reach an address outside the allows; the application still signs in and reaches its database |
+| Node drain | three instances, or a `nodeMaintenanceWindow` for the drain | you know whether a drain of the database's node waits on the database |
+| First backup | `immediate: true` on the ScheduledBackup | the first `Backup` completes; if it failed, the retry `Backup` completes |
+| SQLite backup (SQLite only) | one replica, `Recreate`, and the `CronJob` | the last run completes, and its copy passes `PRAGMA integrity_check` |
+| Pod hardening | `enableServiceLinks: false`, requests and limits, a port above 1024 | the pod runs with the values set, and its environment has no service variables |
+| First-run page | open it at once; claim the admin or close the page | a visitor who was not you cannot make themselves the admin |
+| Restore proven | a test `Cluster` recovered from the bucket, as in [backup-restore](../operations/backup-restore.md) | the recovered `Cluster` reaches `healthy`, and a row count matches the source |
 
 ## Proof and what changes next
 
 **How far this page is proven.** The Miniflux app it builds ran on two release
 candidates' lab installs, and its database is what the CNPG backup-health alert
 rule was written against. A static test keeps the database, its PodMonitor, the
-network policies and the blueprint in step. The PodMonitor and the group
-bindings as printed here have not been applied to a cluster yet. The page itself
+network policies and the blueprint in step. The PodMonitor, the group
+bindings, the egress policies, the drain note and the SQLite job as printed here
+have not been applied to a cluster yet. The page itself
 is not in the executed-docs harness, so an edit to it is not re-run as written; treat each step as a worked example
 and check its success condition on your own cluster.
 
