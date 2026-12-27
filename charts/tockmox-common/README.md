@@ -23,6 +23,7 @@ defined once:
 | `tockmox.namespace` | Reserved-prefix namespace naming |
 | `tockmox.internalHost` | `<service>.<global.internalDomain>` |
 | `tockmox.image` | Honours `global.imageRegistry` for air-gapped mirrors |
+| `tockmox.upgradeBackup.hook` | The backup a new version of the model gateway or Authentik waits for |
 | `tockmox.ingress` | One Ingress per shipped UI: derived hostname, TLS from `global.certIssuer` |
 
 Every Tockmox-managed object carries `app.kubernetes.io/part-of: tockmox` and

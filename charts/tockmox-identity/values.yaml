@@ -377,6 +377,19 @@ identity:
     # release as your rollback without blocking every sync.
     upgrade:
       bundledDataMigrated: false
+    # THE PRE-UPGRADE BACKUP (templates/upgrade-backup.yaml). Before a new
+    # Authentik version is applied, a Job backs this database up and waits; with
+    # no good backup the sync fails and the old version keeps running. Unset
+    # follows the backups below. false removes it, for one upgrade while the
+    # object store is down or for a site covered some other way; true refuses to
+    # render when there is nothing to back up. A first install passes through.
+    upgradeBackup:
+      enabled: null
+      # How long the backup may take, every try included (six at most).
+      timeoutSeconds: 900
+      # The image the hook runs kubectl and jq from. Empty is the same
+      # alpine/k8s default the restore drill uses.
+      image: ""
     # BACKUPS FOLLOW THE dataProtection CAPABILITY: the house tri-state. Unset
     # (null) follows `capabilities.dataProtection`, which is on; true or false
     # means what it says. The default assumes the platform layer's Garage and

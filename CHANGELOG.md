@@ -7,6 +7,35 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
+## [Unreleased]
+
+### Added
+
+- **You can choose which alerts reach your phone.** Each alert is `page`, `digest` or
+  `silent`, from its severity or from a `tier` label on its rule. All three are sent, as
+  before; `notifications.bridge.sendTiers: [page]` sends only what is urgent. An alert
+  that is held back still shows on Status and is counted
+  (docs/operations/monitoring.md, "Choosing which alerts reach you").
+- **Authentik's database is backed up before a new Authentik version starts.** A Job
+  takes the backup, waits for it, and tries again if it fails. If none completes, the
+  sync fails, nothing of the new version is applied, and sign-in keeps running as it is.
+  It applies while that database is on CloudNativePG with its backups on. A first install
+  passes straight through. `identity.database.upgradeBackup.enabled: false` turns it off
+  (docs/deployment/upgrade.md).
+
+### Changed
+
+- **Garage is 2.6.0, from 2.5.0.** Its pod restarts once on the upgrade, and the object
+  store does not answer while it does. Garage's admin port now also serves a web page.
+  The page needs the admin token for everything it shows, and the network rules on that
+  port are unchanged.
+- **kube-bench is 0.17.0, from 0.16.0.** The weekly check is still off until you turn it
+  on. Some checks in the default benchmark now ask for a manual look instead of passing
+  or failing, so a report can differ from the last one on the same host
+  (docs/operations/kube-bench.md).
+- **The Tockmox UI, the install kit and the documentation site are built on newer
+  packages.** Nothing to do.
+
 ## [0.9.0] ... 2026-12-27
 
 ### Breaking

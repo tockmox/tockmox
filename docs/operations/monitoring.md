@@ -106,6 +106,33 @@ Each line of the Apprise Secret is `tockmox=<url>`, and the bridge notifies that
 tag. Apprise has been proven on its own as the chart runs it. It has not yet been
 run on a cluster.
 
+### Choosing which alerts reach you
+
+Every alert has a tier. The bridge reads it from the alert's own `tier` label when
+that is one of the three, and otherwise from its severity:
+
+| Tier | Means | Severity it comes from |
+|---|---|---|
+| `page` | act now | `critical` |
+| `digest` | read it today | `warning`, and any severity the bridge does not know |
+| `silent` | a record | `info`, `none` |
+
+All three are sent by default. To be told only about what is urgent, leave the
+others out:
+
+```yaml
+notifications:
+  bridge:
+    sendTiers: [page]
+```
+
+An alert that is held back still fires. Status, Grafana and Alertmanager show it,
+the bridge logs a `held` line, and `tockmox_notify_held_total` counts it. Its
+resolved message is held with it. Nothing collects held alerts into one message, so
+look at Status for them. The chart refuses a list without `page`. The console's
+**Send a test alert to your phone** is always sent. To move one alert to another tier, set the
+`tier` label on its rule.
+
 ### The one thing you must do
 
 ntfy defaults to `deny-all`, so until you create the `tockmox-ntfy-auth` Secret

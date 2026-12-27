@@ -1273,7 +1273,8 @@ read its notes on what you must keep and on the old database, which keeps runnin
 
 If the older revision is 0.9.0 or later, expect its pre-upgrade hook to refuse the sync:
 it asks the restored cluster for a backup, and that cluster has no archive until the sync
-has run. Add `modelGateway.upgradeBackup.enabled: false` to the same commit, and take it
+has run. Add `modelGateway.upgradeBackup.enabled: false` to the same commit (for Authentik's
+database, `identity.database.upgradeBackup.enabled: false`), and take it
 out in the next one. **That also skips the copy of the console's database for this one
 sync,** so take a `VolumeSnapshot` of the console's volume first
 ([below](#every-volume-the-database-backups-do-not-cover)). This is read from the hook's
