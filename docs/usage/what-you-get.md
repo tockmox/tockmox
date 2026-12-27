@@ -42,7 +42,7 @@ A console is missing if you declined its [capability](../administration/capabili
 
 **Next:** [the Tockmox console](../administration/tockmox-ui.md).
 
-## Today ... nine layers, 642 rendered resources
+## Today ... nine layers, 643 rendered resources
 
 Counts are from `helm template` with the CI values, and are re-checked whenever this page changes.
 They describe the revision you are reading, not the last tag. The release
