@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# A stand-in app for the app test's own test. It is not an app you can install.
+# Only the tests block is filled in. A real recipe has every part (tools/check-app-recipe.py).
+name: Notes
+tests:
+  install: tests/install.sh
+  sign_in: tests/sign_in.sh
+  backup: tests/backup.sh
+  restore: tests/restore.sh
+  alert: tests/alert.sh
