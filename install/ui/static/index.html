@@ -1,0 +1,97 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Tockmox</title>
+<script src="/static/kit/shell.js"></script>
+<link rel="stylesheet" href="/static/kit/tockmox-tokens.css">
+<link rel="stylesheet" href="/static/kit/kit-base.css">
+<link rel="stylesheet" href="/static/kit/kit.css">
+<link rel="stylesheet" href="/static/page.css">
+<link rel="icon" href="/static/brand/tockmox-favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="top-inner">
+<span class="brand"><img class="logo-dark" width="144" height="36" alt="Tockmox" src="/static/brand/tockmox-lockup-horizontal-white.svg"><img class="logo-light" width="144" height="36" alt="Tockmox" src="/static/brand/tockmox-lockup-horizontal-ink.svg"></span>
+<span class="site-name">Installer <strong id="version"></strong></span>
+<ol class="stepper" id="stepper" aria-label="Steps"></ol>
+<div class="appearance" data-appearance hidden><div class="seg3" role="group" aria-label="Appearance"><button type="button" data-theme-set="system" aria-pressed="false">System</button><button type="button" data-theme-set="light" aria-pressed="false">Light</button><button type="button" data-theme-set="dark" aria-pressed="false">Dark</button></div></div>
+</div></header>
+<main id="main" tabindex="-1">
+<p class="fault" id="fault" role="alert" hidden></p>
+
+<section data-view="code" hidden><h1>Install Tockmox</h1>
+<p class="lede">This page runs on your own computer. Only this computer can open it, and it closes when you are done.</p>
+<form class="panel" id="codef" autocomplete="off"><div class="field"><label for="code">Code from your terminal</label><input class="code" id="code" type="text" maxlength="9" placeholder="XXXX-XXXX" autocapitalize="characters" spellcheck="false" aria-describedby="codeh"><p class="muted" id="codeh">It proves that you started this installer. It works once, for 10 minutes.</p></div>
+<div class="acts"><button class="btn" id="codeb" disabled>Continue</button><button type="button" class="btn-ghost" id="newcode">Print a new code</button><span class="muted" id="codem" role="status"></span></div></form>
+<details><summary>The code does not work</summary><p>Press <strong>Print a new code</strong> and read it in the terminal. A code allows five tries. Another program on this computer's container network could use them up: it can delay you, but it cannot get in.</p></details></section>
+
+<section data-view="check" hidden><h1 id="check-h">Looking at your cluster</h1>
+<p class="lede">The installer only looked. Nothing has changed.</p>
+<ul class="needs-list" id="checks"></ul>
+<div class="acts"><button type="button" class="btn" id="to-answers" disabled>Continue</button><button type="button" class="btn-ghost" data-look>Check again</button></div></section>
+
+<section data-view="nocluster" hidden><h1>The installer cannot use a cluster yet</h1>
+<p class="lede" id="nc-why"></p>
+<div class="panel"><h2>I have a Linux machine, but no cluster</h2><p>Follow the guide's page <strong>Prepare a fresh cluster</strong>, steps 1 to 5. Allow 30 to 60 minutes for one machine. Stop after step 5: this installer does the rest.</p></div>
+<div class="panel"><h2>I have a cluster</h2><p>The installer reads the access file in <code>~/.kube/config</code>. Is yours somewhere else? Stop the installer, and start it with the file's name:</p><pre>./tockmox-kit --kubeconfig my-cluster.yaml ui</pre></div>
+<div class="acts"><button type="button" class="btn" data-look>Check again</button></div></section>
+
+<section data-view="answers" hidden><h1>Four answers</h1>
+<p class="lede">The installer worked out everything else. You see it all on the next page before anything changes.</p>
+<form class="panel" id="ansf" autocomplete="off">
+<div class="field"><label for="dom">1. A domain name for Tockmox</label><input id="dom" type="text" placeholder="int.example.com" spellcheck="false" autocapitalize="off"><p class="muted" id="domh">Use a part of a domain you control that nothing else uses. It does not have to be public.</p><p class="fieldmsg" id="domm" role="status"></p></div>
+<div class="field"><label for="rng">2. Free addresses on your network</label><input id="rng" type="text" spellcheck="false"><p class="muted">A suggestion, not tested. <strong>Check your router:</strong> nothing else may use them, and they must be outside the range it gives out to devices (DHCP). The installer cannot see that.</p><p class="fieldmsg" id="rngm" role="status"></p></div>
+<div class="field"><label for="pp">3. A recovery passphrase</label><input id="pp" type="password" autocomplete="new-password"><p class="muted">It opens your recovery file if you ever lose the cluster. Nobody can reset it. <strong>Save it in your password manager now.</strong></p></div>
+<div class="field"><label for="pp2">The passphrase again</label><input id="pp2" type="password" autocomplete="new-password"><p class="fieldmsg" id="ppm" role="status"></p></div>
+<div class="field"><label for="mod">4. Your model server, for chat <span class="muted small">(or leave it empty)</span></label><input id="mod" type="text" placeholder="http://192.0.2.10:8080/v1" spellcheck="false"><p class="muted" id="modm"></p><label for="modsel" id="modsel-l" hidden>Which model</label><select id="modsel" hidden></select></div>
+<div class="acts"><button class="btn" id="ansb" disabled>Continue</button><span class="muted" id="answ" role="status"></span></div></form></section>
+
+<section data-view="review" hidden><h1>Check it, then install</h1>
+<div class="panel"><h2>Your answers</h2><dl class="facts2"><dt>Domain</dt><dd id="r-dom"></dd><dt>Free addresses</dt><dd id="r-rng"></dd><dt>Recovery passphrase</dt><dd>Set. It is not shown or stored.</dd><dt>Model server</dt><dd id="r-mod"></dd></dl><p><button type="button" class="linkish" id="change">Change an answer</button></p></div>
+<div class="panel"><h2>What the installer will do</h2><dl class="facts2"><dt>Installs</dt><dd>Argo CD, the credential store, a Git server for your settings, then Tockmox with all its parts.</dd><dt>You will be asked to</dt><dd>Add one DNS record, trust a certificate, and create the administrator.</dd><dt>Does not touch</dt><dd>Your router, your DNS server, or this computer's settings.</dd></dl>
+<details><summary>Everything it worked out or chose for you</summary><dl class="facts2"><dt>Site name</dt><dd>home</dd><dt>Network range</dt><dd id="r-lan"></dd><dt>Time zone</dt><dd id="r-tz"></dd><dt>Cluster ranges</dt><dd id="r-cl"></dd><dt>Storage</dt><dd id="r-st"></dd><dt>Certificates</dt><dd>Made by Tockmox (tockmox-ca)</dd><dt>Settings kept in</dt><dd>The built-in Git server</dd></dl><p>Need something different? Edit <code>tockmox.yaml</code> in your install folder, then press <button type="button" class="linkish" data-review>Read it again</button>.</p><p class="muted" id="r-edited" hidden>Your edited tockmox.yaml is used.</p></details></div>
+<div class="warnbox"><h2>Is this the right cluster?</h2><p id="r-cluster"></p><p>Installing on the wrong cluster cannot be undone.</p><label class="agree"><input type="checkbox" id="sure"><span>Yes, install on this cluster</span></label><label class="agree" id="adopt-l" hidden><input type="checkbox" id="adopt"><span id="adopt-t"></span></label></div>
+<div class="acts"><button type="button" class="btn" id="go" disabled>Install Tockmox</button><button type="button" class="btn-ghost" id="back">Back</button></div></section>
+
+<section data-view="install" hidden><h1 id="i-h"></h1><p class="lede" id="i-l"></p>
+<div class="bar" role="progressbar" aria-label="Installation" aria-valuemin="0" id="i-b"><i></i></div>
+<div class="panel" id="you-dns" hidden><p>On your DNS server, often your router, add this record:</p><dl class="rec"><dt>Name</dt><dd><code id="d-name"></code></dd><dt>Type</dt><dd>A</dd><dt>Address</dt><dd><code id="d-addr"></code></dd></dl><p>The page looks every 10 seconds.</p><p class="muted" id="d-say"></p></div>
+<div class="panel" id="you-admin" hidden><p>1. <a href="/api/certificate" download="tockmox-ca.crt">Download the certificate</a>, and trust it on the computer you browse from. <strong>On a Mac,</strong> run this in the folder with the file:</p><pre>security add-trusted-cert -r trustRoot -k "$HOME/Library/Keychains/login.keychain-db" tockmox-ca.crt</pre><p class="muted">Windows, Linux or Firefox: see the guide's page "Trust the certificate and create the administrator". This is real trust: whoever controls your cluster can then make certificates that computer accepts.</p><p>2. Quit that browser and open it again. If this page asks for a code, press <strong>Print a new code</strong> and read it in the terminal.</p><p>3. Open <a id="auth" target="_blank" rel="noopener"></a>. The page may take a few minutes to appear. Choose an email address and a password, and save them in your password manager.</p><p>If you see a normal sign-in page that you did not set up, stop: someone else may have been first.</p><div class="acts"><button type="button" class="btn" id="admin-done">I created the administrator</button></div></div>
+<ul class="needs-list" id="i-steps"></ul>
+<details><summary>Show the full log</summary><pre id="i-log"></pre><p class="muted small">The same log is in your install folder. Passwords are never written to it.</p></details>
+<div class="acts"><button type="button" class="btn-ghost" id="stopb">Stop</button></div></section>
+
+<section data-view="failed" hidden><div class="warnbox"><h1 id="f-h"></h1><p id="f-why"></p><p id="f-next"></p></div>
+<ul class="needs-list" id="f-steps"></ul>
+<div class="panel"><h2>What to do</h2><p>Put right what the message says, then press <strong>Try again</strong>. It starts at this step. The steps marked Done are kept.</p><p id="f-left" hidden>This step can leave things behind that only you should remove. Read the log before you try again. The installer deletes nothing.</p>
+<div class="acts"><button type="button" class="btn" id="retry">Try again</button><button type="button" class="btn-ghost" id="rep">Save a report</button></div><p class="muted" id="repm" role="status"></p>
+<details><summary>What the installer saw</summary><pre id="f-log"></pre><p class="muted small">To do this step by hand instead, run the same command the installer ran. It is in the log.</p></details></div></section>
+
+<section data-view="resume" hidden><h1>Welcome back</h1><p class="lede">The installer was closed before it finished. It runs each step again, and each one trusts what it finds in the cluster.</p>
+<ul class="needs-list" id="re-steps"></ul>
+<form class="panel" id="resf" autocomplete="off"><div class="field"><label for="rp">Your recovery passphrase</label><input id="rp" type="password" autocomplete="off"><p class="muted">The installer keeps it in memory only, so it was lost when the installer closed. Use the one you saved: a different one would not open what was already written.</p></div>
+<p id="re-cluster"></p><label class="agree"><input type="checkbox" id="re-sure"><span>Yes, go on with this cluster</span></label><label class="agree" id="re-adopt-l" hidden><input type="checkbox" id="re-adopt"><span id="re-adopt-t"></span></label>
+<div class="acts"><button class="btn" id="resb" disabled>Go on</button></div></form>
+<p class="muted">Closing only the browser is harmless: open the same address again. The installation goes on without it.</p></section>
+
+<section data-view="save" hidden><h1>Save these before you go</h1><p class="lede">You need them only when something goes wrong. Then nothing can replace them.</p>
+<ul class="needs-list">
+<li><label class="agree"><input type="checkbox" class="sv" aria-label="Saved: Recovery file"><span>Saved</span></label><div><strong>Recovery file. Keep this one.</strong> Encrypted. Copy it to a USB drive or another computer, not the cluster. It is in your install folder:<pre id="kit"></pre><p class="muted" id="kit-others" hidden></p></div></li>
+<li><label class="agree"><input type="checkbox" class="sv" aria-label="Saved: Passphrase"><span>Saved</span></label><div><strong>Your recovery passphrase.</strong> You chose it at the start. Keep it apart from the file.</div></li>
+<li><label class="agree"><input type="checkbox" class="sv" aria-label="Saved: Alert password"><span>Saved</span></label><div><strong>Alert password,</strong> for the app that brings alerts to your phone. The user name is <code>you</code>.<p><button type="button" class="btn-ghost" id="show">Show it once</button> <code id="ap"></code></p><p class="muted">Then subscribe a device (the guide's "Subscribe a device"). <button type="button" class="linkish" id="test">Send a test alert</button> <span id="testm" role="status"></span></p></div></li>
+<li><label class="agree"><input type="checkbox" class="sv" aria-label="Saved: Administrator"><span>Saved</span></label><div><strong>Administrator sign-in.</strong> The email address and password you created.</div></li>
+</ul>
+<div class="acts"><button type="button" class="btn" id="saved" disabled>Finish</button><span class="muted" id="savew" role="status"></span></div></section>
+
+<section data-view="done" hidden><h1>Tockmox is running</h1><p class="lede">Every part has been healthy for three minutes. Next, make your own account and send a first chat message.</p>
+<div class="panel"><h2>Open Tockmox</h2><p class="big"><strong id="url"></strong></p><div class="acts"><a class="btn" id="open" target="_blank" rel="noopener">Open the console</a></div><p class="muted">Then follow the guide's "Sign in for the first time".</p></div>
+<div class="panel"><h2>The installer is closing</h2><p>It stops in 10 minutes, or now if you press the button. It has already forgotten your passphrase. Your settings and the log stay in your install folder.</p><div class="acts"><button type="button" class="btn-ghost" id="quit">Stop the installer</button><span class="muted" id="quitm" role="status"></span></div></div></section>
+</main>
+<footer class="foot"><p>Tockmox installer. Runs on this computer only.</p></footer>
+<script src="/static/page.js"></script>
+</body>
+</html>

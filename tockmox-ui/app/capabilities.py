@@ -33,6 +33,7 @@ class Capability:
     components: str
     adds: str                       # what turning it on gives, in plain words: "This adds <adds>."
     stops: str = ""                 # what turning it ON stops, said in full view on the panel; "" for nothing
+    default: bool = True            # what every layer's chart does when no file sets it (a test holds the two equal)
     stability: str = "stable"       # experimental ones are listed in their own section, marked as such
 
 
@@ -59,7 +60,7 @@ CATALOG = (
     Capability("hardwareTelemetry", "Hardware telemetry", "Disk SMART and SNMP from physical hardware.",
                "exporters", (("DaemonSet", r"smartctl-exporter"), ("Deployment", r"snmp-exporter$")),
                "smartctl and SNMP exporters",
-               "disk health and readings from your network hardware"),
+               "disk health and readings from your network hardware", default=False),
     Capability("workflowAutomation", "Workflow automation", "Jobs on a schedule or an event, with a console.",
                "devops", (("Deployment", r"workflow-controller$"),), "Argo Workflows",
                "jobs that run on a schedule or an event, with a console to watch them"),

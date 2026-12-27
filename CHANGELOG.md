@@ -22,6 +22,12 @@ costs you, with the reasoning in the documentation rather than here.
   It applies while that database is on CloudNativePG with its backups on. A first install
   passes straight through. `identity.database.upgradeBackup.enabled: false` turns it off
   (docs/deployment/upgrade.md).
+- **Seven installer commands** replace blocks you pasted by hand: `install-argocd`,
+  `add-model`, `write-node-sources`, `apply`, `test-dns`, `share-models`, `test-alert`.
+  Each asks you to confirm the cluster before it writes. The hand steps still work.
+- **A page in your browser for the first install.** `tockmox-kit ui` asks four questions
+  and runs the installer's commands in order. It is new. It has installed Tockmox from
+  start to finish once, on a single-node test cluster.
 
 ### Changed
 
@@ -35,6 +41,16 @@ costs you, with the reasoning in the documentation rather than here.
   (docs/operations/kube-bench.md).
 - **The Tockmox UI, the install kit and the documentation site are built on newer
   packages.** Nothing to do.
+
+### Fixed
+
+- **The console says things once, in plain words.** When a source is silent, Home and
+  Status say so in one sentence and link to help. Status has no wave numbers, and a
+  switch you left off reads Off.
+- **Settings shows a reverted switch as it is.** After a revert to the default it could
+  show the old value until the console restarted.
+- **A key backup sealed with a passphrase works on a Mac.** Setting up or repairing the
+  built-in Git server could stop there with `Illegal byte sequence`.
 
 ## [0.9.0] ... 2026-12-27
 

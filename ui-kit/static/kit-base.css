@@ -39,7 +39,7 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --st-ok: var(--tx-emerald-700);
+  --st-ok: #1D7732;        /* emerald-700 is 4.37:1 on its soft pill over the page background; this is 4.55:1 */
   --st-warning: #A8461A;   /* ember-600 is 3.97:1 on its soft pill over white; this is 5.02:1 (kit contrast report) */
   --st-critical: #B42318;
   --st-unknown: #4A524E;

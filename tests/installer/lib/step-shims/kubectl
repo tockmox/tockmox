@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""The fake cluster for the step commands (step-*.sh). $FAKE/world.json says what is there; every
+call is logged to $FAKE/calls, one JSON list a line. Anything it was not taught fails loudly."""
+import json, os, re, signal, sys, time
+
+fake = os.environ["FAKE"]
+a = sys.argv[1:]
+with open(fake + "/calls", "a") as fh:
+    fh.write(json.dumps(a) + "\n")
+w = json.load(open(fake + "/world.json"))
+line = " ".join(a)
+
+def out(s=""):
+    sys.stdout.write(s)
+    sys.exit(0)
+
+def bad(msg):
+    sys.stderr.write(msg + "\n")
+    sys.exit(1)
+
+if a[:2] == ["config", "view"]:
+    out(w.get("server", "https://192.0.2.10:6443"))
+if w.get("unreachable"):
+    bad("Unable to connect to the server")
+
+if " get pod tockmox-ai-open-webui-0 " in line:
+    out(w.get("chat", {}).get("pod", "Running|true"))
+if " exec -i tockmox-ai-open-webui-0 " in line:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = True
+    import fakechat
+    fakechat.run(fake, w, a[a.index("--") + 3:], sys.stdin.read())
+if " get deployment tockmox-ntfy " in line:
+    out(w.get("ntfy_ready", "1"))
+if " exec deploy/tockmox-ntfy " in line:
+    cmd = a[a.index("--") + 1:]
+    if "/metrics" in line:
+        out("ntfy_subscribers_total %s\n" % w.get("subscribers", 1))
+    # The pod: its own shell and token, and an ntfy that only records what it was given.
+    with open(fake + "/ntfy", "w") as fh:
+        fh.write('#!/bin/sh\n[ -z "$FAIL_SEND" ] || exit 1\nprintf "%%s\\n" "args: $*" "token: $NTFY_TOKEN" >> "%s/sent"\necho "{}"\n' % fake)
+    os.chmod(fake + "/ntfy", 0o755)
+    env = {"PATH": fake + ":/usr/bin:/bin"}
+    if w.get("pod_token", "tk_MARKER_TOKEN"):
+        env["NTFY_BRIDGE_TOKEN"] = w.get("pod_token", "tk_MARKER_TOKEN")
+    if w.get("send_fails"):
+        env["FAIL_SEND"] = "1"
+    import subprocess
+    sys.exit(subprocess.call(cmd, env=env))
+if " get nodes " in line:
+    out(json.dumps({"items": [{"metadata": {"name": n["name"]},
+        "spec": {"podCIDRs": [n["cidr"]]} if n.get("cidr") else {},
+        "status": {"addresses": [{"type": "InternalIP", "address": n["ip"]}]}}
+        for n in w.get("nodes", [{"name": "node-a", "cidr": "10.42.0.0/24", "ip": "192.0.2.11"}])]}))
+if " get --raw /version" in line:
+    out('{"gitVersion":"v1.34.0"}')
+if " get deployment -A -l app.kubernetes.io/name=argocd-server " in line:
+    out("".join("|".join(str(c) for c in row) + "\n" for row in w.get("servers", [])))
+if " wait --for=condition=available " in line:
+    if w.get("wait_fails"):
+        bad("error: timed out waiting for the condition")
+    out("deployment.apps/argocd-server condition met\n")
+if " get crd applications.argoproj.io " in line and "release-name" in line:
+    out(w.get("crd_owner", ""))
+if " get crd applications.argoproj.io " in line:
+    if w.get("no_argo"):
+        bad('Error from server (NotFound): customresourcedefinitions "applications.argoproj.io" not found')
+    out("customresourcedefinition.apiextensions.k8s.io/applications.argoproj.io\n")
+if " get applications " in line:
+    # One frame a look, the last one repeating. A frame of null is a cluster that does not answer.
+    n = sum(1 for l in open(fake + "/calls") if '"applications"' in l) - 1
+    frames = w.get("frames", [[]])
+    frame = frames[min(n, len(frames) - 1)]
+    if frame is None:
+        bad("Unable to connect to the server")
+    out("".join("|".join(row) + "\n" for row in frame))
+if " create --save-config -f " in line:
+    if w.get("root_appears"):
+        bad('Error from server (AlreadyExists): applications.argoproj.io "tockmox-root" already exists')
+    if w.get("apply_fails"):
+        bad("error: the server rejected the object")
+    out("application.argoproj.io/tockmox-root created\n")
+if " get application tockmox-root " in line and "jsonpath" in line:
+    out(w.get("root_source", ""))
+if " get application tockmox-root " in line:
+    if w.get("no_argo"):
+        bad('error: the server doesn\'t have a resource type "application"')
+    out("application.argoproj.io/tockmox-root\n" if w.get("root") else "")
+if " get namespace tockmox-forge " in line:
+    out("namespace/tockmox-forge\n" if w.get("forge") else "")
+
+if " get svc " in line:
+    svc = w.get("traefik", ["192.0.2.200"])
+    if svc is None:
+        out()
+    if "-o name" in line:
+        out("service/tockmox-platform-traefik\n")
+    out("".join(ip + "\n" for ip in svc))
+
+if " run " in line:
+    if w.get("pod_sleeps"):
+        open(fake + "/pod-running", "w").close()
+        time.sleep(float(w["pod_sleeps"]))
+    if w.get("pod_fails"):
+        bad("error: timed out waiting for the condition")
+    out("pod-answer: %s \npod \"x\" deleted\n" % w.get("pod_answer", "192.0.2.200"))
+if " delete pod " in line:
+    out()
+
+bad("fake kubectl: not taught: " + line)

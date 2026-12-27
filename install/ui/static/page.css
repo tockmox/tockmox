@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The installer page's own layout, on top of the vendored kit. Colours and fonts are the kit's tokens only:
+   tests/installer/ui/test_drift.py fails on any other. */
+main { max-width: 54rem; margin: 0 auto; padding: 1.5rem 1rem; }
+.top .appearance { padding: 0; margin-left: .5rem; }
+.top .appearance button { min-height: 32px; padding: .2rem .5rem; }
+.top .seg3 { display: flex; }
+.stepper { list-style: none; display: flex; gap: .25rem 1.1rem; margin: 0 0 0 auto; padding: .6rem 0; flex-wrap: wrap; color: var(--tx-text-muted); font-weight: 600; font-size: var(--fs-1); }
+.stepper li { display: flex; gap: .45rem; align-items: center; }
+.stepper li > span { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--tx-btn2-border); border-radius: 50%; font-size: var(--fs-0); }
+.stepper li[aria-current] { color: var(--tx-text); }
+.stepper li[aria-current] > span { border: 2px solid var(--tx-trim); }
+.stepper li.past > span { border-color: var(--st-ok); color: var(--st-ok); }
+.stepper b { font-weight: 600; }
+.panel, .warnbox { margin: 0 0 1rem; }
+.panel h2, .warnbox h1, .warnbox h2 { margin-top: 0; }
+.field { margin: 0 0 1.25rem; }
+.field input, .field select { display: block; width: min(100%, 30rem); margin: .3rem 0; }
+.field .muted { margin: 0; max-width: 62ch; }
+input[type=text], input[type=password], select { min-height: 36px; padding: 0 .7rem; border: 1px solid var(--field-border); border-radius: var(--tx-radius-sm); background: var(--tx-surface); color: var(--tx-text); font: inherit; }
+.field input.code { font-family: var(--tx-font-mono); font-size: var(--fs-5); letter-spacing: .12em; width: 14rem; text-transform: uppercase; }
+.fieldmsg { color: var(--st-warning); margin: 0; }
+.fault { color: var(--st-critical); background: var(--st-critical-soft); padding: .6rem .8rem; border-radius: var(--tx-radius-md); }
+.acts { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; margin: 1rem 0; }
+.btn:disabled, .btn-ghost:disabled { background: var(--tx-surface-raised); color: var(--tx-text-muted); border-color: var(--tx-border); cursor: not-allowed; }
+.agree { display: flex; gap: .6rem; align-items: flex-start; font-weight: 400; margin: .4rem 0; }
+.agree input { flex: none; margin: .2rem 0 0; }
+.agree[hidden] { display: none; }
+.needs-list { list-style: none; margin: 0 0 1rem; padding: 0; border: 1px solid var(--tx-border); border-radius: var(--tx-radius-md); background: var(--tx-surface); }
+.needs-list:empty { display: none; }
+.needs-list li { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: .2rem 1rem; padding: .6rem .8rem; border-top: 1px solid var(--tx-border); align-items: start; }
+.needs-list li:first-child { border-top: 0; }
+.needs-list li > div { overflow-wrap: anywhere; }
+.needs-list .badge { justify-self: start; }
+.needs-list p { margin: .25rem 0 0; }
+.st-run { color: var(--tx-info); background: var(--st-unknown-soft); }
+.st-you, .st-stop { color: var(--st-warning); background: var(--st-warning-soft); }
+.bar { height: 8px; border-radius: 4px; background: var(--tx-surface-raised); overflow: hidden; margin: 0 0 1rem; }
+.bar i { display: block; height: 100%; width: 0; background: var(--tx-accent); }
+.facts2 { display: grid; grid-template-columns: 12rem minmax(0, 1fr); gap: .5rem 1rem; margin: 0; }
+.facts2 dt { color: var(--tx-text-muted); }
+.facts2 dd { margin: 0; overflow-wrap: anywhere; }
+.rec { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .8rem; margin: .5rem 0; padding: .5rem .7rem; background: var(--tx-bg); border: 1px solid var(--tx-border); border-radius: var(--tx-radius-sm); }
+.rec dt { color: var(--tx-text-muted); }
+.rec dd { margin: 0; }
+.warnbox { padding: 1rem; background: var(--tx-surface); border: 1px solid var(--tx-border); border-left: 3px solid var(--st-warning); border-radius: var(--tx-radius-md); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#i-log, #f-log { max-height: 20rem; overflow: auto; }
+@media (max-width: 640px) {
+  .needs-list li, .facts2 { grid-template-columns: 1fr; }
+  .facts2 dd { margin-bottom: .6rem; }
+  .stepper { margin-left: 0; }
+  .stepper li b { display: none; }
+  .stepper li[aria-current] b { display: inline; }
+}

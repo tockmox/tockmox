@@ -8,6 +8,7 @@
 #   tockmox-kit build [--ref TAG] [--ca-file FILE]   build the kit image (from this clone, or from TAG on GitHub)
 #   tockmox-kit kit-check                           every tool present and at its pin
 #   tockmox-kit [launcher options] <installer arguments>
+#   tockmox-kit [launcher options] ui [--port N]     the installer as a page in your browser
 #
 # Launcher options, before the installer's own arguments:
 #   --kubeconfig FILE   the kubeconfig to mount read-only (default: $KUBECONFIG, else ~/.kube/config)
@@ -105,11 +106,40 @@ RUN+=(-v "$(pwd):/work" -w /work -e TERM -e NO_COLOR -e "TOCKMOX_INVOKED_AS=$0")
 # subordinate range, so it also needs keep-id; Docker Desktop on macOS maps ownership by itself.
 RUN+=(--user "$(id -u):$(id -g)")
 [ "$RT" = "podman" ] && RUN+=(--userns=keep-id)
+# The page. It is the one thing the kit publishes a port for, and on this computer's loopback address only.
+if [ "${1:-}" = "ui" ]; then
+  shift
+  PORT=8787
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --port) PORT="${2:?--port needs a number}"; shift 2 ;;
+      *) die "ui: unknown argument $1 (only --port N)" ;;
+    esac
+  done
+  case "$PORT" in ''|*[!0-9]*) die "ui: --port needs a number" ;; esac
+  # Docker Engine before 28 lets other computers on the network reach a port published on 127.0.0.1.
+  if [ "$RT" = "docker" ] && [ "$(uname -s)" = "Linux" ]; then
+    engine="$("$RT" version --format '{{.Server.Version}}' 2>/dev/null || true)"
+    major="${engine%%.*}"
+    case "$major" in ''|*[!0-9]*) die "ui: cannot read the Docker Engine version; the page needs 28 or newer" ;; esac
+    [ "$major" -ge 28 ] || die "ui: Docker Engine $engine is too old for the page; it needs 28 or newer.
+  Upgrade Docker, or install from the terminal: docs/deployment/install.md"
+  fi
+  # The name by which the kit reaches this computer, for a kubeconfig that names 127.0.0.1.
+  kit_host=""
+  case "$RT" in
+    docker) kit_host="host.docker.internal"; RUN+=(--add-host "host.docker.internal:host-gateway") ;;
+    podman) kit_host="host.containers.internal" ;;
+  esac
+  RUN+=(--init -p "127.0.0.1:$PORT:8787")
+  set -- ui --listen 0.0.0.0 --port "$PORT" --listen-port 8787 --work /work --kit-host "$kit_host"
+fi
+
 if [ -f "$KUBECFG" ]; then
   RUN+=(-v "$(abs "$KUBECFG"):/kube/config:ro")
   # Inside the kit, 127.0.0.1 is the container itself, so a cluster this kubeconfig reaches on loopback
   # (a tunnel, a port-forward, a local cluster) is unreachable from it.
-  if grep -E 'server:[[:space:]]*https?://(127\.0\.0\.1|localhost|\[::1\])' "$KUBECFG" >/dev/null 2>&1; then
+  if [ "${1:-}" != "ui" ] && grep -E 'server:[[:space:]]*https?://(127\.0\.0\.1|localhost|\[::1\])' "$KUBECFG" >/dev/null 2>&1; then
     note "warning: $KUBECFG names a cluster on 127.0.0.1 or localhost, which inside the kit is the kit itself."
     note "  Use the cluster's own address, or on Docker Desktop host.docker.internal (docs/deployment/install-kit.md)."
   fi
@@ -123,6 +153,7 @@ fi
 
 # An absolute path names a file on this machine, which the kit cannot see.
 for a in "$@"; do
+  [ "${1:-}" = "ui" ] && break   # its /work is the kit's own name for this directory
   case "$a" in
     /*) note "warning: '$a' is a path on this machine; the kit sees only $(pwd) (as /work). Use a relative path." ;;
   esac

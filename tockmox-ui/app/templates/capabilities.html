@@ -11,7 +11,7 @@
   {%- if r.late %}<br>{{ badge("warning", "Not finished") }} <span class="muted">This is taking longer than usual. <a href="/status">See Status</a></span>{% endif %}
 {%- endmacro %}
 {% macro set_by(g) -%}
-  {%- if g %}{% if g.where == "managed" %}<br>{{ badge("warning", "Set by hand") }}<br><span class="muted small">Someone set this in a file, so it is changed there. See Show where these are set.</span>
+  {%- if g %}{% if g.where == "managed" %}<br>{{ badge("warning", "Set by hand") }}<br><span class="muted small">Someone set this in a file, so it is changed there. See Show where these are set, and what runs.</span>
   {%- elif g.saved %}<br><span class="muted small">by {{ g.saved.by or "an administrator" }}{% if g.saved.at %}, <time datetime="{{ g.saved.at }}" data-local>{{ g.saved.at | ts | local(zone=true) }}</time>{% endif %} (#{{ g.saved.number }})</span>
   {%- elif g.where == "default" %}<br><span class="muted small">Default</span>{% endif %}
   {%- for p in g.proposals %}<br>{{ badge("unknown", "Waiting for approval") }} <a href="/platform/changes">#{{ p.number }} {{ p.title }}</a>{% if p.by %} <span class="muted">({{ p.by }})</span>{% endif %}{% endfor %}{% endif %}
@@ -40,9 +40,10 @@
     <tr role="row">
       <th scope="row" role="rowheader">{{ r.name }}</th>
       <td role="cell" data-label="Set to">{% if r.configured == "on" %}{{ badge("ok", "On") }}{% elif r.configured == "off" %}<span class="tag-off">Off</span>{% else %}{{ badge("unknown", "Not stated") }}{% endif %}{{ set_by(r.git) }}</td>
-      <td role="cell" data-label="Deployed">{% if r.applying %}{{ turning(r) }}{% else %}{% if r.deployed == "on" %}{{ badge("ok", "Running") }}{% elif r.deployed == "off" %}{{ badge("unknown", "Not deployed") }}{% else %}{{ badge("unknown", "Unknown") }}{% endif %}
+      <td role="cell" data-label="Deployed">{% if r.applying %}{{ turning(r) }}{% else %}{% if r.deployed == "on" %}{{ badge("ok", "Running") }}{% elif r.deployed == "off" and r.configured == "off" %}<span class="tag-off">Off</span>{% elif r.deployed == "off" %}{{ badge("unknown", "Not deployed") }}{% else %}{{ badge("unknown", "Unknown") }}{% endif %}
         {% if r.late %}{{ late(r) }}{% elif not r.agree %}<br>{{ badge("warning", "Disagrees") }}{% endif %}
-        <br><span class="muted">{{ r.evidence }}</span>{% endif %}</td>
+        {#- what Argo CD named, only where it helps: the row does not match, or nobody can tell. The rest is in the fold below. -#}
+        {% if r.late or not r.agree or r.deployed == "unknown" %}<br><span class="muted">{{ r.evidence }}</span>{% endif %}{% endif %}</td>
       <td role="cell" data-label="What it is">{{ r.what }}<br><span class="muted">{{ r.components }}</span></td>
       {%- if now.rows %}
       <td role="cell" data-label="Actions">
@@ -105,10 +106,10 @@
 <p class="muted">{% if now.rows %}<strong>Turn on</strong> and <strong>Turn off</strong> show you what will happen before anything changes. Single sign-on cannot be turned off here, because this console signs you in through it. To undo a change, switch it back here, or press <strong>Revert</strong> next to it on <a href="/platform/changes">Changes</a>.{% elif not now.can_save %}This page only shows them. To change one, edit the site's files on your Git server.{% endif %}</p>
 </div>
 <details>
-  <summary>Show where these are set</summary>
+  <summary>Show where these are set, and what runs</summary>
   <p class="muted">For people who edit the site's files. A capability is <code>capabilities.&lt;name&gt;.enabled</code> in <code>site/values/global.yaml</code>; if one layer's own file sets it too, that layer uses its own value and the row reads Set by hand.</p>
   <ul>
-  {% for r in rows + x_rows %}<li>{{ r.name }}: <code>capabilities.{{ r.key }}.enabled</code>{% if r.git %}{% if r.git.where == "managed" %}, set in {% for f in r.git.managed %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %}, which wins over the console{% elif r.git.where == "file" and r.git.file %}, set in <code>{{ r.git.file }}</code>{% elif r.git.where == "default" %}, not set in a file: the default applies{% endif %}{% endif %}</li>
+  {% for r in rows + x_rows %}<li>{{ r.name }}: <code>capabilities.{{ r.key }}.enabled</code>{% if r.git %}{% if r.git.where == "managed" %}, set in {% for f in r.git.managed %}<code>{{ f }}</code>{% if not loop.last %}, {% endif %}{% endfor %}, which wins over the console{% elif r.git.where == "file" and r.git.file %}, set in <code>{{ r.git.file }}</code>{% elif r.git.where == "default" %}, not set in a file: the default applies{% endif %}{% endif %}. <span class="muted">Argo CD: {{ r.evidence }}</span></li>
   {% endfor %}{% for f in features + x_features %}<li>{{ f.name }}: <code>{{ f.key }}</code></li>
   {% endfor %}</ul>
 </details>

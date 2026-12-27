@@ -338,7 +338,7 @@ if [[ "$ACTION" == repair ]]; then
   if [[ -n "$SEAL_BACKUP" ]]; then [[ -r "$SEAL_BACKUP" && -s "$SEAL_BACKUP" ]] || die "cannot read --sealing-key-backup $SEAL_BACKUP"
     # The same check bootstrap-forge makes, made HERE as well: a repair removes the old
     # forge before it calls bootstrap-forge, so a refusal there would come too late.
-    case "$(head -c 34 "$SEAL_BACKUP" | tr -d '\0')" in
+    case "$(head -c 34 "$SEAL_BACKUP" | LC_ALL=C tr -d '\0')" in
       age-encryption.org/v1*|"-----BEGIN AGE ENCRYPTED FILE-----"*|Salted__*) : ;;
       *) die "--sealing-key-backup $SEAL_BACKUP is not bootstrap-secrets' encrypted key export
        (it is neither age nor openssl output; a plain YAML export of the key is the usual cause).

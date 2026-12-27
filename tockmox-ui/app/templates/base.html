@@ -42,7 +42,7 @@
         </div>
       </details>
       <details class="menu-d">
-        <summary aria-label="Account: {{ user.name or 'Account' }}"><span class="initials" aria-hidden="true">{{ shell.initials }}</span><span class="who-name">{{ shell.first_name }}</span></summary>
+        <summary aria-label="Account: {{ shell.initials }} {{ user.name or 'Account' }}"><span class="initials" aria-hidden="true">{{ shell.initials }}</span> <span class="who-name">{{ shell.first_name }}</span></summary>
         <div class="menu">
           <div class="who-block"><strong>{{ user.name or "Account" }}</strong><span class="muted small">{% if user.is_admin %}Administrator{% else %}Member{% endif %}</span></div>
           <hr>
