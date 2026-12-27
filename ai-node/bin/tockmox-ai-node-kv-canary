@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+#
+# tockmox-ai-node-kv-canary: does a local model server mix one request's answer into another's?
+#
+# Sends 16 chat requests at once to one server. Each asks for a random nonce to be repeated back. An answer
+# that holds another request's nonce is SPLICED. An answer without its own nonce is MISSING. A request that
+# got no answer is FAILED. Only counts are printed; no answer text and no nonce is ever shown.
+#
+#   tockmox-ai-node-kv-canary <base-url> <model>
+#
+# Exit 0: all 16 answers are clean. Exit 1: at least one answer is spliced (this wins over the next code).
+# Exit 2: a request failed or an answer is missing its own nonce, and none is spliced. Exit 64: bad arguments.
+#
+# Run by hand. Nothing in the toolkit calls it yet. Standard library only.
+
+import argparse
+import concurrent.futures
+import json
+import secrets
+import sys
+import urllib.request
+
+COUNT = 16
+TIMEOUT_S = 300
+EXIT_CLEAN, EXIT_SPLICED, EXIT_ERROR = 0, 1, 2
+
+
+def send(base_url, model, nonce):
+    """One chat request. Returns the answer text, or raises when the request fails."""
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": "Repeat this code exactly, and nothing else: %s" % nonce}],
+        "max_tokens": 64,
+        "temperature": 0,
+    }).encode()
+    req = urllib.request.Request(base_url.rstrip("/") + "/v1/chat/completions", data=body, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+        data = json.load(resp)
+    return data["choices"][0]["message"]["content"] or ""
+
+
+def check(send_fn, base_url, model, count=COUNT):
+    """Run the requests at once and count how each answer came out. Answer i belongs to nonce i."""
+    nonces = [secrets.token_hex(8) for _ in range(count)]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=count) as pool:
+        futures = [pool.submit(send_fn, base_url, model, nonce) for nonce in nonces]
+        answers = []
+        for future in futures:
+            try:
+                answers.append(future.result())
+            except Exception:
+                answers.append(None)
+    counts = {"requests": count, "clean": 0, "spliced": 0, "missing": 0, "failed": 0}
+    for i, (nonce, answer) in enumerate(zip(nonces, answers)):
+        if answer is None:
+            counts["failed"] += 1
+            continue
+        others = nonces[:i] + nonces[i + 1:]
+        if any(other in answer for other in others):
+            counts["spliced"] += 1
+        elif nonce not in answer:
+            counts["missing"] += 1
+        else:
+            counts["clean"] += 1
+    return counts
+
+
+def main(argv=None, send=send):
+    parser = argparse.ArgumentParser(description="Check that concurrent answers from a model server stay separate.")
+    parser.add_argument("base_url", help="the server's base URL, for example the one the engine listens on")
+    parser.add_argument("model", help="the model name the server is serving")
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as stop:
+        return 0 if stop.code == 0 else 64
+    counts = check(send, args.base_url, args.model)
+    if counts["spliced"]:
+        code, result = EXIT_SPLICED, "spliced"
+    elif counts["failed"] or counts["missing"]:
+        code, result = EXIT_ERROR, "error"
+    else:
+        code, result = EXIT_CLEAN, "clean"
+    print("requests %(requests)d clean %(clean)d spliced %(spliced)d missing %(missing)d failed %(failed)d" % counts)
+    print("result %s" % result)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
