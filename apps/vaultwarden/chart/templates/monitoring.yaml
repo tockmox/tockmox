@@ -1,0 +1,61 @@
+{{- if and .Values.vaultwarden.enabled (include "vaultwarden.monitoring" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $m := .Values.vaultwarden.monitoring }}
+# SPDX-License-Identifier: Apache-2.0
+# Asks for a page of Vaultwarden's through the front door every 30 seconds: DNS, Traefik, the certificate,
+# Vaultwarden and its database in one answer.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: vaultwarden
+  namespace: {{ $ns }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+spec:
+  jobName: vaultwarden-probe
+  interval: 30s
+  scrapeTimeout: 10s
+  module: {{ $m.module }}
+  prober:
+    url: {{ $m.prober }}     # no scheme: the operator adds it
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - {{ include "vaultwarden.scheme" . }}://{{ include "vaultwarden.host" . }}/alive
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: vaultwarden
+  namespace: {{ $ns }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+    prometheus: kube-prometheus-stack
+    role: alert-rules
+spec:
+  groups:
+    - name: vaultwarden
+      interval: 1m
+      rules:
+        - alert: VaultwardenDown
+          expr: probe_success{job="vaultwarden-probe"} == 0 or absent(probe_success{job="vaultwarden-probe"})
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Vaultwarden does not answer"
+            description: "Vaultwarden's web address has not answered for five minutes. Look at its pods first: kubectl -n {{ $ns }} get pods."
+        # The check runs every three hours and passes only when the database backup and the file backup
+        # are both recent. Ten hours without a pass is three missed or failed checks in a row. The second
+        # line is a check that has never passed, the third a check that is gone.
+        - alert: VaultwardenBackupOld
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="vaultwarden-backup-check"} > 36000)
+            or ((time() - kube_cronjob_created{namespace="{{ $ns }}", cronjob="vaultwarden-backup-check"} > 36000) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="vaultwarden-backup-check"})
+            or absent(kube_cronjob_created{namespace="{{ $ns }}", cronjob="vaultwarden-backup-check"})
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Vaultwarden has no recent backup"
+            description: "No check has found a recent database backup and a recent file backup for ten hours. The last check says which one: kubectl -n {{ $ns }} logs -l app.kubernetes.io/name=vaultwarden-backup-check --tail=5."
+{{- end }}

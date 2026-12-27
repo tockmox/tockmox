@@ -11,6 +11,10 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Added
 
+- **Vaultwarden, a password manager, as an application, off by default.** It works with the Bitwarden apps. Sign-in
+  goes through the identity provider, nobody can sign up without an invitation, and the admin page is off. With
+  backups, a restore rehearsal and two alerts. It is new: read the note at the top of apps/vaultwarden/README.md first.
+
 - **Tandoor, the first application Tockmox ships, off by default.** Recipes, meal plans and shopping lists,
   with sign-in, a database, backups of the recipes and the photos, a restore rehearsal and two alerts. You turn it
   on with one file in your site repository. It is new: read the note at

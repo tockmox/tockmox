@@ -1,0 +1,118 @@
+{{- if .Values.vaultwarden.enabled }}
+{{- $t := .Values.vaultwarden }}
+{{- $db := $t.database }}
+{{- $live := not $t.restore.rehearsal }}
+# SPDX-License-Identifier: Apache-2.0
+# Vaults, accounts and organizations. The files are not in here: see files-backup.yaml.
+# CloudNativePG makes the login itself, in the Secret <name>-app.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $db.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  instances: {{ $db.instances }}
+  imageName: {{ include "vaultwarden.image" (dict "ctx" . "image" $t.images.postgres) }}
+  enableSuperuserAccess: false
+  storage:
+    size: {{ $db.size }}
+    {{- with $db.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  bootstrap:
+    {{- if $t.restore.enabled }}
+    recovery:
+      source: restore-origin
+      database: vaultwarden
+      owner: vaultwarden
+    {{- else }}
+    initdb:
+      database: vaultwarden
+      owner: vaultwarden
+    {{- end }}
+  {{- if $t.restore.enabled }}
+  externalClusters:
+    - name: restore-origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: vaultwarden-db-store
+          serverName: {{ $t.restore.serverName }}
+  {{- end }}
+  {{- if $live }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      enabled: true
+      isWALArchiver: true
+      parameters: { barmanObjectName: vaultwarden-db-store }
+  {{- end }}
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: vaultwarden-db-store
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  configuration:
+    destinationPath: s3://{{ $t.backup.bucket }}/{{ include "vaultwarden.backupFolder" . }}vaultwarden-db
+    endpointURL: {{ $t.backup.endpoint }}
+    s3Credentials:
+      accessKeyId: { name: {{ $t.backup.credentialsSecret }}, key: ACCESS_KEY_ID }
+      secretAccessKey: { name: {{ $t.backup.credentialsSecret }}, key: ACCESS_SECRET_KEY }
+    wal: { compression: gzip }
+    data: { compression: gzip }
+  {{- if $live }}
+  retentionPolicy: {{ $t.backup.databaseRetention | quote }}
+  {{- end }}
+  instanceSidecarConfiguration:
+    env:
+      - name: AWS_REGION
+        valueFrom: { secretKeyRef: { name: {{ $t.backup.credentialsSecret }}, key: REGION } }
+      - name: AWS_DEFAULT_REGION
+        valueFrom: { secretKeyRef: { name: {{ $t.backup.credentialsSecret }}, key: REGION } }
+      - { name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required }
+      - { name: AWS_RESPONSE_CHECKSUM_VALIDATION, value: when_required }
+{{- if $live }}
+---
+# Six fields: seconds first. immediate takes one at once; the first-backup Job checks it and tries again.
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $db.name }}-nightly
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  schedule: "0 0 3 * * *"
+  immediate: true
+  backupOwnerReference: self
+  cluster: { name: {{ $db.name }} }
+  method: plugin
+  pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
+{{- end }}
+{{- if include "vaultwarden.monitoring" . }}
+---
+# The name has to be the database's name: the platform's own database alerts look for it.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $db.name }}
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: { cnpg.io/cluster: {{ $db.name }}, cnpg.io/podRole: instance }
+  podMetricsEndpoints:
+    - port: metrics
+{{- end }}
+{{- end }}

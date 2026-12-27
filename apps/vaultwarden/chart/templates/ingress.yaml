@@ -1,0 +1,31 @@
+{{- if and .Values.vaultwarden.enabled (not .Values.vaultwarden.restore.rehearsal) }}
+{{- $issuer := (.Values.global | default dict).certIssuer }}
+{{- $host := include "vaultwarden.host" . }}
+# SPDX-License-Identifier: Apache-2.0
+# The one way in.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: vaultwarden
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+  {{- with $issuer }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ . }}
+  {{- end }}
+spec:
+  {{- if $issuer }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: vaultwarden-tls
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: vaultwarden, port: { number: 8080 } }
+{{- end }}

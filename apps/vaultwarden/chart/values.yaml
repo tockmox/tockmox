@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Everything about Vaultwarden sits under `vaultwarden`. The web domain, the certificate
+# issuer, the time zone and the network ranges come from your site's
+# site/values/global.yaml, which the Argo CD Application reads first.
+vaultwarden:
+  # THE SWITCH. false renders nothing at all.
+  enabled: false
+
+  # The web address. Empty means vaultwarden.<global.internalDomain>.
+  host: ""
+
+  images:
+    app: vaultwarden/server:1.38.0-alpine@sha256:2a74f1a9c84a5c51a516e506628b0ceadc4b86d59612857a724f4a0f91aa9707
+    postgres: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701
+    # kubectl, curl, jq and sha256sum, for the backup jobs. The platform runs the same image.
+    tools: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+
+  # The first person's e-mail address, exactly as the identity provider has it. Only this address can make
+  # the first account. Everyone after that needs an invitation from inside Vaultwarden.
+  firstAccount: ""
+
+  # The Secret you make: keys `client-secret` and `backup-key`, and `admin-token-hash` if you want the admin page.
+  secretName: vaultwarden-app
+
+  signIn:
+    # Who may open Vaultwarden. Each is a group in the identity provider.
+    groups: [tockmox-admins, tockmox-users]
+    # true: every sign-in goes through the identity provider. false also allows e-mail and master password
+    # alone. Set false for a while if the identity provider is broken and you need to sign in.
+    only: true
+
+  # Vaultwarden's own admin page. It can delete accounts and change settings, so it stays off. It needs
+  # `admin-token-hash` in the Secret, an argon2id hash (README.md, "The admin page").
+  adminPage:
+    enabled: false
+
+  # Where the identity provider runs, and its address. Empty means auth.<global.internalDomain>.
+  identity:
+    namespace: tockmox-authentik
+    host: ""
+
+  # Your sign-in address has a certificate from a private CA, so Vaultwarden must be given that CA.
+  # Empty follows global.certIssuer (set means true). Set false for a public issuer such as ACME.
+  privateCA: ""
+
+  # Website icons in the list. Vaultwarden fetches them from each website, so those websites, and your
+  # internet provider, learn which ones are in your vault. Off also closes the way out.
+  iconDownloads: false
+
+  # Attachments, Sends and the server's signing key.
+  files:
+    size: 2Gi
+    storageClass: ""       # empty: the cluster's default class
+
+  database:
+    # Change the name only for a restore: see README.md, "Restore".
+    name: vaultwarden-db
+    instances: 1           # 3 on a multi-node cluster
+    size: 2Gi
+    storageClass: ""       # empty: the cluster's default class
+
+  # The addresses of your Kubernetes API server, as /32 ranges. Empty allows ports 443 and 6443 on
+  # global.serviceCIDR and global.lanCIDR, for the database and backup-check pods only.
+  apiServerCIDRs: []
+
+  backup:
+    # The shipped store. It is in the same cluster: name a store elsewhere for data you care about.
+    endpoint: http://tockmox-garage.tockmox-platform.svc.cluster.local:3900
+    bucket: tockmox-backups
+    # A folder inside the bucket. Empty: the top. A new database refuses a folder that holds another one's
+    # backups, so give a name here if you removed Vaultwarden for good and start again.
+    folder: ""
+    # Keys ACCESS_KEY_ID, ACCESS_SECRET_KEY and REGION, in Vaultwarden's own namespace.
+    credentialsSecret: tockmox-garage-credentials
+    databaseRetention: 14d
+    # Extra egress rules for a store of your own (NetworkPolicy egress entries).
+    extraEgress: []
+
+  # The alerts and the probe. Set false if your site declines observability.
+  monitoring:
+    enabled: true
+    namespace: tockmox-monitoring
+    prober: tockmox-exporters-prometheus-blackbox-exporter.tockmox-monitoring.svc:9115
+    module: http_console
+
+  # Starts from a backup instead of empty.
+  restore:
+    enabled: false
+    serverName: vaultwarden-db   # the database name the backup was made under
+    filesManifest: ""        # empty: the newest file backup
+    # A rehearsal beside the live app: no web address, no sign-in entry, no alerts, no backups.
+    rehearsal: false
+
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }

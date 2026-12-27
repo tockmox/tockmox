@@ -1,0 +1,26 @@
+{{- if .Values.vaultwarden.enabled }}
+{{- if or (hasPrefix "tockmox-" .Release.Namespace) (hasPrefix "kube-" .Release.Namespace) (eq .Release.Namespace "default") }}
+{{- fail (printf "Vaultwarden needs a namespace of its own, and %q is not one. Set destination.namespace in the Application." .Release.Namespace) }}
+{{- end }}
+{{- if not (.Values.global | default dict).certIssuer }}
+{{- fail "Vaultwarden needs https, or browsers refuse to open the vault: set global.certIssuer in site/values/global.yaml." }}
+{{- end }}
+{{- if and (not .Values.vaultwarden.firstAccount) (not .Values.vaultwarden.restore.enabled) }}
+{{- fail "Set vaultwarden.firstAccount to the e-mail address of the first person, as the identity provider has it. Nobody else can make an account without an invitation." }}
+{{- end }}
+{{- if and .Values.vaultwarden.restore.rehearsal (not .Values.vaultwarden.restore.enabled) }}
+{{- fail "vaultwarden.restore.rehearsal needs vaultwarden.restore.enabled" }}
+{{- end }}
+{{- if and .Values.vaultwarden.restore.enabled (not .Values.vaultwarden.restore.rehearsal) (eq .Values.vaultwarden.database.name .Values.vaultwarden.restore.serverName) }}
+{{- fail "A restored database needs a new name: set vaultwarden.database.name to something other than vaultwarden.restore.serverName, or its own backups would collide with the ones it was restored from." }}
+{{- end }}
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+{{- end }}

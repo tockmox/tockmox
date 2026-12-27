@@ -1,0 +1,77 @@
+{{- if .Values.vaultwarden.enabled }}
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vaultwarden-scripts
+  namespace: {{ .Release.Namespace }}
+data:
+  {{- range list "store.sh" "crypt.sh" "backup-files.sh" "restore-files.sh" "check-backups.sh" "first-account.sh" }}
+  {{ . }}: |
+    {{- $.Files.Get (printf "files/%s" .) | nindent 4 }}
+  {{- end }}
+{{- if not .Values.vaultwarden.restore.rehearsal }}
+---
+# The files, four times a day. It mounts the application's volume, so it runs on the application's node.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vaultwarden-files-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+spec:
+  schedule: "35 */6 * * *"
+  timeZone: {{ (.Values.global | default dict).timezone | default "UTC" | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 10800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: vaultwarden-files-backup
+            {{- include "vaultwarden.labels" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: { app.kubernetes.io/name: vaultwarden }
+          securityContext:
+            {{- include "vaultwarden.podSecurity" . | nindent 12 }}
+          containers:
+            - name: backup
+              image: {{ include "vaultwarden.image" (dict "ctx" . "image" .Values.vaultwarden.images.app) }}
+              command: ["/bin/sh", "/scripts/backup-files.sh"]
+              env:
+                {{- include "vaultwarden.storeEnv" . | nindent 16 }}
+              securityContext:
+                {{- include "vaultwarden.locked" . | nindent 16 }}
+              resources:
+                requests: { cpu: 25m, memory: 64Mi }
+                limits: { cpu: "1", memory: 256Mi }
+              volumeMounts:
+                - { name: files, mountPath: /files, subPath: data, readOnly: true }
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: backup-key, mountPath: /keys, readOnly: true }
+                - { name: work, mountPath: /tmp }
+          volumes:
+            - name: files
+              persistentVolumeClaim: { claimName: vaultwarden-files, readOnly: true }
+            - name: scripts
+              configMap: { name: vaultwarden-scripts }
+            - name: backup-key
+              secret: { secretName: {{ .Values.vaultwarden.secretName }}, items: [{ key: backup-key, path: backup-key }] }
+            - name: work
+              emptyDir: { sizeLimit: 1Gi }
+{{- end }}
+{{- end }}

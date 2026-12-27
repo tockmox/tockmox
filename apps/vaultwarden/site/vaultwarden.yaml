@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Vaultwarden's switch. Copy this file to apps/vaultwarden.yaml in your site repository.
+# README.md in this folder has the command that fills in the three FILL_IN values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vaultwarden
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vaultwarden
+  sources:
+    - repoURL: FILL_IN_TOCKMOX_REPO
+      targetRevision: FILL_IN_TOCKMOX_VERSION
+      path: apps/vaultwarden/chart
+      helm:
+        valueFiles:
+          - $site/site/values/global.yaml
+        valuesObject:
+          vaultwarden:
+            # THE SWITCH: true turns Vaultwarden on, false turns it off and keeps your passwords.
+            enabled: false
+            # The first person's e-mail address, exactly as the identity provider has it.
+            firstAccount: FILL_IN_YOUR_EMAIL
+    - repoURL: FILL_IN_SITE_REPO
+      targetRevision: main
+      ref: site
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: true        # switched off, this renders nothing, and that is meant
+    retry:
+      limit: 5
+      backoff: { duration: 20s, factor: 2, maxDuration: 5m }
+    syncOptions:
+      - ServerSideApply=true

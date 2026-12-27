@@ -1,0 +1,110 @@
+{{- if and .Values.vaultwarden.enabled (not .Values.vaultwarden.restore.rehearsal) }}
+{{- $db := .Values.vaultwarden.database.name }}
+# SPDX-License-Identifier: Apache-2.0
+# Two questions with one script. A Job: did the first database backup complete? A CronJob: are the newest
+# database backup and the newest file backup recent? The CronJob's last pass is what the alert reads.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vaultwarden-backup-check
+  namespace: {{ .Release.Namespace }}
+automountServiceAccountToken: false
+---
+# Backup objects in this namespace: read them, and add one. Nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vaultwarden-backup-check
+  namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [backups]
+    verbs: [get, list, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vaultwarden-backup-check
+  namespace: {{ .Release.Namespace }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: vaultwarden-backup-check }
+subjects:
+  - { kind: ServiceAccount, name: vaultwarden-backup-check, namespace: {{ .Release.Namespace }} }
+---
+{{- $first := include "vaultwarden.checkPod" (dict "ctx" . "mode" "first") }}
+# Named after its own content, because a Job cannot be changed: a new image or script makes a new Job.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: vaultwarden-first-backup-{{ printf "%s%s%s" $first $db (.Files.Get "files/check-backups.sh") | sha256sum | trunc 10 }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 10800
+  template:
+    {{- $first | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: vaultwarden-backup-check
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+spec:
+  schedule: "20 */3 * * *"
+  timeZone: {{ (.Values.global | default dict).timezone | default "UTC" | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 600
+      template:
+        {{- include "vaultwarden.checkPod" (dict "ctx" . "mode" "check") | nindent 8 }}
+{{- end }}
+
+{{- define "vaultwarden.checkPod" -}}
+{{- $ctx := .ctx -}}
+metadata:
+  labels:
+    app.kubernetes.io/name: vaultwarden-backup-check
+    {{- include "vaultwarden.labels" $ctx | nindent 4 }}
+spec:
+  restartPolicy: Never
+  serviceAccountName: vaultwarden-backup-check
+  automountServiceAccountToken: true    # it reads Backup objects
+  enableServiceLinks: false
+  securityContext:
+    {{- include "vaultwarden.podSecurity" $ctx | nindent 4 }}
+  containers:
+    - name: check
+      image: {{ include "vaultwarden.image" (dict "ctx" $ctx "image" $ctx.Values.vaultwarden.images.tools) }}
+      command: ["/bin/sh", "/scripts/check-backups.sh"]
+      env:
+        - { name: MODE, value: {{ .mode }} }
+        - { name: NAMESPACE, value: {{ $ctx.Release.Namespace }} }
+        - { name: DATABASE, value: {{ $ctx.Values.vaultwarden.database.name }} }
+        - { name: HOME, value: /tmp }
+        {{- if eq .mode "check" }}
+        - { name: DB_MAX_AGE, value: "93600" }       # 26 hours: nightly, and room for a slow night
+        - { name: FILES_MAX_AGE, value: "46800" }    # 13 hours: every six, and one missed run
+        {{- include "vaultwarden.storeEnv" $ctx | nindent 8 }}
+        {{- end }}
+      securityContext:
+        {{- include "vaultwarden.locked" $ctx | nindent 8 }}
+      resources:
+        requests: { cpu: 10m, memory: 64Mi }
+        limits: { cpu: 500m, memory: 256Mi }
+      volumeMounts:
+        - { name: scripts, mountPath: /scripts, readOnly: true }
+        - { name: work, mountPath: /tmp }
+  volumes:
+    - name: scripts
+      configMap: { name: vaultwarden-scripts }
+    - name: work
+      emptyDir: { sizeLimit: 64Mi }
+{{- end -}}
