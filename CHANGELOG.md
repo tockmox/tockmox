@@ -9,6 +9,56 @@ costs you, with the reasoning in the documentation rather than here.
 
 ## [Unreleased]
 
+### Added
+
+- **A board for the AI gateway's traffic and spend.** The observability chart
+  ships `charts/tockmox-observability/dashboards/ai-gateway.json`, a Grafana board
+  titled "Tockmox / AI Gateway and Spend". It shows the gateway's golden signals,
+  errors, latency, request rate and error share, spend over the last 24 hours,
+  spend by model and by key over seven days, spend per day by model, and key
+  budgets. **For the operator:** open it in Grafana to see the gateway's traffic
+  and cost in one place.
+
+- **A security posture page.** `docs/operations/security-posture.md` lists six
+  controls: the CIS benchmark run with kube-bench, the NSA/CISA hardening guidance,
+  Pod Security restricted, the OpenSSF Scorecard, the SLSA level and an image scan
+  summary. Each control has a status (`PASS`, `FAIL` or `NOT MEASURED`) and a
+  reason. Today the page records one `FAIL`, from the kube-bench host run, and five
+  controls that are not measured. **For the operator:** the page is a record of what
+  has been measured, not a score. A control marked not measured has no run behind it
+  yet.
+
+- **Developer pages for people who write apps for a site.** `docs/developers/` says
+  how an app developer pushes an app to a repository, and what the platform does and
+  does not let that app do. It has an index and three pages: the user organisation,
+  pushing an app, and what the project refuses. **The user organisation and the user
+  project are planned for 0.10.0 and are not built.** On 0.9.0 a site administrator
+  adds applications, as `docs/administration/adding-an-application.md` says.
+
+- **The policy gate counts the requests it serves.** The gate exports
+  `tockmox_gate_served_total`, which counts the requests it lets through, by request
+  class, endpoint tier and outcome, in shadow and enforce mode alike. A refused
+  request is not counted. **For the operator:** the counter shows the traffic the gate
+  passed. It does not show how many requests were refused.
+
+- **`tools/mirror-images.sh --missing-only` copies only what the mirror lacks.** With
+  the flag, the script asks the mirror first. A destination that already holds an
+  entry, at its recorded digest where one is recorded, is left alone without reading
+  the source. The flag is off by default. **For the operator:** a re-run after a
+  partial copy reads less from the source. A run without the flag is unchanged.
+
+### Changed
+
+- **The model gateway's database sends TCP keepalives by default.** The values in
+  `charts/tockmox-ai/values.yaml` set three Postgres parameters, and
+  `charts/tockmox-ai/templates/litellm-db.yaml` passes them to the database
+  cluster: `tcp_keepalives_idle` 300, `tcp_keepalives_interval` 30 and
+  `tcp_keepalives_count` 3. An idle connection sends probes after 300 seconds, not
+  the operating system's 7200, so a NAT or conntrack entry between the gateway and
+  its database does not expire under it. **For the operator:** nothing to do. Override
+  one key and the other two keep their values. Set `parameters: null` to render no
+  block at all.
+
 ## [0.9.0] ... 2026-12-27
 
 ### Breaking
