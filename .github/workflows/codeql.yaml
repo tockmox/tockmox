@@ -6,6 +6,11 @@
 # job fails only when the analysis itself fails, so this adds evidence on every
 # pull request without becoming a merge gate. It is not a required check.
 #
+# The upload is a step of its own and gets one second try. The repository's Actions
+# token has an hourly API allowance that all workflows share. When it is used up the
+# upload is refused although the scan finished, so the job waits for the reset and
+# sends the same results once more. A second refusal fails the job.
+#
 # build-mode none: neither language is compiled, so CodeQL reads the source as
 # checked out and needs no install step. Shell, Helm templates and YAML outside
 # .github/workflows/ are not CodeQL languages; shellcheck and the check-all.sh
@@ -36,7 +41,8 @@ jobs:
   analyze:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The scan needs under 30 minutes; the wait before a second upload is at most 62.
+    timeout-minutes: 100
     permissions:
       contents: read
       security-events: write   # upload the results to code scanning
@@ -56,4 +62,50 @@ jobs:
 
       - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
+          category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/sarif
+          # The next steps send the results. A scan that fails still reports itself.
+          upload: failure-only
+
+      - name: Upload the results
+        id: upload
+        continue-on-error: true   # a second try follows, and that one can fail the job
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: ${{ runner.temp }}/sarif
+          category: /language:${{ matrix.language }}
+
+      - name: Wait before the second try
+        if: steps.upload.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash -euo pipefail {0}
+        run: |
+          # Reading the allowance costs none of it. One minute, unless it is nearly
+          # used up: then until it resets plus one minute, 62 minutes at most.
+          wait_s=60
+          if rows="$(gh api rate_limit --jq '.resources | to_entries[] | select(.key == "core" or .key == "code_scanning_upload") | "\(.key) \(.value.limit) \(.value.used) \(.value.remaining) \(.value.reset)"')"; then
+            now="$(date +%s)"
+            while read -r name limit used remaining reset; do
+              [ -n "$name" ] || continue
+              echo "$name: used $used of $limit, remaining $remaining, resets at $reset"
+              if [ "$remaining" -lt 50 ] && [ $((reset - now + 60)) -gt "$wait_s" ]; then
+                wait_s=$((reset - now + 60))
+              fi
+            done <<< "$rows"
+          else
+            echo "NOT KNOWN: the allowance could not be read"
+          fi
+          if [ "$wait_s" -gt 3720 ]; then wait_s=3720; fi
+          # The action notes in the job's environment that this category was sent,
+          # before it sends. Clear the note, or it refuses the second try.
+          env | sed -n 's/^\(CODEQL_UPLOAD_SARIF_[A-Za-z0-9_]*\)=.*/\1=/p' >> "$GITHUB_ENV"
+          echo "waiting ${wait_s} seconds"
+          sleep "$wait_s"
+
+      - name: Upload the results, second try
+        if: steps.upload.outcome == 'failure'
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with:
+          sarif_file: ${{ runner.temp }}/sarif
           category: /language:${{ matrix.language }}

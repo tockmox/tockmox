@@ -99,6 +99,7 @@ gates:
   tools/check-tockmox-ui-tests.sh:
     - '@render'
     - tockmox-ui/
+    - .github/workflows/fuzz.yaml
     - ui-kit/
     - ai-node/
     - tools/
