@@ -37,6 +37,7 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 |---|---|
 | [Start using Tockmox](getting-started-users.md) | For people who were given an account: choose your password, sign in, open chat and ask your first question |
 | [The AI plane](ai-plane.md) | What the chat console and the model gateway are, what ships on by default (the gateway, since 0.8.0, with the console routed through it), how to run without it and what that costs, and what has actually been verified |
+| [Trace each model request](tracing.md) | Connect a tracing tool of your own to the model gateway, to see each step of a request, its time, its tokens and its cost, without the text of your chats |
 
 ### Know what is included
 

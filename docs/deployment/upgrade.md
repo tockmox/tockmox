@@ -659,7 +659,8 @@ CloudNativePG.
 **It needs a write freeze.** Authentik is stopped from step 1 to step 5, and
 nobody can sign in to any console through it in that window; the consoles'
 [break-glass](../administration/identity.md#break-glass-deliberately) logins
-still work. Estimate, not a measurement: 15 to 30 minutes for a household-sized
+still work. **On the built-in forge, two of the changes below need another way to be
+approved:** see [approve while sign-in is down](#approve-while-sign-in-is-down). Estimate, not a measurement: 15 to 30 minutes for a household-sized
 instance, most of it two syncs.
 
 **Before you begin:**
@@ -674,6 +675,32 @@ instance, most of it two syncs.
   step 5. Its PostSync Job runs Authentik's own code against the database on
   every sync, and on step 3's sync that database is the new, empty one; nothing
   should write to it before step 4 has.
+
+<a id="approve-while-sign-in-is-down"></a>
+
+**Approve while sign-in is down (built-in forge only).** Every change to your site
+needs an approval, and approvers sign in through Authentik. Step 1's change is
+approved as usual, because Authentik still runs then. The changes of **steps 3 and
+5** come while it is stopped, and so does a rollback. Merge those as the forge's own
+administrator:
+
+- **The way is [merge a change when nobody can approve
+  it](../administration/site-forge-recovery.md#emergency-only-merge-a-change-when-nobody-can-approve-it).**
+  It uses the password in the cluster's Secret `tockmox-forge-admin`, and not Authentik.
+  Do its three steps once for each change, and make the edit from this page in its step 2.
+  Before each new use, move the folder `tockmox-site-recovery` out of the way, because
+  the commands make it again.
+- **Check it before step 1,** while sign-in still works: do that section's step 1 only, and then
+  run `unset FORGE_PASS; kill "$FORGE_FORWARD"`. If the clone worked, you have your way in.
+  If it did not, do not stop Authentik.
+- **It skips the review.** Ask a second person to read both changes before you start, and
+  again in the forge after step 5.
+- With your own Git server you sign in there as always, and need none of this.
+
+**Run once for this move,** on 2026-12-27, on a single-node test cluster. A script sent the
+same merge for the changes of steps 3 and 5, and the database moved. The console could not
+approve them while Authentik was stopped: it said that sign-in is unavailable, and did
+nothing.
 
 **1. Stop Authentik.** Add the replica counts to the block that keeps the
 bundled server, commit and push.

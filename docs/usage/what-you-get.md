@@ -42,7 +42,30 @@ A console is missing if you declined its [capability](../administration/capabili
 
 **Next:** [the Tockmox console](../administration/tockmox-ui.md).
 
-## Today ... nine layers, 646 rendered resources
+## Two things to know first
+
+<a id="the-one-decision-a-default-install-leaves-you"></a>
+
+**The one decision a default install leaves you:** the AI plane ships with no
+model. Since 0.8.0 the model gateway is on and Open WebUI goes through it on a
+key the chart mints, but the gateway's model list ships empty, so a
+first install reaches `chat.<internalDomain>`, signs you in, and shows an
+empty model list. That is deliberate rather than an oversight: a model
+endpoint is an address on your network, and there is no honest default for
+one. Name a model host in the gateway's `litellm.proxy_config.model_list`, one
+value, in [the AI plane](ai-plane.md). Through 0.7.x the gateway itself shipped
+off and pointing the console at it was a documented extra step; that is gone.
+
+**One identity for the consoles wired to it:** the identity layer wires
+Grafana, Open WebUI, Argo Workflows and the Tockmox console into Authentik via shipped blueprints, and the
+built-in forge too if you use it ... two groups (`tockmox-admins`,
+`tockmox-users`) decide who may reach each app and which role they land in, a
+user in neither group is refused before any console sees the login, and local
+logins remain as break-glass. See [identity](../administration/identity.md).
+
+<a id="today--nine-layers-642-rendered-resources"></a>
+
+## What is installed ... nine layers, 646 rendered resources
 
 Counts are from `helm template` with the CI values, and are re-checked whenever this page changes.
 They describe the revision you are reading, not the last tag. The release
@@ -74,25 +97,6 @@ than re-typed: CI writes every layer's count to `build/render-counts.tsv` and
 `chat.<internalDomain>`, Authentik at `auth.<internalDomain>`, Argo Workflows
 at `workflows.<internalDomain>`. TLS when `global.certIssuer` is set. Full
 table in [configuration](../administration/configuration.md).
-
-<a id="the-one-decision-a-default-install-leaves-you"></a>
-
-**The one decision a default install leaves you:** the AI plane ships with no
-model. Since 0.8.0 the model gateway is on and Open WebUI goes through it on a
-key the chart mints, but the gateway's model list ships empty, so a
-first install reaches `chat.<internalDomain>`, signs you in, and shows an
-empty model list. That is deliberate rather than an oversight: a model
-endpoint is an address on your network, and there is no honest default for
-one. Name a model host in the gateway's `litellm.proxy_config.model_list`, one
-value, in [the AI plane](ai-plane.md). Through 0.7.x the gateway itself shipped
-off and pointing the console at it was a documented extra step; that is gone.
-
-**One identity for the consoles wired to it:** the identity layer wires
-Grafana, Open WebUI, Argo Workflows and the Tockmox console into Authentik via shipped blueprints, and the
-built-in forge too if you use it ... two groups (`tockmox-admins`,
-`tockmox-users`) decide who may reach each app and which role they land in, a
-user in neither group is refused before any console sees the login, and local
-logins remain as break-glass. See [identity](../administration/identity.md).
 
 ## Not yet built
 

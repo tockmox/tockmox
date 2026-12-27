@@ -17,7 +17,7 @@ tockmox:
 
 This page checks that your copy of Tockmox is the one the maintainer published. It takes about five minutes, which is an estimate and not a measurement. The checks themselves work offline.
 
-**If you cloned the repository, you only need step 1.**
+**If you cloned the repository, you only need step 1.** On [the short installation path](install-one-machine.md) that step is included, and you do not need this page.
 
 | Step | The question it answers | Do you need it? |
 |---|---|---|

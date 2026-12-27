@@ -28,6 +28,11 @@ costs you, with the reasoning in the documentation rather than here.
 - **A page in your browser for the first install.** `tockmox-kit ui` asks four questions
   and runs the installer's commands in order. It is new. It has installed Tockmox from
   start to finish once, on a single-node test cluster.
+- **A short way to install on one machine.** Two pages take you from a bare machine to
+  a running Tockmox. The long pages stay, with every choice.
+- **A guide to tracing.** Connect a tracing tool of your own to the model gateway.
+  Diagrams are pictures on every page, and most commands in the documentation no longer
+  put a key where other programs can see it.
 
 ### Changed
 

@@ -27,18 +27,18 @@ Single sign-on across the shipped consoles, backed by Authentik, with OIDC as
 the protocol. The identity layer ships the wiring as blueprints; you supply the
 client secrets (see [secrets](secrets.md)).
 
-![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI and Argo Workflows; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Those three keep a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
+![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI, Argo Workflows and the Tockmox console; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Those three keep a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
 
 **Text equivalent.** You reach the ingress over HTTPS from a machine that trusts the Tockmox CA ([TLS and trust](tls-and-trust.md)), and the ingress sends you to Authentik.
-Authentik is the OIDC provider for three shipped consoles: Grafana, Open WebUI
-and Argo Workflows. The installer adds a fourth, [the Tockmox console](tockmox-ui.md), which the picture does not show. Forgejo is the built-in forge, drawn dashed because it is
+Authentik is the OIDC provider for four consoles: Grafana, Open WebUI,
+Argo Workflows and [the Tockmox console](tockmox-ui.md), which the installer connects. Forgejo is the built-in forge, drawn dashed because it is
 opt-in (`site.forge: built-in`): when the installer's `bootstrap-forge` step runs,
 it signs in through Authentik too, with the admin group as its approvers. ntfy has a tile on the portal too, but only as a link: it
 has no OIDC, so Authentik signs nobody in to it
 ([below](#tiles-for-consoles-that-have-no-sso)). The two groups decide who reaches each
 console ([below](#two-groups-drive-every-role-mapping)), consoles with no sign-in of
 their own can sit behind [forward-auth](#consoles-behind-forward-auth), and each of
-those three consoles keeps a [break-glass](#break-glass-deliberately) login.
+the first three consoles keeps a [break-glass](#break-glass-deliberately) login.
 
 ## Two groups drive every role mapping
 
@@ -679,8 +679,10 @@ link for a test user opens Authentik's "Choose a new password"; and, with the
 service account's token, Authentik refuses the admin group:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X POST \
-  -H "Authorization: Bearer $(kubectl --context <your-cluster> -n tockmox-ai get secret tockmox-console-actions-token -o jsonpath='{.data.token}' | base64 -d)" \
+printf 'Authorization: Bearer %s\n' \
+  "$(kubectl --context <your-cluster> -n tockmox-ai get secret tockmox-console-actions-token -o jsonpath='{.data.token}' | base64 -d)" \
+| curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  -H @- \
   -H 'Content-Type: application/json' -d '{"pk": 0}' \
   "https://auth.<internalDomain>/api/v3/core/groups/<admin-group-uuid>/add_user/"
 ```

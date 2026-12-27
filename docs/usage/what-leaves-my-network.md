@@ -57,6 +57,7 @@ None of these sends a chat. As with any connection, the other side sees your int
 | You let Tockmox manage a Mac that runs models | Requests for models and software updates | Do not set up [AI nodes](../administration/ai-nodes.md) |
 | You turn on the console's update check | A request for the list of releases | Leave it off |
 | You turn on Gravatar, or a person presses the Gravatar button in their own chat profile | **A code made from the email address,** sent to `gravatar.com` | Leave [profile pictures](../administration/identity.md#profile-pictures) on `initials`, and do not press the button |
+| You connect a tracing tool outside your network | Who asked, when, which model, and what it cost. **Not the text,** unless you allow it. An error message can repeat a part of a question | Run [the tool](tracing.md) on your own cluster |
 | You let a coding agent with a hosted model help you | [Everything the agent reads](working-with-an-agent.md#what-leaves-your-network) | Use a local model |
 
 ## Stop what leaves your network

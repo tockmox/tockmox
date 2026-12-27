@@ -573,12 +573,7 @@ help, is
 Each link asserts on an artifact rather than on the step before it, which is
 why there are four of them and not one:
 
-```mermaid
-flowchart LR
-  A["WAL + base backup<br/><i>the job ran</i>"] --> B["bytes in the bucket<br/><i>real size, real object count</i>"]
-  B --> C["a NEW cluster<br/><i>bootstrapped from the store</i>"]
-  C --> D["your row, read back<br/><i>source cluster deleted first</i>"]
-```
+![The proof chain of a backup, in four links: the job ran; there are bytes in the bucket; a new cluster started from the store; your own row was read back after the source was deleted.](../diagrams/rendered/backup-proof-chain.svg)
 
 Text equivalent: a backup job running is not evidence; bytes in the bucket are
 weak evidence; a cluster that bootstraps from those bytes is strong evidence;
@@ -681,9 +676,9 @@ printf 'ACCESS_SECRET_KEY from the command above: '; read -rs GARAGE_SECRET; ech
 printf 'bytes read: %s\n' "$(printf '%s' "$GARAGE_SECRET" | wc -c | tr -d ' ')"
 [ -n "$GARAGE_KEY_ID" ] && [ -n "$GARAGE_SECRET" ] || echo "STOP: a key was empty, nothing will be sealed"
 [ -n "$GARAGE_KEY_ID" ] && [ -n "$GARAGE_SECRET" ] \
-&& kubectl --context "$KUBE_CONTEXT" -n "$DB_NAMESPACE" create secret generic "$DB_NAME-garage-backup" \
-  --from-literal=ACCESS_KEY_ID="$GARAGE_KEY_ID" \
-  --from-literal=ACCESS_SECRET_KEY="$GARAGE_SECRET" \
+&& printf '%s\n' "ACCESS_KEY_ID=$GARAGE_KEY_ID" "ACCESS_SECRET_KEY=$GARAGE_SECRET" \
+| kubectl --context "$KUBE_CONTEXT" -n "$DB_NAMESPACE" create secret generic "$DB_NAME-garage-backup" \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml \
 | kubeseal --context "$KUBE_CONTEXT" --format yaml \
     --controller-name sealed-secrets \
@@ -1408,10 +1403,10 @@ AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-drill-re
 SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
 kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
 sleep 3
-LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" \
+LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") \
   "http://127.0.0.1:3900/tockmox-drill-register?list-type=2&prefix=tockmox-litellm-db/" \
   | grep -o '<Key>[^<]*' | sed 's/<Key>//' | sort | tail -1)
-curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
+curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
 kill "$PF"
 ```
 
@@ -1493,10 +1488,10 @@ AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get secret tockmox-d
 SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
 kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
 sleep 3
-LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" \
+LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") \
   "http://127.0.0.1:3900/tockmox-drill-register?list-type=2&prefix=tockmox-authentik-db/" \
   | grep -o '<Key>[^<]*' | sed 's/<Key>//' | sort | tail -1)
-curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
+curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
 kill "$PF"
 ```
 

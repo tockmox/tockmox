@@ -23,10 +23,11 @@ You will use a terminal, SSH and `kubectl` throughout.
 
 | Your situation | Go to |
 |---|---|
-| **You have a machine, but no Kubernetes yet** (recommended) | [Prepare a fresh cluster](fresh-install.md) |
+| **You have one machine, and no Kubernetes yet** (recommended) | [Prepare one machine](one-machine.md) with openSUSE MicroOS |
+| **You want another Linux, or three machines** | [Prepare a fresh cluster](fresh-install.md) |
 | **You already run a Kubernetes cluster** | [Prepare a cluster you already have](existing-cluster.md) |
 
-Both paths lead to the same [installation page](install.md).
+The first path goes on to [the short installation](install-one-machine.md), and the others to [the long one](install.md).
 
 **First time?** Start with one machine. The setup tested for every release is one node running openSUSE MicroOS as a virtual machine on SUSE Harvester. Other setups are documented, but no release test covers them. Find yours in [deployment shapes](deployment-shapes.md) before you buy or build anything.
 
@@ -44,7 +45,7 @@ The smallest size is for the `minimal` [profile](profiles.md). A profile is a re
 
 You also need:
 
-- **An operating system on the machine,** with root or `sudo` access over SSH. [Prepare a fresh cluster](fresh-install.md#1-choose-the-node-os) lists the choices.
+- **An operating system on the machine,** with root or `sudo` access over SSH. The recommended one is openSUSE MicroOS. [Prepare a fresh cluster](fresh-install.md#1-choose-the-node-os) lists the others.
 - **A model server, if you want to chat.** Tockmox ships no models. Have the address of a server with an OpenAI-compatible API (such as llama.cpp, LM Studio or vLLM), or an API key for a hosted provider. See [the AI plane](../usage/ai-plane.md).
 
 **Installing in a virtual machine?** Read [virtual machines](virtual-machines.md) before you create it. Four hypervisor settings can break Tockmox.
@@ -97,7 +98,7 @@ Your workstation is the computer you type on. The commands are written for macOS
     If you already run a cluster, use its number in place of `1.36`. The [official instructions](https://kubernetes.io/docs/tasks/tools/) have more ways, and how to check the download.
 
 2. Choose how to get the other installation tools:
-    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page [installs it](install.md#install-kubeseal) when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
+    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page installs it when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
     - **Use the [install kit](install-kit.md):** one container that you build, with the installation tools except `dig`. It needs a container runtime, such as Docker or Podman.
 3. On macOS, let your terminal reach your local network. Select **System Settings > Privacy & Security > Local Network**, and turn on the switch for your terminal application. Then quit the terminal with Cmd-Q and open it again.
 
@@ -125,7 +126,7 @@ A long-term installation also relies on backup storage, a firewall and a UPS. To
 
 **Success condition:** you have written down the four settings, and you can sign in to your machine over SSH.
 
-**Next:** [Prepare a fresh cluster](fresh-install.md), or [prepare a cluster you already have](existing-cluster.md).
+**Next:** [prepare one machine](one-machine.md). For another setup, see [your path](#1-choose-your-path).
 
 <!-- tockmox:footer:begin -->
 

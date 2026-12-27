@@ -15,7 +15,7 @@ tockmox:
 
 # Trust the certificate and create the administrator
 
-You come here from [the installation](install.md#create-the-administrator-password-now), when `tockmox-identity` is `Healthy`. Then you go back and finish it.
+You come here from the installation, when `tockmox-identity` is `Healthy`. Then you go back and finish it.
 
 **Do both steps as soon as you can.** Until you finish step 2, anyone who can reach the address can make themselves the administrator.
 
@@ -147,7 +147,7 @@ kubectl -n tockmox-authentik get secret tockmox-authentik \
 
 ## Next
 
-**Go back to the installation,** and continue with [the readiness bar](install.md#the-readiness-bar). When it is finished, [sign in for the first time](../usage/getting-started.md).
+**Go back to the installation,** and continue where you left it: [step 9 of the short path](install-one-machine.md#wait-until-everything-is-ready), or [the readiness bar](install.md#the-readiness-bar) on the long page. When it is finished, [sign in for the first time](../usage/getting-started.md).
 
 <!-- tockmox:footer:begin -->
 

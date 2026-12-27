@@ -139,10 +139,9 @@ means adversarial tests that assert every allowed and denied path on the
 supported CNI, not policies that apply cleanly and permit everything.
 
 **Tools for people who experiment with AI.**
-Two things, in this order. First, a tested guide to connecting a tracing tool,
-which records each step of a model request, its time and its cost. Then
-notebooks, as an optional application behind the same sign-in. Neither ships
-today.
+Notebooks, as an optional application behind the same sign-in. They do not ship
+today. The other half of this item, a guide to connecting a tracing tool, is
+`docs/usage/tracing.md`; it has been followed once, on a test cluster.
 
 ## Exploring
 

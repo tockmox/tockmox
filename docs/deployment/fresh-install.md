@@ -17,6 +17,8 @@ tockmox:
 
 This page takes you from a bare Linux machine to a cluster that is ready for Tockmox. You install k3s (a small Kubernetes), then ArgoCD and sealed-secrets.
 
+**One machine with openSUSE MicroOS?** Use [the short page](one-machine.md). This is the long page, with every choice.
+
 **One machine or three?** Both are here. If this is your first time, use one: it is quicker, and it is the setup every release is tested on.
 
 **Already have a Kubernetes cluster?** Go to [prepare a cluster you already have](existing-cluster.md) instead.

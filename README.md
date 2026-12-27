@@ -65,7 +65,8 @@ Local and hosted models sit side by side behind one gateway. The Budget page cou
 
 - **Turn on:** [model trials](docs/administration/model-lifecycle.md) (experimental). A new model is tested beside the one in use, and takes over only when you approve it.
 - **Start with:** [the AI plane](docs/usage/ai-plane.md).
-- **Planned:** a guide to tracing each request, and notebooks. See the [roadmap](ROADMAP.md).
+- **Look closer:** [trace each request](docs/usage/tracing.md) with a tool of your own.
+- **Planned:** notebooks. See the [roadmap](ROADMAP.md).
 
 </details>
 
@@ -124,19 +125,20 @@ You need one x86_64 machine (8 cores, 24 GB of memory and a 250 GB SSD for a def
 | Step | What you do | Estimated time |
 |---|---|---|
 | 1 | [Collect what you need](docs/deployment/prerequisites.md) | Depends on what you have |
-| 2 | [Prepare a fresh cluster](docs/deployment/fresh-install.md), or [check one you already have](docs/deployment/existing-cluster.md) | 30 to 60 minutes for one machine |
-| 3 | [Verify your copy of Tockmox](docs/deployment/verify.md) | 5 minutes |
-| 4 | [Install Tockmox](docs/deployment/install.md) | 55 to 85 minutes |
-| 5 | [Sign in and send your first message](docs/usage/getting-started.md) | 15 to 35 minutes |
+| 2 | [Prepare one machine](docs/deployment/one-machine.md) | Not timed yet |
+| 3 | [Install Tockmox on it](docs/deployment/install-one-machine.md) | Not timed yet |
+| 4 | [Sign in and send your first message](docs/usage/getting-started.md) | 15 to 35 minutes |
+
+Three machines, another Linux, your own cluster or your own Git server? [The long pages](docs/README.md#install-tockmox-for-the-first-time) have every choice.
 
 The times are estimates for a person who reads along. The release gate tests one setup: a machine with openSUSE MicroOS (a small Linux that updates itself), running as a virtual machine on SUSE Harvester. You do not need Harvester. Other [deployment shapes](docs/deployment/deployment-shapes.md) are documented, but no release gate covers them.
 
-**What happens in step 4:**
+**What happens in step 3:**
 
 1. The installer asks for a few settings and writes your **site repository**: your configuration, separate from Tockmox itself. It changes nothing on your cluster.
 2. A script creates your credentials and encrypts them, so they are safe to keep in Git.
 3. Another command publishes your repository to a Git server that Tockmox runs for you. You can use your own Git server instead.
-4. You apply one file. Argo CD installs the rest, in order, and keeps it matching your repository.
+4. One command starts it. Argo CD installs the rest, in order, and keeps it matching your repository.
 
 To avoid installing tools on your workstation, use the [install kit](docs/deployment/install-kit.md). It needs only a container runtime.
 
