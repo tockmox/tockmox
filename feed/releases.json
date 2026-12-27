@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "signed": 1798398232,
+  "expires": 1802286232,
+  "releases": [
+    {
+      "version": "0.9.0",
+      "date": "2026-12-27",
+      "notes": "The Tockmox UI, and a built-in forge as the installer's default. Read the upgrade page and take a full backup before you upgrade from 0.8.",
+      "notesUrl": "https://github.com/tockmox/tockmox/releases/tag/v0.9.0",
+      "minUpgradeFrom": "0.8.7",
+      "breaking": [
+        "The Tockmox UI turns on when you upgrade, unless you turned it off.",
+        "A Private AI you turned off on 0.8 is now really removed. Check what is left before you upgrade.",
+        "The installer's default is the built-in forge. A site on its own forge sets forge: external before it runs the installer again.",
+        "The restore drill's register moved to the object store. Sync tockmox-platform before tockmox-ai and tockmox-identity.",
+        "Authentik's database runs on CloudNativePG by default. An install on the bundled PostgreSQL must choose before it upgrades."
+      ]
+    }
+  ]
+}
