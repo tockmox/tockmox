@@ -1,0 +1,204 @@
+{{- if .Values.tandoor.enabled }}
+{{- $t := .Values.tandoor }}
+{{- $g := .Values.global | default dict }}
+{{- $host := include "tandoor.host" . }}
+{{- $scheme := include "tandoor.scheme" . }}
+{{- $idp := include "tandoor.identityHost" . }}
+{{- $ca := and (include "tandoor.privateCA" .) (not $t.restore.rehearsal) }}
+{{- $image := include "tandoor.image" (dict "ctx" . "image" $t.images.app) }}
+# SPDX-License-Identifier: Apache-2.0
+# Photos and uploads. Kept when the switch goes off.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tandoor-media
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tandoor.labels" . | nindent 4 }}
+  annotations:
+    {{- include "tandoor.keep" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $t.media.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ $t.media.size }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tandoor
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: tandoor
+    {{- include "tandoor.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }        # one pod at a time can mount the photos
+  selector:
+    matchLabels: { app.kubernetes.io/name: tandoor }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tandoor
+        {{- include "tandoor.labels" . | nindent 8 }}
+      {{- if $t.restore.enabled }}
+      annotations:
+        checksum/restore-media: {{ .Files.Get "files/restore-media.sh" | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      # Required, not only tidy: the Service is named tandoor, so service variables would set
+      # TANDOOR_PORT to an address, and the image reads that name as its own port.
+      enableServiceLinks: false
+      securityContext:
+        {{- include "tandoor.podSecurity" . | nindent 8 }}
+      {{- if or $ca $t.restore.enabled }}
+      initContainers:
+        {{- if $ca }}
+        # The public roots plus your site's private CA. The CA arrives with this address's own certificate,
+        # so wait for it: a bundle built without it would break sign-in for the life of the pod.
+        - name: ca-bundle
+          image: {{ $image }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              i=0
+              while [ ! -s /site-ca/ca.crt ]; do
+                i=$((i + 1))
+                if [ "$i" -gt 60 ]; then
+                  echo "no CA in the tandoor-tls Secret after 300 s."
+                  echo "If your issuer is a public one, set tandoor.privateCA: false."
+                  exit 1
+                fi
+                sleep 5
+              done
+              cat /etc/ssl/certs/ca-certificates.crt /site-ca/ca.crt > /cabundle/cacert.pem
+          securityContext:
+            {{- include "tandoor.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          volumeMounts:
+            - { name: site-ca, mountPath: /site-ca, readOnly: true }
+            - { name: cabundle, mountPath: /cabundle }
+        {{- end }}
+        {{- if $t.restore.enabled }}
+        - name: restore-media
+          image: {{ include "tandoor.image" (dict "ctx" . "image" $t.images.tools) }}
+          command: ["/bin/sh", "/scripts/restore-media.sh"]
+          env:
+            {{- include "tandoor.storeEnv" . | nindent 12 }}
+            - { name: MANIFEST, value: {{ $t.restore.mediaManifest | quote }} }
+          securityContext:
+            {{- include "tandoor.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          volumeMounts:
+            - { name: media, mountPath: /media, subPath: media }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: work, mountPath: /tmp }
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: tandoor
+          image: {{ $image }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          # The root file system stays writable: at start the image writes its web server's settings there.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: TANDOOR_PORT, value: "8080" }   # the image's own 80 needs root
+            - { name: TZ, value: {{ $g.timezone | default "UTC" | quote }} }
+            - { name: ALLOWED_HOSTS, value: {{ $host | quote }} }
+            - { name: CSRF_TRUSTED_ORIGINS, value: "{{ $scheme }}://{{ $host }}" }
+            - name: SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ $t.secretName }}, key: secret-key } }
+            - { name: GUNICORN_WORKERS, value: "2" }
+            - { name: DB_ENGINE, value: django.db.backends.postgresql }
+            - { name: POSTGRES_HOST, value: {{ $t.database.name }}-rw }
+            - { name: POSTGRES_PORT, value: "5432" }
+            - { name: POSTGRES_DB, value: tandoor }
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: {{ $t.database.name }}-app, key: username } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $t.database.name }}-app, key: password } }
+            # Sign-in is the identity provider only: no local passwords and no local sign-up. ENABLE_SIGNUP
+            # lets a person's first sign-in make their account; the group bindings decide who gets that far.
+            - { name: SOCIAL_PROVIDERS, value: allauth.socialaccount.providers.openid_connect }
+            - name: OIDC_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $t.secretName }}, key: client-secret } }
+            - name: SOCIALACCOUNT_PROVIDERS   # Kubernetes puts the secret above in place of the $(...)
+              value: >-
+                {"openid_connect":{"APPS":[{"provider_id":"authentik","name":"Tockmox","client_id":"tockmox-tandoor","secret":"$(OIDC_CLIENT_SECRET)","settings":{"server_url":"{{ $scheme }}://{{ $idp }}/application/o/tockmox-tandoor/.well-known/openid-configuration"}}]}}
+            - { name: SOCIALACCOUNT_ONLY, value: "1" }
+            - { name: ENABLE_SIGNUP, value: "1" }
+            - { name: ACCOUNT_EMAIL_VERIFICATION, value: none }   # SOCIALACCOUNT_ONLY requires it
+            - { name: SPACE_AI_ENABLED, value: "0" }
+            - { name: DISABLE_EXTERNAL_CONNECTORS, value: "1" }
+            {{- if $ca }}
+            - { name: SSL_CERT_FILE, value: /cabundle/cacert.pem }
+            - { name: REQUESTS_CA_BUNDLE, value: /cabundle/cacert.pem }
+            {{- end }}
+          startupProbe:                 # the first start builds the whole database: allow ten minutes
+            tcpSocket: { port: http }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /api/server-settings/current/
+              port: http
+              httpHeaders: [{ name: Host, value: {{ $host | quote }} }]
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            {{- toYaml $t.resources | nindent 12 }}
+          volumeMounts:
+            - { name: media, mountPath: /opt/recipes/mediafiles, subPath: media }
+            - { name: static, mountPath: /opt/recipes/staticfiles }
+            {{- if $ca }}
+            - { name: cabundle, mountPath: /cabundle, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: media
+          persistentVolumeClaim: { claimName: tandoor-media }
+        - name: static
+          emptyDir: { sizeLimit: 1Gi }
+        {{- if $ca }}
+        - name: site-ca
+          secret:
+            secretName: tandoor-tls
+            optional: true
+            items: [{ key: ca.crt, path: ca.crt }]
+        - name: cabundle
+          emptyDir: { sizeLimit: 2Mi }
+        {{- end }}
+        {{- if $t.restore.enabled }}
+        - name: scripts
+          configMap: { name: tandoor-scripts }
+        - name: work
+          emptyDir: { sizeLimit: 256Mi }
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tandoor
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: tandoor
+    {{- include "tandoor.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: tandoor }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- end }}

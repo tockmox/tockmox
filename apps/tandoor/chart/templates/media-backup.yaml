@@ -1,0 +1,74 @@
+{{- if .Values.tandoor.enabled }}
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tandoor-scripts
+  namespace: {{ .Release.Namespace }}
+data:
+  {{- range list "store.sh" "backup-media.sh" "restore-media.sh" "check-backups.sh" }}
+  {{ . }}: |
+    {{- $.Files.Get (printf "files/%s" .) | nindent 4 }}
+  {{- end }}
+{{- if not .Values.tandoor.restore.rehearsal }}
+---
+# The photos, four times a day. It mounts the application's volume, so it runs on the application's node.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tandoor-media-backup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "tandoor.labels" . | nindent 4 }}
+spec:
+  schedule: "35 */6 * * *"
+  timeZone: {{ (.Values.global | default dict).timezone | default "UTC" | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 10800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: tandoor-media-backup
+            {{- include "tandoor.labels" . | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels: { app.kubernetes.io/name: tandoor }
+          securityContext:
+            {{- include "tandoor.podSecurity" . | nindent 12 }}
+          containers:
+            - name: backup
+              image: {{ include "tandoor.image" (dict "ctx" . "image" .Values.tandoor.images.tools) }}
+              command: ["/bin/sh", "/scripts/backup-media.sh"]
+              env:
+                {{- include "tandoor.storeEnv" . | nindent 16 }}
+              securityContext:
+                {{- include "tandoor.locked" . | nindent 16 }}
+              resources:
+                requests: { cpu: 25m, memory: 64Mi }
+                limits: { cpu: "1", memory: 256Mi }
+              volumeMounts:
+                - { name: media, mountPath: /media, subPath: media, readOnly: true }
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: work, mountPath: /tmp }
+          volumes:
+            - name: media
+              persistentVolumeClaim: { claimName: tandoor-media, readOnly: true }
+            - name: scripts
+              configMap: { name: tandoor-scripts }
+            - name: work
+              emptyDir: { sizeLimit: 1Gi }
+{{- end }}
+{{- end }}

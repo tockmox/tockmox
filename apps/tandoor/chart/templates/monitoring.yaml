@@ -1,0 +1,61 @@
+{{- if and .Values.tandoor.enabled (include "tandoor.monitoring" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $m := .Values.tandoor.monitoring }}
+# SPDX-License-Identifier: Apache-2.0
+# Asks for a page of Tandoor's through the front door every 30 seconds: DNS, Traefik, the certificate,
+# Tandoor and its database in one answer.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: tandoor
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tandoor.labels" . | nindent 4 }}
+spec:
+  jobName: tandoor-probe
+  interval: 30s
+  scrapeTimeout: 10s
+  module: {{ $m.module }}
+  prober:
+    url: {{ $m.prober }}     # no scheme: the operator adds it
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - {{ include "tandoor.scheme" . }}://{{ include "tandoor.host" . }}/api/server-settings/current/
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tandoor
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tandoor.labels" . | nindent 4 }}
+    prometheus: kube-prometheus-stack
+    role: alert-rules
+spec:
+  groups:
+    - name: tandoor
+      interval: 1m
+      rules:
+        - alert: TandoorDown
+          expr: probe_success{job="tandoor-probe"} == 0 or absent(probe_success{job="tandoor-probe"})
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Tandoor does not answer"
+            description: "Tandoor's web address has not answered for five minutes. Look at its pods first: kubectl -n {{ $ns }} get pods."
+        # The check runs every three hours and passes only when the database backup and the photo backup
+        # are both recent. Ten hours without a pass is three missed or failed checks in a row. The second
+        # line is a check that has never passed, the third a check that is gone.
+        - alert: TandoorBackupOld
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="tandoor-backup-check"} > 36000)
+            or ((time() - kube_cronjob_created{namespace="{{ $ns }}", cronjob="tandoor-backup-check"} > 36000) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="tandoor-backup-check"})
+            or absent(kube_cronjob_created{namespace="{{ $ns }}", cronjob="tandoor-backup-check"})
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Tandoor has no recent backup"
+            description: "No check has found a recent database backup and a recent photo backup for ten hours. The last check says which one: kubectl -n {{ $ns }} logs -l app.kubernetes.io/name=tandoor-backup-check --tail=5."
+{{- end }}

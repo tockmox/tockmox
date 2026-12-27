@@ -11,6 +11,11 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Added
 
+- **Tandoor, the first application Tockmox ships, off by default.** Recipes, meal plans and shopping lists,
+  with sign-in, a database, backups of the recipes and the photos, a restore rehearsal and two alerts. You turn it
+  on with one file in your site repository. It is new: read the note at
+  the top of apps/tandoor/README.md first.
+
 - **A board for the AI gateway's traffic and spend.** The observability chart
   ships `charts/tockmox-observability/dashboards/ai-gateway.json`, a Grafana board
   titled "Tockmox / AI Gateway and Spend". It shows the gateway's golden signals,
