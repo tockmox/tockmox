@@ -267,7 +267,14 @@ jobs:
             grep -Eiq 'manifest unknown|name unknown|not found|denied' err || { cat err; echo "::error::cannot tell whether $ref is published; not pushing blind"; exit 1; }
             skopeo copy --all --preserve-digests oci-archive:out/image.tar "docker://$ref"
           fi
-          there="sha256:$(skopeo inspect --raw "docker://$ref" | sha256sum | cut -d' ' -f1)"
+          # The registry can answer "manifest unknown" for a moment after a push. Only that answer is asked again, for up to 60 s.
+          for try in 1 2 3 4 5 6 7; do
+            if skopeo inspect --raw "docker://$ref" >back.json 2>err; then break; fi
+            cat err
+            if [ "$try" = 7 ] || ! grep -Fiq 'manifest unknown' err; then echo "::error::cannot read $ref back"; exit 1; fi
+            sleep 10
+          done
+          there="sha256:$(sha256sum <back.json | cut -d' ' -f1)"
           [ "$there" = "$DIGEST" ] || { echo "::error::$ref reads back as $there, want $DIGEST"; exit 1; }
           echo "published $ref ($DIGEST)"
 
