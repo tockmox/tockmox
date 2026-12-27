@@ -53,9 +53,11 @@ Four things decide whether the report means what it appears to mean:
    confirmed it on the host**, and a `[PASS]` is only as good as the file it
    read. The host route in [step 3](#3-confirm-the-fails-on-the-host--recommended)
    exists for exactly this.
-2. **The benchmark is the nearest one, not a match.** kube-bench v0.16.0's
-   newest k3s benchmark is `k3s-cis-1.9`, which its own table lists for k3s
-   v1.27 to v1.29. The reference platform runs a newer k3s. Items that changed
+2. **The benchmark is the nearest one, not a match.** The default is
+   `k3s-cis-1.9`, which kube-bench v0.17.0 lists for k3s v1.27. Its newest,
+   `k3s-cis-1.11`, is for v1.29 to v1.32, and has not been run here
+   (`kubeBench.benchmark` selects it). The reference platform runs a newer k3s
+   than both. Items that changed
    between those releases are checked against the wrong expectation.
 3. **It scans one node.** The pod lands on a control-plane node and reads that
    node's files and processes. A three-server cluster is three scans, and the
@@ -170,7 +172,7 @@ The second command lists the `tockmox-kube-bench` CronJob and a `default-deny-al
 NetworkPolicy. A missing namespace with a failed `tockmox-selfcheck` sync means
 you turned on the selfcheck key without the policy key.
 
-**Air-gapped:** the image `docker.io/aquasec/kube-bench:v0.16.0` is in
+**Air-gapped:** the image `docker.io/aquasec/kube-bench:v0.17.0` is in
 `images.txt`, so mirroring the list mirrors it
 ([air-gap § mirror the images](../deployment/airgap.md#2-mirror-the-images--required)).
 It is pinned by tag, not by digest.
@@ -227,11 +229,11 @@ published on its releases page, and the tarball carries the `cfg` directory the
 benchmark files live in. **YOU SUPPLY:** the architecture (`amd64` or `arm64`)
 and a way to get the file onto the node (a site with no uplink carries it in
 like any other artifact, and should check it against the release's
-`kube-bench_0.16.0_checksums.txt`).
+`kube-bench_0.17.0_checksums.txt`).
 
 ```bash
 export KB_ARCH=YOUR_ARCH
-tar xzf "kube-bench_0.16.0_linux_${KB_ARCH}.tar.gz"
+tar xzf "kube-bench_0.17.0_linux_${KB_ARCH}.tar.gz"
 sudo ./kube-bench run --benchmark k3s-cis-1.9 --config-dir "$PWD/cfg" --config "$PWD/cfg/config.yaml" > kube-bench-host.txt
 grep -E '^[0-9]+ checks (PASS|FAIL|WARN|INFO)' kube-bench-host.txt
 grep -E '^\[FAIL\]' kube-bench-host.txt
@@ -458,9 +460,8 @@ schema). Nothing was applied to a cluster.
 
 **The benchmark does not match the platform:** no k3s benchmark in v0.16.0
 targets the k3s version the reference platform runs. Whether the newer
-`k3s-cis-1.10` files on the project's main branch (not in any release as of
-2026-09-29) fit better is not something this change tested, and using them would
-mean an image built from main.
+`k3s-cis-1.10` and `k3s-cis-1.11` files, in the image from v0.17.0, fit better has
+not been tested.
 
 **The task behind this page** asks for the posture measured on the lab, with
 pass, warn and fail counts and every FAIL fixed or waived. The counts are in the

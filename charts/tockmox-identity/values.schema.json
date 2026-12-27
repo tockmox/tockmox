@@ -987,6 +987,29 @@
                 }
               }
             },
+            "upgradeBackup": {
+              "type": "object",
+              "description": "The pre-upgrade backup hook: a PreSync Job that takes a CNPG Backup of Authentik's database when Authentik's version changes, and fails the sync if none completes.",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "null renders the hook while the database is on CloudNativePG and its backups are on; false removes it."
+                },
+                "timeoutSeconds": {
+                  "type": "integer",
+                  "minimum": 30,
+                  "description": "How long the backup may take before the sync is failed, every try included."
+                },
+                "image": {
+                  "type": "string",
+                  "description": "The kubectl and jq image. Empty is the chart default."
+                }
+              }
+            },
             "backup": {
               "type": "object",
               "additionalProperties": true,

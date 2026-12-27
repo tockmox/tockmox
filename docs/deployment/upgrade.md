@@ -895,8 +895,15 @@ A site that moved Open WebUI's database to CNPG names the Cluster in
 `modelGateway.upgradeBackup.openWebuiClusterName` and gets the CNPG step. If you
 moved it and name nothing, the Job refuses the upgrade and says so.
 
+**Authentik's database gets the same backup** before a new Authentik version starts, by a
+Job of the same name in `tockmox-authentik`. It applies while that database is on
+CloudNativePG with its backups on. With backups off there is no Job and no backup, and the
+`TockmoxIdentityDatabaseUnbacked` alert is already firing. The bundled PostgreSQL server
+is not covered: its nightly dump is.
+
 To upgrade without the hook, for databases covered some other way or while the
-object store is down, set `modelGateway.upgradeBackup.enabled: false`. To upgrade
+object store is down, set `modelGateway.upgradeBackup.enabled: false`, or
+`identity.database.upgradeBackup.enabled: false` for Authentik's. To upgrade
 without the console's copy only, for a console that no longer starts, set
 `modelGateway.upgradeBackup.openWebuiFile.enabled: false`, after backing up its
 volume.
