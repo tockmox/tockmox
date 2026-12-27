@@ -672,18 +672,7 @@ workload. It carries no allowlist, deliberately.
 
 ## The dependency picture
 
-```mermaid
-flowchart TB
-  DNS["LAN DNS<br/><i>int.example.com zone</i>"] --- FW
-  FW["Firewall/router<br/><i>port-forwards · syslog src · DNS</i>"] --> SW["Managed switch<br/><i>SNMP-monitored</i>"]
-  SW --> K["Tockmox cluster<br/><i>k3s nodes</i>"]
-  K --> AI["Inference host(s)<br/><i>OpenAI-compatible endpoint</i>"]
-  K --> ST["NAS / object store<br/><i>Longhorn + DB backups</i>"]
-  SW --> ST
-  PWR["UPS (battery-backed)"] --- K
-  PWR --- SW
-  PWR --- ST
-```
+![The equipment around the cluster. The firewall or router feeds the managed switch, and often serves LAN DNS. The switch feeds the Kubernetes cluster and the NAS or object store. The cluster calls the inference hosts for models and writes backups to the storage. A UPS powers the cluster, the switch and the storage.](../diagrams/rendered/deployment-equipment.svg)
 
 **Text equivalent.** LAN DNS and the firewall/router sit together at the top;
 the same box usually serves both. The firewall feeds the managed switch. The

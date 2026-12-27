@@ -530,17 +530,17 @@ def identity_flow():
     s = Svg(1040, 660, "Identity and trust in Tockmox",
             "Your browser runs on a machine whose trust store holds the Tockmox private CA. It "
             "reaches the consoles over HTTPS through the Traefik ingress, with certificates "
-            "cert-manager issues from that CA. Authentik is the OIDC provider for three shipped "
-            "consoles, Grafana, Open WebUI and Argo Workflows, which exchange the token from "
+            "cert-manager issues from that CA. Authentik is the OIDC provider for four "
+            "consoles, Grafana, Open WebUI, Argo Workflows and the Tockmox console, which exchange the token from "
             "inside their own containers and so need the CA in the cluster too. Two groups, "
             "tockmox-admins and tockmox-users, decide who reaches each console and in which role; "
             "a user in neither group is refused by Authentik. Prometheus, Alertmanager, Longhorn "
             "and the Traefik dashboard have no sign-in of their own and can be put behind "
             "Authentik's forward-auth, off by default. Each OIDC console keeps a local break-glass "
-            "login outside the group model. Forgejo, the built-in forge, is opt-in and signs in "
+            "login outside the group model, except the Tockmox console. Forgejo, the built-in forge, is opt-in and signs in "
             "through Authentik when installed, and ntfy is a portal link with no single sign-on.")
     header(s, "Who gets in, and how",
-           "One identity provider, two groups, and a break-glass door on every console.")
+           "One identity provider, two groups, and three local logins for emergencies.")
     s.boundary(140, 100, 870, 530, "YOUR CLUSTER")
     s.person(70, 300, "You")
     s.lines(70, 362, ["the Tockmox CA", "in this machine's", "trust store"], 11, anchor="middle",
@@ -553,19 +553,20 @@ def identity_flow():
     s.arrow([(316, 302), (348, 302)], "green")
     s.blocked(500, 368, 500, 404, ["a user in neither group", "is refused here"], 500, 430, anchor="middle")
     consoles = [("Grafana", "Admin or Viewer"), ("Open WebUI", "admin or user"),
-                ("Argo Workflows", "full or read-only")]
+                ("Argo Workflows", "full or read-only"),
+                ("Tockmox console", "administrators")]
     for i, (n, r) in enumerate(consoles):
-        y = 150 + i * 92
-        s.box(612, y, 200, 72, n, [r], "green", tsize=13.5, rsize=11.5)
-        s.arrow([(548, 302), (580, 302), (580, y + 36), (608, y + 36)], "green")
-    s.text(580, 140, "OIDC", 11.5, "600", "middle", PAL["green"][2])
-    s.rect(842, 150, 152, 236, "amber", dashed=True, rx=10)
-    s.lines(918, 176, ["Break-glass", "local logins"], 13, anchor="middle", color=PAL["amber"][2], weight="700")
-    s.lines(918, 222, ["Grafana local admin", "Open WebUI email", "Argo client token", "",
+        y = 136 + i * 70
+        s.box(612, y, 200, 60, n, [r], "green", tsize=13.5, rsize=11.5)
+        s.arrow([(548, 302), (580, 302), (580, y + 30), (608, y + 30)], "green")
+    s.text(580, 126, "OIDC", 11.5, "600", "middle", PAL["green"][2])
+    s.rect(842, 136, 152, 200, "amber", dashed=True, rx=10)
+    s.lines(918, 162, ["Break-glass", "local logins"], 13, anchor="middle", color=PAL["amber"][2], weight="700")
+    s.lines(918, 206, ["Grafana local admin", "Open WebUI email", "Argo client token", "",
                        "outside the group", "model: no review", "of who holds one"], 11, anchor="middle",
             color=INK2)
     for i in range(3):
-        y = 186 + i * 92
+        y = 166 + i * 70
         s.arrow([(838, y), (816, y)], "amber", dashed=True)
     s.rect(612, 430, 200, 76, "neutral", rx=10)
     s.lines(712, 454, ["In-cluster trust"], 13, anchor="middle", color=INK, weight="700")
@@ -798,6 +799,140 @@ def customisation_ladder():
     return s
 
 
+# ---------------------------------------------------------------------------
+# 11. Trust boundaries ... docs/architecture.md § trust boundaries
+# ---------------------------------------------------------------------------
+def trust_boundaries():
+    s = Svg(1040, 440, "Trust boundaries inside a Tockmox cluster",
+            "Inside your cluster are three things. The diagnostic identity, which an automated "
+            "agent can run as, may read almost everything and write nothing. Its network rules "
+            "let it reach DNS, the Kubernetes API and local telemetry, and block its direct path "
+            "to the internet. The admission guardrails stand in front of the platform's workloads "
+            "and refuse a binding to cluster-admin that is not on the list.")
+    header(s, "Trust boundaries", "What an automated agent may do, and what the cluster refuses.")
+    s.boundary(30, 100, 740, 306, "YOUR CLUSTER")
+    s.box(440, 140, 300, 104, "Diagnostic identity", ["reads, and writes nothing", "cannot read Secret contents"], "green")
+    s.box(60, 140, 300, 104, "What it may reach", ["DNS · the Kubernetes API", "local telemetry"], "neutral")
+    s.arrow([(440, 192), (364, 192)], "green")
+    s.box(60, 290, 300, 86, "Admission guardrails", ["refuse a cluster-admin binding", "that is not on the list"], "blue")
+    s.box(440, 290, 300, 86, "The platform", ["its workloads"], "neutral")
+    s.arrow([(360, 333), (436, 333)], "blue")
+    s.cloud(840, 138, 170, 96, "neutral")
+    s.text(925, 196, "Internet", 13.5, "700", "middle", INK)
+    s.blocked(740, 192, 812, 192, ["blocked"], 812, 176, anchor="middle")
+    s.legend(806, 290, [
+        ("bound", "ink", "your cluster"),
+        ("block", "red", "a path that policy blocks"),
+        ("arrow", "blue", "checked before it applies"),
+    ], w=204)
+    return s
+
+
+# ---------------------------------------------------------------------------
+# 12. The equipment around the cluster ... docs/architecture.md § the whole system,
+#     docs/administration/external-integrations.md § the dependency picture
+# ---------------------------------------------------------------------------
+def deployment_equipment():
+    s = Svg(1040, 560, "The equipment around a Tockmox cluster",
+            "The firewall or router feeds the managed switch, and often serves LAN DNS too. The "
+            "switch feeds the Kubernetes cluster, which runs the nine Tockmox layers, and the NAS "
+            "or object store. The cluster calls the inference hosts for models, and writes Longhorn "
+            "and database backups to the NAS or object store. A battery-backed UPS stands under "
+            "the cluster, the switch and the storage.")
+    header(s, "What stands around the cluster",
+           "Any capable equipment will do. What matters is that it exists and is wired in.")
+    s.box(40, 100, 270, 92, "LAN DNS", ["your internal domain, found from", "workstations and from the cluster"], "neutral")
+    s.box(385, 100, 270, 92, "Firewall or router", ["port-forwards · syslog source", "often the DNS server too"], "neutral")
+    s.arrow([(310, 146), (385, 146)], "neutral", head=False)
+    s.box(385, 232, 270, 78, "Managed switch", ["watched over SNMP, if you turn it on"], "neutral")
+    s.arrow([(520, 192), (520, 228)], "neutral")
+    s.box(385, 350, 270, 92, "Kubernetes cluster", ["the nine Tockmox layers"], "green")
+    s.arrow([(520, 310), (520, 346)], "neutral")
+    s.box(40, 350, 270, 92, "Inference hosts", ["a Mac or a GPU machine", "with an OpenAI-compatible address"], "green")
+    s.arrow([(385, 396), (314, 396)], "green", label="models", lpos=(349, 386))
+    s.box(730, 350, 270, 92, "NAS or object store", ["Longhorn backup target", "S3 for database backups"], "neutral")
+    s.arrow([(655, 396), (726, 396)], "neutral", label="backups", lpos=(690, 386))
+    s.arrow([(655, 271), (865, 271), (865, 346)], "neutral")
+    s.rect(385, 478, 615, 50, "amber", rx=10)
+    s.text(692, 508, "UPS: battery power for the cluster, the switch and the storage", 13, "700", "middle", PAL["amber"][2])
+    return s
+
+
+# ---------------------------------------------------------------------------
+# 13. Revision channels ... docs/architecture.md § revision channels
+# ---------------------------------------------------------------------------
+def revision_channels():
+    s = Svg(1040, 400, "How a change to Tockmox becomes a release",
+            "A change starts on a feature branch, which runs only on the development test cluster. "
+            "After its tests it joins main. The release gate deploys main to a clean cluster, and "
+            "only then is a version tag made. Every user, the maintainer's lab cluster and the "
+            "maintainer's own production cluster run tags, never a branch.")
+    header(s, "From a branch to your cluster", "Everyone runs a tag, the maintainer included.")
+    s.box(40, 120, 200, 78, "Feature branch", ["one change"], "neutral")
+    s.box(310, 120, 200, 78, "main", ["tested changes"], "blue")
+    s.box(640, 120, 200, 78, "Version tag", ["vX.Y.Z"], "green")
+    s.arrow([(240, 159), (306, 159)], "neutral", label="tests", lpos=(273, 149))
+    s.arrow([(510, 159), (636, 159)], "green", label=["release gate:", "a clean deploy"], lpos=(573, 134))
+    s.box(40, 278, 200, 78, "Development cluster", ["runs branches, for tests"], "amber", dashed=True)
+    s.arrow([(140, 198), (140, 274)], "amber", dashed=True)
+    for i, (t, r) in enumerate([("Every user", ["you"]), ("The lab cluster", ["the maintainer's"]),
+                                ("Production", ["the maintainer's own"])]):
+        x = 400 + i * 210
+        s.box(x, 278, 190, 78, t, r, "green")
+        s.arrow([(740, 198), (740, 238), (x + 95, 238), (x + 95, 274)], "green")
+    return s
+
+
+# ---------------------------------------------------------------------------
+# 14. The AI plane's components ... docs/usage/ai-plane.md § intended components
+# ---------------------------------------------------------------------------
+def ai_plane_components():
+    s = Svg(1040, 400, "The components of the AI plane, shipped and not",
+            "You reach Open WebUI, the chat console. Open WebUI calls LiteLLM, which does routing "
+            "and policy. LiteLLM calls local models, and external APIs only if you allow it. Two "
+            "more parts are drawn dashed because Tockmox does not ship them: a RAG index over your "
+            "documents, which is planned, and SearXNG for private search, which is not planned as "
+            "an add-on.")
+    header(s, "The parts of the AI plane", "A solid box ships today. A dashed box is your choice, or is not shipped.")
+    s.person(80, 176, "You")
+    s.box(150, 134, 200, 84, "Open WebUI", ["chat"], "green")
+    s.box(430, 134, 200, 84, "LiteLLM", ["routing and policy"], "green")
+    s.box(760, 100, 240, 78, "Local models", ["on your own hardware"], "green")
+    s.box(760, 214, 240, 78, "External APIs", ["only if you allow it"], "amber", dashed=True)
+    s.arrow([(104, 176), (146, 176)], "green")
+    s.arrow([(350, 176), (426, 176)], "green")
+    s.arrow([(630, 160), (694, 160), (694, 139), (756, 139)], "green")
+    s.arrow([(630, 192), (694, 192), (694, 253), (756, 253)], "amber", dashed=True)
+    s.box(60, 292, 200, 78, "RAG index", ["your documents", "planned, not shipped"], "neutral", dashed=True)
+    s.box(290, 292, 200, 78, "SearXNG", ["private search", "not shipped"], "neutral", dashed=True)
+    s.arrow([(200, 218), (200, 254), (160, 254), (160, 288)], "neutral", dashed=True)
+    s.arrow([(300, 218), (300, 254), (390, 254), (390, 288)], "neutral", dashed=True)
+    return s
+
+
+# ---------------------------------------------------------------------------
+# 15. The proof chain ... docs/operations/backup-restore.md § the proof chain
+# ---------------------------------------------------------------------------
+def backup_proof_chain():
+    s = Svg(1040, 260, "The proof chain of a database backup",
+            "Four links, each stronger than the one before. The write-ahead log and base backup: "
+            "the job ran. Bytes in the bucket: a real size and a real object count. A new cluster "
+            "started from the store. Your own row, read back after the source cluster was deleted.")
+    header(s, "When is a backup proven?", "Each link checks a result, and not the step before it.")
+    steps = [("1  The job ran", ["WAL and base backup"], "neutral"),
+             ("2  Bytes in the bucket", ["real size, real object count"], "neutral"),
+             ("3  A new cluster", ["started from the store"], "green"),
+             ("4  Your row, read back", ["the source was deleted first"], "green")]
+    for i, (t, r, k) in enumerate(steps):
+        x = 32 + i * 250
+        s.box(x, 104, 220, 84, t, r, k)
+        if i:
+            s.arrow([(x - 30, 146), (x - 4, 146)], k)
+    s.arrow([(40, 220), (1000, 220)], "green", sw=2)
+    s.text(520, 242, "stronger evidence", 12, "600", "middle", PAL["green"][2])
+    return s
+
+
 DIAGRAMS = {
     "platform-overview": platform_overview,
     "gitops-model": gitops_model,
@@ -809,6 +944,11 @@ DIAGRAMS = {
     "alert-path": alert_path,
     "recovery-evidence": recovery_evidence,
     "customisation-ladder": customisation_ladder,
+    "trust-boundaries": trust_boundaries,
+    "deployment-equipment": deployment_equipment,
+    "revision-channels": revision_channels,
+    "ai-plane-components": ai_plane_components,
+    "backup-proof-chain": backup_proof_chain,
 }
 
 

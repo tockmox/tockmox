@@ -86,12 +86,12 @@ SECTION_TITLES = {
 }
 SECTION_ORDER = ["usage", "deployment", "administration", "operations"]
 # The first installation, in the order of the steps in docs/README.md, with the
-# page that step 4 opens on its way (first-administrator). These
+# page that step 3 opens on its way (first-administrator). These
 # pages stand together at the top of the menu and are left out of their own
 # sections below. A page missing here fails the build.
 FIRST_INSTALL = ("Install Tockmox, step by step", [
-    "deployment/prerequisites.md", "deployment/fresh-install.md", "deployment/verify.md",
-    "deployment/install.md", "deployment/first-administrator.md", "usage/getting-started.md"])
+    "deployment/prerequisites.md", "deployment/one-machine.md",
+    "deployment/install-one-machine.md", "deployment/first-administrator.md", "usage/getting-started.md"])
 # Every other section takes its order and its groups from
 # tools/docs-index-order.txt, the file that orders the section's own README.
 # The skills are one file per directory, so they get one section, at the end.

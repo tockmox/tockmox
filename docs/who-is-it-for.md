@@ -76,7 +76,9 @@ What you get:
 
 **Good to know:** model trials and the pages for model servers are experimental, and off by default. The Budget page reports, and does not set a limit.
 
-**Planned:** a guide to connecting a tracing tool, which records each step of a request, its time and its cost, and notebooks behind the same sign-in. Neither ships today. The [roadmap](../ROADMAP.md) has the current state.
+**For a closer look:** [connect a tracing tool](usage/tracing.md) of your own. It records each step of a request, its time and its cost.
+
+**Planned:** notebooks behind the same sign-in. They do not ship today. The [roadmap](../ROADMAP.md) has the current state.
 
 ## The household host
 

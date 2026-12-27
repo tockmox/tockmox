@@ -221,7 +221,7 @@ You turn it off in the site repository.
 
 **The console does not block this, because someone chose it in Git.** The same holds for **Revert** on the change that turned one on: it opens the opposite change, says what that turns off, and the opposite change waits for an approval.
 
-**Success condition:** the row reads **Off** and **Not deployed**. To undo it, select **Turn on** in that row.
+**Success condition:** the row reads **Off** under both **Set to** and **Deployed**. To undo it, select **Turn on** in that row.
 
 ### What happens to your data
 

@@ -15,6 +15,8 @@ tockmox:
 
 # Install Tockmox
 
+**One machine, and no special wishes?** Use [the short path](install-one-machine.md). This is the long page: every choice, with each step by hand.
+
 This page installs Tockmox on a cluster you have prepared. At the end, the whole platform is running. You then create your own account on the [next page](../usage/getting-started.md).
 
 | Phase | What happens | Does it change your cluster? |
@@ -513,11 +515,10 @@ If you know that the repository is private, do this step whatever it prints. You
 printf 'read-only token: '; read -rs READ_ONLY_TOKEN; echo
 printf 'bytes read: %s\n' "$(printf '%s' "$READ_ONLY_TOKEN" | wc -c | tr -d ' ')"
 [ -n "$READ_ONLY_TOKEN" ] || echo "STOP: nothing was read, no Secret will be created"
-[ -n "$READ_ONLY_TOKEN" ] && kubectl --context="$KUBE_CONTEXT" -n argocd create secret generic tockmox-site-repo \
-  --from-literal=type=git \
-  --from-literal=url="$SITE_REPO_URL" \
-  --from-literal=username=git \
-  --from-literal=password="$READ_ONLY_TOKEN"
+[ -n "$READ_ONLY_TOKEN" ] && printf '%s\n' \
+    type=git "url=$SITE_REPO_URL" username=git "password=$READ_ONLY_TOKEN" \
+  | kubectl --context="$KUBE_CONTEXT" -n argocd create secret generic tockmox-site-repo \
+  --from-env-file=/dev/stdin
 kubectl --context="$KUBE_CONTEXT" -n argocd label secret tockmox-site-repo \
   argocd.argoproj.io/secret-type=repository
 unset READ_ONLY_TOKEN
@@ -778,7 +779,7 @@ Press Ctrl-C to stop watching. The installation goes on without you.
 - Some pods restart a few times in the first hour.
 - `tockmox-devops` is `Degraded` until you add the DNS record in the next step.
 
-When `tockmox-platform` says `Healthy`, go to the next step. Do not wait for the rest. If something stays `Degraded` after that step, see [if something fails](#if-something-fails).
+When `tockmox-platform` says `Synced` and `Healthy`, go to the next step. Do not wait for the rest. If something stays `Degraded` after that step, see [if something fails](#if-something-fails).
 
 ### Point DNS at Traefik's address
 

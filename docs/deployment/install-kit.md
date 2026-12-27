@@ -129,6 +129,22 @@ run a page's consecutive blocks in one shell, not one call per block:
 **Passes when:** the prompt that opens runs `kubectl get nodes` against your
 cluster. `exit` leaves it, and nothing it did outside your directory remains.
 
+### Or use the page in your browser
+
+For a first install on one machine with the built-in forge, the kit can also serve
+a page that asks four questions and runs the same commands for you. In your install
+directory, with no earlier `tockmox-site` in it, run `./tockmox-kit ui`, then open the address it prints and type the code.
+It asks you to confirm the cluster before it writes to it. On Linux it needs
+Docker Engine 28 or newer.
+
+**The page is new, and has installed Tockmox from start to finish once,** on
+2026-12-27, on a single-node test cluster, in about 16 minutes. A script pressed the
+buttons, the model was a stand-in, and no administrator was created. The DNS step
+stopped once, because it started a few seconds too early, and "Try again" passed. That
+is changed since, and the change has only run in tests. If the page stops, or does
+something you do not expect, stop it and use
+[the one-machine guide](install-one-machine.md), which has each step by hand.
+
 ## Trusting a private CA
 
 The kit trusts the public CAs in its image. To trust another one as well (the

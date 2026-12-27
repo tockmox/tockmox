@@ -21,9 +21,9 @@
 #                            support loads mermaid from unpkg.com the first
 #                            time a page has a diagram. Without the fence, a
 #                            ```mermaid block renders as a plain code block: the
-#                            source is readable, the drawing is not. Trade-off
-#                            recorded in the report; vendoring mermaid
-#                            is the follow-up if the drawings are wanted.
+#                            source is readable, the drawing is not. No page
+#                            has one: diagrams are SVG files, made by
+#                            docs/diagrams/source/gen_diagrams.py.
 #                            pymdownx.emoji is NOT loaded, for the same reason
 #                            (its twemoji index is a runtime CDN fetch).
 #   plugins                  search only. It builds a lunr index at build time

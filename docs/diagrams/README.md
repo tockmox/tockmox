@@ -44,7 +44,12 @@ wired into CI yet.
 | `network-containment.svg` | Which namespaces deny ingress and egress, what is open, and what NetworkPolicy does not reach | [what you get](../usage/what-you-get.md), [architecture](../architecture.md) |
 | `alert-path.svg` | Metrics and logs to Grafana, alerts to a phone, the heartbeat, and the watcher's own alerts | [monitoring](../operations/monitoring.md) |
 | `recovery-evidence.svg` | What is backed up, what has a dated restore, what is drilled on a schedule, and what is not claimed | [backup and restore](../operations/backup-restore.md) |
-| `customisation-ladder.svg` | The four rungs for changing what ships, and what each costs at upgrade | [customising](../administration/customising.md) |
+| `customisation-ladder.svg` | The four rungs for changing what ships, and what each costs at upgrade | [customising](../administration/customising.md), [architecture](../architecture.md) |
+| `trust-boundaries.svg` | What the read-only identity may reach, and what the admission guardrails refuse | [architecture](../architecture.md) |
+| `deployment-equipment.svg` | The equipment around the cluster, and what feeds what | [architecture](../architecture.md), [external integrations](../administration/external-integrations.md) |
+| `revision-channels.svg` | How a change becomes a tag, and who runs what | [architecture](../architecture.md) |
+| `ai-plane-components.svg` | The parts of the AI plane, shipped and not | [the AI plane](../usage/ai-plane.md) |
+| `backup-proof-chain.svg` | The four links that prove a database backup | [backup and restore](../operations/backup-restore.md) |
 
 ## Visual vocabulary
 

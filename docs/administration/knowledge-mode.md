@@ -80,14 +80,18 @@ already carries):
 
 ```sh
 # from a pod that can reach the gateway, with the master key in $MASTER
-curl -s http://<release>-litellm:4000/key/generate \
-  -H "Authorization: Bearer $MASTER" -H 'Content-Type: application/json' \
+printf 'Authorization: Bearer %s\n' "$MASTER" \
+| curl -s http://<release>-litellm:4000/key/generate \
+  -H @- -H 'Content-Type: application/json' \
   -d '{"key_alias":"open-webui-knowledge","models":["local-embed","local-rerank"],
        "object_permission":{"mcp_servers":["no-mcp-servers"]}}'
 
-kubectl --context <cluster> -n <ai namespace> create secret generic tockmox-ai-knowledge-key \
-  --from-literal=RAG_OPENAI_API_KEY=sk-... \
-  --from-literal=RAG_EXTERNAL_RERANKER_API_KEY=sk-...
+# on your workstation: paste the new key when it asks. Nothing appears while you paste
+printf 'the new key (sk-...): '; read -rs KEY; echo
+printf '%s\n' "RAG_OPENAI_API_KEY=$KEY" "RAG_EXTERNAL_RERANKER_API_KEY=$KEY" \
+| kubectl --context <cluster> -n <ai namespace> create secret generic tockmox-ai-knowledge-key \
+  --from-env-file=/dev/stdin
+unset KEY
 ```
 
 The `object_permission` line is what the [key policy](../usage/ai-plane.md)
@@ -157,8 +161,11 @@ Groups, the group's permissions), sign in as it once, create an API key
 (Settings, Account), and store it:
 
 ```sh
-kubectl --context <cluster> -n <ai namespace> create secret generic tockmox-knowledge-sync \
-  --from-literal=api-key=sk-...
+printf 'the API key (sk-...): '; read -rs KEY; echo
+printf '%s' "$KEY" \
+| kubectl --context <cluster> -n <ai namespace> create secret generic tockmox-knowledge-sync \
+  --from-file=api-key=/dev/stdin
+unset KEY
 ```
 
 A non-admin key that leaks reaches that user's Knowledge bases and nothing
