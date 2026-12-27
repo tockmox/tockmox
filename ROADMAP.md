@@ -17,15 +17,10 @@ Priorities change. When an item changes direction or is dropped, this page says
 so with a date rather than quietly losing the entry.
 
 Reviewed at every release, and whenever anything on it stops being true.
-**Last reviewed: 2026-10-19**, at 0.8.1, a patch: no item changes direction,
-and the upgrade from 0.8.0 was measured end to end (data checksums, volumes and
-sealed secrets read before and after). At 0.8.0, the first public release, and
-since 0.6.1:
-documentation served from the cluster shipped in 0.7.0 and leaves Exploring; the
-model gateway runs non-root on a read-only root filesystem in 0.8.0; egress is
-contained for the whole AI namespace, not only the chat console; an upgrade
-across a breaking change has been executed end to end; and the maintainer's
-private extensions are named under Exploring.
+**Last reviewed: 2026-12-27**, at 0.9.0. The Context Analyzer leaves the
+maintainer's private extensions and ships as an experimental add-on, so it moves
+to In progress. The disconnected install ran a second time, on a commit before
+0.9.0. Applications of your own join Next.
 
 ## The one thing worth knowing about this list
 
@@ -57,7 +52,19 @@ documented path enumerated so far, marks each executed, staged, excepted in writ
 open, and records the pages not yet enumerated as a single open row. Most are
 still open.
 
+**The Context Analyzer, from experimental to supported.** It captures the model
+calls that pass through the model gateway and shows what composed each context
+window (system prompt, tool definitions, conversation history, injected content,
+tool results and the completion). 0.9.0 has it as an add-on that is off by
+default. Building its image needs its source, which is not published yet.
+
 ## Next
+
+**Your own applications.** Today an application you add runs with full access to
+the cluster. The intent is a place of their own with limited permissions, so that
+adding one cannot change the platform, and a set of checked applications that are
+easier to install. An application you added before will need one documented step
+to move.
 
 **The documented install path, executed by machine and published.**
 The install page has been run start to finish verbatim by machine, every
@@ -67,8 +74,9 @@ operating system this project recommends, across the reboot the page prescribes.
 Those runs found four defects no review had. The executed-docs `paths` job now
 runs documented paths on a throwaway Ubuntu cluster in CI, on every change to
 the docs or the harness and nightly, and has been shown to fail on a
-deliberately broken page. The README publishes one measured first install
-(a scripted `household-sso` run, 11m22s to first chat).
+deliberately broken page. [Project status](docs/project-status.md) publishes one
+measured first install (a scripted `household-sso` run on 0.8.0, 11m22s to first
+chat).
 
 **What is still ahead is the half that makes it evidence for a stranger**: the
 MicroOS runs in CI, on a schedule, with the transcript and timings published
@@ -89,9 +97,11 @@ measured and published, building on Tockmox means accepting that risk.
 **The disconnected install, from a dated exercise to a repeating gate.**
 On 2026-08-25 a greenfield install ran with the uplink cut at the route level
 for both IPv4 and IPv6: all nine layers healthy, 59 of 59 pods running, zero
-image pull failures. That is one build on one date, and `docs/deployment/airgap.md`
-says so. Two things follow: a re-proof against the current tree, so the claim is
-dated rather than ageing, and then the same exercise as a gate that runs on a
+image pull failures. On 2026-11-25 it ran again from the mirror alone, on the
+built-in forge and a commit before 0.9.0: 55 checks, 52 passed, none failed, and
+3 expected failures. It was skipped for the 0.9.0 release.
+`docs/deployment/airgap.md` has both runs. Still ahead: a run on a release, an
+update of a disconnected site, and the same exercise as a gate that runs on a
 schedule rather than when someone remembers.
 
 **A release lock: the resolved digest of every container the release gate
@@ -145,10 +155,6 @@ both sides, and it is not settled.
 installation today and are not in this repository. Each lands in Tockmox when it
 is ready to be supported here; until then, nothing about them is a commitment.
 
-- **Context Analyzer.** Captures every model call that passes through the model
-  gateway and shows what composed each context window (system prompt, tool
-  definitions, conversation history, injected content, tool results and the
-  completion) with token counts and cost per call.
 - **Tockmox Interface.** A chat and context workspace over your own document
   corpus, as an alternative to the bundled chat console.
 

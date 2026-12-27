@@ -7,7 +7,7 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
-## [0.9.0] ... GAP: date set at the tag
+## [0.9.0] ... 2026-12-27
 
 ### Breaking
 
@@ -159,7 +159,7 @@ costs you, with the reasoning in the documentation rather than here.
   name. A site that keeps its own layout sets the two `namespaceOverride` values to
   `""` and `podSecurity.enforce.monitoring: ""` in the policy layer, and sets
   `namespaces.nodeAgents: tockmox-monitoring` in the exporters layer, which
-  restores the 0.8 placement. Not yet observed on a live cluster.
+  restores the 0.8 placement.
 
 - **A disconnected install's charts repository now carries the vendored subchart
   archives.** `.gitignore` keeps them out of every release commit, so ArgoCD read
@@ -1460,7 +1460,6 @@ costs you, with the reasoning in the documentation rather than here.
   console's volume for one more copy of its database; a site that runs the console as a
   Deployment sets `modelGateway.upgradeBackup.openWebuiFile.enabled: false` and backs it up
   itself. Restore: `docs/operations/backup-restore.md`, "Restore the console's database".
-  Not yet run on a cluster.
 - **Open WebUI 0.14.3: one way, and everyone signs in again.** Upstream marks 0.14.2 and
   0.14.3 as carrying security fixes; update promptly. The database changes when 0.14 first
   starts and an older version does not start on it, so going back is a restore, not an
@@ -2159,6 +2158,30 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
 - AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
 - Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)
 
+### How this release was tested
+
+On single-node test clusters, on the last candidate unless a line says otherwise.
+Only this file and the roadmap changed after that candidate.
+
+- **Upgrade from 0.8.7**, on 2026-12-26: the nine revision pins, and the two keys that
+  keep Authentik on its bundled database. The keys were committed after the pins, and the
+  identity layer was refused until they were there. Every layer was then healthy,
+  19 minutes after the pins moved. A 5,001-row table in each of two databases
+  had the same checksum afterwards. The users and all 12 storage volumes were kept, all 12
+  sealed secrets stayed synced, and one default StorageClass remained. A model behind the
+  gateway answered before and after. No browser was used.
+- **Fresh install**, run by a machine from the install page with the built-in forge: 52
+  checks passed, none failed, and 2 failed as expected because the test serves the source
+  itself. Both databases were backed up, and the restore drill passed on both. The network
+  rules check had 64 passes, no failure and 6 known gaps.
+- **Sign-in setup**: Authentik applied every blueprint, and the check failed as it should
+  on a broken one.
+- **The console**, driven in a browser by a script on a test cluster: 13 of 14 steps
+  passed. The other is the known issue below about a reverted change.
+- **Alerts**: on an earlier commit, a test alert reached the ntfy server. A phone was not
+  checked.
+- **Static checks**: none of the gates in `tools/check-all.sh` failed, and 10 were skipped.
+
 ### Known issues
 
 - **An application you add under `apps/` is applied with full access to the
@@ -2195,6 +2218,10 @@ Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
   for it.
 - **The release tests run on one node.** They do not show how Tockmox behaves with
   several nodes or when a node fails.
+- **After you revert a change to a capability, Settings can show the old value for a
+  while.** The revert works. The page is right again once Argo CD has applied it to the
+  AI layer and the console has restarted: about half a minute in our test, a few minutes
+  if Argo CD is slow to start, and longer if the AI layer cannot sync.
 
 ## [0.8.7] ... 2026-12-09
 
@@ -3035,7 +3062,10 @@ on what hardware, and what has not: [project-status.md](docs/project-status.md).
   experimental features (the Tockmox UI aside) beyond confirming they stay off
   by default.
 
-[Unreleased]: https://github.com/tockmox/tockmox/compare/v0.8.5...main
+[Unreleased]: https://github.com/tockmox/tockmox/compare/v0.9.0...main
+[0.9.0]: https://github.com/tockmox/tockmox/releases/tag/v0.9.0
+[0.8.7]: https://github.com/tockmox/tockmox/releases/tag/v0.8.7
+[0.8.6]: https://github.com/tockmox/tockmox/releases/tag/v0.8.6
 [0.8.5]: https://github.com/tockmox/tockmox/releases/tag/v0.8.5
 [0.8.4]: https://github.com/tockmox/tockmox/releases/tag/v0.8.4
 [0.8.3]: https://github.com/tockmox/tockmox/releases/tag/v0.8.3
