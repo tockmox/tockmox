@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""A stand-in for kubectl and the cluster behind it: only what the app test and the fake app ask for.
+
+It refuses what it does not know, so a new call shows up as a failure and not as an empty answer.
+It is not proof that a real cluster answers the same way.
+"""
+import json
+import os
+import re
+import sys
+import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+from state import state  # noqa: E402
+
+KINDS = {"namespace": "Namespace", "deployments.apps": "Deployment", "statefulsets.apps": "StatefulSet",
+         "daemonsets.apps": "DaemonSet", "pods": "Pod", "resourcequota": "ResourceQuota",
+         "resourcequotas": "ResourceQuota", "networkpolicies": "NetworkPolicy", "networkpolicy": "NetworkPolicy",
+         "secret": "Secret", "secrets": "Secret", "configmaps": "ConfigMap",
+         "applications.argoproj.io": "Application", "backups.postgresql.cnpg.io": "Backup",
+         "clusters.postgresql.cnpg.io": "Cluster", "objectstores.barmancloud.cnpg.io": "ObjectStore"}
+WORKER = {"kind": "Deployment", "metadata": {"name": "authentik-worker", "namespace": "tockmox-authentik", "labels": {
+    "app.kubernetes.io/name": "authentik", "app.kubernetes.io/component": "worker"}}}
+
+
+def stop(text):
+    print("Error from server: " + text, file=sys.stderr)
+    sys.exit(1)
+
+
+def kind_of(word):
+    return KINDS.get(word.lower()) or next((k for k in KINDS.values() if k.lower() == word.lower()), None) \
+        or stop("the stand-in does not know the kind " + word)
+
+
+def labelled(obj, selector):
+    labels = obj["metadata"].get("labels", {})
+    return all(labels.get(p.split("=")[0]) == p.split("=")[1] for p in selector.split(",")) if selector else True
+
+
+def pod(world, workload):
+    """The workload's controller tries to start its pod. A quota of 0 refuses it."""
+    ns = workload["metadata"]["namespace"]
+    if any(o["kind"] == "ResourceQuota" and o["metadata"]["namespace"] == ns for o in world["objects"]):
+        return
+    if workload["spec"].get("template", {}).get("spec", {}).get("broken"):
+        return
+    world["objects"].append({"kind": "Pod", "metadata": {
+        "name": workload["metadata"]["name"] + "-0", "namespace": ns,
+        "labels": workload["spec"]["template"]["metadata"]["labels"],
+        "ownerReferences": [{"kind": "Deployment", "name": workload["metadata"]["name"]}]}})
+
+
+def database(world, cluster):
+    meta = cluster["metadata"]
+    cluster["status"] = {"readyInstances": 1}
+    world["objects"].append({"kind": "Pod", "metadata": {
+        "name": meta["name"] + "-1", "namespace": meta["namespace"],
+        "labels": {"cnpg.io/cluster": meta["name"], "cnpg.io/instanceRole": "primary"}}})
+    rows = []
+    if "recovery" in cluster["spec"]["bootstrap"]:
+        origin = cluster["spec"]["externalClusters"][0]["plugin"]["parameters"]
+        near = [o for o in world["objects"] if o["metadata"].get("namespace") == meta["namespace"]]
+        store = next((o for o in near if o["kind"] == "ObjectStore"
+                      and o["metadata"]["name"] == origin["barmanObjectName"]), None)
+        reach = any(o["kind"] == "NetworkPolicy" and meta["namespace"] in json.dumps(o["spec"])
+                    for o in world["objects"])
+        if not (store and reach and any(o["kind"] == "Secret" for o in near)):
+            cluster["status"] = {"readyInstances": 0}
+            return
+        rows = world["store"].get(store["spec"]["configuration"]["destinationPath"] + "/" + origin["serverName"], [])
+    world["rows"][meta["namespace"] + "/" + meta["name"]] = list(rows)
+
+
+def create(world, obj):
+    meta, kind = obj["metadata"], obj["kind"]
+    if any(o["kind"] == kind and o["metadata"]["name"] == meta["name"]
+           and o["metadata"].get("namespace") == meta.get("namespace") for o in world["objects"]):
+        stop("%s %s already exists" % (kind, meta["name"]))
+    if meta.get("namespace") and kind != "Application" and meta["namespace"] != "tockmox-platform" \
+            and not any(o["kind"] == "Namespace" and o["metadata"]["name"] == meta["namespace"]
+                        for o in world["objects"]):
+        stop("namespaces %s not found" % meta["namespace"])
+    world["objects"].append(obj)
+    if kind == "Deployment":
+        pod(world, obj)
+    elif kind == "Cluster":
+        database(world, obj)
+    elif kind == "ResourceQuota":
+        obj["status"] = {"hard": obj["spec"]["hard"]}
+    elif kind == "Backup":
+        ns, name = meta["namespace"], obj["spec"]["cluster"]["name"]
+        live = next(o for o in world["objects"] if o["kind"] == "Cluster" and o["metadata"]["namespace"] == ns)
+        path = next(o for o in world["objects"] if o["kind"] == "ObjectStore"
+                    and o["metadata"]["namespace"] == ns)["spec"]["configuration"]["destinationPath"]
+        if live["spec"].get("archiving") == "stale":
+            obj["status"] = {"phase": "completed", "endLSN": "0/1"}
+            return
+        world["store"][path + "/" + name] = list(world["rows"][ns + "/" + name])
+        world["lsn"] += 1
+        obj["status"] = {"phase": "completed", "endLSN": "0/%X" % world["lsn"]}
+
+
+def seen(world, obj):
+    """The object as the API server would show it now."""
+    if obj["kind"] == "Deployment" and obj is not WORKER:
+        pods = [o for o in world["objects"] if o["kind"] == "Pod"
+                and o["metadata"].get("ownerReferences", [{}])[0].get("name") == obj["metadata"]["name"]]
+        return {**obj, "status": {"readyReplicas": len(pods), "updatedReplicas": len(pods)}}
+    if obj["kind"] == "Application":
+        inside = [seen(world, o) for o in world["objects"]
+                  if o["metadata"].get("namespace") == obj["spec"]["destination"]["namespace"]
+                  and o["kind"] in ("Deployment", "Cluster")]
+        good = [bool(o["status"].get("readyReplicas") or o["status"].get("readyInstances")) for o in inside]
+        return {**obj, "status": {
+            "sync": {"status": "Synced"}, "health": {"status": "Healthy" if all(good) else "Degraded"},
+            "resources": [{"kind": o["kind"], "name": o["metadata"]["name"],
+                           "health": {"status": "Healthy" if g else "Degraded"}} for o, g in zip(inside, good)]}}
+    return obj
+
+
+def path_of(obj, template):
+    m = re.fullmatch(r"jsonpath=\{\.(items\[0\]\.)?([\w.]+)\}", template) or stop("jsonpath " + template)
+    for key in m.group(2).split("."):
+        obj = obj.get(key, "") if isinstance(obj, dict) else ""
+    return obj
+
+
+def alerts(world, query):
+    """NotesDown is active while a Deployment that should run has no pod; it comes and goes a few reads late."""
+    name = urllib.parse.parse_qs(query)["filter"][0].split('"')[1]
+    down = any(o["kind"] == "Deployment" and not seen(world, o)["status"]["readyReplicas"] for o in world["objects"])
+    world["late"] = world.get("late", 0) + 1 if down != world.get("alerting", False) else 0
+    if world["late"] >= 3:
+        world["alerting"], world["late"] = down, 0
+    if world.get("alerting") and any(o["kind"] == "Deployment" and "stuck-alert" in o["metadata"].get("labels", {})
+                                     for o in world["objects"]):
+        world["stuck"] = True
+    active = {"NotesDown"} if world.get("alerting") or world.get("stuck") else set()
+    active.add("Watchdog")
+    return [{"labels": {"alertname": n}} for n in active if n == name]
+
+
+def ak_shell(world, program, stdin):
+    name = re.search(r"^name = '([^']+)'", program, re.M).group(1)
+    if "objects.create(" in program:
+        world["users"][name] = stdin.strip()
+        return "APPTEST made=yes"
+    if "Event" in program:
+        return "APPTEST count=%d" % world["let_in"].count(name)
+    if ".delete()" in program:
+        world["users"].pop(name, None)
+        return "APPTEST left=0"
+    stop("the stand-in does not know this program")
+
+
+def psql(world, ns, pod_name, sql):
+    if "pg_current_wal_insert_lsn" in sql:
+        return "0/%X" % world["lsn"]
+    if "pg_is_in_recovery" in sql:
+        return "1"
+    m = re.fullmatch(r"SELECT title FROM notes WHERE title = '([^']+)'", sql) or stop("SQL " + sql)
+    return m.group(1) if m.group(1) in world["rows"][ns + "/" + pod_name[:-2]] else ""
+
+
+def main(argv):
+    if argv[:1] != ["--context"] or argv[1] != "fake-cluster":
+        stop("no context, or not this one: every call must name its cluster")
+    argv = [a for a in argv[2:] if not a.startswith("--request-timeout")]
+    rest, opts, inner = [], {}, []
+    while argv:
+        word = argv.pop(0)
+        if word == "--":
+            inner = argv
+            break
+        if word in ("-n", "-l", "-o", "-f", "-c", "--raw"):
+            opts[word] = argv.pop(0)
+        elif word.startswith("-"):
+            opts[word] = True
+        else:
+            rest.append(word)
+    ns, verb = opts.get("-n"), rest[0]
+    # Before the lock: what comes in on stdin can be the output of another call that needs it.
+    given = sys.stdin.read() if verb == "create" or "-i" in opts else ""
+    with state() as world:
+        objects = world["objects"]
+        if opts.get("--raw") == "/version":
+            print("{}")
+        elif "--raw" in opts:
+            print(json.dumps(alerts(world, opts["--raw"].split("?")[1])))
+        elif verb == "exec":
+            if inner[:2] == ["ak", "shell"]:
+                print(ak_shell(world, inner[3], given))
+            else:
+                print(psql(world, ns, rest[1], inner[-1]))
+        elif verb == "create":
+            import yaml
+            for obj in yaml.safe_load_all(given):
+                create(world, obj)
+                print("%s created" % obj["metadata"]["name"])
+        elif verb == "get":
+            kinds = [kind_of(k) for k in rest[1].split(",")]
+            found = [seen(world, o) for o in [WORKER, *objects] if o["kind"] in kinds
+                     and (ns is None or o["metadata"].get("namespace") == ns) and labelled(o, opts.get("-l"))
+                     and (len(rest) < 3 or o["metadata"]["name"] == rest[2])]
+            if len(rest) > 2:
+                if not found:
+                    return None if "--ignore-not-found" in opts else stop("%s not found" % rest[2])
+                found = found[0]
+            else:
+                found = {"items": found}
+            if opts["-o"] == "json":
+                print(json.dumps(found))
+            else:
+                if "items" in found:
+                    found = found["items"][0] if found["items"] else {}
+                print(path_of(found, opts["-o"]), end="")
+        elif verb == "delete":
+            kind = kind_of(rest[1])
+            gone = [o for o in objects if o["kind"] == kind and (ns is None or o["metadata"].get("namespace") == ns)
+                    and labelled(o, opts.get("-l")) and (len(rest) < 3 or o["metadata"]["name"] == rest[2])]
+            if not gone and "--ignore-not-found" not in opts:
+                stop("not found")
+            names = [o["metadata"]["name"] for o in gone]
+            world["objects"] = [o for o in objects if o not in gone and not (
+                kind == "Namespace" and o["metadata"].get("namespace") in names)]
+            if kind == "Pod":
+                for o in [o for o in world["objects"] if o["kind"] == "Deployment"
+                          and o["metadata"]["namespace"] == ns]:
+                    pod(world, o)
+        elif verb == "annotate":
+            # A refused controller does not try again by itself here, so a start that forgets to wake it fails.
+            for o in [o for o in objects if o["kind"] == rest[1] and o["metadata"]["name"] == rest[2]]:
+                pod(world, o)
+        else:
+            stop("the stand-in does not know " + verb)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
