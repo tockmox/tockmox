@@ -104,7 +104,7 @@
     {% else %}
     {{ notes() }}
     {% endif %}
-    <p class="confirm-acts"><button class="btn" type="submit">{{ "Propose" if propose else d.press if d.press else "Save" if saving else d.title | replace("?", "") }}</button> <a class="btn-ghost" href="{{ back }}">Cancel</a></p>
+    <p class="confirm-acts"><button class="{{ "btn-ghost danger" if d.press == "Turn off" and not propose else "btn" }}" type="submit">{{ "Propose" if propose else d.press if d.press else "Save" if saving else d.title | replace("?", "") }}</button> <a class="btn-ghost" href="{{ back }}">Cancel</a></p>
   </form>
   {% if small %}
   <details>

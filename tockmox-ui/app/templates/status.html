@@ -20,7 +20,7 @@
     {% if placed.state() == "ok" %}{{ mascot("inspecting", 56) }}{% endif %}
     <div>
       <h1>Status</h1>
-      <p class="muted">{{ stack_summary }} {{ sources_sentence(readings) }}</p>
+      <p class="muted">{{ stack_summary }} {% if unseen %}{{ unseen.why }}{% if not unseen.whole %}, so {{ unseen.parts | length }} parts read Unknown{% endif %}. <a href="/recovery">If something is down</a>{% else %}{{ sources_sentence(readings) }}{% endif %}</p>
     </div>
   </div>
   {% if grafana %}<div class="page-actions"><a class="btn-ghost" href="{{ grafana.url }}/" rel="noopener" target="_blank">Open Grafana<span class="visually-hidden"> (opens in a new tab)</span></a></div>{% endif %}
@@ -41,12 +41,12 @@
   <div class="table-wrap" role="region" aria-labelledby="parts-cap" tabindex="0">
   <table class="parts-table id-table" role="table">
     <caption id="parts-cap">Parts of the stack{% if only %}, problems only{% endif %}</caption>
-    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader">Part</th><th scope="col" role="columnheader">Band</th><th scope="col" role="columnheader">What is wrong</th><th scope="col" role="columnheader">Since</th></tr></thead>
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader">Part</th><th scope="col" role="columnheader">Area</th><th scope="col" role="columnheader">What is wrong</th><th scope="col" role="columnheader">Since</th></tr></thead>
     <tbody role="rowgroup">
     {% for pv in placed.ranked() if not only or pv.state != "ok" %}
       {% set w = pv.wrong %}
       <tr role="row"><td role="cell">{{ badge(pv.state) }}</td><th scope="row" role="rowheader"><a href="/status/{{ pv.id }}{{ qs }}#drawer-h">{{ pv.part.name }}</a>{% if pv.count %} <span class="muted small">{{ pv.count }}</span>{% endif %}</th>
-        <td role="cell" data-label="Band">{{ pv.band_name }}</td>
+        <td role="cell" data-label="Area">{{ pv.band_name }}</td>
         <td role="cell">{% if w %}{{ w[0].say }}{% set go = next_step(pv) %}
           <a class="small next" href="{{ go.href if go else '/status/' ~ pv.id ~ qs ~ '#drawer-h' }}"{% if go %} rel="noopener"{% if go.ext %} target="_blank"{% endif %}{% endif %}>{{ go.label if go else "Open this part" }}<span class="visually-hidden">: {{ pv.part.name }}{% if go and go.ext %} (opens in a new tab){% endif %}</span></a>
           <details class="facts"><summary>Details{% if w|length > 1 %} <span class="muted small">and {{ w|length - 1 }} more</span>{% endif %}</summary>
@@ -59,7 +59,7 @@
 {% else %}
   <div class="layer-stack">
     {% for sp in placed.side %}
-    <a class="side part st-{{ sp.state }}" href="/status/{{ sp.id }}{{ qs }}#drawer-h"{% if sel and sel.id == sp.id %} aria-current="true"{% endif %}><span class="side-in">{{ state_icon(sp.state) }}<span class="pn">{{ sp.part.name }}</span>{% if sp.count %}<span class="n">{{ sp.count }}</span>{% endif %}</span><span class="visually-hidden">: {{ state_word(sp.state) }}, beside every band</span></a>
+    <a class="side part st-{{ sp.state }}" href="/status/{{ sp.id }}{{ qs }}#drawer-h"{% if sel and sel.id == sp.id %} aria-current="true"{% endif %}><span class="side-in">{{ state_icon(sp.state) }}<span class="pn">{{ sp.part.name }}</span>{% if sp.count %}<span class="n">{{ sp.count }}</span>{% endif %}</span><span class="visually-hidden">: {{ state_word(sp.state) }}, for the whole platform</span></a>
     {% endfor %}
     <div class="bands">
     {% for bv in placed.bands %}
@@ -67,7 +67,7 @@
       {% set folded = bv.parts | length - shown | length %}
       <section class="band st-{{ bv.state }}" aria-labelledby="band-{{ bv.band.id }}">
         <div class="band-head"><h2 id="band-{{ bv.band.id }}">{{ bv.band.name }}</h2>
-          {%- set meta = [] %}{% if bv.band.sub %}{% set _ = meta.append(bv.band.sub) %}{% endif %}{% if bv.band.wave %}{% set _ = meta.append(("waves " if "-" in bv.band.wave else "wave ") ~ bv.band.wave) %}{% endif %}
+          {%- set meta = [] %}{% if bv.band.sub %}{% set _ = meta.append(bv.band.sub) %}{% endif %}
           {%- if meta %}<span class="muted small">{{ meta | join(" · ") }}</span>{% endif %}</div>
         <ul class="parts plain" data-roving>
           {% for pv in shown %}<li>{{ chip(pv) }}</li>{% endfor %}
@@ -113,7 +113,7 @@
 </div>
 {{ trend_row(status_trends, "The last 24 hours") }}
 <section class="panel flush" aria-labelledby="healthy-h">
-  <div class="panel-head"><h2 id="healthy-h">Sources, as read</h2><span class="muted small">what each source said, folded; open a row for every item</span></div>
+  <div class="panel-head"><h2 id="healthy-h">What each source said</h2><span class="muted small">open a row to see every item</span></div>
 
   {% set ar = readings["apps"] %}
   {% set ok_apps = (ar.data or []) | selectattr("sync", "equalto", "Synced") | selectattr("health", "equalto", "Healthy") | list %}
@@ -144,7 +144,7 @@
   {% set bad_nodes = (nr.data or []) | length - ready_nodes | length %}
   <details class="fold">
     {{ fold_summary(nr.state, "Ready" if nr.state == "ok" else none,
-                    ((ready_nodes|length ~ " of " ~ nr.data|length ~ " ready · " ~ bad_nodes ~ " shown in the stack above") if bad_nodes else (nr.data|length ~ " nodes")) if nr.data else "Nodes", nr) }}
+                    ((ready_nodes|length ~ " of " ~ nr.data|length ~ " ready · " ~ bad_nodes ~ " shown in the stack above") if bad_nodes else (nr.data|length ~ (" node" if nr.data|length == 1 else " nodes"))) if nr.data else "Nodes", nr) }}
     <div class="fold-body">
     {% if nr.data %}
     <div class="table-wrap" role="region" aria-labelledby="nodes-cap" tabindex="0">
@@ -166,7 +166,7 @@
   {% set down = (pr.data or []) | rejectattr("up") | list %}
   <details class="fold">
     {{ fold_summary(pr.state, "Up" if pr.state == "ok" else none,
-                    ((pr.data|length - down|length) ~ " of " ~ pr.data|length ~ " scrape targets up" ~ ((" · " ~ down|length ~ " shown in the stack above") if down else "")) if pr.data else "Scrape targets", pr) }}
+                    ((pr.data|length - down|length) ~ " of " ~ pr.data|length ~ " metrics sources answer" ~ ((" · " ~ down|length ~ " shown in the stack above") if down else "")) if pr.data else "Metrics", pr) }}
     <div class="fold-body">
     {% if down %}
     <ul class="plain fold-list">{% for t in down[:25] %}<li>{{ badge("warning", "Down") }} <code>{{ t.job }}</code> {{ t.instance }}</li>{% endfor %}</ul>

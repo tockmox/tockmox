@@ -53,7 +53,7 @@ def test_the_panel_is_short_and_shows_only_what_could_hurt(tmp_path, cap):
     before = main_of(t).split("<form", 1)[0]
     lines = re.findall(r"^  <p>", before, flags=re.M)
     assert len(lines) == 3, "three lines, no more"
-    assert re.search(r'<button class="btn" type="submit">Turn off</button>\s*<a class="btn-ghost" href="[^"]+">Cancel</a>', t)
+    assert re.search(r'<button class="btn-ghost danger" type="submit">Turn off</button>\s*<a class="btn-ghost" href="[^"]+">Cancel</a>', t)
     for word in ("Target", "What happens", "Undo", "approves this change", "sign in again", "It lands in", "global.yaml"):
         assert word not in see and word in fold(t), word
 

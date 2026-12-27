@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""The fake helm for step-install-argocd-tests.sh: world.json's "release" is the status of the release
+named argocd ("" or absent: none). Calls are logged beside kubectl's."""
+import json, os, sys
+
+fake = os.environ["FAKE"]
+a = sys.argv[1:]
+with open(fake + "/calls", "a") as fh:
+    fh.write(json.dumps(["helm"] + a) + "\n")
+w = json.load(open(fake + "/world.json"))
+
+if "status" in a:
+    if w.get("status_fails"):
+        sys.exit("Error: query: failed to query with labels: forbidden")
+    if not w.get("release"):
+        sys.exit("Error: release: not found")
+    print(json.dumps({"name": "argocd", "version": w.get("revision", 1), "info": {"status": w["release"]}}))
+elif "upgrade" in a:
+    if w.get("helm_fails"):
+        sys.exit("Error: chart download failed")
+    print("Release upgraded. NOTES: ...")
+else:
+    sys.exit("fake helm: not taught: " + " ".join(a))

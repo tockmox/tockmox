@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""A stand-in for kubectl in tests/installer/ui. The file named in FAKE_KUBE says what the cluster holds.
+It answers only the reads the page makes, and records each call."""
+import base64
+import json
+import os
+import sys
+
+with open(os.environ["FAKE_KUBE"]) as f:
+    cluster = json.load(f)
+args = sys.argv[1:]
+with open(os.environ["FAKE_KUBE"] + ".calls", "a") as f:
+    f.write(json.dumps({"argv": args, "kubeconfig": os.environ.get("KUBECONFIG")}) + "\n")
+words = []
+skip = False
+for a in args:
+    if skip:
+        skip = False
+    elif a in ("--context", "-n", "-o", "-l"):
+        skip = True
+    elif not a.startswith("--request-timeout") and a not in ("-A", "--raw", "--flatten", "--minify"):
+        words.append(a)
+
+
+def opt(flag):
+    return args[args.index(flag) + 1] if flag in args else None
+
+
+if cluster.get("down"):
+    sys.exit("Unable to connect to the server")
+if words[:2] == ["config", "current-context"]:
+    print(cluster["context"])
+elif words[:2] == ["config", "view"]:
+    if opt("-o") == "json" and cluster.get("nofile"):
+        print(json.dumps({"current-context": ""}))
+    elif opt("-o") == "json":
+        print(json.dumps({"current-context": cluster["context"],
+                          "contexts": [{"name": cluster["context"], "context": {"cluster": "c", "user": "u"}}],
+                          "clusters": [{"name": "c", "cluster": {"server": cluster["server"]}}],
+                          "users": [{"name": "u", "user": cluster.get("user", {"token": "stand-in"})}]}))
+    else:
+        print(cluster["server"])
+elif words[:2] == ["get", "nodes"]:
+    print(json.dumps({"items": [{
+        "metadata": {"name": n}, "spec": {"podCIDRs": ["10.42.%d.0/24" % i]},
+        "status": {"addresses": [{"type": "InternalIP", "address": ip}],
+                   "capacity": {"cpu": "8", "memory": "32Gi", "ephemeral-storage": "500Gi"}}}
+        for i, (n, ip) in enumerate(cluster["nodes"])]}))
+elif words[:2] == ["get", "deployments"] and opt("-n") == "tockmox-forge":
+    print(json.dumps({"items": [{"metadata": {"namespace": "tockmox-forge", "name": "tockmox-forge"}}]
+                      if cluster.get("forge", True) else []}))
+elif words[:2] == ["get", "deployments"]:
+    found = cluster.get("argocd" if "argocd" in opt("-l") else "sealed", [])
+    print(json.dumps({"items": [{"metadata": {"namespace": x.split("/")[0], "name": x.split("/")[1]}}
+                                for x in found]}))
+elif words[:2] == ["get", "storageclasses"]:
+    print(json.dumps({"items": [{"metadata": {"name": "local-path", "annotations": {
+        "storageclass.kubernetes.io/is-default-class": "true"}}}]}))
+elif words[:2] == ["get", "applications.argoproj.io"]:
+    print(json.dumps({"items": [{"metadata": {"name": a}} for a in cluster.get("apps", [])]}))
+elif words[:3] == ["get", "service", "kubernetes"]:
+    print(json.dumps({"spec": {"clusterIP": "10.43.0.1"}}))
+elif words[:3] == ["get", "secret", "tockmox-ca-root"]:
+    if opt("-o") != r"jsonpath={.data.ca\.crt}" or "certificate" not in cluster:
+        sys.exit("Error from server (NotFound)")
+    print(base64.b64encode(cluster["certificate"].encode()).decode())
+else:
+    sys.exit("the fake kubectl does not do this: " + " ".join(args))

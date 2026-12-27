@@ -61,11 +61,11 @@
   --tx-accent:        var(--tx-emerald-500);
   --tx-accent-hover:  var(--tx-emerald-400);
   --tx-accent-text:   #FFFFFF;   /* v2.2: links and accent text are white and underlined; green is for the
-                                   primary button and the OK state only (Jeff, 2026-10-24) */
+                                   primary button and the OK state only (ruled 2026-10-24) */
   --tx-link:          #FFFFFF;   /* v2.2: 19.5:1 on Void; underline carries it apart from body text */
   --tx-trim:          var(--tx-copper-500);
 
-  /* Buttons, v2.2 (Jeff, 2026-10-24: "white for hyperlinks and text on green and black buttons so
+  /* Buttons, v2.2 (ruled 2026-10-24: "white for hyperlinks and text on green and black buttons so
      they are more legible"). Primary: white on emerald-700, 5.4:1; hover goes DARKER (6.6:1), never
      lighter (white on emerald-600 is only 3.7:1). Secondary: white on Void with a 4.1:1 border.
      v2.0 to v2.1 used dark text on emerald-500; retired. */

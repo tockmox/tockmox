@@ -98,6 +98,29 @@ for magic in 'age-encryption.org/v1' '-----BEGIN AGE ENCRYPTED FILE-----' 'Salte
     "fs_err | grep -c 'is not bootstrap-secrets. encrypted key export' || true" "0"
 done
 
+# F6c. The first bytes of openssl's output are random after its marker. The tr of macOS stops on them
+# ("Illegal byte sequence") unless it is told that the input is bytes. This stand-in does the same.
+mac_tr() {  # -> $D/bin/tr, and a passphrase-sealed export in $D/inputs/seal-bytes
+  mkdir -p "$D/bin"
+  { printf '#!%s\n' "$(command -v python3)"; cat <<'PY'
+import os, subprocess, sys
+data = sys.stdin.buffer.read()
+if os.environ.get("LC_ALL") != "C":
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        sys.exit("tr: Illegal byte sequence")
+path = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if p != os.path.dirname(os.path.abspath(__file__)))
+sys.exit(subprocess.run(["tr"] + sys.argv[1:], input=data, env=dict(os.environ, PATH=path)).returncode)
+PY
+  } > "$D/bin/tr"; chmod +x "$D/bin/tr"
+  printf 'Salted__\377\234\000\201\376\303\050\200rest of the sealed export, which nothing here opens\n' > "$D/inputs/seal-bytes"
+}
+fs_case f6c; mac_tr
+PATH="$D/bin:$PATH" fs_run --site "$D/site" --kit-out "$D/kits/k" --passphrase-file "$D/inputs/pass" --sealing-key-backup "$D/inputs/seal-bytes" --dry-run "${FS_OK[@]}"
+assert_artifact "F6c a passphrase-sealed export passes the check with the tr of macOS" \
+  "echo $FS_STATUS; fs_err | grep -cE 'Illegal byte|encrypted key export' || true" "$(printf '0\n0')"
+
 # F7. An empty --context is what an unset shell variable produces; never fall back.
 fs_case f7
 fs_run --site "$D/site" --context "" --kit-out "$D/kits/k" --passphrase-file "$D/inputs/pass" --sealing-key-backup "$D/inputs/seal.enc" "${FS_OK[@]}"

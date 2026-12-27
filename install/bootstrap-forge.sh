@@ -473,7 +473,7 @@ if [[ -n "$SEAL_BACKUP" ]]; then
   # the encryption can: anything else (above all the plain YAML that
   # `kubectl get secret ... -o yaml` writes, fresh-install.md 7) would make a kit that
   # cannot rebuild, and nothing would say so until the day it is needed.
-  SEAL_HEAD="$(head -c 34 "$SEAL_BACKUP" | tr -d '\0')"
+  SEAL_HEAD="$(head -c 34 "$SEAL_BACKUP" | LC_ALL=C tr -d '\0')"
   case "$SEAL_HEAD" in
     age-encryption.org/v1*|"-----BEGIN AGE ENCRYPTED FILE-----"*|Salted__*) : ;;
     *) die "--sealing-key-backup $SEAL_BACKUP is not bootstrap-secrets' encrypted key export

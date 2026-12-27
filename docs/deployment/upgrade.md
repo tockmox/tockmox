@@ -901,6 +901,11 @@ CloudNativePG with its backups on. With backups off there is no Job and no backu
 `TockmoxIdentityDatabaseUnbacked` alert is already firing. The bundled PostgreSQL server
 is not covered: its nightly dump is.
 
+**Do you name Authentik's version yourself**, in `authentik.global.image.tag`? Then do not
+change it in the same commit as the move to 0.9.1. Argo CD can apply your new settings with
+the old chart first, and the old chart has no such Job. Move to 0.9.1, wait until
+`tockmox-identity` is `Synced` and `Healthy`, and then change the version.
+
 To upgrade without the hook, for databases covered some other way or while the
 object store is down, set `modelGateway.upgradeBackup.enabled: false`, or
 `identity.database.upgradeBackup.enabled: false` for Authentik's. To upgrade

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced by run.sh. Groups K1-K9: the install kit's host launcher (install/kit/tockmox-kit) and its
+# Sourced by run.sh. Groups K1-K10: the install kit's host launcher (install/kit/tockmox-kit) and its
 # entrypoint (install/kit/entrypoint.sh).
 #
 # HERMETIC. The container runtime is a shim that records the arguments it was given and runs nothing,
@@ -139,3 +139,43 @@ assert_artifact "every case the entrypoint dispatches on is kit-check, shell, or
   "sed -n '/^case \"\${1:-}\" in/,/^esac/p' '$KIT_ENTRY' | grep -E -o '^  [a-z*-]+\\)' | tr -d ' )' | tr '\n' ' '" "kit-check shell * "
 assert_artifact "the installer's scripts mention no container: the kit adds no branch to them" \
   "grep -l -E 'TOCKMOX_KIT_|/opt/tockmox|(^|[[:space:]=\\\"(])/work([/[:space:]\\\"]|\$)' '$REPO_ROOT'/install/*.sh '$REPO_ROOT/tools/mint-secrets.sh' | wc -l | tr -d ' '" "0"
+
+path_begin "K10" "ui publishes one port on this computer's loopback only, and refuses a Docker that would expose it"
+UI_TAIL="ui --listen 0.0.0.0 --port 8787 --listen-port 8787 --work /work --kit-host host.docker.internal "
+# The shims answer `version` with nothing, so this group has its own docker that states one.
+cat > "$KT/bin/uname" <<SHIM
+#!/usr/bin/env bash
+echo "\${KIT_UNAME:-Linux}"
+SHIM
+cp "$KT/bin/docker" "$KT/docker.plain"
+cat > "$KT/bin/docker" <<SHIM
+#!/usr/bin/env bash
+[ "\${1:-}" = "info" ] && exit 0
+[ "\${1:-}" = "version" ] && { echo "\${ENGINE:-28.0.1}"; exit 0; }
+printf '%s\n' "\$@" > "$KT/docker.args"
+SHIM
+chmod +x "$KT/bin/uname" "$KT/bin/docker"
+kit_run -- --kubeconfig loopback ui
+assert_artifact "the port is published on 127.0.0.1 and nowhere else" \
+  "has_seq docker -p '127.0.0.1:8787:8787'; args_of docker | grep -c '^-p\$'" "yes
+1"
+assert_artifact "with an init process, so Ctrl-C reaches the server" "args_of docker | grep -c '^--init\$'" "1"
+assert_artifact "the server is started for the kit" "args_of docker | tail -n 11 | tr '\n' ' '" "$UI_TAIL"
+assert_artifact "a loopback kubeconfig draws no warning: the page copies and corrects it" \
+  "grep -c 'names a cluster on' '$KT/err' || true" "0"
+assert_artifact "and /work draws no path warning" "grep -c 'is a path on this machine' '$KT/err' || true" "0"
+kit_run -- --kubeconfig kubeconfig ui --port 9000
+assert_artifact "--port changes the published port and the one the server expects" \
+  "has_seq docker -p '127.0.0.1:9000:8787'; has_seq docker --port 9000" "yes
+yes"
+kit_run ENGINE=27.5.1 -- --kubeconfig kubeconfig ui
+assert_artifact "Docker Engine 27 on Linux is refused before anything runs" \
+  "echo $KIT_RC; test -e '$KT/docker.args' && echo ran || echo not-run" "1
+not-run"
+kit_run ENGINE=27.5.1 KIT_UNAME=Darwin -- --kubeconfig kubeconfig ui
+assert_artifact "on a Mac that rule does not apply" "test -s '$KT/docker.args' && echo ran" "ran"
+kit_run -- --kubeconfig kubeconfig ui --listen 0.0.0.0
+assert_artifact "no other argument reaches the server from here" \
+  "echo $KIT_RC; test -e '$KT/docker.args' && echo ran || echo not-run" "1
+not-run"
+rm -f "$KT/bin/uname"; cp "$KT/docker.plain" "$KT/bin/docker"
