@@ -917,13 +917,13 @@ expect: 0.14.3
 # was scripted. If the profile is renamed or the label is edited away, the
 # number is no longer what it says it is. Replace the figure only from a new
 # recorded run; the evidence for this one is the 2026-10-06 wave-080 lab log.
-page:   README.md
-claim:  reached its first chat reply 11m22s after starting from an empty cluster
+page:   docs/project-status.md
+claim:  took 11m22s from a cluster with nothing on it to the first chat reply
 test:   test -f profiles/household-sso.yaml && echo present
 expect: present
 
-page:   README.md
-claim:  A scripted greenfield test on 2026-10-06
+page:   docs/project-status.md
+claim:  On 2026-10-06 a scripted run, not a person following these
 test:   test -f profiles/household-sso.yaml && echo present
 expect: present
 
