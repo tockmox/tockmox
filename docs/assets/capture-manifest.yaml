@@ -43,7 +43,7 @@ images:
     referenced_by:
       - docs/usage/getting-started.md
       - charts/tockmox-ai/README.md
-      - README.md            # "What you get" gallery
+      - README.md            # "See it"
     audited: 2026-09-03       # no account name, hostname or personal content
 
   - path: getting-started/chat-model-selector.jpg
@@ -86,7 +86,6 @@ images:
     referenced_by:
       - docs/usage/getting-started.md
       - charts/tockmox-observability/README.md
-      - README.md
     audited: 2026-09-03
 
   - path: getting-started/argo-workflows.jpg
@@ -102,6 +101,44 @@ images:
     # Deliberately NOT used in the README gallery: an empty-state panel is
     # honest on a layer README and a poor advertisement on a front page.
 
+  - path: console/home.jpg
+    shows: "Home: the headline, what is still to set up, and the app tiles"
+    host: tockmox.<internalDomain>/
+    state: clean install of v0.9.0, healthy, dark theme, signed in as a demo administrator
+    version_in_frame: null
+    captured: 2026-12-27
+    referenced_by: [README.md]
+    audited: 2026-12-27       # no account name, hostname, address or email
+    # All four: the page only, without its footer, captured at double size and
+    # scaled to 1470x919. Page zoom: Home 120%, Status 90%, Settings 100%, Changes 140%.
+
+  - path: console/status.jpg
+    shows: "Status, the Stack view: every layer and its parts"
+    host: tockmox.<internalDomain>/status
+    state: clean install of v0.9.0, healthy, dark theme, signed in as a demo administrator
+    version_in_frame: null
+    captured: 2026-12-27
+    referenced_by: [README.md]
+    audited: 2026-12-27       # no account name, hostname, address or email
+
+  - path: console/settings.jpg
+    shows: "Settings: the capabilities table with its Turn on and Turn off buttons"
+    host: tockmox.<internalDomain>/platform/settings
+    state: clean install of v0.9.0, healthy, dark theme, signed in as a demo administrator
+    version_in_frame: null
+    captured: 2026-12-27
+    referenced_by: [README.md]
+    audited: 2026-12-27       # no account name, hostname, address or email
+
+  - path: console/changes.jpg
+    shows: "Changes: nothing waiting, and the changes already applied"
+    host: tockmox.<internalDomain>/platform/changes
+    state: clean install of v0.9.0, healthy, dark theme, signed in as a demo administrator
+    version_in_frame: null
+    captured: 2026-12-27
+    referenced_by: [README.md]
+    audited: 2026-12-27       # no account name, hostname, address or email
+
   - path: monitoring/tockmox-traefik-board.jpg
     shows: Tockmox / Traefik board -- open connections, req/s, 4xx and 5xx ratios
     host: grafana.<internalDomain>
@@ -110,7 +147,6 @@ images:
     captured: 2026-10-23     # reshot: v1 seal and Chakra Petch banner -> v2 medallion and serif banner
     referenced_by:
       - docs/operations/monitoring.md
-      - README.md
     audited: 2026-10-23      # a lab cluster on 0.8.1, int.example.com hosts; no account name, hostname or personal content
     # Reshot from headless Chromium (Playwright 1.48, chromium-1140) in a pod on
     # a lab cluster, signed in as the Grafana admin. Viewport 1266x716 at device
@@ -138,7 +174,7 @@ images:
       screen on its own.
     version_in_frame: authentik 2026.8.4   # reshot 2026-10-23 from 2026.8.2; the Version tile reads "Latest version unknown" on the lab (no update check), not "Up-to-date!"
     captured: 2026-10-23     # reshot: v1 seal and Chakra Petch wordmark -> v2 lockup (steel)
-    referenced_by: [charts/tockmox-identity/README.md, README.md]
+    referenced_by: [charts/tockmox-identity/README.md]
     audited: 2026-10-23      # a lab cluster on 0.8.1; events panel shows only the capture's own akadmin sign-in
     # 2026-10-23 RESHOOT STATE DIFFERS FROM THE ENTRY ABOVE. This frame was not
     # taken right after first-run setup: the lab already existed, so the capture
@@ -179,7 +215,7 @@ images:
     state: greenfield, after every layer has claimed its storage
     version_in_frame: Longhorn v1.12.1
     captured: 2026-09-12
-    referenced_by: [charts/tockmox-platform/README.md, README.md]
+    referenced_by: [charts/tockmox-platform/README.md]
     audited: 2026-09-12
     # THE GAP NAMED A HOST THE PRODUCT DOES NOT CREATE. Measured 2026-09-12: the
     # six ingress hosts on a stock install are auth, chat, grafana, llm, ntfy and
@@ -194,7 +230,7 @@ images:
     state: greenfield, signed in as the minted ntfy user, alerts delivered live
     version_in_frame: ntfy v2.28.0
     captured: 2026-09-12
-    referenced_by: [charts/tockmox-observability/README.md, README.md]
+    referenced_by: [charts/tockmox-observability/README.md]
     audited: 2026-09-12
     # TWO THINGS A RESHOOT HAS TO REPRODUCE, both learned the hard way here.
     # 1. The web app renders the LIVE subscription. A message published before
