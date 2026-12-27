@@ -255,8 +255,11 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: { name: allow-egress-database, namespace: news }
 spec:
+  # Every database pod, also the ones that create or restore a database: those
+  # carry no cnpg.io/podRole label.
   podSelector:
-    matchLabels: { cnpg.io/podRole: instance }
+    matchExpressions:
+      - { key: cnpg.io/cluster, operator: Exists }
   policyTypes: [Egress]
   egress:
     - to:
