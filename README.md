@@ -39,12 +39,30 @@ A default installation keeps its backups inside the cluster and does not back up
 
 ## See it
 
-This is the Tockmox console, the web page where you look after your platform. It is on by default since 0.9.0.
+This is the Tockmox console, the web page where you look after your platform. It is on by default since 0.9.0. Select a picture to see it larger.
 
-- **Home** says in one sentence if everything is working.
-- **Status** shows every part, and which one needs a look.
-- **Settings** turns features on or off.
-- **Changes** keeps the list of who changed what.
+<table>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/assets/console/home.jpg"><img src="docs/assets/console/home.jpg" alt="The Home page of the Tockmox console, in dark colors. A headline says that the platform is up and running, and a line under it lists what is still to set up. Below are tiles that open chat, dashboards, workflows, phone alerts and the model gateway"></a>
+      <br><strong>Is everything working?</strong> Home says it in one sentence.
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/assets/console/status.jpg"><img src="docs/assets/console/status.jpg" alt="The Status page of the Tockmox console. Each layer of the platform is a row, from the machines at the bottom to the services at the top, and each part in a row carries a mark and a color for its state"></a>
+      <br><strong>What needs a look?</strong> Status shows every part.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/assets/console/settings.jpg"><img src="docs/assets/console/settings.jpg" alt="The Settings page of the Tockmox console. A table lists each feature, whether it is on, whether it is running and what it does, with a Turn on or Turn off button beside the ones you can switch"></a>
+      <br><strong>What is turned on?</strong> Settings turns features on or off.
+    </td>
+    <td align="center" valign="top" width="50%">
+      <a href="docs/assets/console/changes.jpg"><img src="docs/assets/console/changes.jpg" alt="The Changes page of the Tockmox console. No change is waiting for approval. A table lists the changes already applied, with the date, who approved each one and a Revert button"></a>
+      <br><strong>Who changed what?</strong> Changes keeps the list.
+    </td>
+  </tr>
+</table>
 
 The buttons on Settings and Changes need the built-in Git server, which is the installer's default. They are experimental in 0.9.0.
 
