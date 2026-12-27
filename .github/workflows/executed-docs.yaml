@@ -160,9 +160,11 @@ jobs:
           #
           # So: walk recent runs newest-first and find the first one in which the
           # `paths` JOB itself concluded success. Only that is evidence.
+          # A pull_request run is left out of the list: `paths` is always skipped
+          # there, so asking about one costs an API call and can prove nothing.
           runs=$(gh api \
             "repos/${GITHUB_REPOSITORY}/actions/workflows/executed-docs.yaml/runs?per_page=60" \
-            --jq '.workflow_runs[].id' 2>/dev/null || true)
+            --jq '.workflow_runs[] | select(.event != "pull_request") | .id' 2>/dev/null || true)
 
           # Collect the first SUCCESS and, separately, whether `paths` has ever
           # actually RUN AND FAILED. The second is what keeps the declared gap
