@@ -84,7 +84,7 @@ else fail "1: rc=$RC err=$ERR out=$(printf '%s' "$OUT" | tr '\n' ' ')"; fi
 if [ "$RC" = 0 ] && [ "$(count quay.io/argoproj/argocd:v3.6.1)" = 1 ] && [ "$(count docker.io/rancher/mirrored-pause:3.10.2)" = 1 ]; then
   pass "1: an image named twice (in one render, or in two sections) is printed once"
 else fail "1: duplicates: argocd=$(count quay.io/argoproj/argocd:v3.6.1) pause=$(count docker.io/rancher/mirrored-pause:3.10.2)"; fi
-for h in '# images.txt' '# k3s v1.36.4+k3s1: k3s-images.txt' '# Argo CD chart 10.17.1, rendered with fresh-install.md'"'"'s values' \
+for h in '# images.txt' '# k3s v1.36.4+k3s1: k3s-images.txt' '# Argo CD chart 10.20.13, rendered with fresh-install.md'"'"'s values' \
          '# sealed-secrets chart 2.22.0'; do
   has "$h" || missing="${missing:-}[$h]"
 done
@@ -92,7 +92,7 @@ if [ -z "${missing:-}" ]; then pass "1: each section names where it came from an
 else fail "1: section header(s) missing: ${missing}"; fi
 
 # ---- 2 ----
-if grep -q -- '^template argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.17.1 ' "$W/helm.log" \
+if grep -q -- '^template argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.13 ' "$W/helm.log" \
    && grep -q -- '^template sealed-secrets oci://registry-1.docker.io/bitnamicharts/sealed-secrets --version 2.22.0 ' "$W/helm.log" \
    && [ "$(wc -l < "$W/helm.log")" = 2 ]; then
   pass "2: both charts are rendered at the pinned versions, and nothing else is asked of helm"

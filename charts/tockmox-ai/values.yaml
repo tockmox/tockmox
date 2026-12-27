@@ -439,7 +439,7 @@ modelGateway:
         # is a Kubernetes CronJob, unlike the CNPG six-field schedule above.
         schedule: "30 4 * * 1"
         suspend: false
-        image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+        image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
         # WHERE THE DRILL RECORDS ITS ROW: one JSON object per run in
         # a bucket of its own in the shipped Garage, read back and checksummed
         # before the run may end as a PASS. A run whose row cannot be written or
@@ -554,7 +554,7 @@ modelGateway:
   # render refuses one of them with message logging on. If the collector is one
   # you trust with prompt content, say so here, with the reason:
   #   contentLogging: {acknowledged: true, reason: "self-hosted Langfuse in this namespace"}
-  # A client cannot switch redaction off per request on LiteLLM 1.106.6: the
+  # A client cannot switch redaction off per request on LiteLLM 1.108.33: the
   # proxy strips its opt-out unless a key or team is granted
   # allow_client_message_redaction_opt_out.
   contentLogging:
@@ -656,7 +656,7 @@ modelGateway:
     # .defaultModels set the key sees only those models; name them here
     # ({"models": ["local-chat"]}) to widen or narrow that.
     generateExtra: {}
-    image: alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+    image: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
     # Same budget as litellm.migrationJob and for the same measured reason: a
     # cold install's database took 12 minutes to bootstrap on NVMe.
     backoffLimit: 20
@@ -707,7 +707,8 @@ modelGateway:
   # ------------------------------------------------------------------------
   upgradeBackup:
     enabled: null
-    # How long to wait for ONE Backup to reach `completed`. The 2026-10-18
+    # How long one database's backup may take to reach `completed`. A Backup that
+    # fails is taken again, six tries in all, within this time. The 2026-10-18
     # hand-run backup of the gateway's database took about five seconds; 900
     # leaves room for a large database and a slow object store.
     timeoutSeconds: 900
@@ -746,6 +747,22 @@ openWebUI:
     # Settings resets on the next restart and every key answers 403
     # "Use of API key is not enabled".
     enabled: false
+  adminChatAccess:
+    # Whether the console's administrators can open, search and export other
+    # people's chats. Upstream says yes; Tockmox says no. true sets both
+    # ENABLE_ADMIN_CHAT_ACCESS and ENABLE_ADMIN_EXPORT. It closes the direct ways
+    # in and is not a wall: docs/administration/identity.md lists what an
+    # administrator can still see. A site that sets open-webui.extraEnvFrom itself must keep the
+    # tockmox-ai-openwebui-env entry, or upstream's "yes" is back.
+    enabled: false
+  localSignUp:
+    # Whether people can make their own account on the console's login page while
+    # sso.enabled is true. False (default) renders ENABLE_SIGNUP=false into the SSO
+    # Secret: Authentik makes the accounts. Signing in through SSO, the local
+    # accounts that exist, and accounts an administrator adds in the console all
+    # still work. With sso.enabled false this renders nothing. A site's own
+    # ENABLE_SIGNUP in open-webui.extraEnvVars wins.
+    enabled: false
 
 # ---------------------------------------------------------------------------
 # Single sign-on (consumes the identity layer's Authentik). On by default and
@@ -774,7 +791,9 @@ sso:
   # same way. Keep it true if you migrate existing local accounts onto SSO and
   # you control every address; set false once accounts are migrated, or if
   # users can change their own email. With false, a login whose email matches
-  # an existing local account is refused rather than merged.
+  # an existing local account is refused rather than merged. The installer
+  # writes false into a NEW site's values; this default stays true, so an
+  # existing site changes only when you set it.
   mergeAccountsByEmail: true
 
 # ---------------------------------------------------------------------------
@@ -855,8 +874,8 @@ modelLifecycle:
     requiredPasses: 1
   # The model watcher (and, with pullRequests, its PR opener) as a CronJob of
   # its own: the one part of Tockmox that reaches the internet unprompted, so
-  # OFF by default. It runs in the Tockmox UI image, which ships as source
-  #: build it and name it in `image`. Its NetworkPolicy allows DNS
+  # OFF by default. It runs in the Tockmox UI image (empty `image`: the UI's,
+  # the published one unless you name your own). Its NetworkPolicy allows DNS
   # and HTTPS to the internet only (no cluster, LAN or metadata address);
   # add an in-cluster forge under egress.extra. docs/administration/model-lifecycle.md.
   # Every other key under watch (providers, quantAuthors, pullRequests ...)
@@ -967,8 +986,9 @@ modelLifecycle:
   # (run-status/1) on a small volume the Tockmox UI mounts read-only; the evidence the Job
   # writes (results, verdicts) lands beside it, and the UI reads verdicts and results from
   # there unless verdictsDir / resultsDir are set. Needs evalGateway.enabled.
-  # The runner is the Tockmox UI image, which ships as source: empty `image`
-  # means tockmoxUi.image, and the image MUST be built from the same commit as this chart.
+  # The runner is the Tockmox UI image: empty `image` means the UI's (the published
+  # one for this chart's version unless tockmoxUi.image names your own build, which
+  # MUST then be built from the same commit as this chart).
   # The Job pods carry tockmox.com/eval-client: "true": add a peer that selects it to
   # evalGateway.allowedClients, or the gateway admits nobody. templates/eval-runner.yaml;
   # docs/administration/model-lifecycle.md, "Running evaluations on a schedule".
@@ -1105,10 +1125,12 @@ contextAnalyzer:
       limits: { memory: 512Mi }
 
 # ---------------------------------------------------------------------------
-# THE TOCKMOX UI (experimental in 0.8.0; Jeff 2026-10-07). The admin console
-# for inference nodes and model lifecycle: it reads the cluster, Prometheus
-# and these blocks, and every change it makes ends in YAML an admin commits.
-# OFF by default. Ships as source: build the image and name it.
+# THE TOCKMOX UI. The admin console for inference nodes and model lifecycle:
+# it reads the cluster, Prometheus and these blocks, and every change it makes
+# ends in YAML an admin commits. ON by default since 0.9.0, on the image the
+# project publishes for this chart's version (imageRepository below, tagged
+# with the chart version). Set `image` to run your own build instead, or
+# `enabled: false` to turn the console off.
 #
 # Its NetworkPolicy is the whole of what it may reach: DNS, the Kubernetes
 # API, Prometheus and Alertmanager, Traefik (for the OIDC issuer), the
@@ -1124,8 +1146,12 @@ contextAnalyzer:
 # to match on one repository URL instead.
 # ---------------------------------------------------------------------------
 tockmoxUi:
-  enabled: false
+  enabled: true
+  # Empty: the published image, imageRepository at this chart's version (0.9.0 runs
+  # ghcr.io/tockmox/tockmox-ui:0.9.0), mirrored through global.imageRegistry. Set
+  # to a full reference to run your own build; it is used exactly as written.
   image: ""
+  imageRepository: ghcr.io/tockmox/tockmox-ui
   # The UI's own config. The chart's one default here is the release feed's two
   # public keys (SECURITY.md, "Release feed keys"): the current key first, then
   # its pre-committed successor. The update check stays off until
@@ -1264,6 +1290,13 @@ open-webui:
     enabled: false
   persistence:
     enabled: true
+    # Turning the capability off must not delete this claim. Argo CD prunes what a
+    # layer stops rendering unless Prune=false is on the live object;
+    # IgnoreExtraneous keeps the application Synced while the claim stays
+    # (tools/check-capabilities.sh, docs/administration/capabilities.md).
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false
+      argocd.argoproj.io/compare-options: IgnoreExtraneous
     # THE STORAGE CLASS, threaded from the global. This subchart runs `tpl` on
     # the value, so the template expression is evaluated ... which is NOT true
     # of every upstream chart, and is why this cannot be done uniformly. Charts
@@ -1326,7 +1359,7 @@ open-webui:
       # events out between replicas, so a restart loses nothing.
       image:
         repository: valkey/valkey
-        tag: 9.1.3-alpine
+        tag: 9.1.5-alpine
       resources:
         # measured on the prod install 2026-10-05 (accepted for the lab):
         # peak 12.7 MiB in the tockmox-* namespaces (~3-4 days at v0.7.2); average 11.7 MiB.
@@ -1445,7 +1478,8 @@ open-webui:
     - secretRef:
         name: tockmox-ai-sso-env
         optional: true
-    # ENABLE_API_KEYS, from the parent-rendered ConfigMap; absent unless openWebUI.apiKeys.enabled.
+    # openWebUI.adminChatAccess and openWebUI.apiKeys, from the parent-rendered ConfigMap. Keep this entry when you
+    # restate the list: without it the console offers administrators everybody's chats.
     - configMapRef:
         name: tockmox-ai-openwebui-env
         optional: true
@@ -1715,8 +1749,11 @@ litellm:
   #       litellm_params:
   #         model: openai/<model-id-the-host-serves>
   #         api_base: http://<your-model-host>:<port>/v1
-  #         api_key: os.environ/LOCAL_MODEL_KEY   # a Secret you inject, if the
-  #                                               # host wants one at all
+  #         api_key: no-auth                  # keep this line for a host that
+  #                                           # checks no key: without one, every
+  #                                           # message fails. For a host that
+  #                                           # checks, use os.environ/NAME and
+  #                                           # inject NAME from a Secret
   #
   # An empty list starts the proxy with nothing to route to. That is the
   # honest default; it is also NOT the same as a working install, so treat
@@ -1816,7 +1853,7 @@ litellm:
       # renders the vendored subchart on its own, where that helper (and
       # .Values.global) is absent.
       # Same result: global.imageRegistry, when set, prefixes the repository.
-      image: '{{ with dig "imageRegistry" "" (.Values.global | default dict) }}{{ trimSuffix "/" . }}/{{ end }}alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0'
+      image: '{{ with dig "imageRegistry" "" (.Values.global | default dict) }}{{ trimSuffix "/" . }}/{{ end }}alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887'
       imagePullPolicy: IfNotPresent
       env:
         - name: DB_HOST

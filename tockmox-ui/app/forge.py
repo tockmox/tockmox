@@ -7,7 +7,7 @@ Two identities, never a third:
   the change bot   a token scoped to the site repository (write:repository, write:issue), made by bootstrap-forge.
                    It reads the open changes and their diffs, and opens a revert. It cannot approve: the branch rule
                    wants an approval from the approvers team, and the bot is not in it.
-  the person       for approve and decline, and for Save on a capability (which opens the change as the bot and then
+  the person       for approve and decline, and for Save (which opens the change as the bot and then
                    approves it as the person): a token the forge mints for THAT person when the browser comes back
                    from the forge's own sign-in (which is Authentik's), exchanged here with the console's OAuth2
                    client secret, used for one review and one merge, and never stored.
@@ -25,6 +25,9 @@ import hashlib
 import logging
 import os
 import re
+import secrets
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
@@ -34,6 +37,7 @@ from . import values_edit as ve
 log = logging.getLogger("tockmox.actions.forge")
 DIFF_MAX = 400_000                  # a diff larger than this is shown cut, with the forge's link for the rest
 LIST_MAX = 50
+READ_TOGETHER = 8                    # requests to the forge at once, for the list of changes
 REVERT_FILES_MAX = 200
 ORIGIN = re.compile(r"^Tockmox-Origin:\s*([a-z0-9-]{1,40})\s*$", re.M | re.I)
 # Who asked for a change, as their identity provider username (the forge registers people under the same name). The
@@ -64,10 +68,21 @@ def summary_of(body: str) -> str:
     return out[:400] + ("..." if len(out) > 400 else "")
 
 
+def _open_as(pulls: list, stem: str) -> dict | None:
+    """The open change the console made for this result, or None: its branch is the stem, or the stem and a suffix."""
+    return next((pr for pr in pulls if re.fullmatch(re.escape(stem) + "(-[0-9a-f]{8})?",
+                                                    str((pr.get("head") or {}).get("ref", "")))), None)
+
+
 def requester_of(pr: dict) -> str:
     """The username the console recorded as having asked for the change, or "" (a bot's change, or one opened by hand)."""
     m = REQUESTED.search(str(pr.get("body") or ""))
     return m.group(1) if m else ""
+
+
+def _login(pr: dict) -> str:
+    """Who opened it, as the forge knows them."""
+    return str((pr.get("user") or {}).get("login") or "")
 
 
 def trailers(requested: str) -> str:
@@ -145,6 +160,11 @@ class Forge:
         return act.Refused(f"the forge refused {what} ({r.status_code})")
 
     def bot_login(self, c) -> str:
+        """The change bot's name in the forge, or "" when it is not known. bootstrap-forge writes it beside the token, in
+        the same Secret. The forge is asked only without it, and answers a token that may not read its user (the one
+        bootstrap-forge makes) with 403; so nothing may take "" to mean that a change is the bot's."""
+        if not self._bot_login:
+            self._bot_login = self._read(os.path.join(os.path.dirname(self.cfg.changes_bot_token_file), "username"))
         if not self._bot_login:
             r = self._get(c, "/user")
             if r.status_code < 300:
@@ -173,9 +193,21 @@ class Forge:
                 "merged_at": str(pr.get("merged_at") or ""),
                 "merged_by": str((pr.get("merged_by") or {}).get("full_name") or (pr.get("merged_by") or {}).get("login") or ""),
                 "requested_by": requester_of(pr),
+                # opened by hand: the author is not the change bot, so the forge refuses that person's own approval
+                # (None: the bot's name is not known, so the page shows the diff and says how, as if it might be)
+                "by_hand": _login(pr).lower() != bot.lower() if bot and _login(pr) else None,
                 "self_approved": bool(pr.get("merged") and requester_of(pr) and requester_of(pr).lower()
                                       == str((pr.get("merged_by") or {}).get("login") or "").lower()),
                 "url": (f"{self.cfg.changes_web}/{self.repo}/pulls/{pr.get('number')}" if self.cfg.changes_web else "")}
+
+    def _saved(self, c, merge: str) -> bool:
+        """Whether the merge commit ends as a Save's does and does not say self-approved. A Save is by the person who
+        asked too, on a site with any number of approvers, so it is no sole approver's exception. Only the last lines
+        count: what stands above them came from the change's description. False when it cannot be read."""
+        r = self._get(c, f"/repos/{self.repo}/git/commits/{merge}") if merge else None
+        msg = str(((r.json() or {}).get("commit") or {}).get("message", "")) if r is not None and r.status_code < 300 else ""
+        last = [ln.strip() for ln in msg.strip().split("\n")][-2:]
+        return last[-1:] == ["Approved-via: console save"] and "Self-approved: sole approver" not in last
 
     def changes(self) -> dict:
         """{"open": [...], "applied": [...]}, or Paused. Open: waiting for a decision, newest first. Applied: the last
@@ -185,19 +217,26 @@ class Forge:
             r = self._get(c, f"/repos/{self.repo}/pulls", state="open", sort="newest", limit=LIST_MAX)
             if r.status_code >= 300:
                 raise self._refuse(r, "the list of changes")
-            opened = [self._row(c, pr, bot) for pr in (r.json() or []) if (pr.get("base") or {}).get("ref") == self.base]
+            waiting = [pr for pr in (r.json() or []) if (pr.get("base") or {}).get("ref") == self.base]
             r = self._get(c, f"/repos/{self.repo}/pulls", state="closed", sort="recentupdate", limit=20)
-            applied = []
-            if r.status_code < 300:
-                for pr in r.json() or []:
-                    if pr.get("merged") and (pr.get("base") or {}).get("ref") == self.base:
-                        applied.append(self._row(c, pr, bot))
-            applied.sort(key=lambda x: x["merged_at"], reverse=True)
-        return {"open": opened, "applied": applied[:10]}
+            merged = [pr for pr in (r.json() or [] if r.status_code < 300 else [])
+                      if pr.get("merged") and (pr.get("base") or {}).get("ref") == self.base]
+            merged.sort(key=lambda pr: str(pr.get("merged_at") or ""), reverse=True)
+
+            def applied(pr):
+                # the forge's list leaves out who merged a change; the change itself says
+                row = self._row(c, pr if pr.get("merged_by") else self._pull(c, int(pr.get("number", 0))), bot)
+                row["self_approved"] = row["self_approved"] and not self._saved(c, row["merge"])
+                return row
+            # several reads for each change: made together, so a long list does not outlast the console's wait
+            with ThreadPoolExecutor(READ_TOGETHER) as pool:
+                rows = pool.map(lambda pr: self._row(c, pr, bot), waiting), pool.map(applied, merged[:10])
+                return {"open": list(rows[0]), "applied": list(rows[1])}
 
     def touching(self, path: str, keys: list[list[str]]) -> dict[str, list[dict]]:
         """The open changes to the base branch that set any of `keys` in `path` to something other than main does:
-        {"a.b.c": [{"number", "title", "by", "branch", "value"}], ...}. A change whose diff does not name the file is
+        {"a.b.c": [{"number", "title", "by", "branch", "value"}], ...}. A key the change leaves as it was where it
+        branched off is not its own, however far main has moved since. A change whose diff does not name the file is
         skipped without reading it; one whose head file is read sets the key to what it says there (absent: None).
         Fail closed: a change whose diff or file cannot be read is refused, so a Save never merges over a proposal
         the console could not see."""
@@ -219,9 +258,10 @@ class Forge:
                 if f"a/{path}" not in d.text and f"b/{path}" not in d.text:
                     continue
                 head = self._doc(c, path, str((pr.get("head") or {}).get("sha", "")))
+                was = self._doc(c, path, str(pr["merge_base"])) if pr.get("merge_base") else main
                 for k in keys:
                     v = ve.get_path(head, list(k))
-                    if v != ve.get_path(main, list(k)):
+                    if v != ve.get_path(main, list(k)) and v != ve.get_path(was, list(k)):
                         out[".".join(k)].append({"number": n, "title": str(pr.get("title", ""))[:200],
                                                  "by": origin_of(pr, bot),
                                                  "branch": str((pr.get("head") or {}).get("ref", "")), "value": v})
@@ -317,6 +357,58 @@ class Forge:
             text = r.text
         return text[:DIFF_MAX], len(text) > DIFF_MAX
 
+    def turns_off(self, number: int, shared: str, caps, diff: str = "") -> list[dict]:
+        """Which of `caps` this change turns off: when it is approved, or, once it is applied, when it is reverted.
+        [{"capability", "files"}]; files is empty when `shared` (the file every layer reads) turns it off, else the
+        layers' own files that do. Read from the values themselves, never from the title: a change opened by hand has any
+        title. A layer reads its own file after the shared one, and a capability nothing sets is on. diff: its whole diff
+        when the caller has it."""
+        folder = shared.rsplit("/", 1)[0] + "/" if "/" in shared else ""
+        with self._bot() as c:
+            if not diff:
+                r = self._get(c, f"/repos/{self.repo}/pulls/{int(number)}.diff")
+                if r.status_code >= 300:
+                    raise self._refuse(r, "the diff")
+                diff = r.text
+            named = {p for m in re.finditer(r'^diff --git "?a/(.+?)"? "?b/(.+?)"?$', diff, flags=re.M) for p in m.groups()}
+            files = sorted(p for p in named if p.startswith(folder) and "/" not in p[len(folder):]
+                           and p.endswith((".yaml", ".yml")))
+            if not files:
+                return []
+            pr = self._pull(c, number)
+            if pr.get("merged"):
+                r = self._get(c, f"/repos/{self.repo}/git/commits/{pr.get('merge_commit_sha')}")
+                if r.status_code >= 300:
+                    raise self._refuse(r, "the applied commit")
+                parents = (r.json() or {}).get("parents") or []
+                if not parents:
+                    raise act.Refused("the applied commit has no parent to go back to")
+                after, since = str(parents[0].get("sha", "")), ""
+            else:
+                after, since = str((pr.get("head") or {}).get("sha", "")), str(pr.get("merge_base") or "")
+            now, then = {}, {}
+            for f in {*files, shared}:
+                main = self._doc(c, f, self.base)
+                new = self._doc(c, f, after) if f in files else main
+                was = self._doc(c, f, since) if since and f in files else None
+                for cap in caps:
+                    k = ["capabilities", cap, "enabled"]
+                    now[f, cap] = ve.get_path(main, k)
+                    v = ve.get_path(new, k)            # a key the change left alone stays as main has it
+                    then[f, cap] = now[f, cap] if was is not None and v == ve.get_path(was, k) else v
+        out = []
+        for cap in caps:
+            def on(values, f):
+                own = values[f, cap]
+                return (own if isinstance(own, bool) else values[shared, cap]) is not False
+            if on(now, shared) and not on(then, shared):
+                out.append({"capability": cap, "files": []})
+                continue
+            own = [f for f in files if f != shared and on(now, f) and not on(then, f)]
+            if own:
+                out.append({"capability": cap, "files": own})
+        return out
+
     def _pull(self, c, number: int) -> dict:
         r = self._get(c, f"/repos/{self.repo}/pulls/{int(number)}")
         if r.status_code == 404:
@@ -328,13 +420,16 @@ class Forge:
     # ------------------------------------------------------------ the person
 
     def sign_in(self) -> dict:
-        """What the UI needs to send a browser to the forge's own sign-in: the authorize URL and the console's client
-        id (public; the forge makes it up when bootstrap-forge registers the console). {} when not configured."""
+        """What the UI needs to send a browser to the forge's own sign-in: the authorize URL, the link that
+        starts its sign-in at the identity provider, and the console's client id (public; the forge makes it up when bootstrap-forge registers the console). {} when not configured."""
         c = self.cfg
         cid = c.changes_client_id or (self._read(c.changes_client_id_file) if c.changes_client_id_file else "")
         if not (c.changes_authorize_url and cid and c.changes_token_url and c.changes_client_secret_file):
             return {}
-        return {"authorize_url": c.changes_authorize_url, "client_id": cid}
+        out = {"authorize_url": c.changes_authorize_url, "client_id": cid}
+        if c.changes_sign_in_source and c.changes_web:       # skips the forge's own one-button sign-in page
+            out["sign_in_url"] = f"{c.changes_web}/user/oauth2/{c.changes_sign_in_source}"
+        return out
 
     def person_token(self, code: str, verifier: str, redirect_uri: str) -> str:
         """The forge's OAuth2 code, exchanged with the console's client secret (which only this pod holds) and the
@@ -383,21 +478,27 @@ class Forge:
             raise act.Refused(f"#{number} changed since you opened it (now at {now[:7]}); look at it again")
         return pr
 
-    def approve(self, number: int, head: str, token: str, person: dict, saving: bool = False) -> dict:
+    def approve(self, number: int, head: str, token: str, person: dict, saving: bool = False,
+                sole: bool = False) -> dict:
         """One review (APPROVED, of exactly `head`) and one merge commit carrying Approved-by, both as the person.
         The forge's branch rule decides: a person outside the approvers team is refused there, whatever this says.
         saving: the change was just opened by this person's own Save, so their Save is the approval and the asker may
-        approve it; selfApproval: never still refuses. The merge then ends Approved-via: console save, so an audit tells a
-        Save apart from a sole approver's self-approval and from an approval on Platform > Changes."""
+        approve it; selfApproval: never still refuses. sole: a Save only the sole approver may make. The merge then ends
+        Approved-via: console save, so an audit tells a Save apart from a sole approver's self-approval and from an
+        approval on Platform > Changes.
+        A pull request this person opened goes to _approve_own: the forge refuses an author's own approval."""
         line = f"Approved-by: {person['name']} <{person['email']}>" if person.get("email") else f"Approved-by: {person['name']}"
         with self._c(token) as c:
             pr = self._fresh(c, number, head)
+            if not saving and _login(pr).lower() == str(person.get("login", "")).lower():
+                self._self_approval(c, number, _login(pr), person)         # refused before anything is written
+                return self._approve_own(pr, head, token, person)
             asked = requester_of(pr)
             if saving:
                 if self.cfg.changes_self_approval == "never":
                     raise act.Refused(f"you asked for #{number}, so someone else in the {self.cfg.changes_approvers_team} "
                                       "team must approve it (selfApproval: never)")
-                alone = False
+                alone = sole and self._self_approval(c, number, person["login"], person)
             else:
                 alone = self._self_approval(c, number, asked, person)
             if asked:
@@ -418,9 +519,13 @@ class Forge:
             title = str(pr.get("title", ""))[:200]
             msg = (f"{summary_of(pr.get('body', ''))}\n\n" if summary_of(pr.get("body", "")) else "") + line + "\n"
             try:
-                r = c.post(f"/repos/{self.repo}/pulls/{number}/merge",
-                           json={"Do": "merge", "MergeTitleField": f"{title} (#{number})", "MergeMessageField": msg,
-                                 "head_commit_id": head})
+                for left in range(10, -1, -1):          # a change just opened: the forge may still be checking it
+                    r = c.post(f"/repos/{self.repo}/pulls/{number}/merge",
+                               json={"Do": "merge", "MergeTitleField": f"{title} (#{number})", "MergeMessageField": msg,
+                                     "head_commit_id": head})
+                    if not (r.status_code == 405 and left and "try again later" in r.text.lower()):
+                        break
+                    time.sleep(1)
             except httpx.HTTPError as e:
                 raise act.Refused("the forge did not answer the merge; the approval stands, and the change is not "
                                   "applied yet: approve it again") from e
@@ -434,7 +539,8 @@ class Forge:
                 "detail": f"merged as {str(merged.get('merge_commit_sha') or '')[:7]}; " + "; ".join(line.split("\n"))}
 
     def save_change(self, path: str, edits: list, title: str, summary: str, by: str, slug: str, token: str,
-                    person: dict, requested: str = "") -> dict:
+                    person: dict, requested: str = "", applied: str = "",
+                    sole: bool = False) -> dict:
         """Save: open the change as the change bot, then approve and merge it as the person (approve, saving), so the
         person's Save is the approval. Only a signed-in person can: the bot never approves. What it approves is the
         one commit this Save made and nothing else: a change that was already open is left as it was and the person is
@@ -444,28 +550,107 @@ class Forge:
             bot = self.bot_login(c)
         if not person.get("login") or person["login"].lower() == bot.lower():
             raise act.Refused("only a signed-in person can save a change; the change bot can only propose one")
-        opened = self.open_change(path, edits, title, summary, by, slug, requested=requested)
+        opened = self.open_change(path, edits, title, summary, by, slug, applied, requested=requested)
         number = int(opened.get("number") or 0)
         if opened.get("existing"):
             raise act.Refused(f"#{number} is already open for this change: read it on Platform > Changes and approve or "
                               "decline it there. Nothing was approved")
         try:
+            if str(opened.get("author") or "").lower() == person["login"].lower():      # the bot's name was not known
+                raise act.Refused("only a signed-in person can save a change; the change bot can only propose one")
             head = str(opened.get("commit") or "")
             if not head:
                 raise act.Refused(f"the forge did not say which commit it made for #{number}, so it was not approved")
-            return self.approve(number, head, token, person, saving=True)
+            out = self.approve(number, head, token, person, saving=True, sole=sole)
         except (act.Refused, Paused):
+            if self._merged(number):                    # the merge went through and only its answer was lost
+                self._drop(str(opened.get("branch") or ""))
+                return {"ref": [f"#{number}"], "detail": "merged, though the forge's answer was lost"}
             self._close(number, "Closed by the Tockmox console: the save could not be approved and merged.")
+            self._drop(str(opened.get("branch") or ""))
             raise
+        self._drop(str(opened.get("branch") or ""))
+        return out
 
-    def _close(self, number: int, why: str) -> None:
-        """Close a change as the bot, with a comment. Best effort: the refusal that led here is what the person sees."""
+    def _merged(self, number: int) -> bool:
+        """Whether the forge says the change is merged. False when it cannot say: the person is told it failed."""
+        try:
+            with self._bot() as c:
+                return bool(self._pull(c, number).get("merged"))
+        except (act.Refused, Paused):
+            return False
+
+    def _drop(self, branch: str) -> None:
+        """Delete the branch a Save or a copy made, as the bot, once its change is merged or closed; the forge keeps the change and
+        its commit. Best effort: the next Save has a branch of its own name either way."""
+        if not branch.startswith("tockmox/"):
+            return
+        try:
+            with self._bot() as c:
+                if c.delete(f"/repos/{self.repo}/branches/{branch}").status_code < 300:
+                    return
+        except (httpx.HTTPError, act.Refused):
+            pass
+        log.warning("could not delete the branch %s", branch)
+
+    def _approve_own(self, pr: dict, head: str, token: str, person: dict) -> dict:
+        """The sole approver's own pull request: the change bot opens the same commit again (a branch at `head`, no new
+        commit), the person approves and merges that one as a change they asked for, and theirs is closed with a
+        pointer. approve() has already refused selfApproval: never and a team with anyone else in it. Whatever the
+        pull request's description claims, its author is who asked. When the approval or the merge fails, the bot's
+        copy is closed and theirs stays open."""
+        number, title = int(pr.get("number", 0)), str(pr.get("title", ""))[:200]
+        branch = f"tockmox/reopen-{number}-{head[:12]}"
+        body = (f"The same commit as #{number}, opened again by the console so that its author, the only approver, can "
+                f"approve it. {summary_of(pr.get('body', ''))}\n\n{trailers(person['login'])}")
+        with self._bot() as c:
+            if person["login"].lower() == self.bot_login(c).lower():
+                raise act.Refused("only a signed-in person can approve a change; the change bot can only propose one")
+            try:
+                r = c.post(f"/repos/{self.repo}/branches", json={"new_branch_name": branch, "old_ref_name": head})
+                if r.status_code == 409:                              # left by a try that did not merge
+                    r = self._get(c, f"/repos/{self.repo}/branches/{branch}")
+                if r.status_code >= 300:
+                    raise self._refuse(r, f"a branch at #{number}'s commit")
+                if str(((r.json() or {}).get("commit") or {}).get("id", "")) != head:
+                    raise act.Refused(f"the branch {branch} is not the commit you were shown, so nothing was approved")
+                r = c.post(f"/repos/{self.repo}/pulls", json={"base": self.base, "head": branch, "title": title,
+                                                              "body": body})
+            except httpx.HTTPError as e:
+                raise act.Refused(f"the forge did not answer; nothing was approved and #{number} is still open") from e
+            if r.status_code >= 300:
+                raise self._refuse(r, f"opening #{number}'s commit again")
+            opened = r.json() or {}
+            copy = int(opened.get("number") or 0)
+        try:
+            if _login(opened).lower() == person["login"].lower():                       # the bot's name was not known
+                raise act.Refused("only a signed-in person can approve a change; the change bot can only propose one")
+            out = self.approve(copy, head, token, person)             # pins the copy to `head` again, then the rule decides
+        except (act.Refused, Paused):
+            if not self._merged(copy):                # a merge whose answer was lost is still a merge
+                self._close(copy, "Closed by the Tockmox console: it could not be approved and merged. "
+                                  f"#{number} is still open.")
+                self._drop(branch)
+                raise
+            out = {"ref": [f"#{copy}"], "detail": "merged, though the forge's answer was lost"}
+        self._drop(branch)
+        closed = self._close(number, f"Applied as #{copy}: the same commit ({head[:12]}), opened again by the console so "
+                                     "that its author could approve it.")
+        return dict(out, detail=f"#{number}, opened again as #{copy} at the same commit, {out['detail']}"
+                                + ("" if closed else f"; #{number} could not be closed, close it in the forge"))
+
+    def _close(self, number: int, why: str) -> bool:
+        """Close a change as the bot, with a comment; whether the forge did. Best effort: the refusal that led here, or
+        the merge that did, is what the person sees."""
         try:
             with self._bot() as c:
                 c.post(f"/repos/{self.repo}/issues/{number}/comments", json={"body": why})
-                c.patch(f"/repos/{self.repo}/pulls/{number}", json={"state": "closed"})
+                if c.patch(f"/repos/{self.repo}/pulls/{number}", json={"state": "closed"}).status_code < 300:
+                    return True
         except (httpx.HTTPError, act.Refused):
-            log.warning("could not close #%s after a failed save", number)
+            pass
+        log.warning("could not close #%s", number)
+        return False
 
     def _self_approval(self, c, number: int, asked: str, person: dict) -> bool:
         """Separation of duties (Jeff's ruling 2026-11-06). The person who asked for a change does not approve it, so
@@ -484,6 +669,15 @@ class Forge:
             raise act.Refused(f"you asked for #{number}, so someone else in the {team} team must approve it: "
                               + ", ".join(others[:5]) + (" and others" if len(others) > 5 else ""))
         return True
+
+    def only_approver(self, token: str, person: dict) -> bool:
+        """Whether nobody but this person is in the approvers team. False when that cannot be read: then someone else
+        may be, and a change waits for them."""
+        try:
+            with self._c(token) as c:
+                return [m.lower() for m in self._team(c, self.cfg.changes_approvers_team)] == [person["login"].lower()]
+        except act.Refused:
+            return False
 
     def _team(self, c, team: str) -> list[str]:
         """The logins in the site organization's team, read with the person's own token. Refused when unreadable."""
@@ -630,12 +824,13 @@ class Forge:
         approval. Named for the result, like open_change, so asking twice opens nothing new."""
         digest = hashlib.sha256(b"".join(f["path"].encode() + b"\0" + f["after"].encode() + b"\0"
                                          for f in files)).hexdigest()
-        branch = f"tockmox/console-{slug}-{digest[:12]}"
+        stem = f"tockmox/console-{slug}-{digest[:12]}"
+        branch = f"{stem}-{secrets.token_hex(4)}"         # its own name each time: a branch outlives its change
         with self._bot() as c:
             r = self._get(c, f"/repos/{self.repo}/pulls", state="open", limit=LIST_MAX)
             if r.status_code >= 300:
                 raise self._refuse(r, "the list of changes")
-            same = next((pr for pr in r.json() or [] if (pr.get("head") or {}).get("ref") == branch), None)
+            same = _open_as(r.json() or [], stem)
             if same:
                 return {"ref": [f"#{same.get('number')}"], "number": same.get("number"),
                         "detail": f"already open as #{same.get('number')}; nothing new was opened"}
@@ -698,15 +893,17 @@ class Forge:
                     applied: str = "", requested: str = "") -> dict:
         """One commit on a new branch (as the change bot) that sets each (key path, value) in the one values file,
         leaving the rest of the file alone, and a change for it that waits for an approval. The branch is named for
-        the result, so asking twice for the same change opens nothing new: the answer names the one already open."""
+        the result, so asking twice while it is open opens nothing new (the answer names the one already open), and
+        with a suffix of its own, so the same result can be asked for again once that one is merged or closed."""
         plan = self.plan_change(path, edits, applied)
         digest = hashlib.sha256(path.encode() + b"\0" + plan["after"].encode()).hexdigest()
-        branch = f"tockmox/console-{slug}-{digest[:12]}"
+        stem = f"tockmox/console-{slug}-{digest[:12]}"
+        branch = f"{stem}-{secrets.token_hex(4)}"         # its own name each time: a branch outlives its change
         with self._bot() as c:
             r = self._get(c, f"/repos/{self.repo}/pulls", state="open", limit=LIST_MAX)
             if r.status_code >= 300:
                 raise self._refuse(r, "the list of changes")
-            same = next((pr for pr in r.json() or [] if (pr.get("head") or {}).get("ref") == branch), None)
+            same = _open_as(r.json() or [], stem)
             if same:
                 return {"ref": [f"#{same.get('number')}"], "number": same.get("number"), "existing": True,
                         "detail": f"already open as #{same.get('number')}; nothing new was opened"}
@@ -731,7 +928,8 @@ class Forge:
             if r.status_code >= 300:
                 raise self._refuse(r, "opening the change")
             new = r.json() or {}
-        return {"ref": [f"#{new.get('number')}"], "number": new.get("number"), "commit": made,
+        return {"ref": [f"#{new.get('number')}"], "number": new.get("number"), "commit": made, "branch": branch,
+                "author": _login(new),
                 "detail": f"opened as #{new.get('number')}, waiting for an approval"}
 
     def _blob(self, c, path: str, ref: str) -> str:

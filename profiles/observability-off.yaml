@@ -49,7 +49,8 @@
 #   no scrape of the platform   cert-manager, MetalLB, Traefik, Longhorn, CNPG,
 #                           kured, the snapshot controller and authentik export
 #                           metrics that nothing collects.
-#   no CRDs layer           tockmox-crds renders nothing.
+#   no CRDs layer           tockmox-crds renders nothing. CRDs it installed
+#                           before stay.
 #
 # WHAT IT KEEPS: the notification sink (ntfy and the alert bridge) follows the
 # separate `notifications` capability and still renders; it has nothing to

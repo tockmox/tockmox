@@ -1,0 +1,146 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+
+PROFILE PICTURES. Authentik's own default, `gravatar,initials`, sends a hash of
+each person's email address to www.gravatar.com when it draws their picture: the
+server asks first, and when there is a picture the browser fetches it from there.
+Tockmox ships `authentik.authentik.avatars: initials`, which asks nobody.
+
+WHY A JOB AS WELL AS THE SETTING. That value becomes AUTHENTIK_AVATARS, and
+Authentik reads it ONCE, in the migration that creates its database
+(authentik/tenants/migrations/0001_initial.py). After that the setting is a row in
+the database and the variable changes nothing. So a new installation is right from
+its first start, and one that already runs needs its row changed.
+
+WHAT IT CHANGES. The row, when it holds Authentik's old default or `initials`, to
+the value in Git. Any other value was chosen by a person in Authentik's settings
+and stays. So: to use Gravatar again, set the value in Git; choosing
+`gravatar,initials` in Authentik's own page lasts until the next sync.
+
+A PICTURE NEVER FAILS THE SYNC. A failed PostSync hook marks the whole identity
+sync failed. So when the work cannot be done (the database is away, an error, no
+answer in five minutes) the Job says so in one line of its log, exits 0, and the
+next sync tries again. What it cannot catch is a pod that never starts.
+
+IMAGE AND ENV: the server's, derived exactly as templates/admin-users.yaml derives
+them (that file says why each piece is needed, and why PostSync). `avatars: ""`
+renders nothing and leaves Authentik to its own setting.
+*/ -}}
+{{- $avatars := (.Values.authentik.authentik | default dict).avatars | default "" -}}
+{{- if and $avatars (include "tockmox.appEnabled" (dict "ctx" $ "app" "authentik")) }}
+{{- $ak := .Values.authentik }}
+{{- $akGlobal := mergeOverwrite (deepCopy (.Values.global | default dict)) (deepCopy ($ak.global | default dict)) }}
+{{- $fullCtx := dict "Values" (dict "global" $akGlobal "nameOverride" ($ak.nameOverride | default "") "fullnameOverride" ($ak.fullnameOverride | default "")) "Chart" (dict "Name" "authentik") "Release" .Release }}
+{{- $cfgSecret := (($ak.authentik | default dict).existingSecret | default dict).secretName | default (include "authentik.fullname" $fullCtx) }}
+{{- $img := (($ak.server | default dict).image | default dict) }}
+{{- $gimg := (($ak.global | default dict).image | default dict) }}
+{{- $depTag := "" }}
+{{- range .Chart.Dependencies }}{{- if eq .Name "authentik" }}{{- $depTag = .Version }}{{- end }}{{- end }}
+{{- $tag := $img.tag | default $gimg.tag | default $depTag }}
+{{- if not (regexMatch "^[0-9]" $tag) }}
+{{- fail (printf "authentik.authentik.avatars: cannot derive the authentik image tag (got %q). Pin the authentik dependency in Chart.yaml to an exact version or set authentik.global.image.tag." $tag) }}
+{{- end }}
+{{- $repo := $img.repository | default $gimg.repository | default "ghcr.io/goauthentik/server" }}
+{{- $digest := $img.digest | default $gimg.digest | default "" }}
+{{- $pull := $img.pullPolicy | default $gimg.pullPolicy | default "IfNotPresent" }}
+{{- $srv := $ak.server | default dict }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tockmox-authentik-avatars
+  namespace: {{ .Values.namespaces.identity }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "tockmox.labels" . | nindent 8 }}
+        app.kubernetes.io/name: tockmox-authentik-avatars
+    spec:
+      restartPolicy: Never
+      # No Kubernetes API calls: a ServiceAccount of its own and no token (CIS 5.1.5 and 5.1.6). It runs `ak shell` against the database.
+      # An Argo hook with BeforeHookCreation, so changing the pod template is safe on upgrade.
+      serviceAccountName: tockmox-authentik-avatars
+      automountServiceAccountToken: false
+      {{- with ($srv.imagePullSecrets | default $ak.global.imagePullSecrets) }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: avatars
+          image: {{ $repo }}:{{ $tag }}{{ if $digest }}@{{ $digest }}{{ end }}
+          imagePullPolicy: {{ $pull }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          # $1 is the Python below. Whatever happens, one plain line and exit 0: a picture never fails the sync.
+          command:
+            - bash
+            - -c
+            - |
+              said=$(timeout 300 ak shell -c "$1" 2>/dev/null | grep '^avatars: ' | tail -n 1)
+              echo "${said:-avatars: not set this time, because Authentik gave no answer. Nothing else is affected. The next sync tries again.}"
+              exit 0
+            - avatars
+          args:
+            - |
+              import os
+              from django_tenants.utils import get_public_schema_name
+              from authentik.tenants.models import Tenant
+              want = os.environ["TOCKMOX_AVATARS"]
+              mine = Tenant.objects.filter(schema_name=get_public_schema_name())
+              # One statement, and only from a value Authentik or this Job wrote.
+              changed = mine.filter(avatars__in=["gravatar,initials", "initials"]).exclude(avatars=want).update(avatars=want)
+              have = mine.values_list("avatars", flat=True).first()
+              # A person's own value can be an address with a key in it, so it is not printed.
+              if have is None:
+                  raise SystemExit("no row")
+              print("avatars: %s" % (want + (" (changed)" if changed else "") if have == want else "set in Authentik, left alone"))
+          env:
+            {{- with (concat ($ak.global.env | default list) ($srv.env | default list)) }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            - name: TOCKMOX_AVATARS
+              value: {{ $avatars | quote }}
+          envFrom:
+            - secretRef:
+                name: {{ $cfgSecret }}
+            {{- with (concat ($ak.global.envFrom | default list) ($srv.envFrom | default list)) }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with (concat ($ak.global.volumeMounts | default list) ($srv.volumeMounts | default list)) }}
+          # The server's own, for example the CA file of an external PostgreSQL that the env above names.
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with (concat ($ak.global.volumes | default list) ($srv.volumes | default list)) }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+# Its own identity, with no token (CIS 5.1.5 and 5.1.6).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tockmox-authentik-avatars
+  namespace: {{ .Values.namespaces.identity }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+{{- end }}

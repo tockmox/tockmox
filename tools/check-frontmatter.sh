@@ -31,7 +31,7 @@
 
 set -euo pipefail
 
-FLOOR=41
+FLOOR=91
 
 MODE="check"
 if [ "${1:-}" = "--selftest" ]; then

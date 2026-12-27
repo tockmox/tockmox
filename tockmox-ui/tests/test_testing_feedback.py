@@ -90,7 +90,9 @@ def test_status_links_grafana_directly(tmp_path, world):
     assert "from <a href=\"/\">your apps</a>" not in t
 
 
-def test_home_links_the_docs_on_the_platform_and_on_github_at_the_release(tmp_path, world):
+def test_home_links_the_docs_on_the_platform_and_on_github_at_the_release(tmp_path, world, monkeypatch):
+    from app import docs_site
+    monkeypatch.setattr(docs_site.DocsSite, "published", lambda self, look=True: True)     # tests/test_help_and_errors.py reads it
     c = admin(tmp_path, world, tweak=lambda d: d["site"].update({"docsUrl": "https://docs.int.example.com"}))
     t = c.get("/").text
     assert 'href="https://docs.int.example.com/"' in t                       # footer and Help > Documentation
@@ -199,7 +201,7 @@ def test_capabilities_page_shows_set_and_deployed(tmp_path, world):
     with_resources(world, "tockmox-ai", [("StatefulSet", "tockmox-ai-open-webui")])
     with_resources(world, "tockmox-platform", [("Deployment", "tockmox-platform-traefik")])   # no garage
     c = admin(tmp_path, world, tweak=lambda d: d.update({"capabilities": CONF}))
-    t = c.get("/capabilities").text
+    t = c.get("/platform/settings").text
     rows = {r["key"]: r for r in c.get("/api/v1/status").json()["capabilities"]}
     assert rows["observability"]["deployed"] == "on" and rows["observability"]["agree"]
     assert rows["notifications"]["deployed"] == "on"
@@ -214,12 +216,12 @@ def test_capabilities_page_shows_set_and_deployed(tmp_path, world):
 def test_capabilities_are_unknown_when_argo_cd_is_down(tmp_path, world):
     world.down.add("kube")
     c = admin(tmp_path, world, tweak=lambda d: d.update({"capabilities": CONF}))
-    assert c.get("/capabilities").status_code == 200
+    assert c.get("/platform/settings").status_code == 200
     assert {r["deployed"] for r in capmod.evaluate(CONF, None, set())} == {"unknown"}
 
 
 def test_capabilities_page_is_for_admins(tmp_path, world):
-    assert make_client(tmp_path, world, groups=["tockmox-users"]).get("/capabilities").status_code == 403
+    assert make_client(tmp_path, world, groups=["tockmox-users"]).get("/platform/settings").status_code == 403
 
 
 def test_capabilities_config_must_be_booleans():

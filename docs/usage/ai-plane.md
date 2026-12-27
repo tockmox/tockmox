@@ -16,7 +16,9 @@ tockmox:
 # The AI plane
 
 Running language models on hardware you own, with a normal chat interface, so
-that using AI does not have to mean sending your data somewhere else.
+that using AI does not have to mean sending your data somewhere else. A model of
+your own does not cut the installation off from the internet: other parts can still
+connect out ([network containment](what-you-get.md#network-containment)).
 
 | I want to | Go to |
 |---|---|
@@ -142,8 +144,8 @@ gateway's readiness endpoint, calls `POST /key/generate` with the master key,
 and creates `tockmox-openwebui-gateway`. When the Secret already exists it
 sends that key to the gateway first (`GET /v1/models`): a key the gateway
 accepts is left alone, so a re-sync or an upgrade never rotates a working
-key; a key it rejects with 401 (a gateway turned off and on again comes back
-with a fresh database and no keys in it) is replaced in place and the console's
+key; a key it rejects with 401 (a gateway whose database was deleted comes back
+with a fresh one and no keys in it) is replaced in place and the console's
 pods are deleted so they restart on the new one. Its Role is `get` and
 `update` on that one Secret name, `create` on Secrets, which is the narrowest
 shape Kubernetes RBAC can express for a create, and `delete` on the console's
@@ -211,8 +213,8 @@ A failed check therefore raises one alert, `TockmoxConsoleKeyRejected`, or
 none at all when the gateway did not answer.
 
 **When the alert fires**, the key in the Secret is one the gateway no longer
-holds. The usual cause is a gateway that was turned off and on again (the
-prune takes its database and every key in it); a key revoked in LiteLLM by
+holds. The usual cause is a gateway database that was deleted or made new
+(before 0.9.0, turning the gateway off did that); a key revoked in LiteLLM by
 hand looks the same. The Job replaces the key the next time it runs, and a
 finished Job does not run again on its own, so make it:
 
@@ -319,11 +321,15 @@ litellm:
         litellm_params:
           model: openai/<model-id-the-host-serves>
           api_base: http://<your-model-host>:<port>/v1
+          api_key: no-auth                  # keep it, even if the host wants no key
 ```
 
 `model_name` is what the console shows and what a client asks for. `model` is
 the `openai/` prefix plus the id your host serves, and `api_base` is that host's
-`/v1` address. If the host wants a key, add `api_key: os.environ/<NAME>`, which
+`/v1` address. A server that checks no key still needs the
+`api_key` line: without one, LiteLLM's `openai/` provider refuses to send the
+request (`The api_key client option must be set`). `no-auth` is a placeholder,
+not a secret. If the host wants a key, use `api_key: os.environ/<NAME>`, which
 reads the key from an environment variable on the gateway pod. How that variable
 gets into the pod is not covered on this page. Helm replaces a list wholesale,
 so write every model you want in the one `model_list` your site sets. The same
@@ -467,6 +473,7 @@ litellm:
         litellm_params:
           model: openai/<model-id>
           api_base: http://<your-model-host>:<port>/v1
+          api_key: no-auth                     # a placeholder; the host checks none
           tags: [restricted, internal, open]   # the classes it may serve
         model_info:
           endpoint_tier: local
@@ -530,7 +537,7 @@ models and its MCP access.
 `*` or `all-proxy-models` can call every model the gateway has, hosted ones
 included. `default_key_generate_params` (`modelLifecycle.productionKeys`) fills
 in a list only when a key is minted; a later update back to an empty list
-reopens it. Measured on LiteLLM 1.106.6, the version this release vendors, with
+reopens it. Measured on LiteLLM 1.108.33, the version this release vendors, with
 the policy off: a key minted with an empty list reached the hosted backend, and
 a scoped key updated to an empty list reached it too.
 
@@ -678,6 +685,11 @@ its provider path to reach LAN devices. Add the host to
 of forgetting is a request that times out in the gateway, not an error naming a
 policy. A backup pointed at your own object store, rather than the shipped one,
 needs `aiEgress.cnpg.extraEgress` for the same reason.
+
+**If you use only local models,** set `aiEgress.litellm.providerAllow: []` in
+`site/values/policy.yaml`. The model gateway can then reach nothing outside
+the AI namespace except the cluster's DNS and the servers you list in `extraEgress`. This does not make the site
+offline: [other parts can still connect out](what-you-get.md#network-containment).
 
 **Measured on a 0.8.0 lab install (household-sso, 2026-10-06), with these
 rules on:** the gateway's CNPG Cluster reported healthy and archived WAL to the
@@ -852,7 +864,7 @@ password in a values file.
 **Why `tockmox-ai` is a separate chart.** Deliberately thin and independently
 adoptable. Someone who wants a local AI plane and has their own platform should
 be able to take this layer alone, without inheriting opinions about storage or
-ingress.
+ingress. No release test runs it that way.
 
 ## The honest boundary
 

@@ -350,7 +350,7 @@ def test_the_service_will_not_start_without_an_issuer_or_namespace():
 # ---------------------------------------------------------------- the console
 
 def console(tmp_path, actions=None, groups=("tockmox-admins",), down=False, authentik=None, forge=None, extra=None,
-            apps=None):
+            apps=None, argo=None):
     """The UI with actions on, its callback wired to a real Service in-process (authentik: a fake Authentik's
     handler, for the identity kinds)."""
     from fastapi.testclient import TestClient
@@ -366,6 +366,8 @@ def console(tmp_path, actions=None, groups=("tockmox-admins",), down=False, auth
         svc.authentik.transport = httpx.MockTransport(authentik)
     if forge is not None:
         svc.forge.transport = httpx.MockTransport(forge)
+    if argo is not None:
+        svc.tp_argo = httpx.MockTransport(argo)
     sent = []
 
     def bridge(req: httpx.Request):
@@ -410,12 +412,21 @@ def console(tmp_path, actions=None, groups=("tockmox-admins",), down=False, auth
                     alertmanager=httpx.MockTransport(am.handler), oidc=httpx.MockTransport(idp.handler),
                     actions=httpx.MockTransport(bridge))
     app = create_app(s, tp, notes_path=str(tmp_path / "none.md"))
+    app.state.fake_service = svc
     app.state.sources["alertmanager"]._c.ttl = 0                 # each page reads Alertmanager afresh
     c = TestClient(app, follow_redirects=False)
     sess = Sessions(s.session_secret, 3600, s.admin_group, False)
     c.cookies.set(sess.session_cookie, sess.issue("a", "Jeff", list(groups)))
     csrf = sess.read(c.cookies.get(sess.session_cookie)).csrf
     return c, csrf, idp, am, kube, sent
+
+
+def land(c, r):
+    """The result page a sign-in callback ends on: always an address of its own, with no code or state in it."""
+    assert r.status_code == 303, r.text
+    where = r.headers["location"]
+    assert where.startswith("/actions/done/") and "?" not in where, where
+    return c.get(where)
 
 
 def firing(am, *names, ns="tockmox-ai"):
@@ -461,7 +472,7 @@ def test_confirm_go_and_back_end_to_end(tmp_path):
     q = parse_qs(urlsplit(r.headers["location"]).query)
     assert "max_age" not in q                                                # low risk: no step-up
     idp.next_claims = {"nonce": q["nonce"][0]}
-    r = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    r = land(c, c.get(f"/auth/callback?code=c&state={q['state'][0]}"))
     assert r.status_code == 200, r.text
     assert "Done" in r.text and "Silenced 2 alerts" in r.text and len(am.silences) == 1
     assert act.nonce_for(sent[0]["intent"]) == q["nonce"][0]                 # the token was minted for this intent
@@ -479,7 +490,7 @@ def test_restart_asks_the_issuer_for_a_fresh_sign_in(tmp_path):
     q = parse_qs(urlsplit(r.headers["location"]).query)
     assert q["max_age"] == ["300"]
     idp.next_claims = {"nonce": q["nonce"][0], "auth_time": time.time() - 3600}   # the issuer did not re-ask: refused
-    r = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    r = land(c, c.get(f"/auth/callback?code=c&state={q['state'][0]}"))
     assert "Not done" in r.text and "sign-in from the last 5 minutes" in r.text and not kube.patches
 
 
@@ -789,7 +800,7 @@ def test_lab_walk_a_silence_reads_in_words_in_the_sites_zone_and_expire_follows_
     r = c.post("/actions/go", data=dict(form, hours="1", reason="lab walk"))
     q = parse_qs(urlsplit(r.headers["location"]).query)
     idp.next_claims = {"nonce": q["nonce"][0]}
-    r = c.get(f"/auth/callback?code=c&state={q['state'][0]}")
+    r = land(c, c.get(f"/auth/callback?code=c&state={q['state'][0]}"))
     sid = next(iter(am.silences))
     assert r.status_code == 200 and "Until <time" in r.text and " UTC</time>" in r.text
     assert sid not in r.text and ".000Z" not in r.text                     # no raw id, no ISO stamp in the words

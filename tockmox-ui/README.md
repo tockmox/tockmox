@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 # Tockmox UI source
 
-The admin console the AI layer runs when `tockmoxUi.enabled` is set. Experimental
-in 0.8.0. Tockmox publishes no image: you build this directory and name the
-result in `tockmoxUi.image`. Everything an operator needs is in
+The admin console the AI layer runs, on by default since 0.9.0. The project
+publishes its image for each release (`ghcr.io/tockmox/tockmox-ui:<version>`,
+built from this directory by `.github/workflows/ui-image.yaml`); a site that
+builds its own names the result in `tockmoxUi.image`. Everything an operator
+needs is in
 [docs/administration/tockmox-ui.md](../docs/administration/tockmox-ui.md).
 
 | Path | What |

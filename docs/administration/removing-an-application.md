@@ -15,20 +15,19 @@ tockmox:
 
 # Removing an application
 
-This is the other half of [adding an application](adding-an-application.md),
-with the same worked example: Miniflux, in a namespace called `news`, with its
-own database, a single sign-on registration and a hostname. Substitute your own
-names; the order is the point.
+This page takes an application out of Tockmox, using the [Miniflux example](adding-an-application.md).
+Do the steps in order, so that the data goes last.
 
-`site-apps` syncs with `prune: true`, so deleting an app's files from `apps/`
-deletes it from the cluster. **Four things survive that:** backups in the object
-store, site values that name the app, the Authentik objects its blueprint
-created, and the DNS record. Remove them in the order below so the data goes
-last.
+**This page has not been run end to end on a cluster.** See [What is not certified here](#what-is-not-certified-here).
 
-**Read [What is not certified here](#what-is-not-certified-here) first.** This
-procedure has been written from the wiring on the adding page and has not yet
-been run end to end on a cluster.
+Deleting an app's files from `apps/` removes it from the cluster. **Four things stay behind**, and these steps remove them:
+
+| Stays behind | Removed in |
+|---|---|
+| The Authentik application and provider | Step 2 |
+| Site values that name the application | Step 3 |
+| The DNS record | Step 4 |
+| Backups in the object store | Step 5 |
 
 Set `KUBE_CONTEXT` as in [install](../deployment/install.md#set-these-once) and
 confirm the server behind it before deleting anything:
@@ -126,6 +125,15 @@ doing.
 
 Authentik lists neither the application nor the provider, and Prometheus no
 longer shows the `miniflux` target or the `MinifluxDown` rule.
+
+## If something goes wrong
+
+| What you see | Why | What to do |
+|---|---|---|
+| The backup still reads `started` | It has not finished | Run the second command in step 1 again |
+| The application still signs users in | Authentik keeps the objects after the blueprint is gone | Delete them as in step 2 |
+| Another application lost its blueprint or credentials | A list in your values replaces the whole list | Restore the entries you removed (step 3) |
+| `site-apps` is `Degraded` after step 6 | Another application in `apps/` has its own problem | Open `site-apps` in Argo CD and fix that application |
 
 ## What is not certified here
 

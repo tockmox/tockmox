@@ -28,12 +28,18 @@ rest on a run somebody performed by hand.
 "The release gate" above runs on the maintainer's lab cluster, not in CI. The
 cluster is torn down and rebuilt from the operating system up, and the
 candidate is installed from nothing. It proves that the exact tagged content
-installs, backs up, restores and alerts against a real cluster. **It does not
-yet walk an upgrade from the preceding tag.** "Change one line in your site
-repository and sync" is the path every existing operator takes and greenfield
-is the path each takes once, so the upgrade walk belongs in this gate; no
-release candidate has run it, and [ROADMAP.md](../../ROADMAP.md) lists an executed
-release-to-release upgrade under Next rather than claiming it here.
+installs, backs up, restores and alerts against a real cluster.
+
+**The upgrade is a separate leg.** "Change one line in your site repository and
+sync" is the path every existing operator takes and greenfield is the path each
+takes once, so the procedure requires an
+[upgrade leg](../../RELEASING.md#the-upgrade-legs-standing-assertions) from the
+previous release once per release cycle, on the candidate the tag is cut from.
+**What has been run:** each 0.8 release was upgraded from the release before it,
+and its section of [CHANGELOG.md](../../CHANGELOG.md) says how. That is no
+evidence about a later release, and a published candidate may have had only one of
+the two legs, so read what each release says was run.
+
 Evidence: a signed gate report generated from the run sheet and attached to
 the GitHub Release alongside `images.txt`, naming the cluster shape, the tag,
 each asserted artefact with its observed value, and a "what was NOT tested"

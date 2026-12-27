@@ -28,7 +28,7 @@
   <p class="confirm-acts"><a class="btn" href="/actions/confirm?kind=move-forge&amp;mode=move&amp;to={{ run.to | urlencode }}&amp;after={{ run.job }}">Start the move</a> <span class="muted small">within ten minutes of this check</span></p>
   {% endif %}
   {% if run.mode == "move" and (run.steps.get("5") or {}).get("state") == "wait" %}
-  <p>When the change is merged: <a class="pill primary" href="/actions/confirm?kind=move-forge&amp;mode=finish&amp;to={{ run.to | urlencode }}">Finish the move</a></p>
+  <p>When the change is merged: <a class="btn" href="/actions/confirm?kind=move-forge&amp;mode=finish&amp;to={{ run.to | urlencode }}">Finish the move</a></p>
   {% endif %}
   {% if run.mode == "finish" and run.state == "done" and (run.steps.get("5") or {}).get("state") == "ok" %}
   <p><strong>Done.</strong> Argo CD reads only <code>{{ run.to }}</code>; see each layer's sync on <a href="/status">Status</a>. Next, in your <code>tockmox.yaml</code>, set <code>site.forge: external</code> with this repository before you run the installer again.</p>

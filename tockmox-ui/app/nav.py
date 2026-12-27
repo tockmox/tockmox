@@ -16,7 +16,7 @@ class Item:
     href: str
     prefixes: tuple[str, ...] = ()   # paths that light this item up; the longest matching prefix wins
     count: int | None = None
-    state: str | None = None         # a warning the rail shows on the item (Capabilities disagreeing)
+    state: str | None = None         # a warning the rail shows on the item (a capability that disagrees)
     marker: str | None = None        # one word (SPEC section 10, registry.py): Private, Preview or Experimental
 
     def matches(self, path: str) -> int:
@@ -54,8 +54,8 @@ def section_of(path: str, contributed: dict | None = None) -> str | None:
 
 def platform_home(platform_on: bool) -> str:
     """Where the Platform section opens: the operations overview when Platform Management is on,
-    else Capabilities, the page every install has."""
-    return "/platform" if platform_on else "/capabilities"
+    else Settings, the page every install has."""
+    return "/platform" if platform_on else "/platform/settings"
 
 
 def sections(is_admin: bool, platform_on: bool, user_tabs=(), contributed_sections=(), rail_prefixes=None,
@@ -124,18 +124,17 @@ def rail(section: str | None, is_admin: bool, platform_on: bool, admin_tabs=(), 
                 Item("Schedule", "/platform/schedule", marker=om),
                 Item("Specialists", "/platform/specialists", marker=om),
             )))
-        conf = []
+        # What an admin sets comes first, then who may sign in, then the release, then the record of what changed.
+        conf = [Item("Settings", "/platform/settings", ("/capabilities",), state=capabilities_state)]     # on every install
+        if identity:                    # recovery links and user-group membership
+            conf.append(Item("Identity", "/platform/identity"))
+        conf.append(Item("Updates", "/platform/updates", ("/upgrade", "/version")))
         if changes:                     # the site's waiting changes: approve, decline, revert; and its history
             conf.append(Item("Changes", "/platform/changes"))
             conf.append(Item("Site history", "/platform/history"))
-        conf.append(Item("Capabilities", "/capabilities", state=capabilities_state))
-        conf.append(Item("Settings", "/platform/settings"))     # the settings catalog, on every install
-        conf += [Item(t.name, f"/tabs/{t.id}", marker=(tab_markers or {}).get(t.id)) for t in admin_tabs]
-        conf.append(Item("Updates", "/platform/updates", ("/upgrade", "/version")))
-        if identity:                    # recovery links and user-group membership
-            conf.append(Item("Identity", "/platform/identity"))
         if activity:                    # what was done from the console
             conf.append(Item("Activity", "/platform/activity"))
+        conf += [Item(t.name, f"/tabs/{t.id}", marker=(tab_markers or {}).get(t.id)) for t in admin_tabs]
         groups.append(Group("Configuration", tuple(conf)))
         return groups + extra
     return []
@@ -176,7 +175,7 @@ HELP_MAP: dict[str, str] = {
     "/status": "administration/tockmox-ui.md",
     "/models": "administration/model-lifecycle.md",
     "/nodes": "administration/inference-nodes.md",
-    "/capabilities": "administration/capabilities.md",
+    "/platform/settings": "administration/capabilities.md",
     "/platform": "administration/platform-management.md",
     "/platform/organization": "administration/platform-management.md",
     "/platform/updates": "deployment/upgrade.md",
@@ -209,7 +208,8 @@ def help_for(path: str, extra: dict | None = None) -> str | None:
 def docs_href(docs_url: str, docs_repo_link: str, page: str) -> str:
     """A docs page on the site's own docs server when it has one (docs-site/mkdocs.yml sets
     use_directory_urls: false, so a page is <dir>/<name>.html), else on the source repository at the
-    running release."""
+    running release. `page` may end in a section: administration/site-forge.md#who-can-approve-a-change."""
     if docs_url:
-        return docs_url.rstrip("/") + "/" + page[:-3] + ".html"
+        path, hash_, section = page.partition("#")
+        return docs_url.rstrip("/") + "/" + path[:-3] + ".html" + hash_ + section
     return docs_repo_link.rstrip("/") + "/" + page

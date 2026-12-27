@@ -85,6 +85,9 @@ spec:
             - { name: APPRISE_STORAGE_MODE, value: "memory" }
             - { name: APPRISE_ATTACH_SIZE, value: "0" }
             - { name: APPRISE_PRUNE_ENABLED, value: "no" }          # pruning writes to /config
+            # Reminders (2.2 and later) add a scheduler of about 60MiB, which takes the pod to its
+            # 256Mi limit (measured on 2.4.0). None can be saved here: /config is read-only.
+            - { name: APPRISE_REMINDER_ENABLED, value: "no" }
             # nginx listens on [::] as well by default and exits on a node without IPv6. The
             # startup script tests only that the variable is SET: "no" turns it on too.
             - { name: IPV4_ONLY, value: "yes" }

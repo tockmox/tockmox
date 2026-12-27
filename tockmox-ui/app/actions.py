@@ -24,9 +24,10 @@ Kinds (`actions.<kind>.enabled`; off means absent, never a disabled button):
   changes     approve and apply, or decline, a change waiting on Platform > Changes, as the person's OWN forge identity
               (a second round trip, to the site's forge, whose sign-in is Authentik: the service exchanges its code
               for that person's token and uses it once), and revert an applied change by opening the opposite one as
-              the change bot; those three ask for a fresh sign-in. Open a change a page renders (models, inference
-              nodes) and add an administrator (sso.adminUsers, with a fresh sign-in) open one as the change bot, which
-              waits for an approval like any other. No forge admin credential is used anywhere
+              the change bot. Save a change a page renders (models, inference nodes, an administrator, a capability, a
+              console feature, a job's role): opened as the change bot, then approved and merged as the person. Each
+              asks for a fresh sign-in. An upgrade opens a change that waits for an approval, as a revert does. No
+              forge admin credential is used anywhere
   moveForge   Move to my own forge (Status > Site repository): check an empty repository elsewhere, move the site's
               whole history there and open the change that repoints Argo CD, then Finish once it is merged. Each run is
               bootstrap-forge's suspended <release>-move Job (install/forge-move.sh --in-cluster); the push credential
@@ -57,13 +58,12 @@ KINDS = {
     "approve-change": ("changes", "medium", True, "Approved and applied"),
     "decline-change": ("changes", "medium", True, "Declined"),
     "revert-change": ("changes", "medium", True, "Opened a revert of"),
-    "open-change": ("changes", "low", False, "Opened a change"),
-    "add-admin": ("changes", "medium", True, "Opened a change adding an administrator"),
+    "open-change": ("changes", "low", True, "Applied a change"),
+    "add-admin": ("changes", "medium", True, "Applied a change adding an administrator"),
     "set-capability": ("changes", "low", True, "Applied a change setting"),
-    "save-setting": ("changes", "low", True, "Applied a change setting"),
     "bump-release": ("changes", "medium", True, "Opened a change upgrading Tockmox"),
-    "set-feature": ("changes", "low", False, "Opened a change setting"),
-    "assign-job": ("changes", "low", False, "Opened a change giving"),
+    "set-feature": ("changes", "low", True, "Applied a change setting"),
+    "assign-job": ("changes", "low", True, "Applied a change giving"),
     "move-forge": ("moveForge", "high", True, "Moved the site repository"),
 }
 SWITCHES = ("silence", "runJob", "argocd", "restart", "testAlert", "identity", "changes", "moveForge")
@@ -71,30 +71,33 @@ IDENTITY_KINDS = ("recovery-link", "add-member", "remove-member")
 CHANGE_KINDS = ("approve-change", "decline-change", "revert-change")
 # The kinds that act as the person in the forge: the UI takes the browser to the forge's own sign-in after the
 # identity provider's, and the service exchanges the code for that person's token. Revert opens a change as the bot,
-# and that change waits for an approval like any other. set-capability is Save: it opens the change as the bot, then
+# and that change waits for an approval like any other. SAVE_KINDS are Save: each opens the change as the bot, then
 # approves and merges it as the person, so the person's Save is the approval (a service or bearer token has no forge
 # sign-in and can still only propose). Save is step-up: the approval needs a sign-in from the last few minutes, as
 # Approve and apply does. On a site with changes.selfApproval: never, Save is Propose: the change opens and waits.
-# save-setting is the same Save for any other key of the settings catalog (settings.py), by its key and value.
-SAVE_KINDS = ("set-capability", "save-setting")
-FORGE_PERSON_KINDS = ("approve-change", "decline-change", *SAVE_KINDS)
-# The kinds that OPEN a change as the change bot from a page that renders one; it waits for an approval like any other.
+# Not a Save: an upgrade, whose change lists what to do before it is approved, and a revert, whose diff is first shown
+# on Platform > Changes.
+# add-admin is Save only for a sole approver: it hands out the right to approve, so with another approver it waits.
+SOLE_KINDS = ("add-admin",)
+SAVE_KINDS = ("open-change", "add-admin", "set-capability", "set-feature", "assign-job")
+FORGE_PERSON_KINDS = ("approve-change", "decline-change") + SAVE_KINDS
+# The kinds that OPEN a change as the change bot from a page that renders one: a Save, or an upgrade, which waits.
 # open-change carries a draft the page staged with the service (its digest); add-admin is computed by the service from
 # what main says now.
-OPEN_KINDS = ("open-change", "add-admin", *SAVE_KINDS, "bump-release", "set-feature", "assign-job")
+OPEN_KINDS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "assign-job")
 DRAFT_WHATS = ("models", "nodes")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 ADMIN_USERNAME = re.compile(r"[^\s\x00-\x1f\x7f]{1,150}")   # sso.adminUsers' own schema: no whitespace
 VALUES_PATH = re.compile(r"([A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,9}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\.ya?ml")   # no segment starts with a dot
 VALUES_FILES = {"models": "site/values/ai.yaml", "identity": "site/values/identity.yaml",
-                "global": "site/values/global.yaml", "ai": "site/values/ai.yaml",
-                "exporters": "site/values/exporters.yaml", "policy": "site/values/policy.yaml"}
+                "global": "site/values/global.yaml", "ai": "site/values/ai.yaml"}
 # set-capability: the capability switches (docs/administration/capabilities.md), each in the file every layer reads.
-# identity is the console's own sign-in, so the console never opens a change turning it OFF (that change would lock
-# out the person approving it); it may turn it on.
+# Three of them the console never turns OFF; it may turn each of them on. Turning one off is a decision made in Git
+# (docs/administration/capabilities.md). check() refuses it, so a posted form or an old tab is refused as the page is; an
+# approval or a revert of someone's change in Git is not, and its page says what it turns off (turns_off_notes).
 CAPABILITIES = ("identity", "observability", "notifications", "aiPlane", "dataProtection", "hardwareTelemetry",
                 "workflowAutomation", "networkPolicy")
-NEVER_OFF_FROM_THE_CONSOLE = ("identity",)
+NEVER_OFF_FROM_THE_CONSOLE = ("identity", "dataProtection", "networkPolicy")
 # set-feature: the console's own optional areas, each one key in the AI layer's values (where tockmoxUi lives).
 FEATURES = {"platform": ("Platform Management", ("tockmoxUi", "config", "features", "platform", "enabled"))}
 # assign-job: scheduled work with no owner, given to a role by name in features.platform.assign (docs/administration/
@@ -109,6 +112,7 @@ BUMP_KINDS = ("patch", "minor", "major")
 PREFLIGHT_STATES = ("ok", "critical", "warning", "unknown")
 APPLICATIONS_FOLDER = "bootstrap/applications"
 SHA = re.compile(r"[0-9a-f]{40}")
+SOURCE_NAME = re.compile(r"[A-Za-z0-9_-]{1,100}")      # a forge sign-in source: one path segment, nothing else
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 RECOVERY_HOURS = (1, 24, 72)
 # move-forge: check, move (steps 1 to 4) or finish (step 5), to an https repository with no credentials in its URL;
@@ -133,6 +137,18 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 WORKLOAD_KINDS = ("Deployment", "StatefulSet")
 USERNAME = re.compile(r"[^\x00-\x1f\x7f]{1,150}")   # Authentik's usernames: any text up to 150 (review D-4)
 GROUP_NAME = re.compile(r"[^\s][^\n]{0,79}")
+
+
+# A plain http(s) address: scheme, host (a name or a bracketed IPv6 address) and port, then a path without a space.
+WEB_ADDRESS = re.compile(r"(https?://(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,252}|\[[0-9A-Fa-f:.]{2,45}\])(?::[0-9]{1,5})?)"
+                         r"(?:[/?#][\x21-\x7e]*)?")
+
+
+def web_origin(url: str) -> str:
+    """The origin of a plain http(s) address, or "" for anything else: no user, wildcard, quote, comma, semicolon or
+    space can be in it, so in a Content-Security-Policy it is one source and never another directive."""
+    m = WEB_ADDRESS.fullmatch(str(url or ""))
+    return m.group(1) if m else ""
 
 
 class Refused(ValueError):
@@ -168,6 +184,8 @@ class Config:
     changes_client_id: str = ""                    # the console's OAuth2 application in the forge, inline or ...
     changes_client_id_file: str = ""               # ... from a file (bootstrap-forge writes it; the forge makes it up)
     changes_client_secret_file: str = ""           # service side only: the UI never holds it
+    changes_sign_in_source: str = ""               # the forge's sign-in source that is the identity provider
+    changes_refresh_url: str = ""                  # service side: Argo CD's webhook, told of a merge so it looks at once
     changes_web: str = ""                          # the forge's web origin, for "open in the forge" links
     changes_self_approval: str = "sole-approver-only"  # sole-approver-only | never: may the asker approve (2026-11-06)
     changes_approvers_team: str = "approvers"      # the forge team whose approval the branch rule wants
@@ -217,14 +235,17 @@ def parse(raw) -> Config:
             raise ValueError(f"actions.moveForge.{k} must be a DNS label")
     ch = raw.get("changes") or {}
     ch_unknown = set(ch) - {"enabled", "apiUrl", "repo", "baseBranch", "botTokenFile", "webUrl", "oauth",
-                            "forgeNamespace", "forgeRelease", "valuesFiles", "selfApproval", "approversTeam"}
+                            "forgeNamespace", "forgeRelease", "valuesFiles", "selfApproval", "approversTeam", "refreshUrl"}
     if ch_unknown:
         raise ValueError(f"actions.changes: unknown key(s) {sorted(ch_unknown)}")
     oa = ch.get("oauth") or {}
-    if not isinstance(oa, dict) or set(oa) - {"authorizeUrl", "tokenUrl", "clientId", "clientIdFile", "clientSecretFile"}:
-        raise ValueError("actions.changes.oauth: a mapping of authorizeUrl, tokenUrl, clientId or clientIdFile, and "
-                         "clientSecretFile")
-    for k, v in (("apiUrl", ch.get("apiUrl")), ("webUrl", ch.get("webUrl")), ("oauth.authorizeUrl", oa.get("authorizeUrl")),
+    if not isinstance(oa, dict) or set(oa) - {"authorizeUrl", "tokenUrl", "clientId", "clientIdFile", "clientSecretFile",
+                                               "signInSource"}:
+        raise ValueError("actions.changes.oauth: a mapping of authorizeUrl, tokenUrl, clientId or clientIdFile, "
+                         "clientSecretFile and signInSource")
+    if oa.get("signInSource") and not SOURCE_NAME.fullmatch(str(oa["signInSource"])):
+        raise ValueError("actions.changes.oauth.signInSource must be the name of the forge's sign-in source")
+    for k, v in (("apiUrl", ch.get("apiUrl")), ("webUrl", ch.get("webUrl")), ("refreshUrl", ch.get("refreshUrl")), ("oauth.authorizeUrl", oa.get("authorizeUrl")),
                  ("oauth.tokenUrl", oa.get("tokenUrl"))):
         if v and not str(v).startswith(("http://", "https://")):
             raise ValueError(f"actions.changes.{k} must be http:// or https://")
@@ -291,6 +312,8 @@ def parse(raw) -> Config:
                   changes_authorize_url=str(oa.get("authorizeUrl", "")), changes_token_url=str(oa.get("tokenUrl", "")),
                   changes_client_id=str(oa.get("clientId", "")), changes_client_id_file=str(oa.get("clientIdFile", "")),
                   changes_client_secret_file=str(oa.get("clientSecretFile", "")),
+                  changes_sign_in_source=str(oa.get("signInSource", "")),
+                  changes_refresh_url=str(ch.get("refreshUrl", "")),
                   changes_web=str(ch.get("webUrl", "")).rstrip("/"),
                   changes_self_approval=str(ch.get("selfApproval") or "sole-approver-only"),
                   changes_approvers_team=str(ch.get("approversTeam") or "approvers"),
@@ -420,19 +443,12 @@ def check(cfg: Config, it: dict) -> dict:
         if cap not in CAPABILITIES or not isinstance(en, bool) or set(t) - {"capability", "enabled"}:
             raise Refused("setting a capability names one of the eight capabilities and on or off")
         if cap in NEVER_OFF_FROM_THE_CONSOLE and not en:
-            raise Refused(f"{cap} is how you sign in to this console, so it is not turned off from here: that change "
-                          f"would lock out whoever approves it. Set capabilities.{cap}.enabled in site/values/global.yaml "
-                          "by hand if you mean it")
+            why = ("identity is how you sign in to this console, so it is not turned off from here: that change would "
+                   "lock out whoever approves it" if cap == "identity" else
+                   f"{turning(it)['name']} is always on, so it is not turned off from here")
+            raise Refused(f"{why}. Set capabilities.{cap}.enabled in site/values/global.yaml by hand if you mean it")
         if p:
             raise Refused("setting a capability takes no parameters")
-    elif kind == "save-setting":
-        from . import settings as st
-        if not isinstance(t.get("key"), str) or set(t) != {"key", "value"}:
-            raise Refused("saving a setting names one key of the settings catalog and its new value")
-        if st.saveable(t["key"], t["value"]).capability:
-            raise Refused(f"{t['key']} is a capability; it is switched with Turn on or Turn off")
-        if p:
-            raise Refused("saving a setting takes no parameters")
     elif kind == "set-feature":
         f, en = t.get("feature"), t.get("enabled")
         if f not in FEATURES or not isinstance(en, bool) or set(t) - {"feature", "enabled"}:
@@ -503,6 +519,86 @@ def proposes(cfg: Config) -> bool:
     """A site that wants two people for every change (changes.selfApproval: never): Save reads Propose there, and the
     change opens and waits for another approver. Known before the click, so nothing is opened only to be refused."""
     return cfg.changes_self_approval == "never"
+
+
+def _save_words(propose: bool, change: str) -> str:
+    """What Save (or Propose) does with a change, for the confirm panel's effect. change: what it sets, and where."""
+    if propose:
+        return (f"This site wants two people for every change. This one, {change}, waits on Platform > Changes for "
+                "another approver. Nothing is applied until they approve it.")
+    return f"Saves the change, {change}. It takes effect within minutes."
+
+
+def capability_data(cap: str, en: bool) -> dict:
+    """What turning a capability off does to saved data, for the confirm page, and the name to type before it goes
+    ahead. Empty when turning on, and for a capability that stores nothing."""
+    from .capabilities import CATALOG, OFF_DATA
+    if en or cap not in OFF_DATA:
+        return {}
+    stays, deleted, also = OFF_DATA[cap]
+    return {"data": {"stays": stays or "Nothing.", "deleted": deleted or "Nothing you saved.", "also": also},
+            "type_name": next((c.name for c in CATALOG if c.key == cap), cap)}
+
+
+def turns_off_notes(off, revert: bool = False) -> list[dict]:
+    """What the page says before someone approves a change, or reverts one, that turns off something the console itself
+    never does: [{"lead", "text"}]. off: the service's answer for that change, [{"capability", "files"}] (files: the
+    layers' own files that turn it off there only; none is every layer), or None when it could not be told."""
+    from .capabilities import ALWAYS_ON, CATALOG
+    names = {c.key: c.name for c in CATALOG}
+    what = "the revert" if revert else "this change"
+    if not isinstance(off, list):
+        every = [names[c] for c in NEVER_OFF_FROM_THE_CONSOLE]
+        return [{"lead": f"The console could not tell whether {what} turns off {', '.join(every[:-1])} or {every[-1]}.",
+                 "text": "Read the exact change first."}]
+    out = []
+    for o in off:
+        cap, files = o.get("capability"), o.get("files") or []
+        if cap not in ALWAYS_ON:
+            continue
+        where = f" for the layer that reads {' and '.join(files)}" if files else ""
+        out.append({"lead": f"{what.capitalize()} turns {names[cap]} off{where}{', once it is approved' if revert else ''}.",
+                    "text": "Read the exact change first." if files else ALWAYS_ON[cap].off})
+    return out
+
+
+def short_on(propose: bool, adds: str, stops: str = "", stays: bool = False) -> dict:
+    """The small panel for turning something on: what it adds and how to turn it off (lines), and the one thing it stops, if
+    any (hurts), which stays in view. stays: the console has no switch to turn it off again. Everything else describe()
+    says goes under the panel's Details."""
+    return {"lines": [f"This adds {adds}. The change waits for another administrator to approve it, then takes a few minutes."
+                      if propose else f"This adds {adds}, and takes a few minutes.",
+                      "It then stays on: this console has no switch to turn it off." if stays else
+                      "You can turn it off again in Settings."],
+            "hurts": [stops] if stops else [], "backup": False}
+
+
+def short_off(propose: bool, removes: str, kept: str, hurts=(), backup: bool = False) -> dict:
+    """The same panel for turning something off: what stops, what happens to what people saved, how to get it back. hurts:
+    what is deleted or stops working, one line each, in view; backup: say "check your backup first" there too."""
+    return {"lines": [f"This removes {removes}" + (", once another administrator approves it." if propose else "."), kept,
+                      "You can turn it on again in Settings."], "hurts": list(hurts), "backup": backup}
+
+
+def turning(it: dict) -> dict | None:
+    """What a Save that switches something is about: {"kind", "id", "name", "on"}, or None for any other action. The
+    result page, the row and the notice all say it from here."""
+    k, t = it.get("kind"), it.get("target") or {}
+    if k == "set-capability":
+        from .capabilities import CATALOG
+        cap = str(t.get("capability", ""))
+        return {"kind": "capability", "id": cap, "on": t.get("enabled") is True,
+                "name": next((c.name for c in CATALOG if c.key == cap), cap)}
+    if k == "set-feature":
+        f = str(t.get("feature", ""))
+        return {"kind": "feature", "id": f, "on": t.get("enabled") is True, "name": FEATURES.get(f, (f,))[0]}
+    return None
+
+
+def named(target: dict, typed: str) -> bool:
+    """Whether the name typed on the confirm page is the one this change asks for. True when it asks for none."""
+    want = capability_data(str(target.get("capability", "")), target.get("enabled") is not False).get("type_name")
+    return not want or " ".join(str(typed).split()).casefold() == want.casefold()
 
 
 def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime(ts)), choosing: bool = False,
@@ -577,101 +673,90 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         n, title = t.get("number"), t.get("title") or f"change #{t.get('number')}"
         if k == "approve-change":
             return {"title": f"Approve and apply #{n}?", "summary": f"Approved and applied #{n}: {title}",
-                    "target": f"#{n} {title}, at commit {str(t.get('head', ''))[:7]}",
-                    "effect": "Your approval is recorded in the site's forge as you, and the change merges with an "
-                              "Approved-by line naming you in the history. Argo CD applies it within minutes. Only the "
-                              "commit you were shown is approved: if the change moved since, nothing is done.",
+                    "target": f"#{n} {title}",
+                    "effect": "The change is approved in your name and takes effect within minutes. Only what you were "
+                              "shown is approved: if someone edited the change since, nothing is done.",
                     "undo": "Revert it from Platform > Changes: that opens the opposite change, which waits for an approval."}
         if k == "decline-change":
             return {"title": f"Decline #{n}?", "summary": f"Declined #{n}: {title}", "target": f"#{n} {title}",
-                    "effect": "The change is closed in the site's forge as you, with your reason. Nothing is applied.",
-                    "undo": "Reopen it in the forge, or ask for it again."}
+                    "effect": "The change is closed in your name, with your reason. Nothing is applied.",
+                    "undo": "Ask for the change again."}
         return {"title": f"Revert #{n}?", "summary": f"Opened a revert of #{n}: {title}",
-                "target": f"#{n} {title}, applied as commit {str(t.get('merge', ''))[:7]}",
+                "target": f"#{n} {title}",
                 "effect": "Opens the opposite change: every file it changed goes back to what it was before. The "
                           "revert waits on Platform > Changes for an approval, like any change; nothing is applied yet.",
                 "undo": "Decline the revert."}
+    done = "Asked for a change" if propose else "Saved a change"
+    undo = "Decline it on Platform > Changes." if propose else "Revert it from Platform > Changes."
     if k == "open-change":
         title = t.get("title") or "a change"
-        return {"title": "Open this as a change?", "summary": f"Opened a change: {title}", "target": title,
-                "effect": "Opens a change in the site's forge with exactly the edit shown, as the change bot. Nothing "
-                          "is applied: it waits on Platform > Changes for an administrator's approval, like any change.",
-                "undo": "Decline it on Platform > Changes."}
+        return {"title": "Propose this change?" if propose else "Save this change?",
+                "summary": f"{done}: {title}", "target": title,
+                "effect": _save_words(propose, "exactly the edit shown"),
+                "undo": undo}
     if k == "add-admin":
         u = t.get("username", "")
-        return {"title": f"Make {u} an administrator?", "summary": f"Opened a change making {u} an administrator",
+        return {"title": f"Make {u} an administrator?", "summary": f"Asked to make {u} an administrator" if propose else f"Made {u} an administrator",
                 "target": u,
-                "effect": f"Opens a change adding {u} to sso.adminUsers in the site's identity values. Nothing changes "
-                          f"until an administrator approves it; then Argo CD's next sync adds {u} to the admin group "
-                          f"(a name Authentik does not know yet is skipped and logged).",
-                "undo": f"Decline the change. Once applied, taking it out of sso.adminUsers does not remove {u} from "
+                "effect": (f"An administrator can approve changes, so this asks a second approver when there is one. "
+                           "If you are the only approver, saving approves it. Otherwise it waits on Platform > Changes "
+                           "for another approver." if choosing and not propose else
+                           _save_words(propose, f"making {u} an administrator"))
+                          + f" {u} must have an account already: a name the sign-in service does not know is skipped.",
+                "undo": f"{undo} Taking the name out of sso.adminUsers does not remove {u} from "
                         "the admin group (the job only adds): remove them in Authentik's admin console as well."}
     if k == "set-capability":
-        from .capabilities import CATALOG
+        from .capabilities import CATALOG, OFF_PANEL
         cap, en = t.get("capability", ""), bool(t.get("enabled"))
         c = next((x for x in CATALOG if x.key == cap), None)
         name, comps = (c.name, c.components) if c else (cap, "its components")
         word = "on" if en else "off"
         key = f"capabilities.{cap}.enabled"
+        stays = cap in NEVER_OFF_FROM_THE_CONSOLE
+        data = capability_data(cap, en)
+        if c and (en or cap in OFF_PANEL):
+            data = {**data, "short": short_on(propose, c.adds, c.stops, stays) if en else short_off(propose, *OFF_PANEL[cap])}
         if propose:
-            return {"title": f"Propose turning {name} {word}?", "summary": f"Opened a change turning {name} {word}",
-                    "target": f"{key}: {str(en).lower()} in the site values every layer reads",
-                    "effect": f"This site wants two people for every change, so Propose opens a change setting only "
-                              f"{key} to {str(en).lower()} in site/values/global.yaml, as the change bot, and it waits "
-                              "on Platform > Changes for another approver. Nothing is applied until they approve it.",
+            return {**data, "title": f"Propose turning {name} {word}?", "summary": f"Asked to turn {name} {word}",
+                    "target": name,
+                    "effect": f"Asks to turn {name} {word}. The change waits on Platform > Changes until another "
+                              "administrator approves it. Nothing changes before that.",
                     "undo": "Decline it on Platform > Changes."}
-        return {"title": f"Turn {name} {word}?", "summary": f"Applied a change turning {name} {word}",
-                "target": f"{key}: {str(en).lower()} in the site values every layer reads",
-                "effect": f"Save opens a change setting only {key} to {str(en).lower()} in "
-                          f"site/values/global.yaml, as the change bot, then approves it as you and merges it, with "
-                          f"Approved-by and Approved-via: console save lines naming you in the history. Argo CD "
-                          f"{'adds' if en else 'removes'} what {name} owns within minutes, across every layer: {comps}.",
-                "undo": f"Turn {name} {'off' if en else 'on'} again from Platform > Capabilities, or revert the change "
-                        "from Platform > Changes."}
-    if k == "save-setting":
-        from . import settings as st
-        e, v = st.entry(str(t.get("key", ""))), t.get("value")
-        name, effect = (e.label, e.effect) if e else (str(t.get("key", "")), "")
-        path = VALUES_FILES.get(e.file, "") if e else ""
-        what, doing = st.phrase(name, v)
-        shown = str(v).lower() if isinstance(v, bool) else v
-        if propose:
-            return {"title": f"Propose {doing}?", "summary": f"Opened a change {doing}",
-                    "target": f"{t.get('key')}: {shown}",
-                    "effect": f"This site wants two people for every change, so Propose opens a change setting only "
-                              f"{t.get('key')} in {path}, as the change bot, and it waits on Platform > Changes for "
-                              f"another approver. Nothing is applied until they approve it. {effect}",
-                    "undo": "Decline it on Platform > Changes."}
-        return {"title": f"{what}?", "summary": f"Applied a change {doing}", "target": f"{t.get('key')}: {shown}",
-                "effect": f"{effect} Save opens a change setting only this key in {path}, as the change bot, then "
-                          "approves it as you and merges it, with Approved-by and Approved-via: console save lines "
-                          "naming you in the history. Argo CD applies it within minutes.",
-                "undo": "Save the old value from Platform > Settings, or revert the change from Platform > Changes."}
+        return {**data, "title": f"Turn {name} {word}?", "summary": f"Turned {name} {word}",
+                "press": f"Turn {word}", "target": name,
+                "effect": f"Your change is saved, and within minutes the platform {'adds' if en else 'removes'} {comps}.",
+                "undo": "Press Revert next to this change on Platform > Changes. Platform > Settings has no switch to turn "
+                        f"{name} off." if en and stays else
+                        f"Turn {name} {'off' if en else 'on'} again from Platform > Settings, or press Revert "
+                        "next to this change on Platform > Changes."}
     if k == "set-feature":
         f, en = t.get("feature", ""), bool(t.get("enabled"))
         name = FEATURES.get(f, (f,))[0]
         word = "on" if en else "off"
         key = ".".join(FEATURES[f][1]) if f in FEATURES else f
-        return {"title": f"Turn {name} {word}?", "summary": f"Opened a change turning {name} {word}",
-                "target": f"{key}: {str(en).lower()} in the AI layer's site values",
-                "effect": f"Opens a change setting only {key} to {str(en).lower()} in site/values/ai.yaml, as the change "
-                          "bot. Nothing changes until an administrator approves it; then Argo CD restarts the console "
+        return {"title": f"Turn {name} {word}?", "summary": f"Asked to turn {name} {word}" if propose else f"Turned {name} {word}",
+                **({"short": short_on(propose, "the Platform area to this console, for administrators, and restarts the console")
+                    if en else short_off(propose, "the Platform area from this console, and restarts the console",
+                                         "Nothing you saved is deleted.")} if f in FEATURES else {}),
+                "press": f"Turn {word}", "target": name,
+                "effect": _save_words(propose, f"turning {name} {word}")
+                          + f" {'Then' if propose else 'As it does,'} the console restarts "
                           + ("with the Platform area (Overview, Organization, Schedule, and Cases and Specialists where "
                              "they are connected) for administrators." if en else
                              "without the Platform area: its pages answer 404 and leave the menu."),
-                "undo": f"Decline the change. Once applied, turn {name} {'off' if en else 'on'} again from Platform > "
-                        "Capabilities, which opens the opposite change."}
+                "undo": ("Decline the change. Once applied, turn" if propose else "Turn")
+                        + f" {name} {'off' if en else 'on'} again from Platform > Settings."}
     if k == "assign-job":
         job, role = t.get("job", ""), t.get("role", "")
         key = ".".join(ASSIGN_PATH)
-        return {"title": f"Give {job} to {role}?", "summary": f"Opened a change giving {job} to {role}",
-                "target": f"{key}.{job}: {role} in the AI layer's site values",
-                "effect": f"Opens a change setting only {key}.{job} to {role} in site/values/ai.yaml, as the change bot. "
-                          f"Nothing changes until an administrator approves it; then the console restarts and lists "
-                          f"{job} under {role}, whose numbers and schedule now count it. A tockmox.com/practice label on "
-                          "the workload still wins over this.",
-                "undo": f"Decline the change. Once applied, delete the {job} line under {key} in site/values/ai.yaml, "
-                        "and the job reads as having no owner again."}
+        return {"title": f"Give {job} to {role}?", "summary": f"Asked to give {job} to {role}" if propose else f"Gave {job} to {role}",
+                "target": job,
+                "effect": _save_words(propose, f"giving {job} to {role}")
+                          + f" {'Then' if propose else 'As it does,'} the console restarts and lists {job} "
+                          f"under {role}, whose numbers and schedule now count it. A tockmox.com/practice label on the "
+                          "workload still wins over this.",
+                "undo": undo if propose else f"Revert it from Platform > Changes, or delete the {job} line under {key} in "
+                        "site/values/ai.yaml; the job then reads as having no owner again."}
     if k == "bump-release":
         frm, to, bk = t.get("from", ""), t.get("to", ""), t.get("kind", "")
         hand = [c["label"] for c in t.get("preflight") or [] if c.get("manual")]

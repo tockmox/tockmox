@@ -27,9 +27,9 @@ watch.secrets), so the bot that opens the admit and promote PRs opens the revert
 {{- $h := $lc.healthWatch | default dict -}}
 {{- if $h.enabled -}}
 {{- $ui := .Values.tockmoxUi | default dict -}}
-{{- $img := $h.image | default (ternary ($ui.image | default "") "" (default false $ui.enabled)) -}}
+{{- $img := $h.image | default (ternary (include "tockmox-ai.uiImage" .) "" (default false $ui.enabled)) -}}
 {{- if not $img -}}
-{{- fail "modelLifecycle.healthWatch.enabled is true but there is no image: healthWatch.image is empty and the Tockmox UI is off or has no tockmoxUi.image. The health watch runs in the Tockmox UI image, which ships as source. Build it, push it to your registry, and name it in tockmoxUi.image (it is used by default) or healthWatch.image." -}}
+{{- fail "modelLifecycle.healthWatch.enabled is true but there is no image: healthWatch.image is empty and the Tockmox UI is off or has no tockmoxUi.image. The health watch runs in the Tockmox UI image. Turn the UI on (its image is used by default) or name one in healthWatch.image." -}}
 {{- end -}}
 {{- $w := $lc.watch | default dict -}}
 {{- $pr := $w.pullRequests | default dict -}}

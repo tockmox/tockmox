@@ -27,6 +27,11 @@
 # CHECK 3  component-on-with-capability-off fails the render, per capability
 # CHECK 4  every apps.* key is owned by a capability or declared core, here
 #
+# CHECK 6  declining a capability deletes no volume claim, database or backup store
+#
+# Check 6 exists because Argo CD deletes what a layer stops rendering: until 0.9.0,
+# turning Private AI off removed the chat console's claim and the gateway's database.
+#
 # Check 4 is the one that catches tomorrow's mistake: a new component added
 # without a decision about which story it belongs to fails until someone makes
 # that decision. Same reasoning as tools/check-storage-policy.sh, which exists
@@ -64,6 +69,27 @@ VALUES="${VALUES:-ci/values.yaml}"
 # shellcheck source=tools/lib/tool-runs.sh
 . tools/lib/tool-runs.sh
 
+# Check 6's reader. data_objects: one line per object that holds data in a render on stdin,
+# "Kind name kept" or "Kind name unkept". Kept means both annotations: Prune=false, so Argo CD
+# leaves it, and IgnoreExtraneous, so the application still reads Synced. lost_data OFF-RENDER:
+# those of them on stdin that are unkept and missing from the render with the capability off.
+data_objects() {
+  awk 'function out(){ if (k ~ /^(PersistentVolumeClaim|Cluster|ObjectStore)$/ && n != "") print k, n, (p && i ? "kept" : "unkept"); k=n=""; p=i=0 }
+       /^---/{out(); next}
+       /^kind: /{k=$2}
+       /^  name: /{ if (n == "") { n=$2; gsub(/"/,"",n) } }
+       /^    argocd.argoproj.io\/sync-options: .*Prune=false/{p=1}
+       /^    argocd.argoproj.io\/compare-options: .*IgnoreExtraneous/{i=1}
+       END{out()}'
+}
+lost_data() {
+  local k n s here; here="$(data_objects < "$1")"
+  while read -r k n s; do
+    [ "$s" = unkept ] || continue
+    grep -E "^$k $n (un)?kept\$" <<<"$here" >/dev/null || echo "$k $n"
+  done
+}
+
 # --selftest: the helm partition below must hold for a helm that is on PATH
 # and cannot run, not only for one that is absent. Runs this script end to end
 # on a HERMETIC PATH (a fixture dir, then /usr/bin:/bin) so the machine's own
@@ -74,6 +100,17 @@ if [ "${1:-}" = "--selftest" ]; then
   mkdir -p "$tmp/broken" "$tmp/empty"
   printf '\177ELF not a program for this machine\n' > "$tmp/broken/helm"; chmod +x "$tmp/broken/helm"
   fails=0
+  # Check 6's reader, on a fixture: a kept claim and an unkept one, both gone when off.
+  { printf -- '---\nkind: PersistentVolumeClaim\nmetadata:\n  name: kept\n  annotations:\n'
+    printf '    argocd.argoproj.io/sync-options: Prune=false\n    argocd.argoproj.io/compare-options: IgnoreExtraneous\n'
+    printf -- '---\nkind: PersistentVolumeClaim\nmetadata:\n  name: lost\n'
+    printf -- '---\nkind: Cluster\nmetadata:\n  name: noisy\n  annotations:\n    argocd.argoproj.io/sync-options: Prune=false\n'
+    printf -- '---\nkind: ObjectStore\nmetadata:\n  name: stays\n---\nkind: ConfigMap\nmetadata:\n  name: other\n'; } > "$tmp/on"
+  printf -- '---\nkind: ObjectStore\nmetadata:\n  name: stays\n' > "$tmp/off"
+  got="$(data_objects < "$tmp/on" | lost_data "$tmp/off" | tr '\n' ';')"
+  if [ "$got" = "PersistentVolumeClaim lost;Cluster noisy;" ]; then
+    echo "  selftest ok: check 6 names a claim and a database that declining would delete or leave OutOfSync, and no other"
+  else echo "  SELFTEST FAIL: check 6 read '$got'"; fails=1; fi
   probe() {
     local label="$1" dir="$2" why="$3" out rc
     out=$(PATH="$tmp/$dir:/usr/bin:/bin" "$BASH" "$SELF" 2>&1); rc=$?
@@ -89,6 +126,7 @@ if [ "${1:-}" = "--selftest" ]; then
   [ "$fails" -eq 0 ] && { echo "selftest PASSED"; exit 0; }
   echo "selftest FAILED"; exit 1
 fi
+offrender="$(mktemp)"; trap 'rm -f "$offrender"' EXIT
 LAYERS=(crds platform policy identity observability exporters ai devops selfcheck)
 fail=0
 note() { printf '  %s\n' "$*"; }
@@ -254,9 +292,10 @@ echo "== 2. every capability changes the render =="
 if [ "$HAVE_HELM" -eq 0 ]; then
   skip "check 2 (every capability changes the render): needs helm"
 else
-  declare -A BASE
+  declare -A BASE BASEOUT; lost=""; held=0
   for l in "${LAYERS[@]}"; do
-    out=$(render "$l"); BASE[$l]=$(count "$out")
+    out=$(render "$l"); BASE[$l]=$(count "$out"); BASEOUT[$l]="$out"
+    held=$((held + $(data_objects <<<"$out" | grep -c . || true)))
     [ -z "$out" ] && bad "tockmox-$l rendered nothing at baseline"
   done
   for cap in $CAPS; do
@@ -283,6 +322,11 @@ else
         bad "capabilities.$cap=$set_to fails to render tockmox-$l"
         sed -n '1,3p' <<<"$out" | sed 's/^/        /'
         continue
+      fi
+      if [ "$set_to" = false ]; then
+        printf '%s\n' "$out" > "$offrender"
+        while read -r x; do [ -n "$x" ] && lost="$lost
+capabilities.$cap=false would delete $x (tockmox-$l)"; done < <(data_objects <<<"${BASEOUT[$l]}" | lost_data "$offrender")
       fi
       d=$(( ${BASE[$l]} - $(count "$out") )); d=${d#-}
       [ "$d" -ne 0 ] && { delta=$((delta+d)); where="$where $l:$d"; }
@@ -371,6 +415,31 @@ else
   note "$(wc -l <<<"$chart" | tr -d ' ') entries, identical in both places"
 fi
 nrun=$((nrun + 1))
+
+# --------------------------------------------------------------------------
+echo "== 6. declining a capability deletes no claim, database or backup store =="
+# First half, on the templates' own text: a component that ci/values.yaml leaves off (Grafana on
+# PostgreSQL, the context analyzer, the eval runner) is in no render below, and must be held too.
+seen6=0
+for f in charts/tockmox-*/templates/*.yaml; do
+  while read -r k _ s; do
+    seen6=$((seen6 + 1))
+    [ "$s" = unkept ] && bad "$f: its $k can be deleted by a capability switch: put argocd.argoproj.io/sync-options: Prune=false and argocd.argoproj.io/compare-options: IgnoreExtraneous on it"
+  done < <(sed -E 's/\{\{[^}]*\}\}/_/g' "$f" | data_objects)
+done
+[ "$seen6" -gt 0 ] || bad "no template declares a volume claim or a database, so check 6 read nothing"
+note "$seen6 object(s) that hold data in the templates"
+# Second half, on the renders of check 2: this is what sees the subcharts' claims.
+if [ "$HAVE_HELM" -eq 0 ]; then
+  skip "check 6 (declining a capability keeps its data): needs helm"
+else
+  [ "$held" -gt 0 ] || bad "no layer renders a volume claim or a database, so check 6 looked at nothing"
+  while read -r x; do
+    [ -n "$x" ] && bad "$x: put argocd.argoproj.io/sync-options: Prune=false and argocd.argoproj.io/compare-options: IgnoreExtraneous on it"
+  done <<<"$lost"
+  [ -n "$lost" ] || note "$held object(s) that hold data in the renders, each kept when its capability is declined"
+  nrun=$((nrun + 1))
+fi
 
 echo
 if [ "$nskip" -gt 0 ]; then

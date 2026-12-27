@@ -23,6 +23,10 @@ apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
   name: {{ $gd.name }}
+  # Turning the capability off must not delete this (tools/check-capabilities.sh, check 6).
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
     app.kubernetes.io/name: {{ $gd.name }}

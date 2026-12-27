@@ -13,7 +13,7 @@ layer's reconciler has granted it (never an administrator), and change membershi
 
 API (reachable from the UI pod only, by NetworkPolicy):
   POST /v1/intents   {"intent": {...}, "id_token": "...", "forge": {"code", "verifier", "redirect_uri"}}
-                     carry out one intent; 200 with the result. "forge" only for approve-change and decline-change:
+                     carry out one intent; 200 with the result. "forge" only for approve, decline and the Save kinds:
                      the forge sign-in's code, which this service exchanges for that person's own forge token
   GET  /v1/changes   the changes waiting on the site forge, and the last applied (changes on only); 503 "paused"
                      when the forge does not answer
@@ -121,6 +121,8 @@ def check_block(path: tuple, value) -> None:
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 ACTIVITY_MAX = 300
 TOKEN_MAX_AGE = 600           # an ID token older than this is not a fresh confirmation, whatever its exp says
+REFRESH_TIMEOUT_S = 3                 # Argo CD answers its webhook at once, or the Save does not wait for it
+MERGES = ("approve-change",) + act.SAVE_KINDS   # what ends in a merge on the site's main, unless it is proposed
 CONFIG_ENV = "TOCKMOX_ACTIONS_CONFIG"
 LISTEN_PORT_ENV = "TOCKMOX_ACTIONS_LISTEN_PORT"
 
@@ -530,6 +532,47 @@ class Service:
         self.kube.call("POST", f"/apis/batch/v1/namespaces/{ns}/jobs", job)
         return {"ref": [jname], "detail": f"Job {jname} started"}
 
+    def request_refresh(self, repo) -> bool:
+        """After a merge: ask Argo CD to look at the site repository now instead of at its next poll. True when it took
+        the request; False (never an error: the change is saved either way) when it is not set up, refused or did not
+        answer, and then Argo CD finds the change itself within about four minutes.
+
+        repo: the site repository's address as the site's own Applications name it, which the UI reads from Argo CD's
+        applications and sends beside the intent (this pod may not read them). Argo CD matches it by host and path. It is
+        used only here and only for this site's repository; anything else is not sent.
+
+        It is the push notice any Git server sends to Argo CD's webhook, and says only which repository's branch moved:
+        no credential, no person, no commit and no file goes with it, so Argo CD reads the branch itself. That is also
+        why the certificate is not checked (verify=False). A stock Argo CD signs its own certificate at its first start and
+        keeps it in a Secret this pod may not read, no file the install mounts holds it, and its plain port only answers
+        with a redirect to https; so a checked request would never be answered there. Nothing here is worth protecting
+        from a wrong answerer: it would learn a repository address, and its "yes" changes one sentence on a page. Do not
+        copy this for a request that carries a credential (_argo checks the certificate). A redirect is not followed."""
+        url, repo = self.cfg.changes_refresh_url, str(repo or "")
+        if not url or len(repo) > 300 or not (act.web_origin(repo) and repo.removesuffix("/").removesuffix(".git").endswith(
+                "/" + self.cfg.changes_repo)):
+            return False
+        base = self.cfg.changes_base
+        event = {"ref": f"refs/heads/{base}", "repository": {"html_url": repo, "default_branch": base}}
+        status = None
+        try:
+            with httpx.Client(timeout=min(self.timeout, REFRESH_TIMEOUT_S), transport=self.tp_argo, verify=False,
+                              follow_redirects=False, trust_env=False) as c:
+                # A site that ends TLS in front of Argo CD runs argocd-server on plain http (server.insecure), where the
+                # https address does not connect. The answer's body is never read: only its status counts.
+                for u in (url, "http" + url[5:]) if url.startswith("https://") else (url,):
+                    try:
+                        with c.stream("POST", u, headers={"X-Gogs-Event": "push"}, json=event) as r:
+                            status = r.status_code
+                        break
+                    except httpx.ConnectError as e:
+                        why = type(e).__name__
+        except Exception as e:  # noqa: BLE001 - the change is merged by now: nothing here may fail the Save
+            why = type(e).__name__
+        if status != 200:
+            log.warning("Argo CD was not told of the change: %s", f"it answered {status}" if status else why)
+        return status == 200
+
     def _argo(self):
         if not (self.cfg.argocd_url and self.cfg.argocd_token_file and os.path.exists(self.cfg.argocd_token_file)):
             raise act.Refused("no Argo CD account is configured for actions (actions.argocd)")
@@ -746,8 +789,6 @@ class Service:
                     "slug": "admin", "applied": ""}
         if kind == "set-capability":
             return self._capability_plan(str(t.get("capability", "")), bool(t.get("enabled")))
-        if kind == "save-setting":
-            return self._setting_plan(str(t.get("key", "")), t.get("value"))
         if kind == "set-feature":
             f, en = str(t.get("feature", "")), bool(t.get("enabled"))
             name, keys = act.FEATURES[f]
@@ -773,10 +814,11 @@ class Service:
         path = self.cfg.values_file("global")
         folder = path.rsplit("/", 1)[0] if "/" in path else ""
         base = self.cfg.changes_base
-        others = []
+        others, docs = [], {}
         with self.forge._bot() as c:
             for f in self.forge.yaml_files(c, folder, base):
                 if f == path:
+                    docs[f] = self.forge._doc(c, f, base)
                     continue
                 text = self.forge._text(c, f, base)
                 try:
@@ -784,64 +826,47 @@ class Service:
                 except yaml.YAMLError as e:
                     raise act.Refused(f"{f} is not valid YAML on {base}, so whether it sets capabilities.{cap} "
                                       "cannot be told; fix it first") from e
-                caps = doc.get("capabilities") if isinstance(doc, dict) else None
+                docs[f] = doc if isinstance(doc, dict) else {}
+                caps = docs[f].get("capabilities")
                 if isinstance(caps, dict) and cap in caps:
                     others.append(f)
         if others:
             raise act.Refused(f"capabilities.{cap} is also set in {', '.join(others)}, which that layer reads after "
                               f"{path}; change it there by hand, or take it out of there first")
+        first = self._first(cap, en, docs)
+        if first:
+            raise act.Refused(f"{first[0].lower()}{first[1:-1]}: the Hardware telemetry layer cannot update while Metrics, "
+                              "logs and alerts is off")
         c = next((x for x in CATALOG if x.key == cap), None)
         name = c.name if c else cap
         word = "on" if en else "off"
+        data = act.capability_data(cap, en).get("data")
+        note = f" Stays: {data['stays']} Deleted: {data['deleted']}" if data else ""
         return {"path": path, "edits": [(["capabilities", cap, "enabled"], en)],
                 "title": f"Turn {name} {word}",
                 "summary": f"Sets capabilities.{cap}.enabled to {str(en).lower()} in {path}, the file every layer "
                            f"reads. Once applied, Argo CD {'adds' if en else 'removes'} what {name} owns across every "
-                           f"layer ({c.components if c else 'its components'}).",
+                           f"layer ({c.components if c else 'its components'}).{note}",
                 "slug": f"capability-{cap.lower()}", "applied": ""}
 
-    def _setting_docs(self, entries) -> tuple[dict, set]:
-        """({path: its data on main}, the paths main does not have) for the files these keys are read from."""
-        base, shared = self.cfg.changes_base, self.cfg.values_file("global")
-        docs, absent = {}, set()
-        with self.forge._bot() as c:
-            for path in dict.fromkeys([shared] + [self.cfg.values_file(e.file) for e in entries]):
-                docs[path] = self.forge._doc(c, path, base)
-                if not docs[path] and not self.forge._blob(c, path, base):
-                    absent.add(path)
-        return docs, absent
+    def _first(self, cap: str, en: bool, docs: dict) -> str:
+        """What the row says instead of the switch, or "". The exporters layer refuses to render with hardware telemetry on
+        and observability off, unless apps.serviceMonitors.enabled says the site collects by itself; so neither switch
+        makes that pair. docs: the values files on main; that layer reads its own file after global.yaml, and with neither
+        setting them the chart has telemetry off and observability on."""
+        if (cap, en) not in (("observability", False), ("hardwareTelemetry", True)):
+            return ""
+        path = self.cfg.values_file("global")
+        own = (path.rsplit("/", 1)[0] + "/" if "/" in path else "") + "exporters.yaml"
 
-    def _unmet(self, e, docs: dict) -> list[str]:
-        """The labels of the settings that must be on before e does anything, and are not."""
-        from . import settings as st
-        out, shared, own = [], self.cfg.values_file("global"), self.cfg.values_file(e.file)
-        for k in e.needs:
-            n = st.entry(k)
-            path = own if n.file == "global" else self.cfg.values_file(n.file)     # as e's own layer reads it
-            if st.effective(n, docs, path, shared)[0] is not True:
-                out.append(n.label)
-        return out
-
-    def _setting_plan(self, key: str, value) -> dict:
-        """One key of the settings catalog, in its layer's own values file, which that layer reads last. Refused when
-        the site has no such file (the layer is not installed, so the change would do nothing) and when a setting
-        this one needs is off."""
-        from . import settings as st
-        e = st.saveable(key, value)
-        path = self.cfg.values_file(e.file)
-        try:
-            docs, absent = self._setting_docs([e] + [st.entry(k) for k in e.needs])
-        except Paused as x:
-            raise act.Refused("the site forge is not answering, so nothing can be saved now") from x
-        if path in absent:
-            raise act.Refused(f"the site has no {path}, so the layer that reads {key} is not installed here")
-        unmet = self._unmet(e, docs)
-        if unmet:
-            raise act.Refused(f"{e.label} does nothing while {' and '.join(unmet)} is off; turn that on first")
-        shown = str(value).lower() if isinstance(value, bool) else value
-        return {"path": path, "edits": [(e.path, value)], "title": st.phrase(e.label, value)[0],
-                "summary": f"Sets {key} to {shown} in {path}. {e.effect}",
-                "slug": "setting-" + key.lower().replace(".", "-"), "applied": ""}
+        def said(keys, default):
+            vals = (ve.get_path(docs.get(f) or {}, keys) for f in (own, path))
+            return next((v for v in vals if isinstance(v, bool)), default)
+        if not en:
+            return "Turn Hardware telemetry off first." if said(["capabilities", "hardwareTelemetry", "enabled"], False) else ""
+        if said(["capabilities", "observability", "enabled"], True) or said(["apps", "serviceMonitors", "enabled"], False):
+            return ""
+        return "Turn Metrics, logs and alerts on first."
 
     def _bump(self, t: dict) -> dict:
         """bump-release: every layer's Application moved from one release to the next (forge.bump_plan), with the
@@ -888,44 +913,27 @@ class Service:
         return out
 
     def _open(self, it, who, claims=None):
-        if it["kind"] == "bump-release":
-            try:
-                b = self._bump(it["target"])
-                return self.forge.open_files(b["files"], b["title"], b["summary"], who, b["slug"],
-                                             requested=_username(claims))
-            except Paused as e:
-                raise act.Refused("the forge stopped answering; nothing was opened") from e
-        pl = self.change_plan(it["kind"], it["target"])
+        """The upgrade: the change opens as the bot and waits for an approval."""
         try:
-            return self.forge.open_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"],
-                                          pl["applied"], requested=_username(claims))
+            b = self._bump(it["target"])
+            return self.forge.open_files(b["files"], b["title"], b["summary"], who, b["slug"],
+                                         requested=_username(claims))
         except Paused as e:
             raise act.Refused("the forge stopped answering; nothing was opened") from e
 
-    def do_open_change(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def do_add_admin(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def _settings_checks(self, key: str, value, pl: dict) -> None:
-        """The checks behind a Save that need the forge, before anything is written: the key is in the catalog and
-        the value is not in its never (check 2), and no open change from anyone else touches the key (check 5). The
-        same change asked for again (the console's own branch for this result) is another change to a Save, which
-        approves only what it opens itself; where Save is Propose it is answered with the one already open."""
-        from . import settings as st
-        st.saveable(key, value)
-        try:
-            touching = self.forge.touching(pl["path"], [key.split(".")])[key]
-        except Paused as e:
-            raise act.Refused("the site forge is not answering, so nothing can be saved now") from e
+    def _uncontested(self, pl: dict) -> None:
+        """Before a Save writes anything: no open change from anyone else touches a key it sets. The same change asked
+        for again (the console's own branch for this result) is another change to a Save, which approves only what it
+        opens itself; where Save is Propose it is answered with the one already open."""
+        touching = self.forge.touching(pl["path"], [list(p) for p, _ in pl["edits"]])
         mine = f"tockmox/console-{pl['slug']}-"
-        others = [p for p in touching
-                  if not (act.proposes(self.cfg) and p["branch"].startswith(mine) and p["value"] == value)]
-        if others:
-            p = others[0]
-            raise act.Refused(f"#{p['number']} ({p['title']}) already proposes a change to {key}; approve or decline "
-                              "it on Platform > Changes first, then save again. Nothing was written")
+        for path, value in pl["edits"]:
+            key = ".".join(path)
+            for p in touching[key]:
+                if act.proposes(self.cfg) and p["branch"].startswith(mine) and p["value"] == value:
+                    continue
+                raise act.Refused(f"#{p['number']} ({p['title']}) already proposes a change to {key}; approve or decline "
+                                  "it on Platform > Changes first, then save again. Nothing was written")
 
     def settings_state(self) -> dict:
         """Platform > Settings: for each catalog key, its value on main and where it was set, the open changes that
@@ -939,30 +947,21 @@ class Service:
             for e in st.CATALOG:
                 path = self.cfg.values_file(e.file)
                 files_by[e.key] = path
-                if not e.capability:                      # its layer's own file, read below: nothing overrides it
-                    continue
                 folder = path.rsplit("/", 1)[0] if "/" in path else ""
                 for f in [path] + [x for x in self.forge.yaml_files(c, folder, base) if x != path]:
                     if f not in docs:
                         docs[f] = self.forge._doc(c, f, base)
-        own, absent = self._setting_docs([e for e in st.CATALOG if not e.capability])
-        docs.update(own)
         rows = {}
         for e in st.CATALOG:
             path, kp = files_by[e.key], e.path
-            if not e.capability:
-                value, at = st.effective(e, docs, path, self.cfg.values_file("global"))
-                rows[e.key] = {"value": value, "file": at or path, "managed": [], "proposals": [], "saved": None,
-                               "where": "absent" if path in absent else "file" if at else "default",
-                               "needs": self._unmet(e, docs)}
-                continue
             value = ve.get_path(docs.get(path) or {}, kp)
             folder = path.rsplit("/", 1)[0] if "/" in path else ""
             managed = sorted(f for f, d in docs.items() if f != path and (f.rsplit("/", 1)[0] if "/" in f else "")
                              == folder and ve._has(d, kp[:-1]))
+            turn_on = not value if isinstance(value, bool) else e.capability != "observability"      # unset: the chart's default
             rows[e.key] = {"value": value if isinstance(value, bool) else None, "file": path, "managed": managed,
                            "where": "managed" if managed else ("file" if isinstance(value, bool) else "default"),
-                           "proposals": [], "saved": None}
+                           "blocked": "" if managed else self._first(e.capability, turn_on, docs), "proposals": [], "saved": None}
         by_file: dict[str, list] = {}
         for e in st.CATALOG:
             by_file.setdefault(files_by[e.key], []).append(e.path)
@@ -971,25 +970,28 @@ class Service:
                 rows[k]["proposals"] = [{x: p[x] for x in ("number", "title", "by")} for p in ps]
         applied = self.forge.changes().get("applied") or []
         for e in st.CATALOG:
-            last = next((a for a in applied if st.titled(e.label, str(a.get("title", "")))), None)   # newest first
+            titles = {f"Turn {e.label} on", f"Turn {e.label} off"}
+            last = next((a for a in applied if a.get("title") in titles), None)   # newest first
             if last:
                 rows[e.key]["saved"] = {"number": last.get("number"), "at": last.get("merged_at", ""),
                                         "by": last.get("merged_by", ""), "title": last.get("title", "")}
         return {"rows": rows, "base": base, "save": "propose" if act.proposes(self.cfg) else "save"}
 
-    def do_set_capability(self, it, who, claims=None, forge=None):
+    def _save(self, it, who, claims=None, forge=None):
         """Save: the change is opened as the bot and approved and merged as the person who signed in to the forge.
         No person's forge sign-in (a service or bearer token) is refused here, before anything is opened. On a site
         with selfApproval: never, Save is Propose: the same person opens the change as the bot and it waits for
-        another approver; nothing is approved."""
-        tok, me = self._person(it, claims or {}, forge)
-        pl = self.change_plan(it["kind"], it["target"])
-        t = it["target"]
-        key, value = (t["key"], t["value"]) if it["kind"] == "save-setting" else \
-            (f"capabilities.{t.get('capability', '')}.enabled", t.get("enabled"))
-        self._settings_checks(key, value, pl)
+        another approver; nothing is approved. So is making an administrator, unless this person is the only approver."""
         try:
-            if act.proposes(self.cfg):
+            tok, me = self._person(it, claims or {}, forge)
+            pl = self.change_plan(it["kind"], it["target"])
+            if it["kind"] == "set-capability":           # the catalog's own rule: a key in it, a value not in its never
+                from . import settings as st
+                for path, value in pl["edits"]:
+                    st.saveable(".".join(path), value)
+            self._uncontested(pl)
+            sole = it["kind"] in act.SOLE_KINDS
+            if act.proposes(self.cfg) or (sole and not self.forge.only_approver(tok, me)):
                 with self.forge._bot() as c:
                     bot = self.forge.bot_login(c)
                 if not me.get("login") or me["login"].lower() == bot.lower():
@@ -998,21 +1000,14 @@ class Service:
                                              pl["applied"], requested=_username(claims))
                 return dict(res, mode="propose")
             return dict(self.forge.save_change(pl["path"], pl["edits"], pl["title"], pl["summary"], who, pl["slug"],
-                                               tok, me, requested=_username(claims)), mode="save")
+                                               tok, me, requested=_username(claims), applied=pl["applied"], sole=sole),
+                        mode="save")
         except Paused as e:
             raise act.Refused("the forge stopped answering; look at Platform > Changes before saving again") from e
 
-    def do_save_setting(self, it, who, claims=None, forge=None):
-        """The same Save, for any other key of the settings catalog."""
-        return self.do_set_capability(it, who, claims, forge)
+    do_open_change = do_add_admin = do_set_capability = do_set_feature = do_assign_job = _save
 
     def do_bump_release(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def do_set_feature(self, it, who, claims=None):
-        return self._open(it, who, claims)
-
-    def do_assign_job(self, it, who, claims=None):
         return self._open(it, who, claims)
 
     # ------------------------------------------------------------ Move to my own forge
@@ -1164,7 +1159,8 @@ class Service:
                     raise act.Refused("this action is already running; its result will be in Activity")
                 self.inflight.add(it["key"])
             try:
-                return self._once(it, sub, who, claims=claims, forge=body.get("forge"), move=body.get("move"))
+                return self._once(it, sub, who, claims=claims, forge=body.get("forge"), move=body.get("move"),
+                                  site_repo=body.get("site_repo"))
             finally:
                 with self.inflight_lock:
                     self.inflight.discard(it["key"])
@@ -1176,7 +1172,7 @@ class Service:
             self.audit(it if isinstance(it, dict) else {}, sub, who, "failed", [], type(e).__name__)
             return 502, {"result": "failed", "reason": f"the action did not complete ({type(e).__name__})"}
 
-    def _once(self, it, sub, who, claims=None, forge=None, move=None) -> tuple[int, dict]:
+    def _once(self, it, sub, who, claims=None, forge=None, move=None, site_repo=None) -> tuple[int, dict]:
         """Carry out a verified intent once. The key is RESERVED in the record before anything is done (no record,
         no action), and a key is bound to the intent it was first used for: the same key with another intent is
         refused, a replay of the same intent returns its first result."""
@@ -1217,8 +1213,12 @@ class Service:
             self._finish(dict(row, result="failed", detail=reason[:300]))
             raise
         row = dict(row, result="done", detail=res.get("detail", ""), ref=res.get("ref") or [], until=res.get("until"))
-        if res.get("mode"):                      # a Save: save (merged as the person) or propose (it waits)
+        if it["kind"] in MERGES and res.get("mode") != "propose":
+            row["refresh"] = self.request_refresh(site_repo)
+        if res.get("mode"):                      # a Save kind: save (merged as the person) or propose (it waits)
             row["mode"] = res["mode"]
+            if res["mode"] == "propose":
+                row["summary"] = act.describe(it, fmt_time=_iso, propose=True)["summary"]
         self.audit(it, sub, who, "done", row["ref"], row["detail"])
         self._finish(row)
         if res.get("secret"):                    # to the person who asked, once: never the record, the log or a replay
@@ -1319,7 +1319,8 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
         except Exception:  # noqa: BLE001 - its text stays in this pod (CodeQL py/stack-trace-exposure)
             log.warning("changes: the forge's answer could not be read", exc_info=True)
             return JSONResponse({"error": "the forge's answer could not be read"}, status_code=502)
-        return dict(out, repo=svc.cfg.changes_repo, base=svc.cfg.changes_base, sign_in=svc.forge.sign_in())
+        return dict(out, repo=svc.cfg.changes_repo, base=svc.cfg.changes_base, sign_in=svc.forge.sign_in(),
+                    two_people=act.proposes(svc.cfg))
 
     @app.post("/v1/changes/drafts")
     async def stage(request: Request):
@@ -1428,6 +1429,11 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
             return JSONResponse({"error": "no such change"}, status_code=404)
         try:
             text, cut = svc.forge.diff(number)
+            try:                       # what approving it, or reverting it once applied, turns off; None: could not be told
+                off = svc.forge.turns_off(number, svc.cfg.values_file("global"), act.NEVER_OFF_FROM_THE_CONSOLE,
+                                          "" if cut else text)
+            except Exception:          # noqa: BLE001  whatever went wrong, the diff itself was read: Approve stays possible
+                off = None
         except Paused:
             return JSONResponse({"paused": True, "error": "the site forge is not answering"}, status_code=503)
         except act.Refused as e:
@@ -1435,7 +1441,7 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
         except Exception:  # noqa: BLE001
             log.warning("diff: the forge's answer could not be read", exc_info=True)
             return JSONResponse({"error": "the forge's answer could not be read"}, status_code=502)
-        return {"diff": text, "cut": cut}
+        return {"diff": text, "cut": cut, "turns_off": off}
 
     return app
 

@@ -33,7 +33,7 @@ The assembly has stayed the province of teams and budgets.
 
 Tockmox is that assembly, built to the discipline a production environment
 earns rather than the discipline a demo needs: default-deny ingress, single
-sign-on across the three consoles wired to it, backups whose restore is proven
+sign-on across the consoles wired to it, backups whose restore is proven
 for the model-gateway database on a schedule and elsewhere by dated runs,
 guards that fail loudly rather than starting insecure. Every component ships under a licence you can read, and the
 two that are source-available rather than open source are named on the
@@ -159,8 +159,8 @@ close permanently. See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## What you get
 
-A working stack, not a parts list. One sign-on reaches the three consoles wired
-to it (Grafana, Open WebUI, Argo Workflows), with local logins kept as
+A working stack, not a parts list. One sign-on reaches the consoles wired
+to it (Grafana, Open WebUI, Argo Workflows and the Tockmox console), with local logins kept as
 break-glass. Silent failures page you, and a heartbeat proves the alerting is
 alive. Default-deny **ingress** covers every namespace the platform creates;
 egress is contained for the whole AI namespace (the chat console included) and
@@ -174,7 +174,7 @@ Rebuilding a cluster and restoring all of it has not been run as one exercise.
 Every application turns off individually, every UI hostname derives from one
 value, and TLS follows another.
 
-Read those headlines with their edges. Single sign-on fronts the three consoles
+Read those headlines with their edges. Single sign-on fronts the consoles
 wired to it, with local break-glass logins beside it, and the UIs that ship no
 login of their own (Prometheus, Alertmanager, Longhorn) are off by default.
 Default-deny is complete for ingress, while egress is contained only for the AI

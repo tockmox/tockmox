@@ -1,36 +1,56 @@
 {% extends "base.html" %}
 {% block title %}If something is down{% endblock %}
+{#- Read when things are broken: no sign-in, no source is read for a stranger, and the page works without its script.
+    It starts from what the person sees, links before commands. The consoles' links show only to someone signed in who
+    may open them (an anonymous visitor must not learn which consoles exist). Every namespace comes from the config. -#}
+{% macro cmd(id, title, lines) %}
+<div class="cmd">
+  <div class="cmd-head"><h3>{{ title }}</h3><button type="button" class="btn-ghost" data-copy="{{ id }}" hidden>Copy<span class="visually-hidden">: {{ title }}</span></button></div>
+  <pre id="{{ id }}" tabindex="0"><code>{{ lines }}</code></pre>
+</div>
+{% endmacro %}
 {% block main %}
 <h1>If something is down</h1>
-<p class="lede">This page needs no sign-in and shows no data, so it works when sign-in does not. The Tockmox UI is never the only way to see your platform: everything it shows comes from tools you can reach directly.</p>
+<p class="lede">Start with what you see. This page works without signing in.</p>
 
 <section class="panel" aria-labelledby="r1">
-  <h2 id="r1">You cannot sign in</h2>
-  <p>Sign-in goes through Authentik. If you were already signed in, your session keeps working until it expires. If Authentik itself is down, check it from a workstation with cluster access:</p>
-<pre tabindex="0"><code>kubectl -n tockmox-authentik get pods
-kubectl -n {{ argocd_ns }} get applications | grep -i identity</code></pre>
+  <h2 id="r1">I cannot sign in</h2>
+  <ul>
+    {% if auth_url %}<li>Open <a href="{{ auth_url }}" rel="noopener">the sign-in service, Authentik</a>. If it opens, <a href="/login">try again here</a>.</li>
+    <li>If it does not open, sign-in is down for every app. An administrator can <a href="#c_signin">check it from the command line</a>.</li>{% endif %}
+    <li>If you are signed in somewhere already, that app keeps working for now. Do not sign out of it.</li>
+  </ul>
 </section>
 
 <section class="panel" aria-labelledby="r2">
-  <h2 id="r2">See what the UI would show, without it</h2>
-  <table>
-    <caption>Command-line equivalents for each part of the UI</caption>
-    <thead><tr><th scope="col">In the UI</th><th scope="col">Command</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Layers, sync and health, version</th><td><code>kubectl -n {{ argocd_ns }} get applications -o custom-columns='LAYER:.metadata.name,REVISION:.spec.sources[0].targetRevision,SYNC:.status.sync.status,HEALTH:.status.health.status'</code></td></tr>
-      <tr><th scope="row">Nodes</th><td><code>kubectl get nodes</code></td></tr>
-      <tr><th scope="row">Alerts firing</th><td><code>kubectl -n tockmox-monitoring get svc | grep -i alertmanager</code>, then <code>kubectl -n tockmox-monitoring port-forward svc/NAME 9093</code> and open <code>http://localhost:9093</code></td></tr>
-      <tr><th scope="row">Pods not running</th><td><code>kubectl get pods -A | grep -Ev 'Running|Completed'</code></td></tr>
-    </tbody>
-  </table>
+  <h2 id="r2">A page will not load</h2>
+  <ul>
+    <li>Wait one minute and load it again. An app that is updating is away for a short time.</li>
+    <li>Try another app. If only one is down, the rest of the platform is fine.</li>
+    <li>If none of them opens, check that you are on the right network or VPN.</li>
+  </ul>
 </section>
 
 <section class="panel" aria-labelledby="r3">
-  <h2 id="r3">The Tockmox UI itself is down</h2>
-<pre tabindex="0"><code>kubectl -n tockmox-ui get pods
-kubectl -n tockmox-ui logs deploy/tockmox-ui --tail=50</code></pre>
-  <p>Every console keeps working on its own address while the UI is down. The short links (like <code>/grafana</code>) do not.</p>
+  <h2 id="r3">Everything is slow</h2>
+  <ul>
+    {% if user and user.is_admin %}<li><a href="/status">Status</a> shows which part needs a look.</li>{% endif %}
+    {% for a in consoles %}<li><a href="{{ a.url }}" rel="noopener">{{ a.name }}</a>{% if a.description %}: {{ a.description[:1]|lower }}{{ a.description[1:] }}{% endif %}.</li>{% endfor %}
+    {% if not user %}<li><a href="/login?next=/status">Sign in</a>. Status shows administrators which part needs a look.</li>{% endif %}
+    <li>If only chat is slow, another person or a large question may be using the model. Wait for it to finish.</li>
+  </ul>
 </section>
 
-<p class="muted"><a href="{{ shell.docs_home if shell else docs_repo_link }}" rel="noopener">Documentation</a></p>
+<section class="panel" aria-labelledby="r4">
+  <h2 id="r4">For administrators: check from the command line</h2>
+  <p>Run these on your workstation, in a terminal where <code>kubectl</code> reaches this cluster. They only read; they change nothing.</p>
+  {{ cmd("c_pods", "What is not running", "kubectl get pods -A | grep -Ev 'Running|Completed'") }}
+  {{ cmd("c_signin", "Sign-in", "kubectl -n " ~ ns.identity ~ " get pods") }}
+  {{ cmd("c_console", "This console", "kubectl -n " ~ ns.console ~ " get pods -l app.kubernetes.io/name=tockmox-ui\nkubectl -n " ~ ns.console ~ " logs deploy/tockmox-ui --tail=50") }}
+  {{ cmd("c_layers", "Each layer: version, sync and health", "kubectl -n " ~ argocd_ns ~ " get applications") }}
+  {{ cmd("c_nodes", "The machines", "kubectl get nodes") }}
+  {{ cmd("c_alerts", "Alerts, at http://localhost:9093 while this runs", "kubectl -n " ~ ns.monitoring ~ " port-forward svc/" ~ alert_svc ~ " " ~ alert_port) }}
+</section>
+
+<p><a href="{{ help_link }}" rel="noopener">Documentation: troubleshooting</a> has the next steps.</p>
 {% endblock %}

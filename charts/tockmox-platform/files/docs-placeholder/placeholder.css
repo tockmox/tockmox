@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: Apache-2.0
+   The two pages the documentation address shows before the documentation is published. Colours are the console's
+   (ui-kit/static/tockmox-tokens.css): dark, and light when the reader's system is light. */
+:root { color-scheme: dark light; --bg: #0A0D0B; --surface: #111512; --border: #2A312E; --text: #E4E9E6; --muted: #9AA5A0; --link: #FFFFFF; }
+@media (prefers-color-scheme: light) { :root { --bg: #F7F6F2; --surface: #FFFFFF; --border: #D8D6CE; --text: #1A1E1B; --muted: #56605B; --link: #1E7A33; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.5 "Source Sans 3", "Segoe UI", system-ui, sans-serif; }
+header { background: var(--surface); border-bottom: 1px solid var(--border); padding: .6rem 1.25rem; }
+header img { display: block; height: 36px; width: 144px; }
+main { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; max-width: 60rem; margin: 0 auto; padding: 3rem 1.25rem; }
+main > img { width: 160px; height: 160px; flex: none; }
+main > div { flex: 1 1 18rem; min-width: 0; }
+h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; margin: 0 0 .5rem; }
+p { margin: 0 0 .75rem; max-width: 65ch; }
+.muted { color: var(--muted); }
+a { color: var(--link); text-underline-offset: 2px; }
+code { font-family: ui-monospace, monospace; font-size: .92em; overflow-wrap: anywhere; }
+@media (max-width: 600px) { main { padding: 1.5rem 1.25rem; } main > img { width: 112px; height: 112px; } }

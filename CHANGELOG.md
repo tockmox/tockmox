@@ -9,7 +9,31 @@ costs you, with the reasoning in the documentation rather than here.
 
 ## [Unreleased]
 
+## [0.9.0] ... 2026-12-27
+
 ### Breaking
+
+- **Breaking: the Tockmox UI turns on when you upgrade, unless you turned it
+  off.** The AI layer now defaults `tockmoxUi.enabled` to `true` and runs the
+  image the project publishes for this release,
+  `ghcr.io/tockmox/tockmox-ui:0.9.0`. A site that sets `tockmoxUi.enabled:
+  false` keeps it off, and a site that names its own `tockmoxUi.image` keeps
+  that image. **Action, for a site that never set the key:** before you move the
+  revision, either add `tockmoxUi: {enabled: false}` to `site/values/ai.yaml`,
+  or take it: mint its Secrets with
+  `tools/mint-secrets.sh --context CTX --only tockmoxui` and set up its sign-in.
+  Until the Secrets exist the UI's pod waits, and nothing else is affected. A
+  disconnected site mirrors the image first
+  (docs/deployment/upgrade.md, "The Tockmox UI turns on, on upgrade to 0.9.0").
+
+- **Breaking: a Private AI you turned off on 0.8 is now really removed.** On 0.8.7 that
+  switch did nothing while the Tockmox UI was off, and 0.9.0 turns the UI on. If the
+  chats or the model gateway's database are still there and not protected, the AI layer
+  stops before it deletes them, and prints the command that keeps them. It does not check
+  volumes you added yourself. **Action, if Private AI is off in your site:** check
+  whether anything is left. If you still use it or want to keep the chats, turn Private
+  AI back on before you upgrade (docs/deployment/upgrade.md, "Private AI you turned off
+  earlier: check before you upgrade").
 
 - **Breaking: the installer's default is the built-in forge.** `site.forge` now
   defaults to `built-in`, in a config file that omits it and at the interactive
@@ -80,6 +104,79 @@ costs you, with the reasoning in the documentation rather than here.
   `docs/administration/secrets.md`. A site that brought its own PostgreSQL sets
   `identity.database.enabled: false` and keeps its host.
 
+- **A subchart byte lock: a verified tag now vouches for the bytes of every upstream subchart you vendor.** `subcharts.sha256` records one sha256 per upstream subchart archive a `Chart.lock` pins. `tools/helm-deps.sh` refuses an archive whose bytes differ from its line, on its offline path and after a download alike, and never re-records it; `tools/helm-deps.sh --record` adds the line for a new or bumped subchart and drops lines no `Chart.lock` pins, and a new gate holds the file to every `Chart.lock`. Argo CD's own subchart download on a connected site is still not checked, and the verify page now says so. Verifying the tag is now Required in the upgrade procedure, and step 6 compares the commit Argo CD synced with the commit you verified (docs/deployment/verify.md, "What a signed tag does not cover"; docs/deployment/upgrade.md, steps 1 and 6). **Action, for anyone who bumps a subchart in a fork:** run `tools/helm-deps.sh --record` and commit `subcharts.sha256` with the `Chart.lock` change.
+
+- **The LiteLLM migrations Job is LiteLLM's own, as an Argo CD `Sync` hook, and
+  a version change takes a database backup first.** `tockmox-ai` no longer
+  renders its own hash-named copy of the Job: the vendored `litellm-helm` renders
+  `tockmox-ai-litellm-migrations` with `argocd.argoproj.io/hook: Sync` and
+  `hook-delete-policy: BeforeHookCreation`, so a LiteLLM image bump re-runs the
+  migrations without `field is immutable`, and the render refuses
+  `litellm.migrationJob.enabled: false` and the subchart's own hook switches.
+  A new `PreSync` hook, `tockmox-pre-upgrade-backup`, compares the running
+  LiteLLM version (and Open WebUI's, when `modelGateway.upgradeBackup.openWebuiClusterName`
+  names a CNPG Cluster) with the version being applied; if it differs it creates a
+  CloudNativePG `Backup`, waits for `completed`, and fails the sync with nothing of
+  the new version applied if it does not. A `Backup` that fails, for example because the
+  same upgrade restarts the backup store, is taken again, six tries in all within
+  `modelGateway.upgradeBackup.timeoutSeconds`. A first install and an unchanged version
+  do nothing. Open WebUI's default SQLite database is covered too: see "An Open WebUI
+  version change copies its database first" below.
+  `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
+  none with Argo CD, which prunes the old hash-named Job; with a sync that does not
+  prune, delete it (`docs/deployment/upgrade.md`, "The LiteLLM migrations Job
+  becomes an Argo CD hook"). A plain `helm upgrade` has no hook machinery: the Job
+  is an ordinary fixed-name object there and must be deleted before a LiteLLM
+  image bump.
+
+- **An Open WebUI or LiteLLM bump no longer needs a site edit.** Open WebUI's
+  trust-bundle initContainer learns whether a CA is coming from a new ConfigMap,
+  `tockmox-ai-trust-env`, that renders whether or not SSO is on (`true` when
+  `global.certIssuer` is set; `modelGateway.trustBundle.expectCA` overrides it), so
+  a site with SSO off no longer restates the container, and its image, to set
+  `TOCKMOX_EXPECT_CA`. A `build-ca-bundle` initContainer a site adds to LiteLLM
+  may name its image `{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}`
+  and then follows every bump; the render now refuses one that names any other
+  image. **Action, if your site restates either container:** delete the Open WebUI
+  `extraInitContainers` and `image.tag`, and give LiteLLM's `build-ca-bundle` the
+  expression above and drop `litellm.image.tag`
+  (`docs/administration/tls-and-trust.md`, "Trust inside the cluster").
+
+- **The node agents run in a namespace of their own, and the monitoring namespace
+  now enforces Pod Security `baseline`.** node-exporter, Alloy's log DaemonSet and
+  the SMART exporter read the host (host network, host PID, `hostPath`, a
+  privileged container), which no `securityContext` can make acceptable to a
+  stricter level, so they moved out of `tockmox-monitoring` into
+  `tockmox-node-agents` (new, `enforce: privileged`, ingress default-deny,
+  `allow-from-prometheus`). What stays in `tockmox-monitoring` (Grafana, Loki, the
+  blackbox and SNMP exporters) is checked against `baseline` and enforced there.
+  Alloy pushes to Loki across namespaces, so a NetworkPolicy
+  (`allow-from-node-agents`) admits exactly that and the push URL now names the
+  Loki gateway's namespace. The name is `namespaces.node_agents` (policy layer),
+  `namespaces.nodeAgents` (observability and exporters layers) and a literal
+  `namespaceOverride` handed to node-exporter and Alloy; the observability
+  preflight refuses a mismatch by name. **Action:** the first sync replaces the
+  three DaemonSets (a few minutes without node metrics and logs). A dashboard or
+  rule that selects these pods by `namespace="tockmox-monitoring"` needs the new
+  name. A site that keeps its own layout sets the two `namespaceOverride` values to
+  `""` and `podSecurity.enforce.monitoring: ""` in the policy layer, and sets
+  `namespaces.nodeAgents: tockmox-monitoring` in the exporters layer, which
+  restores the 0.8 placement.
+
+- **A disconnected install's charts repository now carries the vendored subchart
+  archives.** `.gitignore` keeps them out of every release commit, so ArgoCD read
+  a commit without them and fetched every subchart from its chart repository,
+  which a disconnected cluster cannot reach. `bootstrap-forge --charts-repo` now
+  commits them under `TAG-vendored` (the release plus exactly the archives each
+  `Chart.lock` names, made by the new `install/charts-vendored-tag.sh`) and pushes
+  that tag beside the release tag; it refuses while an archive is missing, and it
+  never moves either tag. An operator with their own git server runs the same
+  script and pushes the tag. The air-gap lane serves that tag instead of forcing
+  the archives into its snapshot (docs/deployment/airgap.md, steps 3, 5 and 8).
+  **Action, for a site generated for `--charts-repo`:** set `tockmox.revision` to
+  `TAG-vendored` and generate it again; `bootstrap-forge` refuses a site whose
+  Applications read the charts at another tag.
+
 ### Added
 
 - **The console's part cards link the part's own interface first.** In a Status part's Go to
@@ -99,8 +196,6 @@ costs you, with the reasoning in the documentation rather than here.
   tier outside `t0`, `t1`, `t2`, an unknown key, the same id twice and the list with Platform Management
   off are refused at render. With no list nothing changes and the UI does not restart
   (docs/administration/platform-management.md, "Specialist placement").
-
-- **A subchart byte lock: a verified tag now vouches for the bytes of every upstream subchart you vendor.** `subcharts.sha256` records one sha256 per upstream subchart archive a `Chart.lock` pins. `tools/helm-deps.sh` refuses an archive whose bytes differ from its line, on its offline path and after a download alike, and never re-records it; `tools/helm-deps.sh --record` adds the line for a new or bumped subchart and drops lines no `Chart.lock` pins, and a new gate holds the file to every `Chart.lock`. Argo CD's own subchart download on a connected site is still not checked, and the verify page now says so. Verifying the tag is now Required in the upgrade procedure, and step 6 compares the commit Argo CD synced with the commit you verified (docs/deployment/verify.md, "What a signed tag does not cover"; docs/deployment/upgrade.md, steps 1 and 6). **Action, for anyone who bumps a subchart in a fork:** run `tools/helm-deps.sh --record` and commit `subcharts.sha256` with the `Chart.lock` change.
 
 - **Platform › Schedule shows how each Argo CronWorkflow's newest run ended.** The console reads the
   newest Workflow each CronWorkflow made and shows its phase (Succeeded, Failed, Running) with the
@@ -182,12 +277,17 @@ costs you, with the reasoning in the documentation rather than here.
   (on with the change kinds; `enabled: false` turns it off).
   [Site forge](docs/administration/site-forge.md#move-to-my-own-forge).
 
-- **Opening a capability switch and a release upgrade as changes from the
-  console.** With `changes` on, **Platform › Capabilities** offers **Turn on**
+- **Switching a capability and opening a release upgrade from the
+  console.** With `changes` on, **Platform › Settings** offers **Turn on**
   and **Turn off** for each capability: one change setting only
   `capabilities.<name>.enabled` in `site/values/global.yaml`, refused (naming
-  the file) when a layer's own values file also sets it; single sign-on is never
-  turned off from the console. **Platform › Updates** offers **Open the upgrade
+  the file) when a layer's own values file also sets it. Three are never turned off
+  from the console: single sign-on, and Backups and restores and Network isolation, which
+  read **Always on** with a link to how to do it in Git. A site that has one off is offered
+  **Turn on**. Metrics, logs and alerts waits until Hardware telemetry is off, and Hardware
+  telemetry waits until metrics are on. The service
+  refuses the same. **Approve and apply** and **Revert** do not block such a change made in
+  Git: the page says what it turns off. **Platform › Updates** offers **Open the upgrade
   as a change** when the release feed is verified, the preflight is green and no
   release on the way lists a breaking change: one change moving every layer's
   `targetRevision` from the running release to the target in
@@ -195,20 +295,84 @@ costs you, with the reasoning in the documentation rather than here.
   alone, refused when a layer is on a third release. Its description carries
   the preflight and lists what only a person can check (the release notes, the
   built-in forge upgraded first, and the guide's backup steps for the kind of
-  bump). Both open as the change bot and wait on Platform › Changes for an
-  approval; both need a fresh sign-in
-  (docs/administration/site-forge.md, "Opening a change from a page";
-  docs/deployment/upgrade.md, step 5).
+  bump). Both open as the change bot and need a fresh sign-in. For a
+  capability, **Save** is the approval: the console approves and merges the
+  change as the person who saved it (the forge's branch rule still decides who
+  may), and the merge commit ends in `Approved-via: console save`. With
+  `tockmoxUi.actions.changes.selfApproval: never` the button reads **Propose**
+  and the change waits on Platform › Changes for another approver. The upgrade
+  waits there for an approval
+  (docs/administration/site-forge.md, "Changing a setting from the console" and
+  "Saving a change from a page";
+  docs/deployment/upgrade.md, step 5). Before a capability that holds something you
+  saved is turned off, the console says what stays and what is deleted, reminds you
+  to check your backup, and asks you to type the capability's name. Each Save has
+  a branch of its own, deleted once its change is merged or closed, so the same
+  switch can be turned on, off and on again.
 
 - **Platform Management's switch and "Give to a role" from the console.** With
-  `changes` on, **Platform › Capabilities** lists Platform Management under
+  `changes` on, **Platform › Settings** lists Platform Management under
   **Console features** with **Turn on** or **Turn off**, a change to
   `tockmoxUi.config.features.platform.enabled` in `site/values/ai.yaml`. A new
   key, `features.platform.assign` (job name to role id), gives scheduled work
   to a role ahead of the catalog's patterns, behind a `tockmox.com/practice`
   label; on **Platform › Overview**, each job with no owner has **Give to a
-  role**, which opens a change adding one entry. Both wait on Platform ›
-  Changes for an approval (docs/administration/platform-management.md).
+  role**, a change adding one entry. **Save** applies either
+  (docs/administration/platform-management.md).
+
+- **The only admin can approve their own pull request, in the console.** The forge
+  lets nobody approve a pull request they opened, which left a site with one admin
+  unable to merge a hand edit. **Platform › Changes** now lists it as opened by
+  hand, and **Approve and apply** has the change bot open the same commit again,
+  approves that as you and merges it, and closes yours with a pointer. The merge
+  ends in `Self-approved: sole approver`. With a second approver, or with
+  `selfApproval: never`, someone else still approves
+  (docs/administration/site-forge.md, "If you are the only admin").
+
+- **Save means saved on every console page that edits the site.** A models or
+  inference-node change (**Review and save**), **Make an administrator**,
+  Platform Management's switch and **Give to a role** no longer open a change you
+  then approve on another page: **Save** opens it, approves it as you and merges
+  it, as it does for a capability, after a sign-in from the last five minutes.
+  This holds on a site with several approvers too, except for **Make an
+  administrator**, which then waits for another approver. To keep two people for every
+  change, set `tockmoxUi.actions.changes.selfApproval: never`: the button reads
+  **Propose** and the change waits. An upgrade and a revert still wait on
+  Platform › Changes. An open change that is only behind `main` no longer blocks a
+  Save of a setting it does not touch (docs/administration/site-forge.md, "Saving
+  a change from a page").
+
+- **Turning something on is one short question, and you can watch it happen.** The
+  panel says what it adds and whether you can turn it off again here, with **Turn on** and **Cancel**; the
+  exact edit and the rest are under **Details**. Turning something off is as short: what it
+  removes, what happens to what you saved, and how to get it back. What is deleted or stops
+  working stays in view, one line each. A Save now starts at once, because the console tells Argo CD's webhook, inside
+  the cluster and with no credential, that the site repository changed. This opens one new
+  network path, from `tockmox-actions` to `argocd-server`, only while `changes` is on. If Argo
+  CD does not answer, the Save still counts and can take up to 4 minutes to start. The
+  setting's row reads **Turning on** until the platform matches, and a line at the top of
+  each page says **Applying changes...**, then that it is on, or what to look at when it is not
+  done in ten minutes. **Activity** says **Turned Hardware telemetry on**, in your own time
+  zone, with the commit under **Details** (docs/administration/site-forge.md, "Changing a
+  setting from the console").
+
+- **Profile pictures no longer ask Gravatar.** Authentik and Grafana sent a hash of each
+  person's email address to gravatar.com to look for a picture. Authentik now draws initials
+  and Grafana a plain picture. An Authentik that already runs is changed after the upgrade,
+  unless you chose another avatar setting in it. To use Gravatar again, set
+  `authentik.authentik.avatars: gravatar,initials` (identity) or `disable_gravatar: false`
+  (Grafana, under `grafana.ini` `security`). `tools/check-cloud-egress.sh` fails if one comes
+  back, in the built-in forge too, which never asked (docs/administration/identity.md,
+  "Profile pictures").
+
+- **Fewer steps to sign in for a Save, and a narrower permission.** You sign in to
+  Authentik first, only if your last sign-in is more than four minutes old, and the forge
+  then signs you in from that session, without its own page with one button. The checks are
+  the same. The forge still asks you once to authorize the console; it has no setting
+  to skip that. The console now asks only to read who you are and to work with repositories
+  and comments. **Action, if you want the narrower permission and allowed the console
+  before:** in the forge, open **Settings › Applications**, revoke `tockmox-console`, and
+  allow it again at your next Save.
 
 - **Approving the site's changes in the console (Platform › Changes).** On by
   default on a built-in-forge site (the installer now writes
@@ -216,8 +380,8 @@ costs you, with the reasoning in the documentation rather than here.
   `tockmoxUi.actions.changes.enabled` wins either way), every change
   waiting on `main` is listed with its summary, its checks and the diff behind a
   fold, with **Approve and apply**, **Decline** and, for an applied change,
-  **Revert**. Approve and Decline go through the forge as the person (the
-  forge's own sign-in, then a fresh Authentik sign-in bound to that one action),
+  **Revert**. Approve and Decline go through the forge as the person (a fresh
+  Authentik sign-in bound to that one action, then the forge's own sign-in),
   approve exactly the commit shown, and merge with a merge commit that ends in
   `Approved-by:` naming them. Revert opens the opposite change as the change
   bot. No service holds a forge admin credential; `tools/check-actions.py`
@@ -292,7 +456,7 @@ costs you, with the reasoning in the documentation rather than here.
   fault. Pages and Home tiles carry at most one release marker, Private, Preview
   or Experimental. Preview is computed from the CHANGELOG the UI image bundles:
   it marks a feature the running build has and no tagged release lists, so it
-  never shows on a tagged build. Platform > Capabilities lists experimental
+  never shows on a tagged build. Platform > Settings lists experimental
   features in an Experimental section of their own. No change for a site that
   names no `contributes` (docs/administration/feature-pages.md, "Release
   markers"; addons/README.md).
@@ -357,7 +521,7 @@ costs you, with the reasoning in the documentation rather than here.
 
 - **The built-in forge's image and chart in the air-gap list, and the
   charts repository served by the forge.** The forge's image,
-  `code.forgejo.org/forgejo/forgejo:15.0.11-rootless`, is now pinned in
+  `code.forgejo.org/forgejo/forgejo:15.0.15-rootless`, is now pinned in
   `install/bootstrap-forge.sh` and appears in `images.txt` (45 images, was 44), so
   `tools/mirror-images.sh` carries it with the rest. `tools/gen-images.sh` and
   `tools/gen-sbom.sh` read the pin from the installer, so the list and the SBOM cannot
@@ -985,6 +1149,46 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Changed
 
+- **The chat console no longer offers administrators other people's chats.** Open
+  WebUI lets every administrator open, search and export everybody's chats. Tockmox
+  now closes those direct ways, on new installations and on upgrades. It is not a
+  wall: a determined administrator still has other ways in, and
+  docs/administration/identity.md lists them. **Action, if your administrators need
+  the old way,** or used the console's export as a backup: set
+  `openWebUI.adminChatAccess.enabled: true` and restart the console. **Action, if you
+  set `open-webui.extraEnvFrom` yourself:** add the ConfigMap
+  `tockmox-ai-openwebui-env` to your list, or nothing changes for you. Coming from
+  0.8.7, the upgrade restarts the console by itself; coming from a 0.9.0 release
+  candidate, restart it once.
+
+- **With single sign-on, the chat console's own sign-up form now stays off, and a new
+  site no longer joins chat accounts by email.** Open WebUI closes the form once it has
+  an administrator, but forgot that at a restart, so the form could open again. The
+  chart now sets it on every start. Single sign-on, existing local accounts and accounts
+  an administrator adds still work. The installer also writes
+  `sso.mergeAccountsByEmail: false` into a new site: a second person with an email that
+  chat already knows is refused instead of sharing the first person's account. The
+  chart's default stays `true`, so an existing site does not change. **Action, for every
+  upgrade:** in the chat console, open **Admin Panel**, then **Users**, and look for
+  accounts you do not recognise. The upgrade does not remove them. Delete the ones nobody
+  claims; an account's chats go with it. **Action, if people sign up in the console itself:** on a
+  site without Authentik, set `sso.enabled: false`; on a site with it, set
+  `openWebUI.localSignUp.enabled: true`. **Action, coming from a 0.9.0 release
+  candidate:** restart the console once; from 0.8.7 the upgrade does it. See
+  docs/administration/identity.md, "The first Open WebUI account is an administrator".
+
+- **The console greets a new installation with what works.** For a built-in
+  forge's first 14 days, when the only open item is an off-site copy nobody has
+  set up yet, Home says your platform is up and running and lists that one item.
+  The alert, Status and every other warning are unchanged. The Models page opens
+  with "No models yet" and a link while there is none, the Help menu is the word
+  Help, the Platform menu starts with Settings, and the Tockmox
+  tile on the portal shows the Tockmox logo, the gnome in the gear. The
+  browser-tab icon stays the simpler drawing.
+
+- **The Tockmox UI is on by default and is no longer marked experimental.** The
+  features and actions that the entries below mark experimental keep that label.
+
 - **Prisma's telemetry is off for the model gateway on every site.** LiteLLM
   runs the Prisma CLI for its migrations and when the proxy starts, and Prisma
   sends a version check and usage data to `checkpoint.prisma.io` unless
@@ -1156,27 +1360,6 @@ costs you, with the reasoning in the documentation rather than here.
   bad version names no digest; `1.107.1` and pre-releases are untouched). Cost: a LiteLLM fix on `main` reaches
   a PR three days later than before, and a security alert still jumps the queue.
 
-- **The LiteLLM migrations Job is LiteLLM's own, as an Argo CD `Sync` hook, and
-  a version change takes a database backup first.** `tockmox-ai` no longer
-  renders its own hash-named copy of the Job: the vendored `litellm-helm` renders
-  `tockmox-ai-litellm-migrations` with `argocd.argoproj.io/hook: Sync` and
-  `hook-delete-policy: BeforeHookCreation`, so a LiteLLM image bump re-runs the
-  migrations without `field is immutable`, and the render refuses
-  `litellm.migrationJob.enabled: false` and the subchart's own hook switches.
-  A new `PreSync` hook, `tockmox-pre-upgrade-backup`, compares the running
-  LiteLLM version (and Open WebUI's, when `modelGateway.upgradeBackup.openWebuiClusterName`
-  names a CNPG Cluster) with the version being applied; if it differs it creates a
-  CloudNativePG `Backup`, waits for `completed`, and fails the sync with nothing of
-  the new version applied if it does not. A first install and an unchanged version
-  do nothing. Open WebUI's default SQLite database is covered too: see "An Open WebUI
-  version change copies its database first" below.
-  `modelGateway.upgradeBackup.enabled: false` removes it. **Action:**
-  none with Argo CD, which prunes the old hash-named Job; with a sync that does not
-  prune, delete it (`docs/deployment/upgrade.md`, "The LiteLLM migrations Job
-  becomes an Argo CD hook"). A plain `helm upgrade` has no hook machinery: the Job
-  is an ordinary fixed-name object there and must be deleted before a LiteLLM
-  image bump.
-
 - **`tools/helm-deps.sh` works with no network when the tree already carries
   its subcharts.** When every layer's Chart.lock matches its Chart.yaml and
   every upstream archive is already in `charts/*/charts` at the locked version,
@@ -1222,56 +1405,19 @@ costs you, with the reasoning in the documentation rather than here.
   `/tmp/dashboards/Tockmox/`; update the path or the home page falls back to
   Grafana's default.
 
-- **The air-gap runbook now covers updating, and the rollback section says
-  which case you are in.**
+- **The air-gap runbook now covers updating, and the rollback section gives one
+  way back.**
   [`airgap.md`](docs/deployment/airgap.md) has a new step 8: mirror the images
   once, then update every later release from your own mirror (ADR-0036, the
   REQ-0004 amendment), with a git bundle for the chart repository, a check that
   nothing is pulled from outside, and a note on when the previous release's
   images can go. The step is written from the procedure and has not been run on
   a disconnected install.
-  [`upgrade.md`](docs/deployment/upgrade.md) already said rollback is symmetric
-  where it can be and not absolutely; its Roll back section opened with "the
-  same procedure with the two revisions swapped". It now opens with a four-row
-  table that says which case you are in before you swap. The bundled
-  applications that migrate their own database schema (Open WebUI, LiteLLM,
-  Authentik, Grafana) and pruned volumes are the exceptions. The chained
-  rollback has not been run end to end, and the page says so.
+  [`upgrade.md`](docs/deployment/upgrade.md)'s Roll back section now gives one way
+  back from 0.9.0: a full backup taken before the upgrade, restored. It was not run
+  for this release, and the page says so.
   Nothing to do on upgrade.
 
-- **An Open WebUI or LiteLLM bump no longer needs a site edit.** Open WebUI's
-  trust-bundle initContainer learns whether a CA is coming from a new ConfigMap,
-  `tockmox-ai-trust-env`, that renders whether or not SSO is on (`true` when
-  `global.certIssuer` is set; `modelGateway.trustBundle.expectCA` overrides it), so
-  a site with SSO off no longer restates the container, and its image, to set
-  `TOCKMOX_EXPECT_CA`. A `build-ca-bundle` initContainer a site adds to LiteLLM
-  may name its image `{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}`
-  and then follows every bump; the render now refuses one that names any other
-  image. **Action, if your site restates either container:** delete the Open WebUI
-  `extraInitContainers` and `image.tag`, and give LiteLLM's `build-ca-bundle` the
-  expression above and drop `litellm.image.tag`
-  (`docs/administration/tls-and-trust.md`, "Trust inside the cluster").
-
-- **The node agents run in a namespace of their own, and the monitoring namespace
-  now enforces Pod Security `baseline`.** node-exporter, Alloy's log DaemonSet and
-  the SMART exporter read the host (host network, host PID, `hostPath`, a
-  privileged container), which no `securityContext` can make acceptable to a
-  stricter level, so they moved out of `tockmox-monitoring` into
-  `tockmox-node-agents` (new, `enforce: privileged`, ingress default-deny,
-  `allow-from-prometheus`). What stays in `tockmox-monitoring` (Grafana, Loki, the
-  blackbox and SNMP exporters) is checked against `baseline` and enforced there.
-  Alloy pushes to Loki across namespaces, so a NetworkPolicy
-  (`allow-from-node-agents`) admits exactly that and the push URL now names the
-  Loki gateway's namespace. The name is `namespaces.node_agents` (policy layer),
-  `namespaces.nodeAgents` (observability and exporters layers) and a literal
-  `namespaceOverride` handed to node-exporter and Alloy; the observability
-  preflight refuses a mismatch by name. **Action:** the first sync replaces the
-  three DaemonSets (a few minutes without node metrics and logs). A dashboard or
-  rule that selects these pods by `namespace="tockmox-monitoring"` needs the new
-  name. A site that keeps its own layout sets the two `namespaceOverride` values to
-  `""` and `podSecurity.enforce.monitoring: ""` in the policy layer, and sets
-  `namespaces.nodeAgents: tockmox-monitoring` in the exporters layer, which
-  restores the 0.8 placement. Not yet observed on a live cluster.
 - **The SMART exporter is rendered by `tockmox-exporters` instead of vendored.**
   The `prometheus-smartctl-exporter` subchart (0.17.1) could not take a namespace
   of its own and bound its ServiceAccount to a PodSecurityPolicy role, which no
@@ -1316,7 +1462,6 @@ costs you, with the reasoning in the documentation rather than here.
   console's volume for one more copy of its database; a site that runs the console as a
   Deployment sets `modelGateway.upgradeBackup.openWebuiFile.enabled: false` and backs it up
   itself. Restore: `docs/operations/backup-restore.md`, "Restore the console's database".
-  Not yet run on a cluster.
 - **Open WebUI 0.14.3: one way, and everyone signs in again.** Upstream marks 0.14.2 and
   0.14.3 as carrying security fixes; update promptly. The database changes when 0.14 first
   starts and an older version does not start on it, so going back is a restore, not an
@@ -1340,12 +1485,12 @@ costs you, with the reasoning in the documentation rather than here.
 
 - **Non-major dependency refresh.** kube-prometheus-stack 92.18.0 to 92.22.0 (Prometheus
   Operator v0.95.x, node-exporter chart v5, which now runs node-exporter with RuntimeDefault
-  seccomp, no capabilities and no privilege escalation), Loki chart 21.0.0 to 21.2.3 (Loki
-  3.7.10; the gateway image moves from `nginxinc/nginx-unprivileged` to
+  seccomp, no capabilities and no privilege escalation), Loki chart 21.0.0 to 21.6.7 (Loki
+  3.7.11; the gateway image moves from `nginxinc/nginx-unprivileged` to
   `nginx/nginx-unprivileged`, so a mirror that lists images by name takes the new path), Alloy
-  v1.22.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.0 (Traefik v3.7.18), Argo
-  Workflows chart 2.0.18, ntfy v2.38.0, apprise 2.1.0, the alert bridge on `python:3.15-slim`,
-  and docs-site build packages. Traefik's image now follows `global.imageRegistry`, so the
+  v1.23.0, the blackbox and SNMP exporter charts, Traefik chart 42.4.3, apprise 2.4.0, the
+  alert bridge on `python:3.15-slim`, and docs-site build packages. Traefik's image now
+  follows `global.imageRegistry`, so the
   air-gap gate carries 21 exemptions, not 22, and a fallback-path site no longer wires
   Traefik's registry by hand. The identity backup client moves to `postgres:17.12-bookworm`,
   and the bundled PostgreSQL server pin moves with it from `17.11-bookworm`, a patch release
@@ -1355,6 +1500,163 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **Help opens documentation that is there.** On a site that had not published its
+  documentation, **Documentation** and **Help for this page** opened a page that said so, or
+  the object store's bare "404 Not Found". Now both open the public repository, at the
+  version you run, until `tools/publish-docs.sh` has put the documentation on your site. The
+  console looks for it on your own documentation address, at most once a minute, and contacts
+  nothing outside the site. Without internet access, publish the documentation to use
+  these links.
+
+- **The first sign-in is one page, read from start to end.** Trusting the certificate and creating
+  the administrator have a page of their own, which the installation opens at the right moment.
+  Optional steps and older notes left the installation page. No command changed, and old links work.
+
+- **The console's pages read better after an action.** The buttons in tables are the same
+  shape as every other button, and on a phone each setting is a card with its button in
+  view. The result of an action has a page of its own, so a reload shows it again. The
+  console's access log lists sign-in callbacks by path, with the reason when one is refused.
+
+- **A page for privacy: "What leaves my network?"** It lists what stays, what connects out by
+  default or by your choice, how to stop each one and how to check.
+
+- **"If something is down" gave commands for a namespace that does not exist.** It said
+  `kubectl -n tockmox-ui`; the console runs in the AI layer's namespace. The page now takes
+  every namespace from your install. It also starts from what you see, such as "I cannot
+  sign in", and keeps the commands for last, each with a button to copy it.
+
+- **The documentation menu follows the installation.** The five steps of a first installation
+  stand together, in order. Long sections are in groups, the pages for coding agents are one
+  section at the end, and the icon beside every page is gone.
+
+- **Error pages look like Tockmox and say what to do.** A form that was refused, an address
+  that takes no such request, and a fault in the console itself showed bare text. They are
+  now pages with the logo and a next step. So are the documentation address before the
+  documentation is published, and an address there that does not exist.
+
+- **The console leads to the next step.** On Status, a part in trouble offers **What to do**
+  before **Silence**, and Site repository now has its steps. **Add your first one** on Models
+  opens the steps for a running site, in your own documentation once it is published. **How
+  admission and promotion work** is a link that a keyboard and a finger can open. On a phone,
+  Platform and Budget pages no longer slide sideways.
+
+- **"Adding an application" is on the documentation site.** It was left out of the build. The
+  install page no longer explains what release candidates printed.
+
+- **Status says what is wrong in words, and Home's line has the right colour.** In **List**
+  each row starts with a sentence and one next step; the alert rule's name and Argo CD's own
+  words are under **Details**. An application that is stuck deleting, or that Argo CD has not
+  checked for long, says so and since when. On a phone each part is a card. The line under
+  Home's verdict was always green; it now has the colour of what the verdict says.
+
+- **The Tockmox name shows on the sign-in page in light mode.** It was pale grey on white. The
+  page now takes a dark or a pale one, by its theme. If you replaced the marks with your own,
+  there is nothing to do: your `tockmox-lockup-horizontal-steel.svg` is still shown, in both
+  themes. To have one for each, put `tockmox-lockup-light.svg` and `tockmox-lockup-dark.svg` in
+  `charts/tockmox-identity/brand/` and remove the old file.
+
+- **Home says when chat has no model.** While no model is set up and nothing is wrong, Home
+  lists **a model for chat** as a thing left to set up, with a link to Models.
+
+- **Home says what is wrong in words.** It led with the alert rule's name; it now leads with
+  the alert's own sentence. The name is on Status.
+
+- **Platform › Capabilities is now Platform › Settings.** One page holds every switch, what
+  is running, who changed a switch last and any change that waits. The old address,
+  `/capabilities`, leads to it.
+
+- **Home tells people who are not administrators what concerns them.** It says that the
+  platform is running, has a problem, or cannot be read, and when to tell an administrator.
+  It no longer counts alerts they cannot open.
+
+- **The console says it in plain words.** Settings, Changes, Site history,
+  Identity, Models and Nodes say what a change does, not how it travels. On
+  Settings, the key and the file behind each setting are at the foot of the page, under **Show where these are set**. "Managed in git" now reads "Set by hand". Saving
+  still approves the change in your name, and no tests run on it first.
+
+- **"Last checked" on Updates is about the update check.** With the check off, it showed the
+  state of Argo CD. The Help menu no longer lists the About page twice.
+
+- **No more Gateway Timeout while the console restarts.** A Save that changes the console's
+  own settings restarts it, and a page opened in that moment could wait 30 seconds and
+  fail. The old pod now answers for five seconds more.
+
+- **Making the chat key by hand is gentler.** On the install page, the request for
+  the key now runs inside the model gateway's own pod, so the master key is no
+  longer read to your workstation or written into a new pod. The command that
+  stores the new key no longer puts it on a command line.
+
+- **Two commands on the install page are gentler.** The test alert now uses the
+  token the alert server already holds, so it is no longer copied to your
+  workstation. The command that lets every user see the models now grants only
+  models that have no saved settings, and leaves the access list of every other
+  model as it is; run again, it no longer replaces a list you set yourself.
+
+- **Several pages said things that were no longer true.** The AI layer's page said the
+  model gateway is off by default; it has been on since 0.8.0. The air-gap and registry
+  pages said Tockmox publishes no image; it publishes the console's. Four pages said
+  that upgrades are not tested; each 0.8 release was upgraded from the one before it.
+  The list of integration points for your own applications, planned for 0.9.0, is not
+  in it (docs/administration/values-contract.md).
+
+- **The installer says when bash is too old.** macOS ships bash 3.2, and the installer
+  failed on it halfway. It now stops before it writes anything and prints the command
+  that installs a newer one. The prerequisites page lists bash for macOS
+  (docs/deployment/prerequisites.md).
+
+- **Moving a site into the built-in forge finishes the job, and says less.** With
+  `--no-offsite-copy`, `move-in-forge` ended as a success without connecting the forge's
+  sign-in, so nobody could save a change in the console. It now connects the sign-in
+  itself. If that does not work, it says so, prints the command that finishes it, and
+  exits with code 2. It no longer prints steps that it does for you, ends with one
+  **Done**, names the forge's real address, and causes no `kubectl` warning about a
+  missing annotation. A recovery kit without the sealing key now comes with the command
+  that backs up that key, and `bootstrap-forge` speaks of restarting the Authentik worker
+  only when it runs (docs/administration/site-forge.md, "Move a running site in").
+
+- **Turning a capability off no longer deletes your data.** Until now, turning off
+  Private AI removed the chat console's volume and the model gateway's database,
+  and turning off metrics or alerts removed Grafana's or ntfy's volume. Turning it
+  on again started empty. Now the volumes and databases stay, and are found again.
+  A database that stays keeps running; docs/administration/capabilities.md says how
+  to delete it for good. **Still deleted:** turning off backups removes every
+  `VolumeSnapshot` and backup `ObjectStore` in the cluster. **Action:** do not turn a
+  capability off in the same change as this upgrade; the protection starts with the
+  first sync of 0.9.0.
+
+- **Turning Workflow automation off now works.** It changed nothing before: Argo CD
+  refuses to empty an application, and everything kept running. The programs now go and
+  your workflows stay. Turning off metrics, logs and alerts no longer risks your own
+  `ServiceMonitor` and `PrometheusRule` objects: the definitions they need stay.
+  **Action, only if you turned Workflow automation off before:** this upgrade removes
+  it. If workflows are left, `tockmox-devops` stops first and prints the command that
+  keeps them.
+
+- **ntfy v2.38.4, from v2.36.0 in 0.8.7.** Upstream marks v2.38.1 to v2.38.4 as
+  security releases. In the way Tockmox runs ntfy, two fixes matter: a client can no
+  longer hide its address behind a proxy to get around the rate and login limits, and
+  a crafted message template from someone allowed to publish can no longer crash the
+  server or use up its memory.
+  Templates sent with a message can no longer use `html`, `js` or `urlquery`, and
+  `printf` takes plain directives only. **Action:** none, unless you publish with
+  templates of your own, set `notifications.ntfy.image` yourself or mirror images by
+  name; then check the templates, or take v2.38.4.
+
+- **A database you restore in a namespace of your own can become healthy.** The
+  adding-an-application page let the CloudNativePG operator reach one database by
+  name, so a copy restored beside it, under a new name, stayed at `Instance Status
+  Extraction Error`. The page now selects every CloudNativePG database in the
+  namespace, as the shipped namespaces do. **Action, if you added an application
+  with a database by that page:** in its `allow-cnpg-operator` policy, replace
+  `cnpg.io/cluster: <name>` with `cnpg.io/podRole: instance`
+  (docs/operations/backup-restore.md, step 5).
+- **A forge repair no longer deletes other repositories without asking.**
+  `repair-forge` replaces the built-in forge's whole volume and brings back only
+  `tockmox/site`. It now stops, names them and changes nothing when the forge
+  holds any other repository, or when it cannot list them. The new
+  `--delete-other-repos` goes on. **Changed for a forge that is down with its
+  volume still there:** `--force` alone no longer goes on; give both options
+  (docs/administration/site-forge-recovery.md, "Repair only the forge").
 - **`platformNetpol.nodeAddresses` is still optional.** The 0.8.6 notes planned to
   require it from 0.9.0; it stays a value you set yourself. **Action, if yours is
   empty:** set it ([upgrade](docs/deployment/upgrade.md)), or your whole LAN stays
@@ -1377,6 +1679,14 @@ costs you, with the reasoning in the documentation rather than here.
   byte-identical. **Action:** a config that used `autoSync: True`, a bracketed
   IPv6 registry or a pool that is not a CIDR or range is now refused; correct
   the value.
+- **The install scripts' closing advice fits what you have just done.**
+  `mint-secrets.sh` no longer suggests saving the sealing key unencrypted in your
+  home directory: it names the command that writes an encrypted copy, and its
+  question shows the API server's address beside the context name. The installer
+  suggests `--mode reuse` first, because fresh-install.md has already installed
+  sealed-secrets, and the scripts say what the built-in forge does for you.
+  **Action, if you once followed the old advice:** encrypt or delete
+  `sealed-secrets-key-BACKUP.yaml` in your home directory.
 - **The key backup's temporary file is made with `mktemp` and linked into
   place.** `bootstrap-secrets` no longer writes through a link planted at a
   guessable name, and no longer replaces a backup that appeared during the
@@ -1406,20 +1716,6 @@ costs you, with the reasoning in the documentation rather than here.
   value to `increase()`), and a key's budget is reported only once that key is
   used, unless `litellm_settings.prometheus_initialize_budget_metrics` is true.
   Nothing to do on upgrade.
-- **A disconnected install's charts repository now carries the vendored subchart
-  archives.** `.gitignore` keeps them out of every release commit, so ArgoCD read
-  a commit without them and fetched every subchart from its chart repository,
-  which a disconnected cluster cannot reach. `bootstrap-forge --charts-repo` now
-  commits them under `TAG-vendored` (the release plus exactly the archives each
-  `Chart.lock` names, made by the new `install/charts-vendored-tag.sh`) and pushes
-  that tag beside the release tag; it refuses while an archive is missing, and it
-  never moves either tag. An operator with their own git server runs the same
-  script and pushes the tag. The air-gap lane serves that tag instead of forcing
-  the archives into its snapshot (docs/deployment/airgap.md, steps 3, 5 and 8).
-  **Action, for a site generated for `--charts-repo`:** set `tockmox.revision` to
-  `TAG-vendored` and generate it again; `bootstrap-forge` refuses a site whose
-  Applications read the charts at another tag.
-
 - **A restore or a power cycle no longer fires a missed CronJob slot into a cold
   cluster.** The console-key check, the model-gateway and Authentik restore
   drills and the Authentik database dump ran the slot they had missed as soon as
@@ -1752,6 +2048,142 @@ costs you, with the reasoning in the documentation rather than here.
   change. A new gate, `tests/litellm-metrics-port/render.sh`, and a new alert test
   cover it.
 
+- **The worked example for adding an application no longer leaves warnings on
+  Status.** It now has a PodMonitor for the database, named after it, so the
+  database is watched. Its sign-in blueprint is complete, with the group bindings
+  in place, and the page says what an application open to everyone means and how
+  to choose that on purpose. The agent skill says the same. **Action, if you
+  followed the page before:** add the PodMonitor, and bind a group to the
+  application (docs/administration/adding-an-application.md, steps 5 and 6).
+
+- **`upgrade-forge` no longer reports a good upgrade as failed.** In a first real
+  upgrade the forge moved to the pinned Forgejo, and the command still ended with
+  "the forge answers as 'nothing'" and advised a repair, which replaces the forge's
+  data. It asked for the version without signing in, and the built-in forge refuses
+  that. It now signs in, gives the forge about a minute to settle, and says what it
+  saw. It advises a repair only when the forge does not answer or runs another
+  version. **Action, if you saw that message:** do not repair the forge for it.
+  Sign in to the forge as an administrator and check the version it runs.
+
+### Security
+
+- **The model gateway moves to LiteLLM 1.108.33.** LiteLLM published five
+  security advisories on 2026-12-18 (GHSA-6g5v-v6mm-qqfv, GHSA-pr9m-xfj5-j534,
+  GHSA-w3rf-r5cc-8jcg, GHSA-9wxp-g93x-vmcv, GHSA-p8hg-wgxh-3m7x). Every earlier
+  Tockmox release that ships the gateway has an affected version. 1.108 is
+  LiteLLM's long-term support line, and 1.108.33 has all five fixes. Virtual keys,
+  budgets and the console's key carry over; the migrations Job adds tables,
+  columns and indexes, after the pre-upgrade backup. **Action, if you run the
+  gateway:** update soon, then look for users and keys you did not make. Open
+  `https://llm.<internalDomain>/ui`, sign in as `admin` with the gateway's master
+  key (`masterkey` in the Secret `tockmox-litellm`), and look at **Virtual Keys**
+  and **Internal Users**. If you gave the gateway its own sign-in, use that.
+  **Action, if you set `litellm.image.tag` yourself:** if
+  it is older than 1.108.33, remove it, or your old version stays. If it is newer,
+  do not go back to an older one: 1.109.0 to 1.112.8 needs 1.112.9, 1.113 needs
+  1.113.7, and 1.114 needs 1.114.1, or later. **Check, if a program of yours calls
+  the gateway:** LiteLLM can now refuse a request whose `Content-Type` does not
+  match its body, an MCP server that signs in through an internal address needs that
+  host in `user_url_allowed_hosts`, and a response cache you turned on is kept
+  per key (LiteLLM's 1.108.32 and 1.108.33 release notes list the rest).
+
+- **The built-in forge moves to Forgejo 15.0.15, with upstream's security
+  fixes.** 15.0.15 is the current release on the same long-term-support line; the
+  release candidates of 0.9.0 carried 15.0.11. A new installation gets it.
+  **Action, if you already run the built-in forge:** Argo CD does not update it.
+  Run `tockmox-install.sh upgrade-forge`, which takes a fresh copy of your site
+  first (docs/deployment/upgrade.md, "On the built-in forge: upgrade the forge
+  first"). The forge is away while it restarts.
+
+- **Security updates in the components Tockmox installs.** Traefik v3.7.23,
+  Argo Workflows v4.1.8, Grafana 13.3.4, cert-manager v1.21.4, Valkey 9.1.5,
+  PostgreSQL 18.7 for Authentik's CloudNativePG database, nginx 1.31.11 for the
+  pages Tockmox serves, Prometheus 3.15.1, apprise 2.4.0, and newer Python base
+  images for the alert bridge and the console. ntfy
+  has its own entry under Fixed. An Authentik database still on the bundled
+  PostgreSQL server stays on version 17.
+  **Expect** each database to restart once while the CloudNativePG operator moves
+  to 1.30.2, so sign-in and chat can drop for a moment. **Action, if you update
+  from 0.8.7 and run the model gateway:** its existing database keeps the
+  PostgreSQL version it was created with. If
+  `kubectl -n tockmox-ai get clusters.postgresql.cnpg.io tockmox-litellm-db -o jsonpath='{.status.image}'`
+  shows an 18 below 18.7, set `modelGateway.database.imageName` to
+  `ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie`; the database restarts once.
+  Do not set it on any other major version. **Action, if you mirror images by
+  name:** nginx is now `nginx/nginx-unprivileged` in both places.
+
+- **Longhorn 1.13.1 protects writes made while a volume copy is rebuilt.** In
+  1.13.0, two small writes to the same place during a rebuild could lose one of
+  them. A volume with one copy, the default, rebuilds only if you add a copy or
+  move it to another node. The fix is in each volume's engine, so Tockmox now
+  lets Longhorn move the engines by itself, one volume at a time on each node,
+  while healthy volumes stay in use. **This is one way:** Longhorn does not
+  support going back to 1.13.0. **Action, before you
+  update:** take a full backup and see that no volume is degraded or faulted.
+  **Action, after:** check that every volume moved. Both are in
+  [upgrade](docs/deployment/upgrade.md#longhorn-1131-is-one-way-and-moves-your-volumes-engines-090).
+
+### Component versions
+
+Against 0.8.7, from the layers' `Chart.lock` files and `images.txt`.
+
+- tockmox-common chart 0.8.7 -> 0.9.0 (Tockmox's shared chart, pinned in every layer)
+- open-webui chart 17.0.0 -> 19.3.0; `open-webui` 0.12.5 -> 0.14.3
+- litellm-helm chart 1.105.1 -> 1.108.33; `litellm-database` 1.105.1 -> 1.108.33
+- prometheus-operator-crds chart 32.0.2 -> 33.0.2
+- kube-prometheus-stack chart 92.17.0 -> 92.22.0
+- prometheus-blackbox-exporter chart 11.20.2 -> 11.26.2
+- prometheus-snmp-exporter chart 9.19.0 -> 9.22.0
+- prometheus-smartctl-exporter chart 0.19.3 -> removed (the exporters layer renders the SMART exporter itself, still at 0.15.0; see Changed)
+- loki chart 18.17.1 -> 21.6.7; `loki` and `loki-canary` 3.7.8 -> 3.7.11
+- alloy chart 1.15.0 -> 1.17.0; `alloy` v1.21.3 -> v1.23.0
+- traefik chart 41.7.1 -> 42.4.3; `traefik` v3.7.17 -> v3.7.23
+- longhorn 1.13.0 -> 1.13.1, with newer `csi-*`, `livenessprobe` and `support-bundle-kit` helper images
+- cert-manager v1.21.3 -> v1.21.4
+- cloudnative-pg chart 0.29.1 -> 0.29.2 (operator 1.30.1 -> 1.30.2)
+- argo-workflows chart 2.0.19 -> 2.0.23; Argo Workflows v4.1.7 -> v4.1.8
+- `grafana` 13.3.0 -> 13.3.4
+- `prometheus` 3.15.0 -> 3.15.1
+- `redis` 7.4.12-alpine is replaced by `valkey` 9.1.5-alpine
+- `postgres` 17.11-bookworm -> 17.12-bookworm
+- `ntfy` v2.36.0 -> v2.38.4
+- `alpine/k8s` 1.37.2 -> 1.37.4 (the kubectl jobs)
+- `apprise` 2.0.2 -> 2.4.0
+- `access-log-exporter` 0.5.1 -> 1.0.4
+- `kube-webhook-certgen` 1.11.0 -> 1.11.3
+- `k8s-sidecar` 2.14.1 -> 2.14.7
+- `python` 3.14-slim -> 3.15-slim
+- New in this release: the CloudNativePG `postgresql` 18.7 image (Authentik's database), and Forgejo 15.0.15 (the built-in forge)
+- New to `images.txt`, not a version change: the Longhorn helper images that the Longhorn chart in 0.8.7 already deployed (backing-image-manager, the csi sidecars, longhorn-engine, longhorn-instance-manager, support-bundle-kit)
+- `nginx-unprivileged` 1.31-alpine -> 1.31.11-alpine, and both of its entries are now listed under `nginx/` rather than `nginxinc/`
+- Tockmox UI 0.8.7 -> 0.9.0 (built from source by you until 0.8.7; from this release the project publishes its image, `ghcr.io/tockmox/tockmox-ui:0.9.0`)
+- AI-node tooling (`ai-node/`) not in 0.8.7 -> 0.9.0 (new in this release; it ships as source with the release)
+- Security Posture Probe add-on 0.1.0, unchanged (its chart version reads 0.1.0 at 0.8.7 and at this release, so it is not a version change)
+
+### How this release was tested
+
+On single-node test clusters, on the last candidate unless a line says otherwise.
+Only this file and the roadmap changed after that candidate.
+
+- **Upgrade from 0.8.7**, on 2026-12-26: the nine revision pins, and the two keys that
+  keep Authentik on its bundled database. The keys were committed after the pins, and the
+  identity layer was refused until they were there. Every layer was then healthy,
+  19 minutes after the pins moved. A 5,001-row table in each of two databases
+  had the same checksum afterwards. The users and all 12 storage volumes were kept, all 12
+  sealed secrets stayed synced, and one default StorageClass remained. A model behind the
+  gateway answered before and after. No browser was used.
+- **Fresh install**, run by a machine from the install page with the built-in forge: 52
+  checks passed, none failed, and 2 failed as expected because the test serves the source
+  itself. Both databases were backed up, and the restore drill passed on both. The network
+  rules check had 64 passes, no failure and 6 known gaps.
+- **Sign-in setup**: Authentik applied every blueprint, and the check failed as it should
+  on a broken one.
+- **The console**, driven in a browser by a script on a test cluster: 13 of 14 steps
+  passed. The other is the known issue below about a reverted change.
+- **Alerts**: on an earlier commit, a test alert reached the ntfy server. A phone was not
+  checked.
+- **Static checks**: none of the gates in `tools/check-all.sh` failed, and 10 were skipped.
+
 ### Known issues
 
 - **An application you add under `apps/` is applied with full access to the
@@ -1761,6 +2193,37 @@ costs you, with the reasoning in the documentation rather than here.
 - **How you add your own applications will change in 0.10.0**, when they get a
   place of their own apart from the platform. An application you add now will
   need one documented step to move.
+- **Only your site repository is copied off-site.** Any other repository you keep
+  in the built-in forge is not in that copy, so a rebuild or a forge repair does
+  not bring it back. Keep a copy of it somewhere else.
+- **Going back to 0.8 by changing the revision was not tested. Do not do it.**
+  0.8.7 ignores the setting that puts Prometheus, Alertmanager and Longhorn behind
+  sign-in, and publishes them open. The older chat console does not start on the
+  database 0.9.0 leaves. Take a full backup before you upgrade; to go back, restore
+  it (docs/deployment/upgrade.md, "Roll back").
+- **A disconnected install was skipped for this release.** The last one ran on
+  2026-11-25, on an earlier commit (docs/deployment/airgap.md).
+- **The steps that keep k3s from making `local-path` a default StorageClass again
+  after a restart were skipped for this release.** They last ran on
+  2026-09-04, on 0.6.0 (docs/administration/storage.md, "Making it durable").
+- **Turning off single sign-on, or Private AI when the Tockmox UI is off, does
+  nothing yet.** Argo CD refuses to empty a layer, and its programs keep running. Leave
+  them on until the next release. If you turn off both the metrics and the alerts that
+  reach a person, the second switch does nothing either.
+- **By default, your backups stay inside the cluster.** If you lose the whole cluster,
+  you lose the databases and the chats with it. To keep them, point the backups at
+  storage somewhere else, and back up the chats yourself: nothing does it for you. The
+  off-site copy of your site repository holds your settings, not
+  this data (docs/operations/backup-restore.md).
+- **Two of the project's own upgrade checks once disagreed, and the cause was not
+  found.** They read which revision each layer runs. The final release was not held
+  for it.
+- **The release tests run on one node.** They do not show how Tockmox behaves with
+  several nodes or when a node fails.
+- **After you revert a change to a capability, Settings can show the old value for a
+  while.** The revert works. The page is right again once Argo CD has applied it to the
+  AI layer and the console has restarted: about half a minute in our test, a few minutes
+  if Argo CD is slow to start, and longer if the AI layer cannot sync.
 
 ## [0.8.7] ... 2026-12-09
 
@@ -2601,7 +3064,10 @@ on what hardware, and what has not: [project-status.md](docs/project-status.md).
   experimental features (the Tockmox UI aside) beyond confirming they stay off
   by default.
 
-[Unreleased]: https://github.com/tockmox/tockmox/compare/v0.8.5...main
+[Unreleased]: https://github.com/tockmox/tockmox/compare/v0.9.0...main
+[0.9.0]: https://github.com/tockmox/tockmox/releases/tag/v0.9.0
+[0.8.7]: https://github.com/tockmox/tockmox/releases/tag/v0.8.7
+[0.8.6]: https://github.com/tockmox/tockmox/releases/tag/v0.8.6
 [0.8.5]: https://github.com/tockmox/tockmox/releases/tag/v0.8.5
 [0.8.4]: https://github.com/tockmox/tockmox/releases/tag/v0.8.4
 [0.8.3]: https://github.com/tockmox/tockmox/releases/tag/v0.8.3

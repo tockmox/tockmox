@@ -11,10 +11,12 @@
 
 Run from tockmox-ui/: python -m pytest tests
 """
+import re
 import sys
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -77,7 +79,10 @@ def test_every_runbook_in_the_shipped_stack_exists():
     s = stack.load()
     for p in list(s.side) + [p for b in s.bands for p in b.parts]:
         if p.runbook:
-            assert (docs / p.runbook).is_file(), (p.id, p.runbook)
+            page, _, section = p.runbook.partition("#")
+            assert (docs / page).is_file(), (p.id, p.runbook)
+            heads = re.findall(r"^#+ (.+)$", (docs / page).read_text(encoding="utf-8"), re.M)
+            assert not section or section in {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-") for h in heads}, p.runbook
 
 
 def test_a_healthy_install_is_every_part_ok():
@@ -293,10 +298,10 @@ def test_status_parts_are_for_admins(tmp_path, world):
 
 def test_list_view_is_the_same_content_worst_first(tmp_path, world):
     t = adm(tmp_path, world).get("/status?view=list").text
-    body = t.split('<table class="parts-table">', 1)[1].split("</tbody>", 1)[0]
-    rows = body.split("<tr>")[2:]
+    body = t.split('<table class="parts-table id-table" role="table">', 1)[1].split("</tbody>", 1)[0]
+    rows = body.split("<tr role=\"row\">")[2:]
     assert "Forgejo" in rows[0] and "st-critical" in rows[0]
-    assert body.count("<tr>") - 1 == len(rows)
+    assert body.count('<tr role="row">') - 1 == len(rows)
     assert 'aria-current="page">List' in t
 
 
@@ -426,3 +431,223 @@ def test_review_unplaced_names_the_sources_of_its_signals():
 def test_review_the_drawer_says_each_state_in_words(tmp_path, world):
     t = adm(tmp_path, world).get("/status/site-forgejo").text
     assert '<span class="visually-hidden">Problem: </span>' in t.split("<aside", 1)[1]
+
+
+# ------------------------------------------------------------ never set up, as opposed to broken
+
+NO_COPY = "TockmoxSiteRepositoryNoOffsiteCopy"
+FORGE_RULES = [layer(x) for x in ALL if x != "observability"] + [
+    layer("observability", resources=[("PrometheusRule", "tockmox-site-repository")])]
+
+
+def new_install(*more, sev="warning", never=(NO_COPY,), comp="site-repository", **kw):
+    first = dict(alert(NO_COPY, comp=comp), severity=sev)
+    return place(readings(FORGE_RULES, alerts=[first, *more], **kw), never_set_up=never)
+
+
+def calm(pl):
+    h = stack.home(pl)
+    return bool(h["todo"]), h["sentence"], stack.pill(pl)["state"]
+
+
+def test_an_off_site_copy_never_set_up_is_a_to_do_under_good_news():
+    pl = new_install()
+    h = stack.home(pl)
+    assert h["sentence"] == "Your platform is up and running."
+    assert h["todo"] == {"lead": "One thing left to set up: ", "items": [
+        {"words": "an off-site copy of your site's settings", "href": "/status/site-repository"}]}
+    assert stack.pill(pl) == {"state": "ok", "parts": ["Running", "1 to set up"], "label": "Running, 1 to set up. Open Status."}
+    # Status is untouched: the part is still a warning there, under the alert's own name
+    assert pl.by_id["site-repository"].state == "warning" and pl.state() == "warning"
+    assert stack.summary(pl).startswith("1 part needs a look: 1 warning.")
+
+
+@pytest.mark.parametrize("pl", [
+    lambda: new_install(never=()),                                                       # not shown to be a new install
+    lambda: new_install(sev="critical"),
+    lambda: new_install(comp="databases"),                                               # on another part
+    lambda: new_install(alert("KubePodCrashLooping", "tockmox-platform")),               # one more fault elsewhere
+    lambda: new_install(alert("TockmoxSiteRepositoryCopyBehind", comp="site-repository")),   # and on the same part
+    lambda: new_install(alert("KubePodNotReady", "tockmox-forge")),                      # the forge itself in trouble
+    lambda: new_install(alert("SomethingNew", "kube-system")),                           # an alert no part claims
+    lambda: new_install(am_state="unknown"),                                             # a silent alert pipeline
+    lambda: new_install(nodes=[]),                                                       # a reading that is empty
+    lambda: new_install(targets=[{"job": "x", "instance": "x:1", "namespace": "", "up": False}]),
+])
+def test_anything_more_than_that_is_a_warning_as_before(pl):
+    todo, sentence, state = calm(pl())
+    assert not todo and state != "ok" and "up and running" not in sentence
+
+
+def test_a_fault_leads_the_sentence_and_the_to_do_is_counted_not_hidden():
+    pl = new_install(alert("TockmoxLonghornVolumeDegraded", "tockmox-platform"))
+    h = stack.home(pl)
+    assert h["chips"][0].id == "storage" and h["sentence"].endswith("1 other part needs a look.")
+    assert stack.pill(pl)["parts"] == ["2 warnings"]
+
+
+def forge_home(tmp_path, secrets, *more, days=1, gone=()):
+    """Home on a built-in forge `days` old: secrets it holds now, and `gone` ones it held within the last 14 days."""
+    w = World()
+    w.apps = [app_obj(f"tockmox-{x}", path=f"charts/tockmox-{x}") for x in ALL]
+    w.apps[ALL.index("observability")]["status"]["resources"] = [{"kind": "PrometheusRule", "name": "tockmox-site-repository"}]
+    w.alerts += [{"labels": {"alertname": NO_COPY, "severity": "warning", "tockmox_component": "site-repository"},
+                  "annotations": {"summary": "No off-site copy"}}, *more]
+    inner = w.handler
+
+    def handler(which):
+        def h(req):
+            q = req.url.params.get("query", "")
+            vector = lambda res: httpx.Response(200, json={"status": "success", "data": {"resultType": "vector", "result": res}})
+            if which == "prometheus" and q.startswith("kube_namespace_created"):
+                return vector([] if days is None else [{"metric": {}, "value": [time.time(), str(time.time() - days * 86400)]}])
+            if which == "prometheus" and "kube_secret_info" in q:
+                if secrets is None:
+                    return httpx.Response(503)
+                held = [*secrets, *(gone if q.startswith("last_over_time(") and "[14d]" in q else ())]
+                return vector([{"metric": {"secret": n}, "value": [time.time(), "1"]} for n in held])
+            return inner(which)(req)
+        return h
+    w.handler = handler
+    return adm(tmp_path, w).get("/").text
+
+
+def test_home_on_a_new_install_opens_with_the_good_news(tmp_path):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"])
+    assert '<h1 id="verdict-h">Your platform is up and running.</h1>' in t and 'data-pose="all-clear"' in t
+    assert 'One thing left to set up: <a href="/status/site-repository">an off-site copy of your site&#39;s settings</a>.' in t
+    assert "NoOffsiteCopy" not in t and 'class="hpill st-ok"' in t
+
+
+def test_the_one_thing_left_to_set_up_leads_to_how_before_silence(tmp_path):
+    w = World()
+    w.apps = [app_obj(f"tockmox-{x}", path=f"charts/tockmox-{x}") for x in ALL]
+    w.apps[ALL.index("observability")]["status"]["resources"] = [{"kind": "PrometheusRule", "name": "tockmox-site-repository"}]
+    w.alerts.append({"labels": {"alertname": NO_COPY, "severity": "warning", "tockmox_component": "site-repository"},
+                     "annotations": {"summary": "No off-site copy"}})
+    t = adm(tmp_path, w).get("/status/site-repository").text.split('<aside class="drawer', 1)[1].split("</aside>", 1)[0]
+    assert "<h3>What to do</h3>" in t and 'docs/administration/site-forge-recovery.md#get-ready"' in t
+    assert t.count("site-forge-recovery.md") == 1, "the steps are offered once, not again under Go to"
+    if "Silence" in t:
+        assert t.index("What to do") < t.index("Silence")
+
+
+def test_a_healthy_part_keeps_its_runbook_under_go_to(tmp_path, world):
+    t = adm(tmp_path, world).get("/status/storage").text
+    assert "<h3>What to do</h3>" not in t and "Runbook" in _goto(t)
+
+
+@pytest.mark.parametrize("rb,ok", [("a/b.md", True), ("a/b.md#get-ready", True), ("a/b.md#", False), ("a/b.html", False),
+                                   ("/a/b.md", False), ('a/b.md#x"y', False), ("a/../b.md#x", False)])
+def test_a_runbook_is_a_docs_page_with_or_without_a_section(rb, ok):
+    doc = {"version": 1, "bands": [{"id": "x", "name": "X", "parts": [{"id": "p", "name": "P", "runbook": rb}]}]}
+    if ok:
+        assert stack.parse(doc).bands[0].parts[0].runbook == rb
+    else:
+        with pytest.raises(stack.StackError, match="runbook"):
+            stack.parse(doc)
+
+
+@pytest.mark.parametrize("secrets", [["tockmox-forge-admin", "tockmox-forge-offsite"], [], None])
+def test_a_copy_job_that_was_deleted_or_cannot_be_ruled_out_stays_a_warning(tmp_path, secrets):
+    t = forge_home(tmp_path, secrets)
+    assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-warning"' in t
+
+
+def test_a_copy_whose_job_and_secret_are_both_gone_stays_a_warning(tmp_path):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], gone=["tockmox-forge-offsite"])
+    assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-warning"' in t
+
+
+@pytest.mark.parametrize("days,calm_", [(13, True), (15, False), (400, False), (None, False)])
+def test_the_to_do_is_for_the_first_two_weeks_then_it_is_a_warning(tmp_path, days, calm_):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], days=days)
+    assert ("up and running" in t) is calm_ and ('class="hpill st-warning"' in t) is not calm_
+
+
+def test_home_with_a_real_fault_beside_it_is_not_softened(tmp_path):
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], {"labels": {"alertname": "KubePodCrashLooping", "severity": "critical",
+                   "namespace": "tockmox-platform"}, "annotations": {"summary": "x"}})
+    assert "up and running" not in t and 'data-pose="puzzled"' in t and 'class="hpill st-critical"' in t
+
+
+# ------------------------------------------------------------ no model for chat yet
+
+AI = [("StatefulSet", "open-webui"), ("Deployment", "tockmox-ai-litellm")]
+MODEL_TODO = '<a href="/models">a model for chat</a>'
+HAND = {"model_name": "local-chat", "litellm_params": {"model": "openai/example"}}
+ROUTED = {"nodes": [{"id": "alpha", "name": "Alpha", "type": "apple-silicon-mac", "address": "192.0.2.10",
+                     "endpoints": [{"id": "e", "engine": "llama-server", "url": "http://192.0.2.10:8080"}]}],
+          "routes": [{"alias": "local", "model": "example", "node": "alpha", "endpoint": "e"}], "gateway": {}}
+
+
+def model_home(tmp_path, *alerts, inference=None, resources=AI, path="/", groups=("tockmox-admins",), down=(), **more):
+    """A page on a healthy install; inference: the console's inferenceNodes block, as the chart writes it."""
+    w = World()
+    w.apps = [app_obj(f"tockmox-{x}", path=f"charts/tockmox-{x}") for x in ALL]
+    w.apps[ALL.index("ai")]["status"]["resources"] = [{"kind": k, "name": n} for k, n in resources]
+    w.alerts += alerts
+    w.down |= set(down)
+    conf = {"inferenceNodes": {"gateway": {}} if inference is None else inference, **more}
+    return make_client(tmp_path, w, groups=list(groups), tweak=lambda d: d.update(conf)).get(path).text
+
+
+def test_home_names_a_model_for_chat_while_there_is_none(tmp_path):
+    t = model_home(tmp_path)
+    assert '<h1 id="verdict-h">Your platform is up and running.</h1>' in t and "<title>Your platform is up and running" in t
+    assert f"One thing left to set up: {MODEL_TODO}." in t and 'data-pose="all-clear"' in t
+    # Status knows no model, so the pill leads to the list that does, on every page
+    for page in (t, model_home(tmp_path, path="/models")):
+        assert 'class="hpill st-ok" href="/" aria-label="Running, 1 to set up. Open Home."' in page
+    assert "No models yet." in model_home(tmp_path, path="/models"), "Home and Models ask the same question"
+
+
+@pytest.mark.parametrize("conf", [
+    {"inference": {"gateway": {"modelList": [HAND]}}},                       # named by hand in ai.yaml
+    {"inference": ROUTED},                                                   # placed on a node
+    {"modelLifecycle": {"catalog": [{"id": "x", "model": "example", "adopted": "2026-10-07", "source": {"kind": "hosted", "ref": "example/x"}}]}},      # in the catalog
+    {"inference": {}},                                                       # nobody wrote the gateway's block: cannot tell
+    {"inference": {"gateway": {"modelList": []}}},                           # a site's own empty list: cannot tell
+    {"resources": AI[:1]}, {"resources": AI[1:]},                            # no gateway of ours, or no chat
+    {"capabilities": {"aiPlane": False}},
+])
+def test_home_says_nothing_of_a_model_when_there_is_one_or_nobody_can_tell(tmp_path, conf):
+    t = model_home(tmp_path, **conf)
+    assert "a model for chat" not in t and "up and running" not in t
+    if conf.get("inference") is ROUTED:
+        return                                       # its node has not answered here, which is a trouble of its own
+    assert '<h1 id="verdict-h">Everything is running.</h1>' in t
+    assert 'class="hpill st-ok" href="/status"' in t
+
+
+@pytest.mark.parametrize("trouble", [
+    {"alerts": [{"labels": {"alertname": "KubePodCrashLooping", "severity": "warning", "namespace": "tockmox-platform"},
+                 "annotations": {"summary": "x"}}]},
+    {"down": ["kube"]}, {"down": ["alertmanager"]}])
+def test_a_fault_or_a_silent_source_comes_before_a_missing_model(tmp_path, trouble):
+    t = model_home(tmp_path, *trouble.pop("alerts", ()), **trouble)
+    assert "a model for chat" not in t and "up and running" not in t and 'href="/status" aria-label=' in t
+
+
+def test_a_member_reads_nothing_of_a_missing_model(tmp_path):
+    assert "a model for chat" not in model_home(tmp_path, groups=("tockmox-users",))
+
+
+def test_the_missing_model_comes_before_the_off_site_copy():
+    h = stack.home(new_install(), [("a model for chat", "/models")])
+    assert h["todo"]["lead"] == "2 things left to set up: "
+    assert [i["href"] for i in h["todo"]["items"]] == ["/models", "/status/site-repository"]
+    assert stack.pill(new_install(), [("a model for chat", "/models")])["parts"] == ["Running", "2 to set up"]
+
+
+@pytest.mark.parametrize("more, says", [
+    ([], "The platform is running."),                      # only the off-site copy left to set up: a warning, not theirs
+    ([{"labels": {"alertname": "KubePodCrashLooping", "severity": "critical", "namespace": "tockmox-platform"},
+       "annotations": {"summary": "x"}}], "Part of the platform has a problem."),
+])
+def test_home_for_a_member_says_only_what_concerns_them(tmp_path, monkeypatch, more, says):
+    monkeypatch.setitem(globals(), "adm", lambda tp, w, **kw: make_client(tp, w, groups=["tockmox-users"], **kw))
+    t = forge_home(tmp_path, ["tockmox-forge-admin"], *more)
+    assert f'<h1 id="verdict-h">{says}</h1>' in t
+    assert "firing" not in t and "KubePodCrashLooping" not in t and "off-site" not in t
+    assert "tell an administrator" in t or "Your administrators can see" in t    # never a plain all-clear

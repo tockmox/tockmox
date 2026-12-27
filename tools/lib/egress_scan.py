@@ -149,12 +149,22 @@ SWITCHES = [
   ("authentik startup analytics", "identity", "OFF",
    r"AUTHENTIK_DISABLE_STARTUP_ANALYTICS: ['\"]?true", "authentik's analytics endpoint (host not stated in its docs)",
    "authentik.authentik.disable_startup_analytics: true."),
+  ("authentik Gravatar lookups", "identity", "OFF",
+   r"(?m)^\s*AUTHENTIK_AVATARS: ['\"]?initials['\"]?\s*$", "www.gravatar.com (a hash of the person's email address)",
+   "authentik.authentik.avatars: initials; the default asks. Read once, when the database is made."),
+  ("authentik Gravatar lookups, installation that already runs", "identity", "OFF",
+   r"(?m)name: TOCKMOX_AVATARS\s*\n\s*value: ['\"]?initials['\"]?\s*$", "www.gravatar.com",
+   "the setting is a database row by then: templates/authentik-avatars.yaml changes it."),
+  ("Grafana Gravatar lookups", "observability", "OFF",
+   r"(?m)^\s*disable_gravatar\s*=\s*true\s*$", "secure.gravatar.com (a hash of the person's email address)",
+   "[security] disable_gravatar; the default is false."),
 ]
 
 # Named so nobody reads the list above as complete. Not examined, not clean.
 NOT_AUDITED = [
   "LiteLLM telemetry and its callbacks", "Open WebUI beyond the version check (analytics, Scarf, tracking env)",
-  "Grafana plugin installs and Gravatar", "kube-prometheus-stack components", "cert-manager and MetalLB",
+  "the Gravatar button in a person's own Open WebUI profile (asks only when pressed)",
+  "Grafana plugin installs", "kube-prometheus-stack components", "cert-manager and MetalLB",
   "CloudNativePG operator", "ntfy and Apprise (ntfy's upstreamBaseURL is empty unless set)",
   "Argo Workflows", "what a site's own applications do",
 ]

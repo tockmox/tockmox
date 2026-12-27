@@ -206,7 +206,7 @@ def test_status_shows_the_warning_part_and_its_drawer_names_the_application(tmp_
     assert ("kube", "GET", PATH) in w.requests
 
 
-def test_home_leads_with_it_for_an_administrator_and_counts_it_for_everyone_else(tmp_path):
+def test_home_leads_with_it_for_an_administrator_and_says_nothing_of_it_to_everyone_else(tmp_path):
     w = OpenWorld("unbound")
     c = client(tmp_path, w)
     # TEST EDITED (maintainer review of the rc2 console Home): the headline text is checked with tags stripped, the part name being a link
@@ -214,7 +214,7 @@ def test_home_leads_with_it_for_an_administrator_and_counts_it_for_everyone_else
     u = make_client(tmp_path, w, groups=["tockmox-users"], tweak=_on)
     u.app.state.sources["open_applications"].clock = lambda: written_at(w.cm) + 60
     home = u.get("/").text
-    assert "1 application is open to every signed-in user" in home and "Argo CD" not in home
+    assert "The platform is running." in home and "open to every signed-in user" not in home and "Argo CD" not in home
 
 
 def test_once_bound_nothing_warns(tmp_path):

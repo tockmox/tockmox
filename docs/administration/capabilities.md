@@ -15,7 +15,77 @@ tockmox:
 
 # Capabilities
 
+A capability is one switch for a whole feature, such as backups or single sign-on.
 Tockmox is a base platform plus **eight capabilities you can decline**.
+
+## Before you turn one off
+
+**Some things are deleted for good.** From 0.9.0 the volumes and databases stay. The console
+says what stays and what is deleted before you save, but it cannot tell whether you have a
+backup. The table is [what happens to your data](#what-happens-to-your-data). The four to
+watch:
+
+- **`dataProtection`** stops your backups, and deletes every `VolumeSnapshot` and backup
+  `ObjectStore` in the cluster, yours too. Websites and programs that use the backup storage
+  stop working, the documentation site too. The console has no switch for it.
+- **`observability`** keeps your data, but no alert reaches you while it is off, and the
+  platform and sign-in layers stop updating until you add
+  `profiles/observability-off.yaml` to both. Turn `hardwareTelemetry` off first: with it on,
+  its layer stops updating. The console refuses the other order.
+- **`workflowAutomation`** keeps every workflow and template, but no job runs, on
+  its schedule or by hand, while it is off.
+- **`networkPolicy`** stores no data, but **every network policy Tockmox ships is removed**,
+  also the ones that limit what Private AI can reach. The console has no switch for it.
+
+**Copy anything you would miss to somewhere outside the cluster.** Turning a switch off and
+on again has not been tested on a cluster.
+
+## Turn one off or on in the console
+
+This works on a site whose forge is built in. Otherwise, [edit the file](#turning-one-off).
+
+1. In the Tockmox console, open **Platform > Settings**.
+2. In the capability's row, select **Turn off** or **Turn on**.
+3. Read the panel. Turning something off says what it removes, what happens to what you saved, and how to get it back. A marked box lists what is deleted or stops working. There is no box when nothing is. **Details** has the rest: what **Stays**, what is **Deleted**, what stops **While it is off**, and the exact edit.
+4. If it asks, type the capability's name as the page shows it. A wrong name changes nothing.
+5. Select **Turn off** or **Turn on**. **That is the approval.** If it asks, sign in again. You must be in the approvers team.
+
+If the button reads **Propose**, another approver approves the change on **Platform > Changes**.
+The console never turns off three of them. It offers **Turn on** for one that is off:
+
+- **Backups and restores** and **Network isolation** read **Always on**. [Turn them off in Git](#turn-off-backups-or-network-isolation).
+- **Single sign-on** has no button. **Do not turn it off by hand either:** [nobody could sign in to approve turning it back on](identity.md#break-glass-deliberately).
+
+If **Metrics, logs and alerts** reads **Turn Hardware telemetry off first.**, do that, then come back.
+**Hardware telemetry** waits the same way until metrics are on.
+
+**In this release, some switches do nothing yet, or leave something running.** Argo CD refuses to empty a layer, so its programs keep running:
+
+- **Single sign-on,** and **Private AI** when the Tockmox UI is off. Leave them on until the next release.
+- **Metrics, logs and alerts,** and **Alerts that reach a person.** You can turn off either one. Turning off the second one as well does nothing.
+- **Metrics, logs and alerts** also leaves one small program running, the blackbox exporter.
+
+**Success condition:** the row shows the change applied, and **Set to** and **Deployed** agree.
+
+| What you see | Why | What to do |
+|---|---|---|
+| A row is marked **Disagrees** | The switch and what runs do not match yet, or a component is pinned | Wait for Argo CD, then check [Overriding one component](#overriding-one-component) |
+| **Unknown** | Argo CD has not reported recently | Check Argo CD |
+| The render fails: a component is `true` but its capability is off | A component you pinned on belongs to a capability you declined | Remove the pin, or keep the capability |
+| The render succeeds and nothing changes | The name is wrong, or a component is pinned to `true` | Check the spelling and your values |
+
+## Find your way
+
+| I want to | Go to |
+|---|---|
+| See what the eight are and what each owns | [What ships](#what-ships) |
+| Turn one off in the file | [Turning one off](#turning-one-off) |
+| Keep one component while declining its capability | [Overriding one component](#overriding-one-component) |
+| Understand why an error refused my combination | [The combination that fails on purpose](#the-combination-that-fails-on-purpose) |
+| Extend this, or add a component to a capability | [How it works](#how-it-works-for-people-extending-it) |
+| Turn off a single component with no capability involved | [configuration § per-app toggles](configuration.md#per-app-toggles) |
+
+## What a capability is
 
 A **capability** is a functional story, not a piece of software. "Protect my
 data" is a capability. Garage, the Barman Cloud plugin and the CSI snapshot
@@ -25,15 +95,6 @@ it.
 
 So each capability is one switch, spanning whatever components it takes and
 whichever layers they live in.
-
-| I want to | Go to |
-|---|---|
-| See what the eight are and what each owns | [What ships](#what-ships) |
-| Turn one off | [Turning one off](#turning-one-off) |
-| Keep one component while declining its capability | [Overriding one component](#overriding-one-component) |
-| Understand why an error refused my combination | [The combination that fails on purpose](#the-combination-that-fails-on-purpose) |
-| Extend this, or add a component to a capability | [How it works](#how-it-works-for-people-extending-it) |
-| Turn off a single component with no capability involved | [configuration § per-app toggles](configuration.md#per-app-toggles) |
 
 ## Why you would turn one off
 
@@ -53,7 +114,7 @@ Three honest reasons, and they are the reason this exists:
 |---|---|---|---|
 | `observability` | What is this platform doing right now: metrics, logs, and the rules that read them | kube-prometheus-stack, Loki, Alloy, the blackbox exporter, the Prometheus operator CRDs, and every ServiceMonitor / PodMonitor / PrometheusRule this repo writes | on |
 | `notifications` | Alerts that reach a person, and proof the path still works when nothing is wrong | ntfy, Apprise, the alert bridge, the heartbeat CronJob, the notification rules | on |
-| `identity` | One sign-in across the three consoles wired to it | Authentik, the SSO env Secrets, the blueprints, the brand config | on |
+| `identity` | One sign-in across the consoles wired to it | Authentik, the SSO env Secrets, the blueprints, the brand config | on |
 | `aiPlane` | A private AI console and the model gateway in front of it | Open WebUI, LiteLLM, their ingresses and database | on |
 | `dataProtection` | Backups that go somewhere, and the plumbing underneath them | Garage, the Barman Cloud plugin, the CSI snapshot controller, and the docs site Garage serves (`apps.docs`, [serving static sites](serving-static-sites.md)) | on |
 | `hardwareTelemetry` | Telemetry from physical hardware | the SMART exporter, the SNMP exporter | **off** |
@@ -78,9 +139,13 @@ The block is closed, so a typo is refused rather than ignored ... see
 [the capabilities block is closed](#the-capabilities-block-is-closed).
 
 Set it in your site values, in the file every layer reads. On a site whose
-forge is built in, **Platform › Capabilities** in the console opens this change
-for you (**Turn off** or **Turn on**); single sign-on is the one it will not turn
-off.
+forge is built in, **Platform › Settings** in the console opens this change
+for you (**Turn off** or **Turn on**). It never turns off single sign-on, backups
+or network isolation.
+
+The confirm panel first says what stays and what is deleted. If the capability holds
+anything you saved, it asks you to type the capability's name. It cannot tell
+whether you have a backup, so check that yourself.
 
 **Save** is the approval. The confirm panel shows the exact edit; Save opens the
 change as the change bot, approves it as you (signed in to the site forge as
@@ -105,6 +170,10 @@ capabilities:
 ```
 
 That removes every component it owns, across every layer.
+
+**If your own values turn one of its parts on, remove that line first.** For example, with
+`apps.litellm.enabled: true` in `site/values/ai.yaml`, the AI layer refuses to sync while
+`aiPlane` is off ([why](#the-combination-that-fails-on-purpose)).
 
 **Success condition:** render the affected layers and confirm the object count
 drops. Reading the table below is not the check; running this is.
@@ -139,6 +208,62 @@ component under that capability is pinned to an explicit `true` in your own
 values. If instead the second command **errors**, read the error ... it is
 probably the coherence guard telling you a component you pinned on belongs to
 the capability you just declined.
+
+### Turn off backups or network isolation
+
+Losing either one is easy to miss until you need it, so the console has no switch for it.
+You turn it off in the site repository.
+
+1. Read [what happens to your data](#what-happens-to-your-data), and copy what you would miss out of the cluster.
+2. In `site/values/global.yaml`, set `capabilities.dataProtection.enabled` or `capabilities.networkPolicy.enabled` to `false`. If `global.resilience.profile` is `resilient`, change that before you turn backups off, or the sign-in and AI layers refuse to render.
+3. Open a pull request. On a site whose forge is built in, it waits on **Platform › Changes**. The page says what the change turns off. So does the next one, after you select **Approve and apply**.
+4. Approve it.
+
+**The console does not block this, because someone chose it in Git.** The same holds for **Revert** on the change that turned one on: it opens the opposite change, says what that turns off, and the opposite change waits for an approval.
+
+**Success condition:** the row reads **Off** and **Not deployed**. To undo it, select **Turn on** in that row.
+
+### What happens to your data
+
+Turning a capability off removes its programs. From 0.9.0 the volumes and
+databases below stay, and turning it on again finds them as they were.
+
+| Turned off | Stays | Deleted |
+|---|---|---|
+| `aiPlane` | Chats, accounts and uploaded files; the model gateway's database with its keys and budgets | Nothing you saved |
+| `observability` | Grafana's dashboards and users, also when they are in PostgreSQL; stored metrics and logs; your own `ServiceMonitor`, `PodMonitor`, `Probe` and `PrometheusRule` objects, with nothing reading them | Tockmox's own monitors and rules, which come back. Every `PodLogs` object, yours too; Tockmox uses none |
+| `notifications` | ntfy's stored messages | Nothing you saved |
+| `identity` | Authentik's database: users, groups, passwords | Nothing you saved |
+| `dataProtection` | The volumes of the backup store | Every `VolumeSnapshot` and backup `ObjectStore` in the cluster, yours too. Backups stop |
+| `workflowAutomation` | Every `Workflow`, `CronWorkflow` and workflow template, with nothing running them | Nothing you saved |
+
+`hardwareTelemetry` and `networkPolicy` store nothing.
+
+**Take a backup first if you would miss it.** This is read from the charts and
+from Argo CD's own source, and checked on the render. Private AI and Workflow
+automation were also turned off and on again on a test cluster on 2026-12-24, and
+kept their data. The others are not yet tested on a cluster.
+
+**It protects you from the first sync of 0.9.0 on.** On an older release, or if you
+turn a capability off in the same change as the upgrade, Argo CD deletes the
+volumes and databases as well. `aiPlane` and `workflowAutomation` are safer: from 0.9.0
+their layer stops before it deletes anything unprotected, and
+[says how to keep it](../deployment/upgrade.md#a-layer-stopped-on-a-keep-data-job-090).
+It does not check volumes and databases that you added yourself through a chart's
+`extraResources`, or by turning on Ollama or Pipelines.
+
+**What stays keeps using room.** A database that stays also keeps running. To
+delete it for good, turn the capability off and then delete what is left. This
+cannot be undone:
+
+- Private AI: `kubectl -n tockmox-ai delete pvc tockmox-ai-open-webui`, then
+  `kubectl -n tockmox-ai delete clusters.postgresql.cnpg.io tockmox-litellm-db`
+- Grafana: `kubectl -n tockmox-monitoring delete pvc tockmox-observability-grafana`
+- ntfy: `kubectl -n tockmox-monitoring delete pvc tockmox-ntfy`
+
+If you delete a database and later want a new one of the same name, set its
+`backup.serverName` to a new name. The old backups are still under the old one, and
+the database refuses to write its archive there.
 
 ### What a decline costs, measured
 
@@ -285,7 +410,8 @@ That renders in every layer; the coherence guard below does not apply to
 `serviceMonitors`, because the component is the point and the capability is what
 you declined. It was refused until 2026-10-03, which contradicted the capability
 text in every layer's values. You bring the operator and its CRDs:
-`tockmox-crds` still renders nothing with the capability off. The monitors
+`tockmox-crds` still renders nothing with the capability off, and leaves in place
+any CRDs it installed before. The monitors
 vendored subcharts write (cert-manager, MetalLB, Traefik, Longhorn, CNPG, kured,
 the snapshot controller, authentik) stay on, which is what you want here.
 `tools/check-capability-monitors.sh` asserts the route renders in all nine layers.

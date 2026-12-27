@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Platform pages: a role's health comes first, the primary pill is defined, and Off is a plain grey tag."""
+"""Platform pages: a role's health comes first, and Off is a plain grey tag."""
 import re
 from pathlib import Path
 
@@ -23,14 +23,10 @@ def test_the_role_blocks_run_four_across_from_1200px_and_two_by_two_below():
     assert re.search(r"@media \(min-width: 1200px\)\s*\{\s*\.role-blocks\.four\s*\{[^}]*repeat\(4,", CSS)
 
 
-def test_the_primary_pill_is_defined():
-    assert re.search(r"\.pill\.primary\s*\{[^}]*background:", CSS)
-
-
 def test_off_on_capabilities_is_a_plain_grey_tag_with_no_question_mark(tmp_path, world):
     x = feature(stability="experimental")
     x.pop("origin")
-    t = client(tmp_path, world, feats={"delivery": x}).get("/capabilities").text
+    t = client(tmp_path, world, feats={"delivery": x}).get("/platform/settings").text
     assert '<span class="tag-off">Off</span>' in t
     assert "<span>Off</span>" not in t                       # a badge's word sits in a bare span; the old Off was one
     assert re.search(r"\.tag-off\s*\{[^}]*--tx-text-muted", CSS)

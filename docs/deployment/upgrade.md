@@ -44,6 +44,11 @@ prints `nodeAddresses` next to `nodeOriginSources`) and add it to
 explains the rule. Leaving it empty keeps the 0.8.5 behaviour, so nothing breaks
 if you do not, but the hole stays open.
 
+**For 0.9.0, if Private AI is off in your site, check before you upgrade.** Your chats
+may still be there. If you still use it or want to keep the chats, turn Private AI back
+on first. See
+[the steps](#private-ai-you-turned-off-earlier-check-before-you-upgrade-090).
+
 **For 0.9.0, decide where Authentik's database lives before you push the
 revision.** A fresh 0.9.0 install runs Authentik on a CloudNativePG cluster and
 no longer renders the bundled PostgreSQL. An install that runs the bundled
@@ -324,6 +329,9 @@ Authentik, Grafana): a patch may carry a dependency update that moves one of
 them, and their database migrations only go forward. **Optional for any other
 patch**, and cheap enough that skipping it buys you very little.
 
+**From 0.8 to 0.9.0, take a [full backup](#before-you-upgrade-take-a-full-backup)
+as well.** It is the only way back this page gives.
+
 Rollback is symmetrical where it can be, not absolutely, and this page does not
 claim otherwise. Tockmox itself ships declarative manifests and no schema
 migrations of its own (the bundled applications run theirs; LiteLLM's runs in a
@@ -376,11 +384,14 @@ git -C "$TOCKMOX" describe --tags --always
 
 **Success condition:** `git describe` prints the revision you are moving to, and
 the upgrade ends with `the forge answers as Forgejo <version>`, or says the forge
-already runs the pinned one. **If it fails, do not move the revision:** the
-forge's data may already be migrated forward, so the way back is a forge repair
-from the copy the command took first
+already runs the pinned one. **If it fails, do not move the revision.** When the
+forge does not come back, or runs another version, its data may already be
+migrated forward, so the way back is a forge repair from the copy the command took
+first
 ([repair only the forge](../administration/site-forge-recovery.md#repair-only-the-forge)),
-which the error message spells out. A Forgejo **major** moves only in a Tockmox
+which the error message spells out. When the message says only that the version
+could not be read, do not repair: sign in to the forge as an administrator and
+check the version it runs. A Forgejo **major** moves only in a Tockmox
 minor, and that release's notes name it in their first section.
 
 ## 3. Check your customisations
@@ -441,6 +452,11 @@ whose notes mention a change.
 
 **Required.** This is the whole upgrade.
 
+**The model gateway does not answer for about 3 minutes** while its database
+restarts, on an upgrade to 0.9.0. Chat gets no answers in that time. It comes back by
+itself. The time was measured on one test cluster with one node, so choose a moment
+when nobody needs chat.
+
 **WORKSTATION ... SITE REPO**
 
 ```bash
@@ -462,7 +478,7 @@ change. It makes exactly the edit below, as one change waiting for an approval,
 and lists in its description what only you can check (steps 1 and 2, and steps
 3 and 4 for the kinds of bump that need them). Do those before you approve, then
 carry on at step 6
-([site forge, "Opening a change from a page"](../administration/site-forge.md#opening-a-change-from-a-page)).
+([site forge, "Saving a change from a page"](../administration/site-forge.md#opening-a-change-from-a-page)).
 
 **WORKSTATION ... SITE REPO**
 
@@ -588,6 +604,41 @@ diff ~/"tockmox-pvc-before-$CURRENT_REVISION.txt" \
 
 **If a StatefulSet pod is stuck on the old revision**, that is a known shape with
 a known fix: [when a broken pod blocks its own fix](#when-a-broken-pod-blocks-its-own-fix).
+
+### The Tockmox UI turns on, on upgrade to 0.9.0
+
+**Read this before you move the revision.** The AI layer's chart turns the
+Tockmox UI on by default from 0.9.0, on the image the project publishes
+(`ghcr.io/tockmox/tockmox-ui:0.9.0`). What that does to your site depends on
+what your `site/values/ai.yaml` says today:
+
+| Your `tockmoxUi.enabled` | After the upgrade |
+|---|---|
+| `false` | Unchanged: the UI stays off. |
+| `true`, with `image` set | Unchanged: your image, as written. Move its tag to 0.9.0 as before, or delete `image` to run the published one. |
+| not set (the 0.8 default) | **The UI turns on.** |
+
+If it is not set, choose one before you move the revision:
+
+- **Keep it off.** Add `tockmoxUi: {enabled: false}` to `site/values/ai.yaml`
+  (merge it into a `tockmoxUi:` block if you have one) and commit it with the
+  revision change. Nothing else to do.
+- **Take it.** The pod needs its two Secrets in the AI namespace, or it waits
+  in `ContainerCreating` (no other workload is affected). Mint them from your
+  site repository with
+  `tools/mint-secrets.sh --context "$KUBE_CONTEXT" --only tockmoxui`, commit
+  the sealed files with the revision change, then set up its sign-in:
+  [the Tockmox UI § Turn it off, or set it up by hand](../administration/tockmox-ui.md#turn-it-off-or-set-it-up-by-hand)
+  and [§ Register the UI with Authentik](../administration/tockmox-ui.md#register-the-ui-with-authentik),
+  in that page's order. Until the sign-in is set, the UI starts but nobody
+  can sign in to it.
+
+**On a disconnected site,** mirror `ghcr.io/tockmox/tockmox-ui:0.9.0` first,
+the same way as the other images ([airgap](airgap.md)): with
+`global.imageRegistry` set the chart pulls it through your mirror.
+
+**Success condition:** `kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get deploy tockmox-ui`
+prints nothing (kept off) or shows `1/1` ready (taken).
 
 ### Move Authentik's database to CloudNativePG
 
@@ -755,8 +806,10 @@ passes either way. The bridge's last seven dumps stay in the object store under
 **Rolling back, before step 6.** Put the two keys that keep the bundled server
 back in place of `bundledDataMigrated` and push. The bundled StatefulSet is
 recreated under its old name and binds its old volume, with the data as it was
-at step 1; anything Authentik wrote after step 5 is not in it. The CNPG cluster
-is pruned with its own volume.
+at step 1; anything Authentik wrote after step 5 is not in it. Argo CD leaves the
+CNPG cluster running. Delete it before you try the move again, because the move
+needs an empty one:
+`kubectl -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
 
 ### The LiteLLM migrations Job becomes an Argo CD hook, and a backup runs first, on upgrade to 0.9.0
 
@@ -801,7 +854,9 @@ Argo CD path, and Tockmox's supported install is Argo CD.
 the cluster with the version the new render is about to run. If LiteLLM's differs
 it creates a CloudNativePG `Backup` of the gateway's database
 (`tockmox-litellm-db-pre-<version>-<timestamp>`), waits until it is `completed`,
-and only then lets the sync go on. If the Backup fails or has not completed in
+and only then lets the sync go on. A `Backup` that fails is taken again after 30
+seconds, six tries in all, because the same upgrade can restart the backup store.
+If none has completed after six tries, or in
 `modelGateway.upgradeBackup.timeoutSeconds` (900), the Job fails, the sync fails,
 and nothing of the new version is applied: the old pods keep running. On a first
 install, or when the version has not changed, the Job logs that and does nothing.
@@ -821,7 +876,8 @@ To go back to this backup, follow
 A restore with no recovery target replays the archive to its end, this release's
 migrations included.
 
-**Success condition.** One `Backup` per upgraded database, `completed`. The hook
+**Success condition.** One `Backup` per upgraded database, `completed`. A `failed`
+one beside it is an earlier try. The hook
 Job's own log (`kubectl -n tockmox-ai logs job/tockmox-pre-upgrade-backup` while it
 runs) ends `pre-upgrade backup: done.`
 
@@ -850,11 +906,10 @@ volume.
 Three things change for you and the people who use the console:
 
 - **It is one way.** 0.14 changes the database when it first starts, and an older
-  Open WebUI does not start on the result. Pointing the revision back is not
-  enough: [restore the console's database](../operations/backup-restore.md#restore-the-consoles-database)
-  in the same commit. The copy is taken for you, as above. Take a
-  `VolumeSnapshot` of the console's volume as well if you have a place to keep one:
-  the copy does not survive losing the volume.
+  Open WebUI does not start on the result. The way back is the full backup you took
+  before the upgrade ([roll back](#roll-back)). The copy taken for you, as above, is
+  a second line of defence: it is on the console's own volume and does not survive
+  losing it.
 - **Everyone signs in again.** Browser sessions from before the upgrade end. A
   script that used a token copied from a browser session needs an API key instead.
 - **"Open WebUI Access" is off for connected machines that never saved a choice.**
@@ -863,6 +918,134 @@ Three things change for you and the people who use the console:
 
 If you run more than one replica of the console, scale it to one before the
 upgrade: two versions must not run on one database.
+
+### Moving from an earlier 0.9.0 release candidate
+
+**Only if you run a candidate, such as `v0.9.0-rc3`.** Coming from 0.8.7, skip this.
+
+1. **Restart the chat console once,** after every layer is `Synced` and `Healthy`.
+   Until you do, administrators can still open other people's chats. The setting
+   that closes them is read only when the console starts, and an upgrade from a
+   candidate may not restart it:
+   `kubectl -n tockmox-ai rollout restart statefulset/tockmox-ai-open-webui`.
+   Then wait until
+   `kubectl -n tockmox-ai rollout status statefulset/tockmox-ai-open-webui`
+   finishes.
+2. **Check it:**
+   `kubectl -n tockmox-ai exec tockmox-ai-open-webui-0 -c open-webui -- printenv ENABLE_ADMIN_CHAT_ACCESS`
+   prints `false`. If it prints nothing, you set `open-webui.extraEnvFrom` yourself:
+   add the ConfigMap `tockmox-ai-openwebui-env` to your list, and restart again.
+   If you turned `openWebUI.adminChatAccess.enabled` on, it prints `true`.
+3. **Change the Tockmox console's image,** if you set `tockmoxUi.image` for the
+   candidate. Name the new candidate, or remove the line for the final release. Do
+   it in the same change as the new revision.
+
+[What a chat administrator can see](../administration/identity.md#what-a-chat-administrator-can-see-of-other-peoples-chats)
+says what this setting does not cover.
+
+### Longhorn 1.13.1 is one way, and moves your volumes' engines (0.9.0)
+
+0.8.7 ships Longhorn 1.13.0. **Do not go back to it by changing the revision:**
+Longhorn does not support a downgrade. The way back is the
+[full backup](#before-you-upgrade-take-a-full-backup).
+
+**Before you upgrade,** check that no volume is `degraded` or `faulted`:
+
+**WORKSTATION ... CLUSTER**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context="$KUBE_CONTEXT" -n tockmox-platform get volumes.longhorn.io \
+  -o custom-columns='VOLUME:.metadata.name,STATE:.status.state,HEALTH:.status.robustness,ENGINE:.status.currentImage'
+```
+
+A detached volume shows `unknown`, which is fine.
+
+**After the upgrade,** each volume moves to the new engine by itself, one at a time
+on each node. An attached, healthy volume stays in use while it moves.
+
+**Success condition:** the same command shows `longhorn-engine:v1.13.1` for every
+volume. One that still shows `v1.13.0` works, but does not have the fix yet. It
+moves once it is healthy or detached. A volume with `strict-local` data locality
+moves only while it is detached.
+
+**To choose the moment yourself,** set this in your platform values before you
+upgrade, then upgrade each volume's engine in the Longhorn console:
+
+```yaml
+longhorn:
+  defaultSettings:
+    concurrentAutomaticEngineUpgradePerNodeLimit: 0
+```
+
+### Private AI you turned off earlier: check before you upgrade (0.9.0)
+
+**Required if Private AI is off in your site.** That means `capabilities.aiPlane.enabled` is `false`, or both `apps.openWebui.enabled` and `apps.litellm.enabled` are `false`. Otherwise skip this section.
+
+On 0.8.7, with the Tockmox UI off, turning Private AI off did nothing: Argo CD refused to empty the layer, and the chat console kept running. 0.9.0 turns the Tockmox UI on, so the switch takes effect. The first sync would delete your chats and the model gateway's database, so the layer stops before it changes anything ([what to do then](#a-layer-stopped-on-a-keep-data-job-090)). The steps below avoid that stop.
+
+**If Private AI is off during the upgrade, its databases later move to the new version with no backup first.** So turn it on before you upgrade if you want to keep it.
+
+1. **Before you upgrade,** see whether anything is left:
+
+    **WORKSTATION ... CLUSTER**
+
+    ```bash
+    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get pvc,clusters.postgresql.cnpg.io
+    ```
+
+    If the list shows neither `tockmox-ai-open-webui` (your chats) nor `tockmox-litellm-db` (the gateway's database), there is nothing to save. Leave Private AI off, skip the steps below, and upgrade.
+
+2. If it shows either one and you want to keep it, turn Private AI back on: set `capabilities.aiPlane.enabled: true`, and remove the two `apps` lines above if you set them. Apply the change.
+
+3. Wait until `tockmox-ai` is `Synced` and `Healthy` in Argo CD. It reads `OutOfSync` until Argo CD has seen your change. **Do not upgrade before that.**
+
+4. Upgrade, with Private AI still on.
+
+5. To turn it off again afterwards, first check that both are protected:
+
+    **WORKSTATION ... CLUSTER**
+
+    ```bash
+    : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+    kubectl --context="$KUBE_CONTEXT" -n tockmox-ai get \
+      pvc/tockmox-ai-open-webui clusters.postgresql.cnpg.io/tockmox-litellm-db \
+      -o custom-columns='NAME:.metadata.name,KEPT:.metadata.annotations.argocd\.argoproj\.io/sync-options'
+    ```
+
+    Both lines must say `Prune=false`. If one says `<none>`, leave Private AI on: that sync has not finished. When both say it, you can turn Private AI off, and your chats and the database stay.
+
+**Not checked:** a volume or database you added yourself through a chart's `extraResources`, or by turning on Ollama or Pipelines. The layer does not stop for it, and it gets no protection of its own. Mark each one yourself **before you upgrade** with Private AI off, and before you turn it off later: `kubectl -n tockmox-ai annotate --overwrite pvc/YOUR_VOLUME_CLAIM argocd.argoproj.io/sync-options=Prune=false argocd.argoproj.io/compare-options=IgnoreExtraneous`. For a database, put `clusters.postgresql.cnpg.io/YOUR_DATABASE` in place of the volume.
+
+**Tested once,** on 2026-12-23, on a single-node test cluster, from 0.8.7 to a 0.9.0 pre-release. With these steps, a marked chat survived the upgrade, and survived turning Private AI off and on again. Without them, that pre-release deleted the chats' claim and the gateway's database within a minute. The stop was added after that, and tested on 2026-12-24 on two single-node test clusters. Both layers stopped, nothing was deleted, and the printed commands kept the chat, the gateway's keys and the saved workflow.
+
+**Did you already upgrade, and your chats are gone?** Do not reinstall, and delete nothing unless a step here tells you to. Your chats' volume is probably still there. A volume on the `longhorn` class that was made on 0.7.1 or later is kept when its claim is deleted, unless you changed `longhorn.persistence.reclaimPolicy`. An older one, or one on `local-path`, is not. If you use another storage class, step 1 below shows it.
+
+1. Leave Private AI off for now. Follow [a volume was deleted](../operations/backup-restore.md#a-volume-was-deleted), steps 1 to 3, for the claim `tockmox-ai-open-webui` in the namespace `tockmox-ai`. Step 1 shows whether the volume was kept. **If step 2 there shows a claim,** stop after it and go to "Did you turn Private AI back on" below.
+2. Turn Private AI back on, as in step 2 of the list above. Argo CD makes the claim again, and it takes your old volume. This replaces step 4 there.
+3. Do step 5 there, and open one of your old chats.
+
+**Did you turn Private AI back on before you read this?** Then there is a new, empty claim. Keep Private AI on, or turn it on if it is off, and follow all five steps there instead. Pick the older volume, which reads `Released`. In step 4 the pod is `tockmox-ai-open-webui-0`. Chats written since then stay on the newer volume, which is kept too.
+
+The first way was tested in the same run, and the marked chat came back. The second way was not tested. The gateway's database starts empty, without its keys and spending. To get those back, see [the gateway's database](../operations/backup-restore.md#the-gateways-database-is-lost-or-damaged).
+
+### A layer stopped on a keep-data Job (0.9.0)
+
+**You are in this case if** the sync of `tockmox-ai` or `tockmox-devops` failed on a Job whose name ends in `-keep-data`. Private AI or Workflow automation is off, and going on would delete what it saved. Nothing in that layer was changed.
+
+On 0.8.7, turning Workflow automation off did nothing either: Argo CD refused to empty the layer. The first sync of 0.9.0 carries it out, and stops first if there are workflows that are not marked to be kept.
+
+The Job says what it found, and prints the command that keeps it:
+
+- Private AI: `kubectl -n tockmox-ai logs job/tockmox-ai-keep-data`
+- Workflow automation: `kubectl -n tockmox-devops logs job/tockmox-devops-keep-data`
+
+Then choose:
+
+- **To keep what you saved,** run the command it prints, then press **Sync** with **Prune** ticked on that application in Argo CD. The programs go and your data stays.
+- **To keep using it,** turn the capability on again.
+- **To delete it,** delete it yourself, then press **Sync** with **Prune** ticked.
 
 ### The restore-drill register moved out of the ConfigMap (0.9.0)
 
@@ -1245,7 +1428,7 @@ measured the failure and the leave-it-alone path, not the move.
 
 **After the `tockmox-platform` Application is `Synced` and `Healthy` at the new
 revision, publish the product documentation from a checkout at the new tag.** The
-docs are not in a container image (Tockmox publishes none, ADR-0036) and no
+docs are not in a container image and no
 Application carries them; `tools/publish-docs.sh` builds them from your checkout
 and copies them into the docs bucket through a short-lived pod. Until you run
 it, the docs site serves the previous version (or, on a cluster that never had
@@ -1336,57 +1519,80 @@ restarts it. API keys are the one people meet: turned on in Admin Settings,
 they answer `403 Use of API key is not enabled` after the upgrade, although the
 keys, chats and users are all intact. Set what you need to keep through values
 instead. For API keys that is `openWebUI.apiKeys.enabled: true`, then restart
-the console. See
+the console:
+`kubectl -n tockmox-ai rollout restart statefulset/tockmox-ai-open-webui`. See
 [Admin Settings changes reset on every restart](../administration/knowledge-mode.md#admin-settings-changes-reset-on-every-restart-api-keys-among-them).
 
 ## Roll back
 
-**Conditional. Do this if** step 6 or step 7 failed and the release notes do not
-explain it.
+**The safe way back from an upgrade is to restore a full backup you took before
+it.** Take one before every minor or major upgrade. A patch's release notes say
+when changing the revision back is enough.
 
-**Rollback is symmetric where it can be, not absolutely.** Swapping the two
-revisions puts every manifest back. It does not put back anything the newer
-release changed that is not a manifest. Decide which case you are in before you
-swap:
+**Going back from 0.9.0 to 0.8 by changing the revision was not tested, so do not
+do it.** Three things are known to go wrong:
 
-| What the upgrade did | Is swapping the revisions enough | What to do |
-|---|---|---|
-| Moved charts, values and images, and none of the cases below | Yes | Swap the revisions, below |
-| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik, or Grafana on its Postgres database | No. The older application starts against a schema the newer one already changed, and an older version cannot be relied on to read it | Restore the database backup from [step 2](#2-back-up-what-a-rollback-will-not-bring-back) first, then swap the revisions. What was written since the upgrade is lost with the restore. The model gateway's database needs [a restore that stops before the upgrade](../operations/backup-restore.md#restore-to-before-an-upgrade): a plain restore replays the migrations. Open WebUI's default database comes back [from the copy the upgrade took](../operations/backup-restore.md#restore-the-consoles-database) |
-| Pruned a PersistentVolumeClaim, narrowed a CRD, or renamed a namespace | No. Putting the declaration back does not bring the contents back | A restore from [backup and restore](../operations/backup-restore.md), a separate procedure |
-| Moved Authentik's database to CloudNativePG, and you have not yet done step 6 of that move | The move has its own way back | [Rolling back, before step 6](#move-authentiks-database-to-cloudnativepg) |
+- **It opens consoles.** 0.8.7 ignores the setting that puts Prometheus,
+  Alertmanager and Longhorn behind sign-in. If you turned those addresses on, it
+  publishes them with **no sign-in**.
+- **The chat console does not start.** 0.9.0 changes its database when it first
+  runs, and the older version cannot read the result.
+- **Storage goes back to a version its volumes have already left.** 0.9.0 brings
+  Longhorn 1.13.1, and Longhorn does not support a downgrade.
 
-The rest of this section is the first row: the same procedure with the two
-revisions swapped. **On the built-in forge**, start a branch first and push it instead of `main` ([changing your site](../administration/site-forge.md#changing-your-site)); the change applies once an approver merges it.
+### Before you upgrade: take a full backup
+
+1. Check that every layer is `Synced` and `Healthy`.
+2. Write down your site repository's commit: `git -C "$SITE_REPO" rev-parse HEAD`.
+3. Shut down every node of the cluster.
+4. Copy each node's whole disk with your hypervisor or a disk imaging tool, all of
+   them while the cluster is down. Keep the copies off those machines.
+5. Start the nodes again, and wait for `Synced` and `Healthy` before you upgrade.
+
+**We have not run this restore from 0.9.0.** It is the safe way because it brings
+back the old state whole, instead of running old software on newer data.
+
+**If you cannot copy the disks,** you can still upgrade, but the way back is a new
+0.8 cluster restored from your own backups
+([the whole-cluster story](../operations/backup-restore.md#7-the-whole-cluster-story-in-one-place)).
+
+### To go back: restore it
+
+You lose everything written since the backup: chats, accounts, keys, metrics and
+settings.
+
+**1. Shut down every node, and keep them down until step 3.** A running Argo CD
+would act on step 2 at once, and that is the untested way back.
+
+**2. Put the site repository back to the commit you wrote down.** Without this,
+Argo CD upgrades the restored cluster again as soon as it starts. **YOU SUPPLY:**
+the commit.
+
+**If your site is in the built-in forge, skip this step:** the forge is on the
+disks you restore next, so it comes back with them.
 
 **WORKSTATION ... SITE REPO**
 
 ```bash
 : "${SITE_REPO:?export SITE_REPO first, see Before you begin}"
-: "${CURRENT_REVISION:?export CURRENT_REVISION first, see Before you begin}"
-: "${TARGET_REVISION:?export TARGET_REVISION first, see Before you begin}"
+export BEFORE_COMMIT=YOUR_COMMIT_FROM_BEFORE_THE_UPGRADE
 cd "$SITE_REPO"
-sed -i.bak "s|targetRevision: $TARGET_REVISION|targetRevision: $CURRENT_REVISION|" \
-  bootstrap/applications/*.yaml
-rm -f bootstrap/applications/*.bak
-git commit -am "roll back Tockmox to $CURRENT_REVISION"
+git restore --source="$BEFORE_COMMIT" --staged --worktree .
+git commit -m "go back to the site before the upgrade"
 git push
 ```
 
-Prefer this over `git revert` of the upgrade commit only if other commits have
-landed since; if the upgrade is the tip, a revert is equivalent and reads better
-in the log.
+**3. Restore every node's disk from the same backup, then start them.**
 
-**Success condition:** run [step 6](#6-confirm-every-layer-landed-on-the-new-revision)
-again, reading `$CURRENT_REVISION` where it says `$TARGET_REVISION`. Every
-layer back on the old revision, `Synced` and `Healthy`, and the PVC list back to
-what [step 2](#2-back-up-what-a-rollback-will-not-bring-back) recorded.
+**Success condition:** every layer is on the old revision, `Synced` and `Healthy`
+([step 6](#6-confirm-every-layer-landed-on-the-new-revision), reading
+`$CURRENT_REVISION` where it says `$TARGET_REVISION`), and you can sign in to the
+chat console and open an old chat.
 
-**A rollback does not restore deleted data.** If the upgrade pruned a PVC or
-narrowed a CRD, the revision going back does not bring the contents back. The
-same holds when a bundled application migrated its database schema. That
-is a restore, from [backup and restore](../operations/backup-restore.md), and it
-is a separate procedure.
+**If your databases back up to storage outside the cluster,** check that
+continuous archiving still works
+([backup and restore § 4](../operations/backup-restore.md#4-prove-a-backup-now-not-at-0300--required)).
+That storage still holds what the newer version wrote.
 
 ## Upgrade one layer at a time
 
@@ -1483,24 +1689,24 @@ did not contain the fix you thought it did, and this was never the problem.
 
 ## What is not certified here
 
-**No release-to-release upgrade of a Tockmox cluster has been executed against
-this page as written.** What is verified is narrower and worth stating exactly:
+**This page has not been executed from top to bottom as written.** What is
+verified is narrower and worth stating exactly:
 
-- **Every release passes a deploy proof on a cluster that has never been touched
-  by hand before it gets a tag.** That is a claim about a fresh install of the
-  new version, not about the transition from the previous one. The mechanism is
-  in [architecture § revision channels](../architecture.md#revision-channels).
+- **Every 0.8 release was upgraded from the release before it** (for 0.8.0, the
+  last private one), on one single-node lab: the revision pins moved, every layer converged, and checksums
+  in two databases matched afterwards. That run does not cover your settings,
+  several nodes or most skipped releases. "How this release was tested" in the
+  [changelog](../../CHANGELOG.md) says what was run for each one. Read it for the
+  release you are moving to. How a release is proven is in
+  [architecture § revision channels](../architecture.md#revision-channels).
 - **The StatefulSet block was observed on a live cluster on 2026-08-18**, and
   that date and scope are stated where the claim appears.
-- **The chained rollback has not been run.** Nothing has taken a cluster from the
-  previous release to this one and back, and then written through the application
-  (not a `kubectl` read) to see that the older version works against what the
-  newer one left. The exceptions in [step 2](#2-back-up-what-a-rollback-will-not-bring-back)
+- **Going back was not tested**, neither by changing the revision nor by the full
+  backup [roll back](#roll-back) describes. No run on this release has taken a
+  cluster from the previous one to it and back. The exceptions in [step 2](#2-back-up-what-a-rollback-will-not-bring-back)
   are named from two sources: the LiteLLM migrations Job is rendered by the
   chart in this tree, and the Authentik, Open WebUI and Grafana cases are those
-  applications' own behaviour as upstream documents it, not tested here. The order
-  the table gives for them (restore the backup, then swap) is step 2's order and
-  has not been run either.
+  applications' own behaviour as upstream documents it, not tested here.
 - Everything else on this page ... the prune behaviour, the PVC diff, the
   rollback symmetry ... is derived from how the Applications are generated and
   from ArgoCD's documented behaviour. Reading a page cannot establish that it

@@ -111,7 +111,7 @@ def register(app, user_of, readings, verdict, running_version, src_apps, app_ver
         r = readings()
         body = build(r, verdict(x.state for x in r.values()), running_version(r["apps"]), src_apps, app_version)
         # Additive within tockmox-status/1: what each capability is set to and whether its
-        # layer deploys it, the rows the /capabilities page shows.
+        # layer deploys it, the rows the Settings page shows.
         body["capabilities"] = [{"key": c["key"], "configured": c["configured"], "deployed": c["deployed"],
                                  "agree": c["agree"], "evidence": c["evidence"]}
                                 for c in capabilities()] if capabilities else None

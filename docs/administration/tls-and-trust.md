@@ -310,7 +310,11 @@ mean.
 
 **Chrome and Chromium on Linux** read their own NSS database rather than the
 system bundle, so the check above passes while the browser still warns. This one
-is per-user:
+is per-user. It needs `certutil`, from the package `libnss3-tools` (Debian,
+Ubuntu) or `nss-tools` (Fedora, RHEL, Rocky). If there is no
+`$HOME/.pki/nssdb/cert9.db` yet, the command answers `SEC_ERROR_BAD_DATABASE`:
+make an empty database first, with
+`mkdir -p "$HOME/.pki/nssdb" && certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password`.
 
 **CLIENT**, a separate pass from WORKSTATION
 

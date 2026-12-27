@@ -169,6 +169,8 @@ states: [0-9]+ dependencies
 # 2026-11-21: 46 -> 56 (and 49 -> 59 lines), gen-images.sh derives the ten images
 # longhorn-manager starts itself (engine, instance manager, backing-image manager,
 # support-bundle-kit, six CSI sidecars) from the vendored Longhorn chart's values.
+# 2026-12-21: 56 -> 57 (and 59 -> 60 lines), the Tockmox UI's published image joined
+# the list when the UI turned on by default.
 # 2026-12-21: five more lines, gen-images.sh reads the images an operator is told in an argument or a
 # ConfigMap (Barman Cloud sidecar, Argo executor, cert-manager solver) and the two hardware-telemetry exporters.
 # THE IMAGE COUNT, phrased the ways the `images` class cannot match. Added
@@ -176,33 +178,33 @@ states: [0-9]+ dependencies
 # say "44 images" were updated, and the four below, which say the same number
 # another way, stayed at 45 and passed every gate. An outside reader found them.
 page:   docs/deployment/airgap.md
-claim:  carries 61 non-comment lines
+claim:  carries 62 non-comment lines
 test:   grep -v '^#' images.txt | grep -c .
-expect: 61
+expect: 62
 states: [0-9]+ non-comment lines
 
 page:   docs/deployment/airgap.md
-claim:  second prints 61 image references
+claim:  second prints 62 image references
 test:   grep -v '^#' images.txt | grep -c .
-expect: 61
+expect: 62
 states: [0-9]+ image references
 
 page:   docs/deployment/airgap.md
-claim:  `61 entries, 61 present, 0 missing`
+claim:  `62 entries, 62 present, 0 missing`
 test:   grep -v '^#' images.txt | grep -c .
-expect: 61
+expect: 62
 states: [0-9]+ entries, [0-9]+ present
 
 page:   docs/deployment/airgap.md
-claim:  | Tockmox's own workload images | 61 |
+claim:  | Tockmox's own workload images | 62 |
 test:   grep -v '^#' images.txt | grep -c .
-expect: 61
+expect: 62
 states: [0-9]+ \| `images\.txt`
 
 page:   docs/deployment/airgap.md
-claim:  The first prints 64 lines
+claim:  The first prints 65 lines
 test:   wc -l < images.txt | tr -d ' '
-expect: 64
+expect: 65
 states: [0-9]+ lines: every image reference
 
 # THE GATE COUNT, added 2026-09-02. `testing-standard.md` opens by naming how
@@ -289,22 +291,26 @@ expect: 40
 # 2026-11-17: 494 -> 496 and 46 -> 47 pages, the new administration/context-analyzer.md: the helm --set-file that hands the add-on its source, and the token Secret.
 # 2026-12-21: 500 -> 502, operations/backup-restore.md's "Restore to before an upgrade": the read of the pre-upgrade Backup's ID, and the migration count compared between the live and the restored database.
 # 2026-12-21: 502 -> 504, operations/backup-restore.md's "Restore the console's database": the read of the copy's name, and of the restore's log.
+# 2026-12-23: 504 -> 505, upgrade.md's "Longhorn 1.13.1 is one way": the read of each volume's health and engine.
+# 2026-12-23: 505 -> 506, install.md's "Install kubeseal": the download, the checksum and the installation.
+# 2026-12-23: 506 -> 528, the recovery pages: operations/backup-restore.md's restore paths for a deleted volume, the gateway's and Authentik's databases (17 -> 30), operations/second-site-dr.md's read of each database's image (13 -> 14), and administration/site-forge-recovery.md's rebuild from an edited copy and its merge as the forge administrator (5 -> 13).
+# 2026-12-23: 528 -> 530, upgrade.md's "Private AI you turned off earlier": what is left, and whether it is protected.
+# 2026-12-25: 530 stays and 47 -> 48 pages: blocks of install.md and usage/getting-started.md moved, unchanged, to deployment/install-extras.md and deployment/first-administrator.md.
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 504
+expect: 530
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
 # back into a stronger claim without this file moving in the same commit.
-# upgrade.md says rollback is symmetric where it can be, not absolutely, and
-# the table row that names the bundled applications which migrate their own
-# schema is the exception that makes the sentence true. airgap.md step 8 is the
-# update path for a disconnected install; a reader who finds only the install
+# upgrade.md says going back from 0.9.0 to 0.8 by changing the revision was not
+# tested, and must keep saying that it publishes consoles with no sign-in.
+# airgap.md step 8 is the update path for a disconnected install; a reader who finds only the install
 # half assumes the mirror is a one-time chore.
 page:   docs/deployment/upgrade.md
-claim:  Rollback is symmetric where it can be, not absolutely
-test:   grep -c '^| Moved a bundled application that migrates its own database schema: Open WebUI, LiteLLM, Authentik' docs/deployment/upgrade.md | tr -d ' '
+claim:  by changing the revision was not tested
+test:   grep -c 'publishes them with \*\*no sign-in\*\*' docs/deployment/upgrade.md | tr -d ' '
 expect: 1
 
 page:   docs/deployment/airgap.md
@@ -331,9 +337,9 @@ states: [0-9]+ bash blocks
 # sufficient protection when the collision is on the VALUE rather than on a
 # substring. Edit entries one at a time, or match on the `test:` line.
 page:   tests/executed-docs/INVENTORY.md
-claim:  fenced bash blocks across 47 pages
+claim:  fenced bash blocks across 48 pages
 test:   grep -rlE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 47
+expect: 48
 states: [0-9]+ pages
 
 # THE COVERAGE FIGURES THE INVENTORY RESTATES THE CARD'S "7 OF N PATHS" AS
@@ -343,9 +349,9 @@ states: [0-9]+ pages
 # status, to the six pages of the per-commit job, or to the written exceptions
 # moves this file in the same commit or goes red.
 page:   tests/executed-docs/INVENTORY.md
-claim:  4 EXECUTED, 12 PARTIAL, 2 EXCEPTION, 29 OPEN of 47 pages
+claim:  4 EXECUTED, 12 PARTIAL, 2 EXCEPTION, 30 OPEN of 48 pages
 test:   awk -F'|' '/^## E\. /{s=1;next} /^---$/{if(s)exit} s && $2 ~ /^ `/ && match($4,/\*\*[A-Z]+\*\*/){k=substr($4,RSTART+2,RLENGTH-4);c[k]++} END{print c["EXECUTED"]+0 ", " c["PARTIAL"]+0 ", " c["EXCEPTION"]+0 ", " c["OPEN"]+0}' tests/executed-docs/INVENTORY.md
-expect: 4, 12, 2, 29
+expect: 4, 12, 2, 30
 
 page:   tests/executed-docs/INVENTORY.md
 claim:  24 blocks (about 5 percent of the denominator)
@@ -636,10 +642,6 @@ waive:  docs/operations/troubleshooting.md
 match:  ^three layers$
 why:    "three layers from the symptom" is a distance through the dependency chain, not a count
 
-waive:  docs/deployment/install.md
-match:  ^three layers$
-why:    same phrase as troubleshooting.md: a distance, not a count
-
 waive:  docs/agent-skills/troubleshoot-install/SKILL.md
 match:  ^three layers$
 why:    same phrase again, in the agent skill that mirrors the troubleshooting table
@@ -665,7 +667,7 @@ expect: 6
 class:  images (digits)
 match:  [0-9]+ (runtime )?images\b
 test:   grep -v '^#' images.txt | grep -c .
-expect: 61
+expect: 62
 
 # The PR template's "45 images" is an EXAMPLE of a phrase this class matches,
 # not a count of the tree. The template is human-maintained (an agent's change
@@ -834,17 +836,21 @@ states: [0-9]+ exemptions
 # a skipped render fails these with a reason. The live-cluster pod counts
 # (airgap.md's "59 of 59", what-you-get.md's "47 healthy") are dated
 # measurements of one install and are deliberately NOT pinned to a render.
-# 2026-12-21: 626 -> 627 (ai 36 -> 37), the ConfigMap with the script that copies the console's database before an upgrade.
+# 2026-12-21: 637 -> 638 (ai 48 -> 49), the ConfigMap with the script that copies the console's database before an upgrade.
+# 2026-12-23: 638 -> 639 (ai 49 -> 50), the ConfigMap that keeps other people's chats closed to the console's administrators.
+# 2026-12-23: 639 -> 640 (devops 35 -> 36), the ConfigMap that keeps the devops layer from ever being empty.
+# 2026-12-25: 640 -> 642 (identity 41 -> 43), the Job that sets profile pictures to initials, and its ServiceAccount.
+# 2026-12-27: 642 -> 643 (observability 175 -> 176), the AI Gateway and Spend board.
 page:   docs/usage/what-you-get.md
 claim:  rendered resources
 test:   tools/render-counts.sh --read total
-expect: 627
+expect: 643
 states: [0-9]+ rendered resources
 
 page:   docs/architecture.md
 claim:  resources** render with the CI values
 test:   tools/render-counts.sh --read total
-expect: 627
+expect: 643
 states: [0-9]+ resources\*\* render
 
 page:   docs/usage/what-you-get.md
@@ -878,21 +884,21 @@ expect: 7
 states: [0-9]+ \| blackbox / SNMP
 
 page:   docs/usage/what-you-get.md
-claim:  | identity | 41 | Authentik. Its
+claim:  | identity | 43 | Authentik. Its
 test:   tools/render-counts.sh --read identity
-expect: 41
+expect: 43
 states: [0-9]+ \| Authentik. Its
 
 page:   docs/usage/what-you-get.md
-claim:  | devops | 35 | Argo Workflows (client
+claim:  | devops | 36 | Argo Workflows (client
 test:   tools/render-counts.sh --read devops
-expect: 35
+expect: 36
 states: [0-9]+ \| Argo Workflows \(client
 
 page:   docs/usage/what-you-get.md
-claim:  | ai | 37 | Open WebUI with
+claim:  | ai | 50 | Open WebUI with
 test:   tools/render-counts.sh --read ai
-expect: 37
+expect: 50
 states: [0-9]+ \| Open WebUI with
 
 page:   docs/usage/what-you-get.md
@@ -910,22 +916,6 @@ page:   docs/frontend-posture.md
 claim:  The Open WebUI version this release ships is `0.14.3`
 test:   grep -E '^\s+image: ghcr.io/open-webui/open-webui:' charts/tockmox-ai/values.yaml | head -1 | sed 's/.*://; s/^v//'
 expect: 0.14.3
-
-# THE MEASURED INSTALL TIME. A wall-clock time cannot be decided from
-# the tree, so this entry guards the two things that can rot: the profile the
-# measurement names must still exist, and the sentence must keep saying the run
-# was scripted. If the profile is renamed or the label is edited away, the
-# number is no longer what it says it is. Replace the figure only from a new
-# recorded run; the evidence for this one is the 2026-10-06 wave-080 lab log.
-page:   docs/project-status.md
-claim:  took 11m22s from a cluster with nothing on it to the first chat reply
-test:   test -f profiles/household-sso.yaml && echo present
-expect: present
-
-page:   docs/project-status.md
-claim:  On 2026-10-06 a scripted run, not a person following these
-test:   test -f profiles/household-sso.yaml && echo present
-expect: present
 
 # The sign-in alert's timing is arithmetic over three numbers in the chart: the
 # ServiceMonitor scrape interval, the rule group's evaluation interval and the

@@ -1,0 +1,13 @@
+{#- The notice "Applying changes..." (app/applying.py), the inside of base.html's live region and what /actions/applying
+    answers. data-more: something is still going on, so shell.js asks again; without JavaScript the next page says it. -#}
+{% from "kit/macros.html" import state_icon %}
+{%- for n in applying %}
+<p class="ap-{{ n.state }}">
+  {%- if n.state == "working" %}<span class="ap-turn" aria-hidden="true"></span><span data-more><strong>Applying changes...</strong> {{ n.words }}</span>
+  {%- elif n.state == "done" %}{{ state_icon("ok") }}<strong>{{ n.words }}</strong>
+  {%- else %}{{ state_icon("warning") }}<span{% if n.state == "slow" %} data-more{% endif %}>{{ n.words }} <a href="/status">See Status</a></span>
+  {%- endif %}</p>
+{%- endfor %}
+{%- if applying | selectattr("state", "in", ["slow", "failed"]) | list %}
+<form method="post" action="/actions/applying/close"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="back" value="{{ path if not bare else '/' }}"><button class="btn-ghost" type="submit">Close</button></form>
+{%- endif %}

@@ -7,7 +7,7 @@ it on every key generate, update and regenerate, with the key as it WILL be writ
 the operation with a 403 when it returns {"decision": False}.
 
 Why it exists. On LiteLLM a virtual key whose model list is empty, absent, `*` or `all-proxy-models` can call every
-model the gateway has (measured on 1.100.3; the same code path in 1.106.6), and
+model the gateway has (measured on 1.100.3 and 1.108.33), and
 `default_key_generate_params` fills the gap only when a key is MINTED, so a later update back to an empty list
 reopens it. The same open default applies to MCP tool servers: a key with no `mcp_servers` list reaches every one.
 Defaults are defense in depth; this is the fence, because it runs on every write.

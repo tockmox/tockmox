@@ -675,6 +675,26 @@
               "description": "Sets ENABLE_API_KEYS=true for Open WebUI, so users can create API keys and the switch survives restarts and upgrades. Default false renders nothing, so keys stay off as upstream ships them. Without it, enabling keys in Admin Settings resets and every key answers 403 \"Use of API key is not enabled\". Restart the console after changing it."
             }
           }
+        },
+        "adminChatAccess": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether Open WebUI administrators can open, search and export other people's chats (ENABLE_ADMIN_CHAT_ACCESS and ENABLE_ADMIN_EXPORT). Default false; upstream's default is true. docs/administration/identity.md lists what an administrator can still see. Restart the console after changing it."
+            }
+          }
+        },
+        "localSignUp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether people can make their own account on Open WebUI's login page while sso.enabled is true (ENABLE_SIGNUP). Default false: Authentik makes the accounts. SSO sign-in, existing local accounts and accounts an administrator adds still work. No effect with sso.enabled false. Restart the console after changing it."
+            }
+          }
         }
       },
       "x-tockmox-stability": "provisional",
@@ -689,7 +709,7 @@
       "properties": {
         "mergeAccountsByEmail": {
           "type": "boolean",
-          "description": "Open WebUI OAUTH_MERGE_ACCOUNTS_BY_EMAIL. Default true. Authentik does not enforce unique emails: two users sharing an address merge into one Open WebUI account."
+          "description": "Open WebUI OAUTH_MERGE_ACCOUNTS_BY_EMAIL. Default true; the installer writes false into a new site. Authentik does not enforce unique emails: with true, two users sharing an address merge into one Open WebUI account; with false, the second is refused."
         }
       }
     },
@@ -1741,18 +1761,23 @@
       }
     },
     "tockmoxUi": {
-      "x-tockmox-stability": "experimental",
-      "x-tockmox-stability-ruled": "2026-11-22",
+      "x-tockmox-stability": "provisional",
+      "x-tockmox-stability-ruled": "2026-12-12",
       "x-tockmox-stability-rerule": "0.10.0",
       "type": "object",
       "additionalProperties": false,
-      "description": "The Tockmox UI (experimental): opt-in Deployment with its own NetworkPolicy; site-built image. Held below stable at 0.9.0, re-ruled at 0.10.0, with everything beneath it: config.features.platform.* (including ledgerUrl), platformCatalog and specialistPlacement. See docs/administration/tockmox-ui.md.",
+      "description": "The Tockmox UI: on by default since 0.9.0, with its own NetworkPolicy, on the published image for this chart's version unless image names your own build. No longer experimental; provisional, so its keys may still move, named in the release notes. Experimental beneath it, each with its own default and ruled again at 0.10.0: config.features.platform.* (including ledgerUrl), platformCatalog, specialistPlacement and actions. See docs/administration/tockmox-ui.md.",
       "properties": {
         "enabled": {
           "type": "boolean"
         },
         "image": {
-          "type": "string"
+          "type": "string",
+          "description": "Your own build of the UI, used exactly as written. Empty: imageRepository at this chart's version, mirrored through global.imageRegistry."
+        },
+        "imageRepository": {
+          "type": "string",
+          "description": "The published UI image's repository, tagged with this chart's version when image is empty. Empty with image empty: no image, and turning the UI on fails the render."
         },
         "config": {
           "type": "object",
@@ -1882,6 +1907,9 @@
           }
         },
         "platformCatalog": {
+          "x-tockmox-stability": "experimental",
+          "x-tockmox-stability-ruled": "2026-11-22",
+          "x-tockmox-stability-rerule": "0.10.0",
           "type": "object",
           "additionalProperties": false,
           "description": "Platform Management's catalog from a ConfigMap (key catalog.yaml) instead of the product default; used only when config.features.platform.enabled. See docs/administration/platform-management.md.",
@@ -1892,8 +1920,11 @@
           }
         },
         "specialistPlacement": {
+          "x-tockmox-stability": "experimental",
+          "x-tockmox-stability-ruled": "2026-11-22",
+          "x-tockmox-stability-rerule": "0.10.0",
           "type": "array",
-          "description": "Experimental, as everything under tockmoxUi. The site's values list of its specialists, one line each: id, cell, tier (t0 write path, t1 on call, t2 scheduled or idle), recovery time (a duration such as 5m) and an optional pool. Rendered as written into the UI config at features.platform.specialistPlacement for the specialist pages and filters; used only when config.features.platform.enabled. See docs/administration/platform-management.md.",
+          "description": "Experimental, as Platform Management is. The site's values list of its specialists, one line each: id, cell, tier (t0 write path, t1 on call, t2 scheduled or idle), recovery time (a duration such as 5m) and an optional pool. Rendered as written into the UI config at features.platform.specialistPlacement for the specialist pages and filters; used only when config.features.platform.enabled. See docs/administration/platform-management.md.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -2081,7 +2112,7 @@
                 "repository": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
                 "baseBranch": { "type": "string", "pattern": "^[A-Za-z0-9._/-]{1,100}$" },
                 "webUrl": { "type": "string", "pattern": "^(https?://[^\\s/]+/?)?$", "description": "The forge as a browser reaches it. Empty: https://forge.<global.internalDomain>." },
-                "botSecret": { "type": "string", "description": "A Secret in the AI namespace, key token: the change bot's token for tockmox-actions. The bot opens changes and cannot approve them." },
+                "botSecret": { "type": "string", "description": "A Secret in the AI namespace, keys token and username: the change bot's token for tockmox-actions, and its name in the forge. The bot opens changes and cannot approve them." },
                 "oauthSecret": { "type": "string", "description": "A Secret in the AI namespace, keys client_id and client_secret: the console's OAuth2 application in the forge." },
                 "modelsFile": { "type": "string", "pattern": "^$|^([A-Za-z0-9_-][A-Za-z0-9._-]{0,99}/){0,9}[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\\.ya?ml$", "description": "The site repository file holding modelLifecycle and inferenceNodes, which the models and nodes pages open their changes against. Empty: modelLifecycle.watch.pullRequests.valuesPath, else site/values/ai.yaml." },
                 "selfApproval": { "type": "string", "enum": ["", "sole-approver-only", "never"], "description": "Whether the person who asked for a change may approve it. sole-approver-only (the default): no, unless they are the only member of the forge's approvers team, and then the merge says Self-approved: sole approver. never: no, even then. Empty: sole-approver-only." },

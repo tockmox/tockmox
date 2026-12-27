@@ -148,5 +148,15 @@ capabilities:
   networkPolicy:
     enabled: true
 
+# Turning observability off must not delete these: with a CustomResourceDefinition
+# goes every ServiceMonitor, probe and rule in the cluster, yours too. Prune=false
+# leaves them, and IgnoreExtraneous keeps the application Synced
+# (tests/layer-never-empty).
+prometheus-operator-crds:
+  crds:
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false
+      argocd.argoproj.io/compare-options: IgnoreExtraneous
+
 apps:
   prometheusOperatorCrds: {}   # unset: follows capabilities.observability

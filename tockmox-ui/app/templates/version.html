@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, source_line, release_notes %}
+{% from "macros.html" import badge, release_notes %}
 {# A release is written in its tag form, v0.8.0, everywhere on this page. #}
 {% macro tag(x) %}{% if x and x[0] in "0123456789" %}v{% endif %}{{ x }}{% endmacro %}
 {% block title %}Updates{% endblock %}
@@ -32,7 +32,7 @@
   <div class="stat">
     <div class="label">Newest release</div>
     {% if not feed.enabled %}
-    <div class="value">{{ badge("unknown", "Update check is off") }}</div><div class="sub">The default: the UI makes no request outside your cluster. Set <code>updateCheck.enabled: true</code> in your site values to be told about releases; it then reads one signed file about once a day and sends nothing about your site. Air-gapped: point <code>updateCheck.feedUrl</code> at a mirror or a <code>file:///</code> you import.</div>
+    <div class="value">{{ badge("unknown", "Update check is off") }}</div><div class="sub">This console does not look for new releases on its own, so this check sends nothing outside your network. Turned on, it reads one signed file about once a day and sends nothing about your site.<details><summary>How to turn it on</summary>Set <code>updateCheck.enabled: true</code> in the AI layer's site values. On a site with no internet, point <code>updateCheck.feedUrl</code> at a mirror or a <code>file:///</code> you import.</details></div>
     {% elif feed.error and not feed.verified %}
     <div class="value">{{ badge("critical", "Not verified") }}</div><div class="sub">{{ feed.error|capitalize }}. Nothing from it is shown.</div>
     {% elif feed.verified and not ver.version %}
@@ -48,8 +48,8 @@
   </div>
   <div class="stat">
     <div class="label">Last checked</div>
-    <div class="value">{% if feed.enabled and feed.checked_at %}{{ feed.checked_at|ago }}{% elif feed.enabled %}never{% else %}–{% endif %}</div>
-    <div class="sub">{% if feed.enabled and feed.error and feed.verified %}The latest check failed ({{ feed.error }}); this is what was last verified.{% else %}{{ source_line(apps_reading) }}{% endif %}</div>
+    <div class="value">{% if feed.enabled and feed.checked_at %}{{ feed.checked_at|ago }}{% else %}Never{% endif %}</div>
+    <div class="sub">{% if feed.enabled and feed.error and feed.verified %}The latest check failed ({{ feed.error }}); this is what was last verified.{% elif not feed.enabled %}The update check is off.{% elif feed.error %}The latest check failed.{% elif feed.checked_at %}The console looks for a new release about once a day.{% else %}The first check has not finished.{% endif %}</div>
   </div>
 </section>
 

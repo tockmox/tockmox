@@ -349,7 +349,16 @@ data:
           # FULL URLs. The serializer rejects absolute paths ... and these
           # resolve to the in-cluster asset server on the same host, so the
           # login page fetches nothing from the internet.
+          # Authentik fills in %(theme)s with light or dark, so the wordmark is dark on
+          # the light card and pale on the dark one. A site that put its own mark in
+          # tockmox-lockup-horizontal-steel.svg, the one name until 0.8, keeps it: that
+          # file, when it is not the shipped one any more, is shown in both themes.
+          {{- $own := .Files.Get "brand/tockmox-lockup-horizontal-steel.svg" }}
+          {{- if and $own (ne (sha256sum $own) "168bb99054a8d36bd2921363a6defed9e9e377b684aca1ad4b4c8141ac613054") }}
           branding_logo: "{{ $assets }}/tockmox-lockup-horizontal-steel.svg"
+          {{- else }}
+          branding_logo: "{{ $assets }}/tockmox-lockup-%(theme)s.svg"
+          {{- end }}
           branding_favicon: "{{ $assets }}/tockmox-favicon.svg"
           branding_default_flow_background: "{{ $assets }}/flow-background.svg"
           branding_title: {{ .Values.brand.title | quote }}
@@ -408,7 +417,9 @@ THE TOCKMOX UI joins the list only when `sso.apps.tockmoxUi.enabled`
 is true: off by default in 0.9.0, because its secret is a key an older
 `tockmox-sso` Secret lacks, and an `!Env` that resolves to nothing puts this
 blueprint in `error` and stops discovery for every other one (values.yaml says
-how to turn it on safely). Two fields the other three do not carry, both from
+how to turn it on safely). Its icon is the medallion, not the
+favicon: the favicon is a simplified drawing for a browser tab, and coarse at tile
+size. Two fields the other three do not carry, both from
 docs/administration/tockmox-ui.md: the invalidation flow is
 `default-invalidation-flow`, so the UI's Sign out ends the Authentik session and
 not only this application's; and the UI's own address is registered as a
@@ -416,7 +427,7 @@ post-logout redirect URI, so Sign out lands back on its sign-in page.
 */ -}}
 {{- $ui := .Values.sso.apps.tockmoxUi | default dict }}
 {{- if eq $ui.enabled true }}
-{{- $apps = append $apps (dict "key" "tockmoxui" "title" "Tockmox" "host" ($ui.host | default "") "subMode" ($ui.subMode | default $.Values.sso.subMode | default "") "cid" ($ui.clientId | default "tockmox-ui") "access" ($ui.access | default "admin") "env" "TOCKMOX_UI_CLIENT_SECRET" "hostPrefix" "tockmox" "path" "/auth/callback" "desc" "Platform administration: status, nodes, models and versions." "group" "Infrastructure" "icon" "" "invalidation" "default-invalidation-flow" "logoutPath" "/") }}
+{{- $apps = append $apps (dict "key" "tockmoxui" "title" "Tockmox" "host" ($ui.host | default "") "subMode" ($ui.subMode | default $.Values.sso.subMode | default "") "cid" ($ui.clientId | default "tockmox-ui") "access" ($ui.access | default "admin") "env" "TOCKMOX_UI_CLIENT_SECRET" "hostPrefix" "tockmox" "path" "/auth/callback" "desc" "Platform administration: status, nodes, models and versions." "group" "Infrastructure" "icon" "tockmox-medallion.svg" "invalidation" "default-invalidation-flow" "logoutPath" "/") }}
 {{- end }}
 {{- /*
 THE BUILT-IN SITE FORGE joins the list only when `sso.apps.forge.enabled`
