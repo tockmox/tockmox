@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 
 import httpx
@@ -45,6 +46,7 @@ from .. import models as ml
 from .. import nodes as nm
 from . import evalset
 from . import status as st
+from . import window as wn
 
 SERVICE_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
 JOB_NAME_LABEL = "tockmox-eval-run"
@@ -55,7 +57,7 @@ REQUESTS = "requests"
 DEFAULT_GATEWAY = "http://tockmox-litellm-eval:4000"
 ALL_LEGS = ["control", "smoke", "perf", "prefill", "tool_reliability", "quality"]
 UPGRADE_LEGS = ["smoke", "perf"]
-HEALTH_PATH = {"ollama": "/api/version", "mlx-lm": "/health"}      # as the chart's blackbox probes; others /v1/models
+HEALTH_PATH = {"ollama": "/api/version", "mlx-lm": "/health", "omlx": "/health"}      # as the chart's blackbox probes; others /v1/models
 # The metric the production gateway already exports and the alert pack already uses (alert-pack.yaml
 # TockmoxLiteLLMHighErrorRate): LiteLLM's litellm_proxy_total_requests_metric, one series per requested_model. The eval
 # gateway sets no Prometheus callback, so what this counts is production traffic only. `increase` cannot see the first
@@ -185,6 +187,10 @@ class Work:
     setdir: str = ""
     set_problem: str = ""
     route_digest: str = ""           # the route's provider and params; a change schedules a new run
+    slot: str = ""                   # the slot endpoint of a candidate that needs a swap window (window.py); else ""
+    endpoint: str = ""
+    live: object = None              # the live route it is compared with
+    live_engine: dict | None = None
 
     @property
     def legs(self):
@@ -236,12 +242,19 @@ def alias_class(alias: str, lc: ml.Lifecycle, *entries) -> str:
     return ""
 
 
-def engine_for(inv: nm.Inventory, node_id: str, endpoint_id: str, settings: Settings) -> dict:
+def engine_for(inv: nm.Inventory, node_id: str, endpoint_id: str, settings: Settings, swap: dict | None = None) -> dict:
     n = inv.node(node_id)
     ep = n.endpoint(endpoint_id) if n else None
     over = settings.nodes.get(node_id, {})
     eid = over.get("engine") or (ep.engine if ep else "")
-    return {"id": eid, "version": str(over.get("engineVersion") or "")}
+    version = str(over.get("engineVersion") or "")
+    node_swap = (swap or {}).get(node_id)
+    if node_swap and ep:
+        # a node that swaps runs more than one engine: runner.nodes' one engine and version are about one of them
+        eid = ep.engine
+        if over.get("engine") and over["engine"] != ep.engine:
+            version = node_swap["engineVersions"].get(ep.engine, "")
+    return {"id": eid, "version": version}
 
 
 def health_url(inv: nm.Inventory, node_id: str, endpoint_id: str, settings: Settings) -> str:
@@ -271,6 +284,7 @@ def discover(cfg: dict, settings: Settings, statuses: list, work_dir: str, log=l
     inv = nm.parse_inventory(cfg.get("inferenceNodes") or {})
     served = {r.alias for r in nm.gateway_routes(inv, "eval")}
     by_alias = {r.alias: r for r in inv.routes}
+    swap = wn.config(cfg)
     out = []
 
     def attach_set(w: Work):
@@ -300,15 +314,19 @@ def discover(cfg: dict, settings: Settings, statuses: list, work_dir: str, log=l
         if live and live.model == r.model:
             # the same model on another node or endpoint: a re-placement, decided by class perf (models.eval_request)
             placement = {"from_node": live.node, "to_node": r.node}
-        w = Work(alias, klass, "admitted", _pin(lc, r.model), inc, r.node, engine_for(inv, r.node, r.endpoint, settings),
+        w = Work(alias, klass, "admitted", _pin(lc, r.model), inc, r.node, engine_for(inv, r.node, r.endpoint, settings, swap),
                  r.alias, r.alias in served, placement)
         w.route_digest = route_digest(r)
+        if r.endpoint in (swap.get(r.node) or {}).get("slots", []):
+            w.slot = w.endpoint = r.endpoint
+            if live:
+                w.live, w.live_engine = live, engine_for(inv, live.node, live.endpoint, settings, swap)
         attach_set(w)
         out.append(w)
 
     done = [s for s in statuses if s["state"] == "done"]     # newest first
     for r in sorted((x for x in inv.routes if not x.alias.endswith(nm.NEXT)), key=lambda x: (x.node, x.alias)):
-        eng = engine_for(inv, r.node, r.endpoint, settings)
+        eng = engine_for(inv, r.node, r.endpoint, settings, swap)
         # the baseline is the last done run that measured THIS build on this node: an admitted candidate's run measured the
         # candidate, so it says nothing about how the incumbent fares on the new engine
         prev = next((s for s in done if s["alias"] == r.alias and s["node"] == r.node and s["candidate"]["model"] == r.model), None)
@@ -346,7 +364,8 @@ def estimate_seconds(w: Work, s: Settings) -> int:
         return t
     t += len(s.prefill_contexts) * 120 + s.tool_calls * 6
     cases = len(w.es.cases) * w.es.epochs if w.es is not None else 0
-    return t + cases * 8 * (1 if not w.incumbent else 2) + 5
+    both = w.incumbent and not w.slot      # in a window the live model's answers are stored already
+    return t + cases * 8 * (2 if both else 1) + 5
 
 
 def new_run_id(klass: str, alias: str, today: str, taken: set) -> str:
@@ -396,6 +415,36 @@ def build_job(template: dict, w: Work, s: Settings, run_id: str, args: list[str]
     for c in (spec.get("initContainers") or []) + (spec.get("containers") or []):
         if c.get("name") == "evidence-pr":
             c["args"] = ["evidence-pr", "--config", "/config/config.yaml", "--status-dir", s.status_dir, "--run-id", run_id]
+    return job
+
+
+# ---------------------------------------------------------------- swap windows (window.py)
+
+def speed_criterion(w: Work) -> bool:
+    return bool(w.es is not None and w.es.speed_criterion and w.incumbent)
+
+
+def baseline_key(w: Work, s: Settings) -> dict:
+    """What the live model's stored answers must have been measured with."""
+    return {"set_sha256": w.set_ref()["sha256"], "model": w.incumbent.get("model", ""),
+            "revision": w.incumbent.get("revision", ""), "engine": w.live_engine["id"],
+            "engine_version": w.live_engine["version"], "node": w.live.node, "route_digest": route_digest(w.live),
+            "seed": 1, "steps": list(s.steps), "perf_requests": s.perf_requests, "speed": speed_criterion(w)}
+
+
+def baseline_job(template: dict, w: Work, s: Settings, key: dict, request_path: str, health: str) -> dict:
+    """The Job that measures the live model and stores its answers: the runner container alone, no evidence PR."""
+    args = ["run", request_path, "--set", w.setdir, "--gateway", s.gateway_url, "--key-env", "EVAL_GATEWAY_KEY",
+            "--node", key["node"], "--engine", key["engine"], "--engine-version", key["engine_version"],
+            "--out", os.path.join(s.status_dir, "site"), "--steps", ",".join(str(x) for x in s.steps),
+            "--perf-requests", str(s.perf_requests), "--workers", str(s.workers), "--seed", str(key["seed"]),
+            "--baseline-out", wn.path(s.status_dir, key["node"], w.alias), "--baseline-route-digest", key["route_digest"]]
+    if health:
+        args += ["--health-url", health]
+    job = build_job(template, w, s, "baseline-" + wn.digest(key), args)
+    spec = job["spec"]["template"]["spec"]
+    everything = (spec.pop("initContainers", None) or []) + (spec.get("containers") or [])
+    spec["containers"] = [c for c in everything if c.get("name") == "runner"]
     return job
 
 
@@ -507,7 +556,8 @@ def _save(path_dir: str, doc: dict, prev: dict | None):
     st.write_status(st.path_for(path_dir, doc["run_id"]), doc)
 
 
-def schedule(cfg: dict, kube, *, prom_transport=None, health_transport=None, dry_run=False, today=None, log=print) -> list[dict]:
+def schedule(cfg: dict, kube, *, prom_transport=None, health_transport=None, dry_run=False, today=None, log=print,
+             now=None) -> list[dict]:
     """One pass. Returns the statuses it wrote or started (for the log and the tests)."""
     s = parse_settings(cfg)
     if not s.prometheus_url:
@@ -527,13 +577,15 @@ def schedule(cfg: dict, kube, *, prom_transport=None, health_transport=None, dry
             j = by_run.get(run_label(d["run_id"]))
             if j is None or job_finished(j):
                 why = "the Job is gone" if j is None else (job_failure(j) or "the Job ended")
-                d = dict(d, state="failed", reason=f"{why} before the run wrote a result")
+                # a Job that reached its window's deadline was cut short, not broken: the next window runs it again
+                state = "aborted" if d.get("window") and "DeadlineExceeded" in why else "failed"
+                d = dict(d, state=state, reason=f"{why} before the run wrote a result")
                 for lg in d["legs"]:
                     if lg["state"] == "running":
                         lg["state"] = "failed"
                 st.write_status(st.path_for(s.status_dir, d["run_id"]), d)
                 written.append(d)
-                log(f"{d['run_id']}: failed ({d['reason']})")
+                log(f"{d['run_id']}: {state} ({d['reason']})")
     statuses = st.read_statuses(s.status_dir)
 
     works = discover(cfg, s, statuses, s.status_dir, lambda m: log(m))
@@ -565,9 +617,9 @@ def schedule(cfg: dict, kube, *, prom_transport=None, health_transport=None, dry
                                     w.set_ref(), w.trigger, plan)
         doc = dict(doc, plan=plan, route_digest=w.route_digest)
 
-        def hold(state: str, reason: str):
+        def hold(state: str, reason: str, **extra):
             nonlocal doc
-            doc = dict(doc, state=state, reason=reason)
+            doc = dict(doc, state=state, reason=reason, **extra)
             _save(s.status_dir, doc, live)
             written.append(doc)
             log(f"{run_id}: {state} ({reason})")
@@ -581,6 +633,12 @@ def schedule(cfg: dict, kube, *, prom_transport=None, health_transport=None, dry
             continue
         if w.node in started:
             hold("queued", f"another run is in progress on {w.node}; one run at a time per node")
+            continue
+        if w.slot:
+            state, reason = _windowed(cfg, s, w, inv, kube, by_run, run_id, when, hold, started,
+                                      time.time() if now is None else now, prom_transport, health_transport, dry_run)
+            if state:
+                hold(state, reason)
             continue
         names = {r.alias for r in inv.routes_on(w.node) if not r.alias.endswith(nm.NEXT)}
         # a production alias the inventory does not route (a hand-written model_list while inferenceNodes.render is off)
@@ -619,6 +677,111 @@ def schedule(cfg: dict, kube, *, prom_transport=None, health_transport=None, dry
         doc = dict(doc, job=job["metadata"]["name"])
         hold("queued", f"Job {job['metadata']['name']} created; it starts when its pod is scheduled")
     return written
+
+
+def _quiet(s: Settings, inv: nm.Inventory, node: str, stopped, prom_transport) -> str:
+    """"" when production has been quiet on the engines of `node` that are up, else why the run waits."""
+    names = {r.alias for r in inv.routes_on(node) if not r.alias.endswith(nm.NEXT) and r.endpoint not in stopped}
+    names |= {str(a) for a in (s.nodes.get(node) or {}).get("productionAliases") or []}
+    try:
+        n = production_requests(s.prometheus_url, names, s.quiet_minutes, prom_transport)
+    except PromError as e:
+        return f"cannot tell whether {node} is idle: {e}"
+    if round(n) > s.max_requests:
+        return (f"node busy: {round(n)} production request(s) in the last {s.quiet_minutes} min "
+                f"(at most {s.max_requests} allowed)")
+    return ""
+
+
+def _windowed(cfg, s, w, inv, kube, by_run, run_id, when, hold, started, now, prom_transport, health_transport, dry_run):
+    """One pass over a candidate on a slot. Returns (state, reason) to hold, or ("", "") when it held itself."""
+    try:
+        node = wn.read(s.prometheus_url, w.node, prom_transport)
+    except wn.WindowError as e:
+        return "waiting", f"cannot tell whether a swap window is open: {e}"
+    base_file = ""
+    if w.incumbent:
+        if not w.live:
+            return "waiting", "no live route serves the model this candidate is compared with"
+        key = baseline_key(w, s)
+        base_file = wn.path(s.status_dir, key["node"], w.alias)
+        why = wn.mismatch(wn.load(base_file), key)
+        if why:
+            return _measure_live(s, w, inv, kube, by_run, key, why, node, when, started, prom_transport,
+                                 health_transport, dry_run)
+    try:
+        window, end = wn.open_for(node, route=w.route, endpoint=w.slot, model=w.candidate["model"],
+                                  revision=w.candidate.get("revision", ""), need_s=estimate_seconds(w, s), now=now)
+    except wn.WindowError as e:
+        return "waiting", str(e)
+    why = _quiet(s, inv, w.node, node["stopped"], prom_transport)
+    if why:
+        return "waiting", why
+    hu = health_url(inv, w.node, w.slot, Settings())      # the slot's own URL: runner.nodes' healthUrl is about one live engine
+    ok, why = node_healthy(hu, health_transport)
+    if not ok:
+        return "waiting", f"the candidate is not answering: {why}"
+    if dry_run:
+        return "queued", "dry run: would start now"
+    req_path = os.path.join(s.status_dir, REQUESTS, run_id + ".yaml")
+    os.makedirs(os.path.dirname(req_path), exist_ok=True)
+    with open(req_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(build_request(w, when), f, sort_keys=False)
+    with open(s.job_template, encoding="utf-8") as f:
+        tmpl = yaml.safe_load(f)
+    job_end = int(end - wn.JOB_MARGIN_S)
+    args = job_args(w, s, run_id, req_path, hu) + ["--window", window, "--deadline", str(job_end - wn.RUNNER_MARGIN_S)]
+    if base_file:
+        args += ["--baseline", base_file, "--baseline-engine", w.live_engine["id"],
+                 "--baseline-engine-version", w.live_engine["version"]]
+    job = build_job(tmpl, w, s, run_id, args)
+    seconds = job_end - int(now)
+    job["spec"]["activeDeadlineSeconds"] = min(seconds, int(job["spec"].get("activeDeadlineSeconds") or seconds))
+    try:
+        kube.create_job(job)
+    except SchedulerError as e:
+        return "waiting", f"could not start the Job: {e}"
+    started.add(w.node)
+    hold("queued", f"Job {job['metadata']['name']} created in window {window}", job=job["metadata"]["name"], window=window)
+    return "", ""
+
+
+def _measure_live(s, w, inv, kube, by_run, key, why, node, when, started, prom_transport, health_transport, dry_run):
+    """The candidate has no usable stored answers to be compared with: measure the live model now, if it is up."""
+    if not key["engine_version"] or not key["revision"]:
+        return "waiting", (f"stored answers need the live model's revision and engine version: {why} (set "
+                           f"modelLifecycle.runner.nodes.{key['node']}.engineVersion and pin the catalog revision)")
+    run = "baseline-" + wn.digest(key)
+    job = by_run.get(run_label(run))
+    if job is not None:
+        if not job_finished(job):
+            return "waiting", "the live model's answers are being measured for the window"
+        return "waiting", (f"measuring the live model ended without answers that can be used "
+                           f"({job_failure(job) or why}); it is tried again when that Job is removed")
+    if node["phase"] in wn.NODE_HAS_IT:
+        return "waiting", f"{why}, and a swap window has the node: the live model is measured after it closes"
+    busy = _quiet(s, inv, key["node"], node["stopped"], prom_transport)
+    if busy:
+        return "waiting", f"{why}; {busy}"
+    hu = health_url(inv, key["node"], w.live.endpoint, Settings())
+    ok, sick = node_healthy(hu, health_transport)
+    if not ok:
+        return "waiting", f"{why}, and the live model cannot be measured: {sick}"
+    if dry_run:
+        return "waiting", f"dry run: would measure the live model now ({why})"
+    req_path = os.path.join(s.status_dir, REQUESTS, run + ".yaml")
+    os.makedirs(os.path.dirname(req_path), exist_ok=True)
+    with open(req_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(build_request(w, when), f, sort_keys=False)
+    with open(s.job_template, encoding="utf-8") as f:
+        tmpl = yaml.safe_load(f)
+    job = baseline_job(tmpl, w, s, key, req_path, hu)
+    try:
+        kube.create_job(job)
+    except SchedulerError as e:
+        return "waiting", f"could not start the measuring Job: {e}"
+    started.add(w.node)
+    return "waiting", f"measuring the live model's answers before the window (Job {job['metadata']['name']})"
 
 
 def main(argv) -> int:

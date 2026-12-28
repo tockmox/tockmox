@@ -40,6 +40,7 @@ from .. import results as rs
 from .. import verdict_stats as vs
 from . import client as cl
 from . import legs
+from . import window as wn
 from .evalset import EvalSet, run_class
 
 MAX_CONTEXT_STEP = 1_000_000
@@ -150,16 +151,53 @@ def run(req: dict, es: EvalSet, **kw) -> dict:
     carries the eval set's class as a tag, and data above public reaches only routes the gateway reports as local."""
     guard(req, es)
     alias = req["alias"]
-    routes = [kw.get("route") or alias + ml.NEXT] + ([alias] if req.get("incumbent") else [])
+    # with stored answers nothing is sent to the live alias: its rails applied when they were measured
+    routes = [kw.get("route") or alias + ml.NEXT] + ([alias] if req.get("incumbent") and not kw.get("baseline") else [])
     tag = rails(es, cl.model_info(kw["gateway"], kw["key"]), routes)
     with cl.tagged([tag]):
         return _measure(req, es, **kw)
 
 
+def measure_baseline(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engine: str, engine_version: str,
+                     steps=(1, 2), perf_requests=20, workers=2, seed=1, health=None, route_digest="", today=None) -> dict:
+    """Measure the request's live model alone and return the stored-answers document (window.py): the quality matrix, and
+    the speed figures when the set or request has a speed criterion. Writes nothing."""
+    check_request_extras(req)
+    guard(req, es)
+    alias, inc = req["alias"], req.get("incumbent") or {}
+    if not inc:
+        raise RunError("the request names no live model to measure")
+    tag = rails(es, cl.model_info(gateway, key), [alias])
+    speed = bool(req.get("speed_criterion") or es.speed_criterion) and req.get("criterion") != "absolute-bars"
+    with cl.tagged([tag]):
+        pm = legs.perf(gateway, key, alias, steps=steps, requests_per_step=perf_requests, health=health) if speed else None
+        answers = legs.quality(gateway, key, alias, es, workers=workers, seed=seed, health=health)
+    if health:
+        health()        # a failed request counts as a wrong answer: an engine that stopped on the way stores nothing
+    return {"schema": wn.SCHEMA, "measured": today or _today(), "alias": alias,
+            "key": {"set_sha256": es.sha256, "model": inc.get("model", ""), "revision": inc.get("revision", ""),
+                    "engine": engine, "engine_version": engine_version, "node": node, "route_digest": route_digest,
+                    "seed": seed, "steps": list(steps), "perf_requests": perf_requests, "speed": speed},
+            "quality": answers, "perf": pm}
+
+
+def _check_baseline(doc: dict, req: dict, es: EvalSet, engine: str, engine_version: str, seed: int):
+    inc = req.get("incumbent") or {}
+    want = {"set_sha256": es.sha256, "model": inc.get("model", ""), "revision": inc.get("revision", ""),
+            "engine": engine, "engine_version": engine_version, "seed": seed}
+    fields = wn.MATCH + (("seed", "the seed"),)
+    why = wn.mismatch(doc, want, fields)
+    if not why and (len(doc["quality"]) != len(es.cases) or any(len(x) != es.epochs for x in doc["quality"])):
+        why = "the stored answers do not cover every case and epoch of the set"
+    if why:
+        raise legs.Aborted(f"the stored answers are not used: {why}")
+
+
 def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engine: str, engine_version: str,
         out: str, steps=(1, 2), perf_requests=20, workers=2, seed=1, health=None, today=None,
         environment=None, quant="", run_id=None, progress=None, only=None, route=None, tool_calls=100,
-        prefill_contexts=legs.DEFAULT_PREFILL_CONTEXTS, prefill_requests=3, route_info=None) -> dict:
+        prefill_contexts=legs.DEFAULT_PREFILL_CONTEXTS, prefill_requests=3, route_info=None,
+        baseline=None, baseline_engine="", baseline_engine_version="", windowed=False) -> dict:
     """Run the bundle. Returns {"verdict_path", "verdict", "label", "twins": [(path, sha)], "control", "decision",
     "smoke", "perf", "summary", "tool_reliability", "prefill", "run_id"}.
 
@@ -186,6 +224,9 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
     env = dict(environment or {"runner": "tockmox-eval v0"})
     only = set(only or ("smoke", "perf", "quality"))
     pg = _Progress(progress)
+    # in a swap window the candidate can be taken away during a leg, and failed requests are graded as wrong answers:
+    # ask again after each leg, so a run cut short is aborted and never judged
+    still_there = health if (windowed and health) else (lambda: None)
     run_id = run_id or f"{es.klass}-{alias}-{today.replace('-', '')}-{seed}"
     # a run id that already has a verdict is refused before any leg runs, not after an hour of them
     if "quality" in only and os.path.exists(os.path.join(out, "evals", "verdicts", f"{run_id}.json")):
@@ -204,6 +245,10 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
         ctl = {"passed": False, "cases": 0, "pass_rate": 0.0}
         pg.emit("control", "skipped", "no quality leg in this run: nothing is graded")
 
+    if baseline is not None and not absolute:
+        _check_baseline(baseline, req, es, baseline_engine, baseline_engine_version, seed)
+    else:
+        baseline = None
     twins = []
     base = dict(date=today, node=node, model=cand["model"], revision=cand.get("revision", ""), quant=quant,
                 engine_id=engine, engine_version=engine_version, plane="gateway", methodology=METHOD_PATH,
@@ -214,6 +259,7 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
     if "smoke" in only:
         with pg.leg("smoke"):
             sm = legs.smoke(gateway, key, cand_route, health=health)
+            still_there()
             twins.append(rs.Result(kind="smoke", klass=es.klass, metrics=[rs.Metric(m["name"], m["value"], m["unit"], m["n"])
                                                                            for m in sm], **base))
             bad = [m["name"] for m in sm if m["value"] != 1.0]
@@ -224,6 +270,7 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
     if "perf" in only:
         with pg.leg("perf"):
             pm = legs.perf(gateway, key, cand_route, steps=steps, requests_per_step=perf_requests, health=health)
+            still_there()
             twins.append(rs.Result(kind="perf", klass=es.klass, metrics=[rs.Metric(m["name"], m["value"], m["unit"], m["n"],
                                                                                     m.get("concurrency")) for m in pm],
                                    parallel_slots=max(steps), **base))
@@ -241,10 +288,20 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
     speed_criterion = vs.check_speed_criterion(req.get("speed_criterion") or es.speed_criterion) \
         if (req.get("speed_criterion") or es.speed_criterion) else {}
     inc_pm = None
+    before = {}
+    if baseline is not None:
+        # measured on the live model before the window: its own date and engine, and it says so
+        before = dict(date=baseline["measured"], engine_id=baseline_engine, engine_version=baseline_engine_version,
+                      environment=dict(env, measured="before the swap window, on the live model"))
     if speed_criterion and not absolute:
         with pg.leg("perf_incumbent"):
-            inc_pm = legs.perf(gateway, key, inc_route, steps=steps, requests_per_step=perf_requests, health=health)
-            ib0 = dict(base, model=inc["model"], revision=inc.get("revision", ""), gateway={"route": inc_route})
+            if baseline is None:
+                inc_pm = legs.perf(gateway, key, inc_route, steps=steps, requests_per_step=perf_requests, health=health)
+            elif not baseline.get("perf"):
+                raise legs.Aborted("the stored answers are not used: they have no speed figures")
+            else:
+                inc_pm = baseline["perf"]
+            ib0 = dict(base, model=inc["model"], revision=inc.get("revision", ""), gateway={"route": inc_route}, **before)
             twins.append(rs.Result(kind="perf", klass=es.klass, metrics=[rs.Metric(m["name"], m["value"], m["unit"], m["n"],
                                                                                     m.get("concurrency")) for m in inc_pm],
                                    parallel_slots=max(steps), **ib0))
@@ -258,6 +315,7 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
         with pg.leg("prefill"):
             pf = legs.prefill(gateway, key, cand_route, contexts=tuple(prefill_contexts), requests_per_step=prefill_requests,
                               max_input_tokens=max_in, seed=seed, health=health)
+            still_there()
             done = [x for x in pf if x["state"] == "measured"]
             if done:
                 pm_rows = [rs.Metric(f"ttft_ms_at_{x['context']}", x["ttft_ms_p50"], "ms", x["n"], context_tokens=x["context"])
@@ -286,6 +344,7 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
             tr_source = "set" if tcases else "built-in"
             tr = legs.tool_reliability(gateway, key, cand_route, tcases or legs.builtin_tool_cases(), calls=tool_calls,
                                        workers=workers, seed=seed, max_tokens=es.max_tokens, health=health)
+            still_there()
             tenv = dict(env, tool_parse_bar=es.tool_parse_bar, temperature=0.7, cases_from=tr_source,
                         calls=tr["n"], **_engine_env(engine, engine_version, req))
             twins.append(rs.Result(kind="tool_reliability", klass=es.klass, metrics=[
@@ -300,6 +359,7 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
 
     with pg.leg("quality"):
         cq = legs.quality(gateway, key, cand_route, es, workers=workers, seed=seed, health=health)
+        still_there()
         cand_rate = sum(sum(x) / len(x) for x in cq) / len(cq)
         twins.append(rs.Result(kind="quality", klass=es.klass, metrics=[
             rs.Metric("quality_pass_rate", round(cand_rate, 6), "ratio", len(cq))], **base))
@@ -309,9 +369,10 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
         decision = vs.decide_absolute(passed, len(cq), es.bar)
     else:
         with pg.leg("quality_incumbent"):
-            iq = legs.quality(gateway, key, inc_route, es, workers=workers, seed=seed, health=health)
+            iq = baseline["quality"] if baseline is not None else \
+                legs.quality(gateway, key, inc_route, es, workers=workers, seed=seed, health=health)
             inc_rate = sum(sum(x) / len(x) for x in iq) / len(iq)
-            ib = dict(base, model=inc["model"], revision=inc.get("revision", ""), gateway={"route": inc_route})
+            ib = dict(base, model=inc["model"], revision=inc.get("revision", ""), gateway={"route": inc_route}, **before)
             twins.append(rs.Result(kind="quality", klass=es.klass, metrics=[
                 rs.Metric("quality_pass_rate", round(inc_rate, 6), "ratio", len(iq))], **ib))
             pg.done("quality_incumbent", f"{len(iq)} cases, pass rate {inc_rate:.3f}",
@@ -337,6 +398,8 @@ def _measure(req: dict, es: EvalSet, *, gateway: str, key: str, node: str, engin
         notes += " (speed criterion not applied: there is no incumbent to compare decode speed with)"
     if decision.get("speed_note"):
         notes += f" ({decision['speed_note']})"
+    if baseline is not None:
+        notes += f" (the live model was measured {baseline['measured']}, before the swap window)"
     summary = vs.summary_line(decision, tr, es.tool_parse_bar if tr else None)
 
     written = []

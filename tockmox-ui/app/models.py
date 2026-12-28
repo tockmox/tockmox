@@ -907,11 +907,14 @@ def stamp_next_routes(add_inv: Inventory, inv: Inventory, gateway=()) -> Invento
 
 
 def propose(cand: Candidate, lc: Lifecycle, inv: Inventory, node: str = "", endpoint: str = "", taken=(),
-            alias: str = "", gateway=()) -> tuple[Lifecycle, Inventory, list[str]]:
+            alias: str = "", gateway=(), slots: dict | None = None) -> tuple[Lifecycle, Inventory, list[str]]:
     """The ADDITIONS a candidate becomes: (lifecycle additions, inventory additions, notes). Merge them.
 
     `alias` limits the comparison to one live alias. Without it a -next route is added for EVERY live alias that
-    serves the base model (what the watcher's PR wants); the Recommend tab names the alias it is deciding."""
+    serves the base model (what the watcher's PR wants); the Recommend tab names the alias it is deciding.
+
+    `slots` is {node: [endpoint ids]} for the nodes that swap (ai-node.yaml swap.slots). On such a node the candidate
+    goes on a free slot, never on the live model's endpoint, and a node takes one candidate at a time."""
     notes = []
     if cand.kind == "deprecation":
         raise LifecycleError("a deprecation is a notice, not something to add: plan the replacement route instead")
@@ -949,6 +952,7 @@ def propose(cand: Candidate, lc: Lifecycle, inv: Inventory, node: str = "", endp
                      "short window where the live alias runs the candidate; the eval decides whether it stays")
     live = [r for r in inv.routes if r.model == base.model and not r.alias.endswith(NEXT) and (not alias or r.alias == alias)]
     routes = []
+    blocked = []
     if alias and not live and not same_bytes:
         raise LifecycleError(f"{alias} is not a live route to {base.model}")
     if not same_bytes:
@@ -963,12 +967,26 @@ def propose(cand: Candidate, lc: Lifecycle, inv: Inventory, node: str = "", endp
                 continue
             n = node or r.node
             ep = endpoint or r.endpoint
+            provider, params = r.provider, copy.deepcopy(r.params)
+            if slots and n in slots and not endpoint:
+                ep, why = _free_slot(n, slots[n], r.kind, inv, routes)
+                if why:
+                    blocked.append(f"no {r.alias}{NEXT} route was added: {why}")
+                    notes.append(blocked[-1])
+                    continue
+                old, new = inv.node(r.node).endpoint(r.endpoint), inv.node(n).endpoint(ep)
+                if old is None or old.engine != new.engine:
+                    provider = ""          # the gateway provider and engine-only params are the new engine's
+                    if new.engine != "ollama":
+                        params.pop("num_ctx", None)
             # deep copies: a shallow dict shared the incumbent's tags LIST, which PyYAML then wrote as an anchor
             # (&id001 / *id001) in the machine-owned values file (site PR #114)
-            routes.append(local_defaults(Route(r.alias + NEXT, n, ep, cand.model, r.kind, r.provider, copy.deepcopy(r.params),
+            routes.append(local_defaults(Route(r.alias + NEXT, n, ep, cand.model, r.kind, provider, params,
                                                copy.deepcopy(r.model_info), entry.size_gib), r, gateway))
         if not live:
             notes.append(f"no live route uses {base.model}; place the candidate from its node page")
+        elif not routes and blocked:
+            raise LifecycleError("; ".join(notes))
         elif not routes:
             raise LifecycleError("every alias this would sit beside already has a -next comparison running: " + "; ".join(notes))
         notes.append("pull the model onto the node before committing, or the -next route will fail until you do")
@@ -978,6 +996,27 @@ def propose(cand: Candidate, lc: Lifecycle, inv: Inventory, node: str = "", endp
     add_lc = Lifecycle([entry])
     add_inv = Inventory([inv.node(r.node) for r in routes if inv.node(r.node)], routes)
     return add_lc, add_inv, notes
+
+
+def _free_slot(node: str, slots, kind: str, inv: Inventory, adding) -> tuple[str, str]:
+    """(endpoint id, "") for the first slot of `node` a candidate can take, or ("", why not)."""
+    held = [x for x in list(inv.routes) + list(adding) if x.node == node]
+    for x in held:
+        if x.alias.endswith(NEXT) and x.endpoint in slots:
+            return "", f"{node} takes one candidate at a time, and {x.alias} holds {x.endpoint}"
+    used = {x.endpoint for x in held}
+    n = inv.node(node)
+    for eid in slots:
+        ep = n.endpoint(eid) if n else None
+        if ep is None or eid in used:
+            continue
+        try:
+            nm.provider_for(ep.engine, kind)
+        except NodeError:
+            continue
+        return eid, ""
+    return "", (f"no slot on {node} is free for a {kind} model (swap.slots: {', '.join(slots)}; a slot needs an endpoint "
+                "in inferenceNodes and no route)")
 
 
 def _propose_frontier(cand, lc, inv, taken=()):

@@ -959,7 +959,7 @@ counts), to the node's live aliases in `inferenceNodes.routes` plus any listed i
 `runner.nodes.<id>.productionAliases` (a production alias your hand-written
 `model_list` puts on the node while `inferenceNodes.render` is off). More than
 `quietWindow.maxProductionRequests` (0 by default) and the run waits. The node's health URL must also answer 2xx: the engine's own health path
-(`/health` for mlx-lm, `/api/version` for Ollama, `/v1/models` otherwise) or
+(`/health` for mlx-lm and oMLX, `/api/version` for Ollama, `/v1/models` otherwise) or
 `runner.nodes.<id>.healthUrl`. A Prometheus that does not answer counts as "cannot
 tell", and waits too. Waiting is not an error: the run shows state `waiting` with
 the reason ("node busy: 3 production requests in the last 10 min"), and starts on a
@@ -1024,6 +1024,36 @@ the monitoring namespace, and the nodes' endpoints. A Job reaches DNS, the eval
 gateway Service on 4000 and the nodes' endpoints, and, only with
 `evidence.pullRequests`, HTTPS to the internet outside every private range. A
 `prometheusUrl` of your own that is a host name needs a NetworkPolicy of yours.
+
+### Nodes that swap
+
+Some nodes cannot hold a candidate beside the live models. Such a node stops a
+live engine for a booked window, serves the candidate on a free endpoint (a
+slot), and puts the live engine back by itself. The runner only needs to know
+which nodes do that:
+
+```yaml
+inferenceNodes:
+  swap:
+    <node id>:
+      slots: [<endpoint id>]           # endpoints kept free for candidates
+      engineVersions: {omlx: "0.1.0"}  # engines runner.nodes.<id>.engineVersion is not about
+```
+
+For such a candidate the scheduler does two things:
+
+1. Before the window, while production is quiet, it measures the live model and
+   stores the answers under `<statusDir>/baselines`.
+2. It starts the candidate's Job only while the node reports the window open for
+   that route, model and revision, with time left for the run and 15 minutes
+   more. The Job's deadline is 10 minutes before the window's.
+
+Stored answers are used only when the eval set hash, the model, its revision and
+the engine (id and version) all match. An unknown engine version never matches,
+so set `modelLifecycle.runner.nodes.<id>.engineVersion`. A run the window cuts
+short is `aborted` and writes no verdict.
+
+A node with no `swap` entry is measured as described above.
 
 ## Fit, with the arithmetic shown
 
