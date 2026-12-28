@@ -1,0 +1,112 @@
+{{- if and .Values.grocy.enabled (not .Values.grocy.restore.rehearsal) }}
+{{- $g := .Values.grocy }}
+{{- $url := printf "%s://%s" (include "grocy.scheme" .) (include "grocy.host" .) }}
+{{- $issuer := (.Values.global | default dict).certIssuer }}
+{{- $host := include "grocy.host" . }}
+# SPDX-License-Identifier: Apache-2.0
+# Nobody reaches a page without the platform's sign-in first.
+# This Middleware asks the identity provider before Traefik passes a request on. It lives beside Grocy,
+# not in the identity layer, so it works whether or not that layer's consoles are on.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: grocy-sign-in
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+spec:
+  forwardAuth:
+    address: http://{{ $g.identity.server }}.{{ $g.identity.namespace }}.svc.cluster.local/outpost.goauthentik.io/auth/traefik
+    trustForwardHeader: true
+    # Who is asking. Traefik replaces one that the visitor sent, and Grocy believes it.
+    authResponseHeaders: [X-authentik-username]
+---
+# The sign-in callback. After sign-in the identity provider sends the browser back to this host, under
+# /outpost.goauthentik.io/, and that path must reach the identity provider. Nothing else on this host
+# goes here: the longer path wins, and every other path goes to Grocy.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grocy-sign-in
+  namespace: {{ $g.identity.namespace }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+  {{- with $issuer }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ . }}
+  {{- end }}
+spec:
+  {{- if $issuer }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: grocy-sign-in-tls
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /outpost.goauthentik.io/
+            pathType: Prefix
+            backend:
+              service: { name: {{ $g.identity.server }}, port: { number: 80 } }
+---
+# Registers Grocy with the identity provider, gives it a tile, and says who may open it. It takes effect
+# once your site's identity values name this ConfigMap (README.md, step 3). Kept when the switch goes
+# off: the identity provider's worker cannot start while a ConfigMap on its list is missing.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grocy-sso-blueprint
+  namespace: {{ $g.identity.namespace }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+data:
+  grocy.yaml: |
+    version: 1
+    metadata:
+      name: app-grocy
+    entries:
+      # One provider for this one address. The identity provider's outpost checks each visit and
+      # gives the signed-in person's name to Traefik, which passes it on to Grocy. Grocy never sees a password.
+      - model: authentik_providers_proxy.proxyprovider
+        state: present
+        id: provider-grocy
+        identifiers:
+          name: tockmox-grocy
+        attrs:
+          mode: forward_single
+          external_host: "{{ $url }}"
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
+      - model: authentik_core.application
+        state: present
+        id: app-grocy
+        identifiers:
+          slug: tockmox-grocy
+        attrs:
+          name: Grocy
+          provider: !KeyOf provider-grocy
+          meta_launch_url: "{{ $url }}"
+          meta_description: "Household stock, shopping lists and recipes"
+          group: "Apps"
+          open_in_new_tab: true
+      {{- range $i, $group := $g.signIn.groups }}
+      - model: authentik_core.group
+        state: present
+        id: group-{{ $i }}-grocy
+        identifiers:
+          name: {{ $group | quote }}
+        attrs:
+          is_superuser: false
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          target: !KeyOf app-grocy
+          group: !KeyOf group-{{ $i }}-grocy
+        attrs:
+          order: {{ $i }}
+          enabled: true
+      {{- end }}
+{{- end }}

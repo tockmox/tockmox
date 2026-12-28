@@ -1,0 +1,60 @@
+{{- if and .Values.grocy.enabled (include "grocy.monitoring" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $m := .Values.grocy.monitoring }}
+# SPDX-License-Identifier: Apache-2.0
+# Asks Grocy itself, inside the cluster, every 30 seconds. Not through the web address: there the sign-in
+# answers first, and its page is healthy even when Grocy is stopped, so the alert would never come.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: grocy
+  namespace: {{ $ns }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+spec:
+  jobName: grocy-probe
+  interval: 30s
+  scrapeTimeout: 10s
+  module: {{ $m.module }}
+  prober:
+    url: {{ $m.prober }}     # no scheme: the operator adds it
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - http://grocy.{{ $ns }}.svc:8080/login
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: grocy
+  namespace: {{ $ns }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+    prometheus: kube-prometheus-stack
+    role: alert-rules
+spec:
+  groups:
+    - name: grocy
+      interval: 1m
+      rules:
+        - alert: GrocyDown
+          expr: probe_success{job="grocy-probe"} == 0 or absent(probe_success{job="grocy-probe"})
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Grocy does not answer"
+            description: "Grocy has not answered for five minutes. Look at its pods first: kubectl -n {{ $ns }} get pods."
+        # The backup runs every six hours. Thirteen hours without a good one is two missed or failed in a row.
+        # The second line is a backup that has never worked, the third a backup job that is gone.
+        - alert: GrocyBackupOld
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="grocy-backup"} > 46800)
+            or ((time() - kube_cronjob_created{namespace="{{ $ns }}", cronjob="grocy-backup"} > 46800) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="grocy-backup"})
+            or absent(kube_cronjob_created{namespace="{{ $ns }}", cronjob="grocy-backup"})
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Grocy has no recent backup"
+            description: "No backup of Grocy has worked for thirteen hours. The last one says why: kubectl -n {{ $ns }} logs -l app.kubernetes.io/name=grocy-backup --tail=5."
+{{- end }}

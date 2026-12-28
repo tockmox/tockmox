@@ -1,0 +1,123 @@
+{{- if .Values.grocy.enabled }}
+{{- $g := .Values.grocy }}
+{{- $image := include "grocy.image" (dict "ctx" . "image" $g.images.app) }}
+# SPDX-License-Identifier: Apache-2.0
+# Everything Grocy keeps, under /data. Kept when the switch goes off.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grocy-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $g.data.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ $g.data.size }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grocy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: grocy
+    {{- include "grocy.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }        # one pod at a time can mount the data
+  selector:
+    matchLabels: { app.kubernetes.io/name: grocy }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: grocy
+        {{- include "grocy.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # Service variables start with GROCY_, and nothing here should read them.
+      enableServiceLinks: false
+      securityContext:
+        {{- include "grocy.podSecurity" . | nindent 8 }}
+      {{- if $g.restore.enabled }}
+      initContainers:
+        - name: restore
+          image: {{ $image }}
+          command: ["/bin/sh", "/scripts/restore.sh"]
+          env:
+            {{- include "grocy.storeEnv" . | nindent 12 }}
+            - { name: BACKUP, value: {{ $g.restore.backup | quote }} }
+          securityContext:
+            {{- include "grocy.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: store-keys, mountPath: /store-keys, readOnly: true }
+            - { name: work, mountPath: /tmp }
+      {{- end }}
+      containers:
+        - name: grocy
+          image: {{ $image }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            {{- include "grocy.locked" . | nindent 12 }}
+          env:
+            - { name: TZ, value: {{ (.Values.global | default dict).timezone | default "UTC" | quote }} }
+            {{- if $g.restore.rehearsal }}
+            # The copy has no way in but a port-forward, and nobody to say who is asking.
+            - { name: GROCY_DISABLE_AUTH, value: "true" }
+            {{- else }}
+            # Traefik asks the identity provider, and passes the person's name on in this header. It takes away
+            # one that a visitor sends. Grocy makes the account at the first visit, and its own login, with the
+            # well-known first password, does not work.
+            - { name: GROCY_AUTH_CLASS, value: 'Grocy\Middleware\Auth\ReverseProxyAuthMiddleware' }
+            - { name: GROCY_REVERSE_PROXY_AUTH_HEADER, value: X-authentik-username }
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /login, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            {{- toYaml $g.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: work, mountPath: /tmp }
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: grocy-data }
+        {{- if $g.restore.enabled }}
+        {{- include "grocy.scriptVolumes" . | nindent 8 }}
+        {{- end }}
+        - name: work
+          emptyDir: { sizeLimit: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grocy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: grocy
+    {{- include "grocy.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: grocy }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- end }}

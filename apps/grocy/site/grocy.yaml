@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Grocy's switch. Copy this file to apps/grocy.yaml in your site repository.
+# Fill in the three FILL_IN values, then see README.md, "Turn it on".
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: grocy
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: grocy
+  sources:
+    - repoURL: FILL_IN_TOCKMOX_REPO
+      targetRevision: FILL_IN_TOCKMOX_VERSION
+      path: apps/grocy/chart
+      helm:
+        valueFiles:
+          - $site/site/values/global.yaml
+        valuesObject:
+          grocy:
+            # THE SWITCH: true turns Grocy on, false turns it off and keeps its data.
+            enabled: false
+    - repoURL: FILL_IN_SITE_REPO
+      targetRevision: main
+      ref: site
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: true        # switched off, this renders nothing, and that is meant
+    retry:
+      limit: 5
+      backoff: { duration: 20s, factor: 2, maxDuration: 5m }
+    syncOptions:
+      - ServerSideApply=true

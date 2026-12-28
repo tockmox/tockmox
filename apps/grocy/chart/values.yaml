@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Everything about Grocy sits under `grocy`. The web domain and the certificate
+# issuer come from your site's site/values/global.yaml, which the Argo CD
+# Application reads first.
+grocy:
+  # THE SWITCH. false renders nothing at all.
+  enabled: false
+
+  # The web address. Empty means grocy.<global.internalDomain>.
+  host: ""
+
+  images:
+    # One person keeps this image. The maker of Grocy no longer publishes one: README.md, "What Grocy is".
+    # The backup jobs use it too.
+    app: bbx0/grocy:4.8.1@sha256:aa563ef7d27293cf1c76117b1916368cb491e9e02a6bbb425a6f07a545d33930
+
+  signIn:
+    # Who may open Grocy. Each is a group in the identity provider.
+    groups: [tockmox-admins, tockmox-users]
+
+  # Where the identity provider runs. The server is its Service name in that namespace.
+  identity:
+    namespace: tockmox-authentik
+    server: tockmox-identity-authentik-server
+
+  # Everything Grocy keeps: the database, the settings and the uploads. One volume, one copy.
+  data:
+    size: 1Gi
+    storageClass: ""       # empty: the cluster's default class
+
+  backup:
+    # The shipped store. It is in the same cluster: name a store elsewhere for data you care about.
+    endpoint: http://tockmox-garage.tockmox-platform.svc.cluster.local:3900
+    bucket: tockmox-backups
+    # A folder inside the bucket. Empty: the top. Give a name here if you removed Grocy for good and start again.
+    folder: ""
+    # Keys ACCESS_KEY_ID, ACCESS_SECRET_KEY and REGION, in Grocy's own namespace.
+    credentialsSecret: tockmox-garage-credentials
+    # Older backups are deleted.
+    keepDays: 14
+    # Extra egress rules for a store of your own (NetworkPolicy egress entries).
+    extraEgress: []
+
+  # The alerts and the probe. Set false if your site declines observability.
+  monitoring:
+    enabled: true
+    namespace: tockmox-monitoring
+    prober: tockmox-exporters-prometheus-blackbox-exporter.tockmox-monitoring.svc:9115
+    module: http_console
+
+  # Starts from a backup instead of empty. Only into an empty volume.
+  restore:
+    enabled: false
+    backup: ""               # empty: the newest one. Else its time, such as 20270131T065000Z
+    # A rehearsal beside the live app: no web address, no sign-in, no alerts, no backups.
+    rehearsal: false
+
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
