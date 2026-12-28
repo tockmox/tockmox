@@ -1,0 +1,33 @@
+{{- if .Values.searxng.enabled }}
+{{- $issuer := (.Values.global | default dict).certIssuer }}
+{{- $host := include "searxng.host" . }}
+# SPDX-License-Identifier: Apache-2.0
+# The one address people use. The sign-in runs first (the middleware, in sign-in.yaml): a visitor who
+# is not signed in never reaches SearXNG, which has no sign-in of its own.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: searxng
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "searxng.labels" . | nindent 4 }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: "{{ .Release.Namespace }}-searxng-sign-in@kubernetescrd"
+  {{- with $issuer }}
+    cert-manager.io/cluster-issuer: {{ . }}
+  {{- end }}
+spec:
+  {{- if $issuer }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: searxng-tls
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: searxng, port: { number: 8080 } }
+{{- end }}

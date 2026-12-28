@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# SearXNG's settings. The chart mounts this file at /etc/searxng/settings.yml.
+# Nothing here holds a secret: the secret key comes from the environment, from the Secret the site makes.
+use_default_settings: true
+
+general:
+  debug: false
+  instance_name: "Search"
+
+server:
+  # The app sits behind the platform's sign-in, so the built-in limiter (which needs its own store) stays off.
+  limiter: false
+  # The image proxy would fetch pictures through this server, so a visitor's address stays out of the target's logs.
+  image_proxy: true
+  # Searches are sent as a form, so the query is not in the address bar, the logs or the browser history.
+  method: "POST"
+
+search:
+  # Results come back as HTML pages only. The JSON and feed formats are not offered.
+  formats:
+    - html
+  # Suggestions are sent to a suggestion service as the person types. Off: nothing leaves on each key press.
+  autocomplete: ""
