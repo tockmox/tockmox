@@ -1,0 +1,20 @@
+{{- if .Values.grocy.enabled }}
+{{- if or (hasPrefix "tockmox-" .Release.Namespace) (hasPrefix "kube-" .Release.Namespace) (eq .Release.Namespace "default") }}
+{{- fail (printf "Grocy needs a namespace of its own, and %q is not one. Set destination.namespace in the Application." .Release.Namespace) }}
+{{- end }}
+{{- if not (.Values.global | default dict).certIssuer }}
+{{- fail "Grocy needs https for its sign-in: set global.certIssuer in site/values/global.yaml." }}
+{{- end }}
+{{- if and .Values.grocy.restore.rehearsal (not .Values.grocy.restore.enabled) }}
+{{- fail "grocy.restore.rehearsal needs grocy.restore.enabled" }}
+{{- end }}
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    {{- include "grocy.labels" . | nindent 4 }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+{{- end }}

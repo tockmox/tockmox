@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Grocy
+# Grocy 4.8.1 is MIT licensed, per its repository. Tockmox runs the image unmodified and ships none of
+# Grocy's code: the files in this folder are Tockmox's own.
+license: MIT
+kind: open-source
+default: off
+images:
+  - bbx0/grocy:4.8.1@sha256:aa563ef7d27293cf1c76117b1916368cb491e9e02a6bbb425a6f07a545d33930
+parts:
+  sign_in: chart/templates/sign-in.yaml
+  # Grocy keeps its data in SQLite files under /data, on the data volume. There is no database server.
+  database: {na: "Grocy keeps its data in SQLite files on its own volume, so there is no database server"}
+  backup: chart/templates/backup.yaml
+  restore: rehearse-restore.sh
+  probe: chart/templates/monitoring.yaml
+  alert_down: chart/templates/monitoring.yaml
+  alert_backup: chart/templates/monitoring.yaml
+  tile: chart/templates/sign-in.yaml
+  network_policy: chart/templates/networkpolicy.yaml
+  import: IMPORT.md
+  doc: README.md
+tests:
+  install: tests/install.sh
+  sign_in: tests/sign_in.sh
+  backup: tests/backup.sh
+  restore: tests/restore.sh
+  alert: tests/alert.sh

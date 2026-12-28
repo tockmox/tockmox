@@ -1,0 +1,107 @@
+{{- if .Values.grocy.enabled }}
+# SPDX-License-Identifier: Apache-2.0
+# Nothing in, nothing out, for every pod. Each policy after this one opens one path.
+# They stay when the switch goes off, like the rest of the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-dns
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+{{- if not .Values.grocy.restore.rehearsal }}
+---
+# Traefik to the application. Traefik also makes the sign-in check, from its own pods, so the
+# application needs no route out to the identity provider.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-traefik
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: grocy }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports:
+        - { protocol: TCP, port: 8080 }
+{{- end }}
+{{- if include "grocy.monitoring" . }}
+---
+# The probe behind the alert.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-probe
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: grocy }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.grocy.monitoring.namespace }} }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus-blackbox-exporter }
+      ports:
+        - { protocol: TCP, port: 8080 }
+{{- end }}
+---
+# The backup job to the store. A restore reads the backup in Grocy's own pod, before Grocy starts.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-store
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "grocy.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [grocy-backup{{ if .Values.grocy.restore.enabled }}, grocy{{ end }}] }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: tockmox-garage }
+      ports:
+        - { protocol: TCP, port: 3900 }
+    {{- with .Values.grocy.backup.extraEgress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
