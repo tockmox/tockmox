@@ -315,7 +315,7 @@ def test_the_specialists_page_shows_built_and_served_as_two_facts(world):
     assert "Built" in row and "Served" in row and "1.2.0" in row
     row = t.split("<code>problem-analyst</code>")[1].split("</tr>")[0]
     assert "Not served" in row, "built but not in the host's index"
-    row = t.split("<code>capacity-analyst</code>")[1].split("</tr>")[0]
+    row = t.split("<code>model-steward</code>")[1].split("</tr>")[0]
     assert "Proposed" in row and "Not served" not in row
 
 
@@ -342,18 +342,18 @@ def test_the_generator_changes_the_page_and_its_check_goes_red_without_a_rerun(w
     run = lambda *a: subprocess.run([sys.executable, GEN, *a], capture_output=True, text=True)
     assert run(str(roles), str(cat)).returncode == 0
     assert run("--check", str(roles), str(cat)).returncode == 0
-    cap = next(r for r in doc["roles"] if r["id"] == "capacity-manager")
+    cap = next(r for r in doc["roles"] if r["id"] == "ai-model-manager")
     cap["specialists"][0]["state"] = "built"
     roles.write_text(yaml.safe_dump(doc, sort_keys=False))
     r = run("--check", str(roles), str(cat))
     assert r.returncode == 1 and "stale" in r.stdout
     c, _ = cases_client(world, catalogFile=str(cat))
-    before = c.get("/platform/specialists").text.split("<code>capacity-analyst</code>")[1].split("</tr>")[0]
+    before = c.get("/platform/specialists").text.split("<code>model-steward</code>")[1].split("</tr>")[0]
     assert "Proposed" in before
     assert run(str(roles), str(cat)).returncode == 0
     assert run("--check", str(roles), str(cat)).returncode == 0
     c, _ = cases_client(world, catalogFile=str(cat))
-    after = c.get("/platform/specialists").text.split("<code>capacity-analyst</code>")[1].split("</tr>")[0]
+    after = c.get("/platform/specialists").text.split("<code>model-steward</code>")[1].split("</tr>")[0]
     assert "Built" in after
     assert open(cat).read().count("# Platform Management catalog") == 1, "every other line is left as it was"
 

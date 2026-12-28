@@ -235,6 +235,20 @@ def _triggers(t) -> list:
     return out
 
 
+def _schedules(t) -> list | None:
+    """The schedules as data: [{op, tz, cron or every}], for the pages that judge whether each one ran. None when the
+    index does not carry them, which is not the same as having none."""
+    if not isinstance(t, dict) or not isinstance(t.get("schedules"), list):
+        return None
+    out = []
+    for s in t["schedules"]:
+        s = s if isinstance(s, dict) else {}
+        op = str(s.get("op") or "")         # a row this page cannot read is kept, and reads so
+        out.append({"op": op if re.fullmatch(r"_?[a-z][a-z0-9_]{0,47}", op) else "unnamed",
+                    "tz": _text(s.get("tz"), 60), "cron": _text(s.get("cron"), 80), "every": _text(s.get("every"), 20)})
+    return out
+
+
 def _model_steps(m) -> list:
     """{name: {alias, caps: {usd}, shadow}} or a list of the same with a name: each as words."""
     rows = []
@@ -279,6 +293,7 @@ def clean_entry(s: dict) -> dict:
             "operations": ops, "data_class_max": _text(s.get("data_class_max"), 40),
             "owner_keeps": [k for k in (_keep(x) for x in s.get("owner_keeps") or []) if k] if "owner_keeps" in present else [],
             "triggers": _triggers(s.get("triggers")) if "triggers" in present else [],
+            "schedules": _schedules(s.get("triggers")),
             "model_steps": _model_steps(s.get("model_steps")) if "model_steps" in present else [],
             "tells_you": ("only when it needs you" if quiet else "") if "reporting" in present else None,
             "present": sorted(present)}

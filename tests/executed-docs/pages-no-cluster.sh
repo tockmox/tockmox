@@ -398,8 +398,8 @@ roles = {"schema": 1, "roles": []}
 for t in cat["teams"]:
     for a in [t["lead"]] + list(t.get("members") or []):
         specs = [dict(s) for s in (a.get("specialists") or [])]
-        if a["agentRole"] == "capacity-manager":
-            specs = [{"id": "capacity-analyst", "state": "built"}]
+        if a["agentRole"] == "ai-model-manager":
+            specs = [{"id": "model-steward", "state": "built"}]
         roles["roles"].append({"id": a["agentRole"], "title": a["name"], "specialists": specs})
 open(w + "/path/to/roles/platform-roles.yaml", "w").write(yaml.safe_dump(roles, sort_keys=False))
 PY
@@ -409,7 +409,7 @@ PY
   extract '## Cases' 'gen-platform-specialists.py path/to/roles/platform-roles.yaml' && {
     execute "$w"
     expect "exits 0" rc_is 0
-    expect "the catalog now carries the changed state" sh -c "grep -qF 'specialists: [{id: capacity-analyst, state: built}]' '$cat'"; }
+    expect "the catalog now carries the changed state" sh -c "grep -qF 'specialists: [{id: model-steward, state: built}]' '$cat'"; }
 
   BLK_ID="2 --check: no drift after the rewrite, drift after a roles change"; PAGE_DECLARED=$((PAGE_DECLARED+1))
   extract '## Cases' '--check' && { execute "$w"

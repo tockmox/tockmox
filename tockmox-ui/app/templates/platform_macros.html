@@ -38,6 +38,13 @@
 {%- endif -%}
 {%- endmacro %}
 
+{# An agent's newest run: when, what started it, who ran and how it ended. Times are known to the hour unless the
+   schedule gives the minute (platform_runs.py). #}
+{% macro last_ran(x, tz) -%}
+{%- if x -%}<span class="why">Last run {% if x.exact %}{{ when(x.t, tz) }}{% elif x.recent %}within the last hour{% else %}in the hour before {{ when(x.t, tz) }}{% endif %}, {{ {"schedule": "on its schedule", "event": "started by an event", "asked": "when asked"}[x.how] }}: {{ x.who }}, {{ x.words }}.</span>
+{%- endif -%}
+{%- endmacro %}
+
 {% macro mode_tag(agent) -%}
 <span class="mode mode-{{ agent.mode }}"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
 {%- if agent.mode == "observe" -%}<path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="10" r="2.4" fill="currentColor"/>
@@ -158,7 +165,7 @@
   {% set h = rp.health %}
   <dl class="rb-health">
     <dt>Practice</dt><dd>{{ practice_badge(h.practice_state) }}<span class="why">{{ h.practice_reason | sentence }}</span></dd>
-    <dt>Agent</dt><dd>{{ badge(h.agent_state, h.agent_word) }}<span class="why">{{ h.agent_reason | sentence }}</span></dd>
+    <dt>Agent</dt><dd>{{ badge(h.agent_state, h.agent_word) }}{{ last_ran(v.agent_last, tz) }}<span class="why">{{ h.agent_reason | sentence }}</span></dd>
     <dt>Mode</dt><dd>{{ mode_tag(v.agent) }}<span class="why">{{ v.agent.mode_text }}</span></dd>
   </dl>
   {{ block_gaps(h.gaps) }}

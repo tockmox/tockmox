@@ -88,6 +88,16 @@ costs you, with the reasoning in the documentation rather than here.
   one key and the other two keep their values. Set `parameters: null` to render no
   block at all.
 
+### Fixed
+
+- **The Organization page says what each role's agent really did.** With a specialist host connected, a role's
+  agent now shows when its specialists last ran, how that ended and whether the schedule or a person started it.
+  Before, a connected agent ledger hid this and nearly every role read "Never run". The host's own schedules count
+  as scheduled work, so a role that has one is no longer under "Not started". The shipped catalog names the
+  specialists that are built now and gains the Data and Privacy Steward. **For the operator:** a role can now read
+  Failing or Needs a look where it said nothing before. It needs no new setting and no new permission
+  (docs/administration/platform-management.md, "How the page decides").
+
 ## [0.9.0] ... 2026-12-27
 
 ### Breaking
