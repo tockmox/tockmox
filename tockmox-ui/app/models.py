@@ -57,6 +57,9 @@ NEXT = "-next"
 # The verdict class of a re-placement (the same model on another node). A re-placement measures the platform, not
 # the model, so one passing comparison is the default; it applies ONLY to a re-placement (Lifecycle.required_for).
 PERF = "perf"
+# The verdict class of an embedding model. Changing the embedder behind a served name breaks search over documents
+# already indexed, so an embed promotion carries a re-index plan (check_promotions).
+EMBED = "embed"
 DEFAULT_REQUIRED_BY_CLASS = {PERF: 1}
 
 
@@ -457,6 +460,10 @@ def check_promotions(lc: Lifecycle, inv: Inventory) -> list[str]:
                 why = placement_problem(pl, r)
                 if why:
                     problems.append(f"route {r.alias}: the re-placement of {r.model} {why}")
+            if (e.promotion or {}).get("class") == EMBED and not (e.promotion or {}).get("reindex"):
+                # the record must say how the index is rebuilt (which indexes use the alias, corpus size, estimated time);
+                # a promotion without that plan would leave documents indexed by the old embedder unsearchable by the new one
+                problems.append(f"route {r.alias}: the embedding promotion of {r.model} carries no re-index plan")
         elif not e.adopted:
             problems.append(f"route {r.alias} points at {r.model}, which has no promotion for {r.alias} and no adopted date")
     for e in lc.catalog:
