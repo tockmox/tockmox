@@ -19,6 +19,10 @@ work) serve each accountable role, and how built each one is. The catalog stays 
   specialistsSource: {file, sha256} at the top: the canonical sha256 of the roles file this was generated from, the
                same hash the specialist host publishes at /v1/index, so the page can say when its copy is older
 
+A role may name a cell in the roles file: a short plain word (lowercase letters, digits and hyphens, at most 24, not a
+YAML word such as yes or on). It rides on each of that role's specialists as cell: {id, state, cell}. An absent cell
+means the one default cell: those specialists are written with no cell key, as they were before.
+
 Every other line, comment and order in the catalog is left exactly as it was. A role title in the roles file that
 names no catalog role, or a catalog role the roles file does not name, is an error: the two lists are one roster.
 Stdlib plus PyYAML, macOS and Linux.
@@ -36,6 +40,8 @@ DEFAULT_CATALOG = os.path.join(HERE, os.pardir, "tockmox-ui", "app", "platform_c
 MARK = "# generated: tools/gen-platform-specialists.py"
 STATES = ("built", "specced", "proposed")
 ID_LINE = re.compile(r"^(?P<ind>\s*)(?P<dash>- )?id: (?P<id>[a-z0-9][a-z0-9-]*)\s*$")
+CELL = re.compile(r"[a-z][a-z0-9-]{0,23}")
+YAML_WORDS = ("y", "n", "yes", "no", "on", "off", "true", "false", "null")
 OWNED = re.compile(r"^\s*(agentRole|specialists):")
 TOP_OWNED = re.compile(r"^specialistsSource:")
 
@@ -51,7 +57,17 @@ def roles_sha(doc):
 
 
 def _flow(specs):
-    return "[" + ", ".join("{id: %s, state: %s}" % (s["id"], s["state"]) for s in specs) + "]"
+    return "[" + ", ".join("{" + ", ".join(f"{k}: {v}" for k, v in s.items()) + "}" for s in specs) + "]"
+
+
+def _cell(role):
+    """The role's cell, or None when it names none (the one default cell)."""
+    if "cell" not in role:
+        return None
+    c = role["cell"]
+    if not (isinstance(c, str) and CELL.fullmatch(c) and c not in YAML_WORDS):
+        raise GenError(f"roles file: {role.get('id')}: cell {c!r} needs to be a short plain word ({CELL.pattern})")
+    return c
 
 
 def generate(roles_text, catalog_text):
@@ -61,12 +77,16 @@ def generate(roles_text, catalog_text):
         raise GenError("the roles file has no roles list")
     by_title = {}
     for r in roles["roles"]:
+        cell = _cell(r)
         specs = []
         for s in r.get("specialists") or []:
             sid, st = str((s or {}).get("id", "")), (s or {}).get("state")
             if not re.fullmatch(r"[a-z][a-z0-9-]{1,47}", sid) or st not in STATES:
                 raise GenError(f"roles file: {r.get('id')}: specialist {s!r} needs an id and a state in {STATES}")
-            specs.append({"id": sid, "state": st})
+            spec = {"id": sid, "state": st}
+            if cell:
+                spec["cell"] = cell
+            specs.append(spec)
         by_title[str(r.get("title"))] = {"role": str(r["id"]), "specialists": specs}
     names = {}
     for t in cat.get("teams") or []:
