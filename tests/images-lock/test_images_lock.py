@@ -135,6 +135,34 @@ class ImagesLockTest(unittest.TestCase):
         d = self.diff(f"nginx:1.2@sha256:{HEX_A}\nalpine/k8s:1.37.4@sha256:{HEX_B}\n", full_lock)
         self.assertEqual(d.returncode, 0, d.stdout + d.stderr)
 
+    def test_a_running_sidecar_is_in_the_lock(self):
+        # A sidecar is an init container with restartPolicy Always. It is still running while the pod runs.
+        sidecar = pod(
+            "tockmox",
+            "web-2",
+            [("web", "nginx:1.2", image_id("nginx", HEX_A), RUNNING)],
+            init=[("proxy", "envoy:1.30", image_id("envoy", HEX_B), RUNNING)],
+        )
+        sidecar["spec"]["initContainers"][0]["restartPolicy"] = "Always"
+        r, lock = self.write_lock([sidecar])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(lock) as f:
+            self.assertEqual(f.read(), f"envoy:1.30@sha256:{HEX_B}\nnginx:1.2@sha256:{HEX_A}\n")
+
+    def test_a_running_sidecar_without_a_digest_fails_and_names_it(self):
+        bad = pod(
+            "tockmox",
+            "web-3",
+            [("web", "nginx:1.2", image_id("nginx", HEX_A), RUNNING)],
+            init=[("proxy", "envoy:1.30", "docker-pullable://envoy", RUNNING)],
+        )
+        bad["spec"]["initContainers"][0]["restartPolicy"] = "Always"
+        r, lock = self.write_lock([bad])
+        self.assertEqual(r.returncode, 1)
+        for word in ("tockmox", "web-3", "proxy"):
+            self.assertIn(word, r.stdout + r.stderr)
+        self.assertFalse(os.path.exists(lock))
+
 
 if __name__ == "__main__":
     unittest.main()
