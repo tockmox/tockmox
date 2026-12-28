@@ -100,7 +100,21 @@ first install.
   cluster. It also says what a second try needs: a new archive name, or the new
   database has no backups (docs/deployment/upgrade.md, "Move Authentik's database to
   CloudNativePG").
-
+- **The Organization page says what each role's agent really did.** With a specialist
+  host connected, a role's agent now shows when its specialists last ran, how that ended
+  and whether the schedule or a person started it. Before, a connected agent ledger hid
+  this and nearly every role read "Never run". The host's own schedules count as
+  scheduled work, so a role that has one is no longer under "Not started". The shipped
+  catalog names the specialists that are built now and gains the Data and Privacy
+  Steward. **For the operator:** a role can now read Failing or Needs a look where it
+  said nothing before. It needs no new setting and no new permission
+  (docs/administration/platform-management.md, "How the page decides").
+- **The first install is clearer about size, and about what to do without a cluster.** The
+  installer page called every machine ready. It now warns when one is below the documented
+  size, says what will go wrong, and lets you go on. Without a cluster it links the page
+  that makes one, and names the file that page saves. The short and the long installation
+  pages now install sealed-secrets chart 2.20.0, the version that the installer uses, and
+  the short preparation page says where to get openSUSE MicroOS.
 
 ## [0.9.0] ... 2026-12-27
 
