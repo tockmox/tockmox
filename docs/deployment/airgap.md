@@ -782,9 +782,9 @@ sealed-secrets by hand, it takes the archive and a mirror for the image:
 `--chart ./sealed-secrets-2.20.0.tgz --image-registry YOUR_REGISTRY`. Pull chart
 2.20.0 from `https://bitnami.github.io/sealed-secrets` (controller 0.40.0, image
 `docker.io/bitnami/sealed-secrets-controller`), and mirror that one image the way
-you mirrored the rest. It is not in `images.txt`, and the script above does not
-print it: that script lists the newer chart fresh-install installs by hand. This
-path has not been run in an air-gapped environment.
+you mirrored the rest. It is not in `images.txt`, but the script above
+prints it if you name chart 2.20.0 for sealed-secrets, the version fresh-install
+installs. This path has not been run in an air-gapped environment.
 
 **If you use the built-in forge** (`site.forge: built-in`, the default), it is
 one more prerequisite of the same kind: `bootstrap-forge` installs it beside

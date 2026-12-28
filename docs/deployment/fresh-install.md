@@ -73,6 +73,8 @@ Two things are unfinished on purpose. Nothing hands out load-balancer addresses 
 | **openSUSE MicroOS** (recommended) | You want the system Tockmox is developed and tested on. It updates itself as a whole, so installing a package needs a reboot |
 | **Debian, Ubuntu, RHEL, Rocky, SLES or openSUSE Leap** | You already run one of these. It is [documented, not gated](deployment-shapes.md): no release test covers it |
 
+**No openSUSE MicroOS on the machine yet?** Get it from [the openSUSE download page](https://get.opensuse.org/microos/). For a real machine, take the **ISO image**, which has an installer. For a virtual machine, there are ready images too. That page also says how to check your download, and how to set a password or an SSH key for the first start. Come back when you can sign in over SSH.
+
 ## 2. Install the storage packages, on every node
 
 Tockmox's storage, Longhorn, needs these packages before it starts. Follow the part for your operating system, on every machine.
@@ -721,20 +723,18 @@ kubectl --context="$KUBE_CONTEXT" -n argocd get svc | grep metrics
 
 sealed-secrets encrypts your credentials, so that you can keep them safely in Git. Only your cluster can open them.
 
-1. Find the newest version.
+1. Choose the version that Tockmox's own installer uses, and look at it.
 
     **WORKSTATION**
 
     ```bash
+    export SEALED_SECRETS_CHART_VERSION=2.20.0
     helm show chart oci://registry-1.docker.io/bitnamicharts/sealed-secrets \
+      --version "$SEALED_SECRETS_CHART_VERSION" \
       | grep -E '^(version|appVersion):'
-    export SEALED_SECRETS_CHART_VERSION="$(helm show chart \
-      oci://registry-1.docker.io/bitnamicharts/sealed-secrets \
-      | awk '/^version:/{print $2; exit}')"
-    echo "installing sealed-secrets chart $SEALED_SECRETS_CHART_VERSION"
     ```
 
-    **Success condition:** the version on the last line matches the `version:` line above it.
+    **Success condition:** it prints `appVersion: 0.40.0` and `version: 2.20.0`. The first is the version of sealed-secrets, and the second is the chart's own number.
 
 2. Install it. Use this `oci://` address. The other published sources are missing or out of date. `helm` prints long notes here too, about installing `kubeseal` and creating secrets. Ignore them: the installation page does both.
 
