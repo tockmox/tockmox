@@ -579,4 +579,9 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 # shellcheck disable=SC1091
 . "$HERE/recovery-kit-passphrase-tests.sh"
 
+# ----------------------------------------------------------------
+# install/prereqs-report.sh: the one list of the workstation's tools.
+# shellcheck source=prereqs-report-tests.sh
+. "$HERE/prereqs-report-tests.sh"
+
 assert_summary
