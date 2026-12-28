@@ -167,7 +167,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return True
         if self.command == "POST" and a == base + "/issues":
             ids = d.get("labels") or []
-            rec = {"number": len(st["issues"]) + 1, "title": d.get("title"), "body": d.get("body"),
+            num = len(st["issues"]) + 1
+            rec = {"html_url": "http://forge/tockmox/site/issues/%d" % num, "number": num, "title": d.get("title"), "body": d.get("body"),
                    "state": "open", "labels": [x for x in st["labels"] if x["id"] in ids]}
             st["issues"].append(rec)
             self.issue_save(st)
@@ -192,6 +193,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send(200, dumps(page(self.issue_state()["labels"], q)).encode())
             return True
         if a == base + "/issues":
+            if os.path.exists(os.path.join(ROOT, "hide-issues")):  # a reader whose team has no access to issues
+                self.send(404, b'{"message":"not found"}')
+                return True
             items = self.issue_state()["issues"]
             want = [x for v in q.get("labels", []) for x in v.split(",") if x]
             if want:
@@ -305,10 +309,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             every = sorted((t for t in st["teams"].values() if t["org"] == r.group(1)), key=lambda t: t["id"])
             return self.send(200, dumps([{"id": t["id"], "name": t["name"]} for t in page(every, q)]).encode())
         if r and m == "POST":
-            st["teams"][str(nxt)] = {"id": nxt, "name": d["name"], "org": r.group(1), "permission": d.get("permission"), "members": [], "repos": []}
+            st["teams"][str(nxt)] = {"id": nxt, "name": d["name"], "org": r.group(1), "permission": d.get("permission"), "units": d.get("units"), "members": [], "repos": []}
             st["next"] = nxt + 1
             self.fsave(st)
             return self.send(201, dumps({"id": nxt, "name": d["name"]}).encode())
+        r = re.fullmatch(r"/teams/(\d+)", a)
+        if r and m == "PATCH":
+            st["teams"][r.group(1)].update({k: d[k] for k in ("name", "permission", "units") if k in d})
+            self.fsave(st)
+            return self.send(200, dumps({"id": int(r.group(1))}).encode())
         r = re.fullmatch(r"/teams/(\d+)/repos/([^/]+)/([^/]+)", a)
         if r and m == "PUT":
             t = st["teams"][r.group(1)]

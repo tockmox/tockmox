@@ -80,6 +80,11 @@ first install.
   and pushes nothing. It now says how to get a current clone and run the command again.
 - **A restore from a bucket with an older curl.** When the copy cannot be read, the message
   names the curl version you have, and `--restore-from file:PATH` as the way round.
+- **A second repair of the built-in Git server keeps the change history.** A repair brings
+  the older changes back as closed issues, and the nightly dump did not read those, so a
+  second repair would have lost them. The dump now carries them. If you repaired or rebuilt
+  with 0.9.0, run `bootstrap-forge` again before you repair a second time
+  (docs/administration/site-forge-recovery.md, "What a rebuild can lose").
 - **The console says things once, in plain words.** When a source is silent, Home and
   Status say so in one sentence and link to help. Status has no wave numbers, and a
   switch you left off reads Off.

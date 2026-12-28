@@ -1181,14 +1181,19 @@ WATCH_MEMBER=""
 if $WATCH; then mkuser "$BOT_WATCH"; WATCH_MEMBER="$BOT_WATCH"; fi
 
 # Teams carry the permissions, so a token is never broader than its team.
+# readers also reads issues: after a rebuild or a repair the older changes are closed issues, and
+# the nightly dump must carry them. A team made before that is given it on the next run.
 mkteam() {  # name permission user...
   local t="$1" perm="$2"; shift 2
-  local id
+  local id units='["repo.code","repo.pulls"]'
+  [[ "$t" != readers ]] || units='["repo.code","repo.pulls","repo.issues"]'
   id="$(api GET "/orgs/$ORG/teams/search?q=$t" | sed -n "s/.*\"id\":\([0-9]*\),\"name\":\"$t\".*/\1/p" | head -1)"
   if [[ -z "$id" ]]; then
-    id="$(api POST "/orgs/$ORG/teams" "{\"name\":\"$t\",\"permission\":\"$perm\",\"includes_all_repositories\":false,\"units\":[\"repo.code\",\"repo.pulls\"]}" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')"
+    id="$(api POST "/orgs/$ORG/teams" "{\"name\":\"$t\",\"permission\":\"$perm\",\"includes_all_repositories\":false,\"units\":$units}" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')"
     expect "creating team $t" 201
     [[ -n "$id" ]] || die "creating team $t returned no id"
+  elif [[ "$t" == readers ]]; then
+    api PATCH "/teams/$id" "{\"name\":\"$t\",\"permission\":\"$perm\",\"units\":$units}" >/dev/null; expect "letting team $t read issues" 200
   fi
   api PUT "/teams/$id/repos/$ORG/$REPO" >/dev/null; expect "adding $ORG/$REPO to team $t" 204
   local u; for u in "$@"; do api PUT "/teams/$id/members/$u" >/dev/null; expect "adding $u to team $t" 204; done
