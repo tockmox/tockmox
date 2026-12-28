@@ -57,7 +57,10 @@ path_begin "P2" "apply --until ready: clean has to last"
 ap_case ready "{\"frames\": [$CLEAN, $(ap_frame tockmox-ai=Synced/Progressing), $CLEAN]}"
 ap_run ready 60
 st_is "ready" 0 ok
-assert_artifact "a clean look followed by a dirty one did not count" "test \$(st_calls '\"applications\"') -ge 5 && echo waited" "waited"
+# Clean, dirty, clean and at least one more: 4 looks. A dirty look that did not count would end it at 3.
+# Not 5: the wait is in whole seconds, so on a slow machine it is over one look earlier.
+assert_artifact "a clean look followed by a dirty one did not count" "test \$(st_calls '\"applications\"') -ge 4 && echo waited" "waited"
+assert_artifact "the wait starts at a clean look, and again after the dirty one" "grep -c 'checking that it stays so' '$D/stdout' || true" "2"
 assert_artifact "the user's own apps are left out" "grep -c 'site-apps' '$D/stdout' || true" "0"
 ap_case short-wait "{\"frames\": [$CLEAN]}"
 ap_run ready 0
