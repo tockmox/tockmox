@@ -65,6 +65,12 @@ def version(install_dir):
         return ""
 
 
+def guide(release):
+    """Where this release's documentation is. The branch of its series has every page the release has."""
+    series = re.match(r"([0-9]+\.[0-9]+)\.", release)
+    return "https://github.com/tockmox/tockmox/blob/%s/" % ("release-" + series.group(1) if series else "main")
+
+
 def probe_models(base):
     """The model names a server lists. No proxy: the server is on this network."""
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -190,6 +196,7 @@ class App:
         if "apply" in self.results:
             rows = [r for r in rows if r["title"] != "Tockmox is already here."]
         return {"problem": None, "checks": rows, "blocked": any(r["state"] == "stop" for r in rows),
+                "small": detect.small(facts["nodes"]) is not None,
                 "facts": facts, "corrected": self.access.corrected, "review": self.review(facts)}
 
     def review(self, facts):
@@ -455,7 +462,8 @@ class Handler(BaseHTTPRequestHandler):
                 body, kind = app.files[path]
                 return self.answer(200, body, kind=kind)
             if path == "/api/hello":
-                return self.answer(200, {"version": version(app.install_dir)})
+                release = version(app.install_dir)
+                return self.answer(200, {"version": release, "guide": guide(release)})
             if path == "/api/look":
                 app.session.check_cookie(self.headers)
                 return self.answer(200, app.look())
