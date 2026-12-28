@@ -422,6 +422,12 @@ and refused if it does not match. Bring the forge dump on the same media and nam
 it with `--dump FILE`; it is checked the same way, against `FILE.sha256` or
 `--dump-sha256 HEX`.
 
+**An older curl.** A restore from a bucket signs its requests with `curl`. An
+older `curl`, such as 7.81, passes the first check and can still fail to sign
+requests to some S3 compatible stores: reading the copy then fails, for example
+with HTTP 400. In that case fetch the copy yourself and use
+`--restore-from file:PATH`.
+
 **The forge dump is checked before anything touches the cluster**, beside the copy:
 its checksum, its own counts, and that it is the dump of this site's repository.
 A dump that fails a check stops the rebuild with nothing installed. With no dump
@@ -615,5 +621,5 @@ moment between two syncs does not count.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

@@ -578,6 +578,9 @@ run_gate "the gateway's dedicated metrics port renders as designed, and only Pro
 run_gate "turning Private AI or Workflow automation off stops before it deletes what is not marked to be kept, and only the layers the docs name can end up empty" bash tests/layer-never-empty/render.sh
 run_gate "Open WebUI administrators cannot open or export other people's chats unless the site says so" bash tests/open-webui-admin-chats/render.sh
 run_gate "with single sign-on, Open WebUI's local sign-up stays off after a restart unless the site turns it on, and a site's own values win" bash tests/open-webui-sign-in/render.sh
+run_gate "the nightly backup of the chats restores to an empty console, goes red when it is broken, and leaves the cluster only encrypted" bash tests/chats-export/run.sh
+run_gate "the off-site copy of the databases is taken by a role that cannot write, and restores into a new database beside the one in use" bash tests/databases-export/run.sh
+run_gate "the passwords of the databases export are minted as a matched pair, and only when asked for" bash tests/mint-secrets/dbexport-test.sh
 run_gate "every aggregated ClusterRole we ship is allowlisted" bash tools/check-rbac-aggregation-allowlist.sh
 run_gate "the alert rules we author are tested" bash tools/check-alert-rules.sh
 run_gate "every alert we author has a kured reboot-gate decision, and the printed regexp is what the decisions imply" bash tools/check-kured-gate.sh

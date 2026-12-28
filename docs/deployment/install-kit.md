@@ -58,7 +58,7 @@ mounts. Take it from a clone, or download it on its own:
 **WORKSTATION**
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/tockmox/tockmox/v0.9.0/install/kit/tockmox-kit
+curl -fsSLO https://raw.githubusercontent.com/tockmox/tockmox/v0.9.1/install/kit/tockmox-kit
 chmod +x tockmox-kit
 ```
 
@@ -75,7 +75,7 @@ are needed. In a clone, leave `--ref` off to build from the clone.
 **WORKSTATION**
 
 ```bash
-./tockmox-kit build --ref v0.9.0
+./tockmox-kit build --ref v0.9.1
 ```
 
 **Behind a proxy that intercepts TLS**, add `--ca-file proxy-ca.pem` (your
@@ -193,5 +193,5 @@ gate exercises.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

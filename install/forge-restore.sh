@@ -545,7 +545,9 @@ elif [[ "$OFFSITE" == bucket ]]; then
   }
   st="$(s3_get "$(key_of latest)" "$TMPD/latest")"
   [[ "$st" == 200 ]] || die "reading the copy's pointer ($(key_of latest)) from $OS_S3_ENDPOINT/$OS_S3_BUCKET failed: HTTP $st.
-       Is this the bucket the off-site job writes to, with credentials that can read it? Nothing was installed."
+       Is this the bucket the off-site job writes to, with credentials that can read it? An older curl, such as 7.81,
+       passes the first check and can still fail to sign requests to some S3 compatible stores, and this curl is version $(curl --version 2>/dev/null | sed -n '1s/^curl \([^ ]*\).*/\1/p').
+       In that case fetch the copy yourself and use --restore-from file:PATH. Nothing was installed."
   [[ "$(head -1 "$TMPD/latest")" == "$COPY_FORMAT" ]] || die "the copy's pointer is not '$COPY_FORMAT': $(head -c 80 "$TMPD/latest")"
   field() { awk -v k="$1" '$1==k{print $2; exit}' "$TMPD/latest"; }
   WANT_COMMIT="$(field commit)"; BKEY="$(field bundle)"; BSUM="$(field sha256)"; COPY_CREATED="$(field created)"

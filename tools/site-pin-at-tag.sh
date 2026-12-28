@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Asserts, when a release tag is pushed, that tockmox-site-template's `main`
-# pins that same tag.
+# Asserts, when a release tag is pushed, that tockmox-site-template pins that
+# same tag: on `main` for a final release, on the branch `pin-vX.Y.Z-rcN` for a
+# release candidate.
 #
 #   tools/site-pin-at-tag.sh vX.Y.Z[-rcN]              clone the template, check it
 #   tools/site-pin-at-tag.sh vX.Y.Z --dir DIR          check a checkout you already have
@@ -25,19 +26,19 @@
 # RELEASING.md "The re-pin window" states its length; release-preflight.sh
 # check 5 reports whether the ref resolves.
 #
-# RC TAGS ARE CHECKED THE SAME WAY. The process re-pins at every candidate (the
-# "site-template drift check" row of the per-RC table in RELEASING.md; the rc2
-# incident above was an rc), so vX.Y.Z-rcN must be pinned as vX.Y.Z-rcN and no
-# exception is made. If the process ever re-pins only at the final tag, relax
-# it here by one rule in `want_pin`, not by skipping the job.
+# RC TAGS ARE CHECKED THE SAME WAY, ON THEIR OWN BRANCH. The process pins at every
+# candidate (the "site-template drift check" row of the per-RC table in
+# RELEASING.md; the rc2 incident above was an rc), so vX.Y.Z-rcN must be pinned as
+# vX.Y.Z-rcN and no exception is made. A candidate is pinned on the branch
+# `pin-vX.Y.Z-rcN`, because new users copy `main`, which keeps naming the last
+# final release. A missing branch is a failure.
 #
 # WHAT IT CHECKS. Every `targetRevision:` under bootstrap/applications/ that is
 # not `main` (the operator's own repository stays on main) must equal the tag,
 # at least one must exist, and the README's "Pinned to" line must name the tag.
 # Exact string comparison: v0.7.1 is not v0.7.1-rc1.
 #
-# NOT CHECKED HERE: that the template's default branch is the one inspected
-# (the clone takes the remote HEAD), and the diff against installer output.
+# NOT CHECKED HERE: the diff against installer output.
 #
 # Portable to bash 3.2 (macOS) and the Linux runner: no arrays, no mapfile.
 #
@@ -134,7 +135,8 @@ printf '%s\n' "$TAG" | grep -E "$TAG_RE" >/dev/null || {
 if [ -z "$DIR" ]; then
   DIR=$(mktemp -d); trap 'rm -rf "$DIR"' EXIT
   url="${SITE_TEMPLATE_URL:-https://github.com/tockmox/tockmox-site-template.git}"
-  git clone --quiet --depth 1 "$url" "$DIR" || { echo "site-pin-at-tag: could not clone $url"; exit 2; }
+  case "$TAG" in *-rc*) branch="pin-$TAG" ;; *) branch=main ;; esac
+  git clone --quiet --depth 1 --branch "$branch" "$url" "$DIR" || { echo "site-pin-at-tag: could not clone $url at its branch $branch"; exit 2; }
 fi
 
 echo "site template ($DIR) must pin $TAG"

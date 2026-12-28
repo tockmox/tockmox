@@ -166,7 +166,7 @@ alive. Default-deny **ingress** covers every namespace the platform creates;
 egress is contained for the whole AI namespace (the chat console included) and
 the diagnostic one, and open elsewhere ([stated in full](usage/what-you-get.md#network-containment)).
 The model-gateway database proves it restores on a schedule, into a scratch
-copy every week; the chat console's data volume has no scheduled drill.
+copy every week; the chat console's chats are backed up nightly and restored weekly from 0.9.1, which has run on a single-node test cluster.
 Longhorn volumes have been restored from backup once, in production;
 Authentik's bundled database has been restored from its nightly dump once, on
 a lab, with a login after ([row by row](operations/backup-restore.md)).
@@ -331,5 +331,5 @@ last completed run said.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

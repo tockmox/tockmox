@@ -259,6 +259,9 @@ values file points:
 | `tockmox-litellm` | `tockmox-ai` | `masterkey` | The model gateway's admin key. Needed with the model gateway, which is on by default since 0.8.0 (`apps.litellm` follows `capabilities.aiPlane`); `mint-secrets.sh` mints it by default, `--without-litellm` opts out |
 | `tockmox-litellm-db` | `tockmox-ai` | `username`, `password` (type `kubernetes.io/basic-auth`) | The model gateway's database. CloudNativePG bootstraps the owner from this same Secret, so one object holds the credential. `username` must EQUAL `modelGateway.database.owner` |
 | `tockmox-openwebui-gateway` | `tockmox-ai` | `api-key` | The console's virtual key for the gateway. **Not yours to mint**: a Job in the AI layer creates it once the gateway answers (`modelGateway.consoleKey`, since 0.8.0). Listed here because the console waits on it, and because the manual fallback below writes the same object |
+| `tockmox-chats-export-s3`, or the name you choose | `tockmox-ai` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | The off-site copy of the chats, only with `modelGateway.chatsExport.destination` (0.9.1). You make it: [copy the chats off the cluster](../operations/backup-restore.md#copy-the-chats-off-the-cluster) |
+| `tockmox-litellm-db-export` | `tockmox-ai` | `username` (= `tockmox_export`), `password` (type `kubernetes.io/basic-auth`) | The read-only role the nightly copy of the gateway's database uses, only with `modelGateway.databasesExport.enabled` (0.9.1). `mint-secrets.sh --only dbexport` mints it: [copy the databases off the cluster](../operations/backup-restore.md#copy-the-databases-off-the-cluster) |
+| `tockmox-authentik-db-export` | `tockmox-authentik` **and** `tockmox-ai` | the same two keys | The same role on Authentik's database. CloudNativePG reads the first, the export job the second. One password in both, minted together |
 
 **`openssl rand -base64` has two hazards, and both bite downstream rather than
 here.**
@@ -664,5 +667,5 @@ reporting loudly.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

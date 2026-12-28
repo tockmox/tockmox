@@ -550,13 +550,18 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 # the per-test kubectl stubs above.
 # shellcheck source=bootstrap-secrets-tests.sh
 . "$HERE/bootstrap-secrets-tests.sh"
+assert_artifact "the ntfy credentials are minted through a local container runtime" "bash '$REPO_ROOT/tests/mint-secrets/ntfy-local-runtime-test.sh' >'$WORK/mint-ntfy.txt' 2>&1 && echo passed || tail -n 20 '$WORK/mint-ntfy.txt'" "passed"
 
 # ----------------------------------------------------------------
 # install/bootstrap-forge.sh: its refusals, hermetically, on the same shims.
 # shellcheck source=bootstrap-forge-tests.sh
 . "$HERE/bootstrap-forge-tests.sh"
+# shellcheck source=bootstrap-forge-stale-tests.sh disable=SC1091
+. "$HERE/bootstrap-forge-stale-tests.sh"
 # shellcheck source=forge-restore-tests.sh
 . "$HERE/forge-restore-tests.sh"
+# shellcheck source=forge-restore-curl-tests.sh disable=SC1091
+. "$HERE/forge-restore-curl-tests.sh"
 # shellcheck source=forge-dump-tests.sh
 . "$HERE/forge-dump-tests.sh"
 # shellcheck source=forge-history-tests.sh

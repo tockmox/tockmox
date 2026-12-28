@@ -377,6 +377,16 @@ identity:
     # release as your rollback without blocking every sync.
     upgrade:
       bundledDataMigrated: false
+    # THE NIGHTLY EXPORT'S WAY IN (modelGateway.databasesExport.signIn, in the AI
+    # layer). On: CloudNativePG keeps the login role `tockmox_export`, a member of
+    # pg_read_all_data and nothing else, and one network rule lets that job reach port 5432.
+    # Turning it off removes the rule. The role stays until you drop it.
+    exportRole:
+      enabled: false
+      # Type kubernetes.io/basic-auth: username tockmox_export, password.
+      # tools/mint-secrets.sh --only dbexport makes it, with its twin for the AI namespace.
+      secretName: tockmox-authentik-db-export
+      fromNamespace: tockmox-ai
     # THE PRE-UPGRADE BACKUP (templates/upgrade-backup.yaml). Before a new
     # Authentik version is applied, a Job backs this database up and waits; with
     # no good backup the sync fails and the old version keeps running. Unset

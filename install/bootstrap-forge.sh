@@ -1323,7 +1323,11 @@ LOCAL_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 if [[ -n "$REMOTE_HEAD" && "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
   git -C "$SITE" merge-base --is-ancestor "$REMOTE_HEAD" "$LOCAL_HEAD" 2>/dev/null \
     || die "the forge's main ($REMOTE_HEAD) is not an ancestor of $SITE's ($LOCAL_HEAD).
-       The forge holds history this directory does not. Refusing to overwrite it."
+       The forge holds history this directory does not. Refusing to overwrite it.
+       This folder is out of date. Get a current clone of the repository from the forge
+       (docs/administration/site-forge.md, \"Changing your site\"), then run the same command again
+       with --site naming that clone and a new --kit-out file name. A change that exists only in this
+       folder is not in the clone: send it to the forge as a pull request."
 fi
 if [[ "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
   # Protection may already be on from an earlier run; lift it for the installer's own push.
@@ -1426,7 +1430,11 @@ if [[ -n "$CHARTS_DIR" ]]; then
   if [[ -n "$CH_MAIN" && "$CH_MAIN" != "$CHARTS_COMMIT" ]]; then
     git -C "$CHARTS_DIR" merge-base --is-ancestor "$CH_MAIN" "$CHARTS_COMMIT" 2>/dev/null \
       || die "the forge's ${CHARTS_REPO} main (${CH_MAIN}) is not an ancestor of tag ${CHARTS_TAG} (${CHARTS_COMMIT}) in ${CHARTS_DIR}.
-       The forge holds history this checkout does not. Refusing to overwrite it."
+       The forge holds history this checkout does not. Refusing to overwrite it.
+       This checkout is out of date. Get a current clone of the ${CHARTS_REPO} repository from the forge,
+       add the release you are installing on top of its main under a tag the forge does not have, then
+       run the same command again with --charts-repo naming that clone, --charts-tag naming that tag
+       and a new --kit-out file name."
   fi
   if [[ "$CH_MAIN" == "$CHARTS_COMMIT" && "$CH_TAG" == "$CHARTS_COMMIT" && "$CH_VTAG" == "$CHARTS_SERVED_COMMIT" ]]; then
     ok "the forge already holds ${CHARTS_REPO} at tag ${CHARTS_TAG} (${CHARTS_COMMIT:0:12}) and ${CHARTS_SERVED_TAG} (${CHARTS_SERVED_COMMIT:0:12})"

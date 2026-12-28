@@ -28,7 +28,7 @@ Tockmox gives you private AI chat and one place to manage the models behind it. 
 
 Around the chat, Tockmox installs what a small team needs to run it properly: single sign-on, storage, certificates, monitoring, alerts, backups and network rules. Git records every change to the platform's configuration.
 
-A default installation keeps its backups inside the cluster and does not back up your chats. **If you lose the whole cluster, you lose your chats and databases with it.** [What comes back, and what you can do about it](docs/operations/backup-restore.md#if-the-whole-cluster-is-gone).
+A default installation keeps its backups, your chats included, inside the cluster. **If you lose the whole cluster, you lose your chats and databases with it.** [What comes back, and what you can do about it](docs/operations/backup-restore.md#if-the-whole-cluster-is-gone).
 
 **Start here:** [Get started](#get-started) · [What you need](docs/deployment/prerequisites.md) · [All documentation](docs/README.md)
 

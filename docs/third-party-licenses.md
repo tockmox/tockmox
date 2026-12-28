@@ -68,6 +68,7 @@ the caveats worth knowing before you depend on something.
 | Argo Workflows | devops | Apache-2.0 | |
 | prometheus-operator CRDs | crds | Apache-2.0 | |
 | alpine/k8s | jobs | Apache-2.0 | kubectl utility image used by documented procedures |
+| age | ai (in the Tockmox UI image) | BSD-3-Clause | Alpine's package, from 0.9.1. It encrypts the off-site copy of the chats |
 
 ## The caveats, plainly
 
@@ -114,5 +115,5 @@ at the repository root. Tockmox's own marks are covered by
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

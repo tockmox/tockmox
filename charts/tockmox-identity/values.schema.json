@@ -987,6 +987,25 @@
                 }
               }
             },
+            "exportRole": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The read-only role the nightly export copies this database with. Off by default.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Has CloudNativePG keep the login role tockmox_export, and lets the export job reach the database."
+                },
+                "secretName": {
+                  "type": "string",
+                  "description": "A basic-auth Secret in the identity namespace: username tockmox_export, and its password."
+                },
+                "fromNamespace": {
+                  "type": "string",
+                  "description": "The namespace the export job runs in."
+                }
+              }
+            },
             "upgradeBackup": {
               "type": "object",
               "description": "The pre-upgrade backup hook: a PreSync Job that takes a CNPG Backup of Authentik's database when Authentik's version changes, and fails the sync if none completes.",

@@ -137,7 +137,7 @@ switch, because an escape hatch is not the same as declining the layer.
 
 <!-- tockmox:layers:end -->
 
-**646 resources** render with the CI values. Every UI hostname derives from one
+**657 resources** render with the CI values. Every UI hostname derives from one
 `internalDomain` value, and TLS follows a single `certIssuer` value.
 
 ### Sync waves
@@ -627,5 +627,5 @@ absence and staleness both render not-green, never green.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

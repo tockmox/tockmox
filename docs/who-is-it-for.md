@@ -41,7 +41,7 @@ What you get:
 
 **Start with:** [connecting a model](usage/ai-plane.md).
 
-**Good to know:** a default installation does not back up your chats. Plan [a copy outside the cluster](operations/backup-restore.md#if-the-whole-cluster-is-gone) before you rely on it. Other parts of Tockmox can still connect out. [What leaves my network?](usage/what-leaves-my-network.md) lists them, and how to stop each one.
+**Good to know:** a default installation backs up your chats and databases inside the cluster only. Plan [a copy outside the cluster](operations/backup-restore.md#if-the-whole-cluster-is-gone) before you rely on it. Other parts of Tockmox can still connect out. [What leaves my network?](usage/what-leaves-my-network.md) lists them, and how to stop each one.
 
 ## The homelabber
 
@@ -127,5 +127,5 @@ What you get:
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

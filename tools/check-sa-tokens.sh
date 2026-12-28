@@ -43,6 +43,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/allow.txt" <<'ALLOW'
 CronJob tockmox-litellm-db-drill   # restore drill: kubectl creates and deletes the drill Cluster (Role in restore-drill.yaml); its register row goes to the object store, no ConfigMap access
 CronJob tockmox-authentik-db-drill # identity restore drill: the same script and Role as the model gateway's, in the identity namespace (charts/tockmox-identity/templates/restore-drill.yaml)
+CronJob tockmox-chats-export       # chats export: one kubectl exec into the console's one named pod, which sends back its database copy and uploads (Role in chats-export.yaml)
 CronJob tockmox-open-applications  # identity open-applications report: one merge PATCH of its own ConfigMap, the only verb its Role grants (open-applications.yaml)
 Job     tockmox-authentik-db-upgrade-guard # identity upgrade guard: lists PersistentVolumeClaims in its namespace before a sync and nothing else (list-only Role in authentik-db-upgrade-guard.yaml)
 Job     tockmox-garage-bootstrap   # bootstrap Job: kubectl reads and creates Secrets, patches the Longhorn BackupTarget, starts sync Jobs from CronJobs

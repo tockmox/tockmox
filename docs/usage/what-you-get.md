@@ -65,7 +65,7 @@ logins remain as break-glass. See [identity](../administration/identity.md).
 
 <a id="today--nine-layers-642-rendered-resources"></a>
 
-## What is installed ... nine layers, 646 rendered resources
+## What is installed ... nine layers, 657 rendered resources
 
 Counts are from `helm template` with the CI values, and are re-checked whenever this page changes.
 They describe the revision you are reading, not the last tag. The release
@@ -80,7 +80,7 @@ this page ships with is stamped in the footer.
 | exporters | 7 | blackbox / SNMP / smartctl, separate so wrong-for-your-hardware is one flag |
 | identity | 47 | Authentik. Its credentials come from operator-created Secrets, so the pods wait with a config error until you supply them |
 | devops | 36 | Argo Workflows (client auth, not authenticate-nobody). No registry: see [registry](../deployment/registry.md) |
-| ai | 50 | Open WebUI with **no cloud backend**, enforced by a CI check, routed through the LiteLLM model gateway on a key the chart mints and a CronJob checks (since 0.8.0). The gateway's model list ships empty: see "the one decision" below |
+| ai | 61 | Open WebUI with **no cloud backend**, enforced by a CI check, routed through the LiteLLM model gateway on a key the chart mints and a CronJob checks (since 0.8.0). The gateway's model list ships empty: see "the one decision" below |
 | selfcheck | 5 | Alert rules for silent failures, plus a heartbeat that proves alerting works |
 
 Deployed end to end on a wiped single-node k3s cluster. The nine layers above
@@ -282,5 +282,5 @@ What this page used to say. Nothing here is needed to follow the page.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

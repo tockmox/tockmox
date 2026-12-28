@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The nightly backup of the chats and its weekly check.
+#   TockmoxChatsExportOverdue        30 hours with no successful run: one missed night.
+#   TockmoxChatsRestoreCheckFailed   the newest check failed, or none passed in 15 days.
+#
+# DO NOT SET rule_files; tools/check-alert-rules.sh injects the rendered rules.
+#
+# The clock starts at 0 and the times in the series may be BEFORE it, as negative numbers: a
+# backup at -86400 is one day old when the test starts. That keeps every case to a few hours;
+# days of evaluations of every rendered rule take many minutes.
+
+evaluation_interval: 5m
+
+tests:
+  # 1: the last success is one day old at the start. Silent until it is 30 h old (6 h), firing
+  # 15 minutes later. A new success at 8 h clears it.
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="tockmox-ai", cronjob="tockmox-chats-export"}'
+        values: '-900000x110'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tockmox-ai", cronjob="tockmox-chats-export"}'
+        values: '-86400x95 28800x14'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: []
+      - eval_time: 355m
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: []
+      - eval_time: 8h30m
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: []
+      - eval_time: 390m
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: &overdue
+          - exp_labels:
+              severity: warning
+              namespace: tockmox-ai
+              cronjob: tockmox-chats-export
+            exp_annotations:
+              summary: "No complete backup of the chats in 30 hours"
+              description: "The job tockmox-ai/tockmox-chats-export has not succeeded for more than 30 hours. It succeeds only when every destination has its copy. Read why with `kubectl -n tockmox-ai logs -l app.kubernetes.io/name=tockmox-chats-export --all-containers --tail=20`, then docs/operations/backup-restore.md, \"The nightly backup of the chats\"."
+
+  # 2: turned on a day before the start and never succeeded. There is no last-success series at
+  # all, which is the case a freshness rule alone cannot see.
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="tockmox-ai", cronjob="tockmox-chats-export"}'
+        values: '-86400x90'
+    alert_rule_test:
+      - eval_time: 355m
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: []
+      - eval_time: 390m
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: *overdue
+
+  # 3: another CronJob's old success says nothing about this one.
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tockmox-ai", cronjob="tockmox-litellm-db-drill"}'
+        values: '-900000x12'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: TockmoxChatsExportOverdue
+        exp_alerts: []
+
+  # 4: the check passed at 10 min, and a later one failed at 60 min. Then a third passes at 180.
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="tockmox-ai", cronjob="tockmox-chats-restore-check"}'
+        values: '0x60'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="tockmox-ai", cronjob="tockmox-chats-restore-check"}'
+        values: '_ _ 600x33 10800x24'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-ai", job_name="tockmox-chats-restore-check-1"}'
+        values: '_ _ 1x58'
+      - series: 'kube_job_status_completion_time{namespace="tockmox-ai", job_name="tockmox-chats-restore-check-1"}'
+        values: '_ _ 600x58'
+      - series: 'kube_job_status_start_time{namespace="tockmox-ai", job_name="tockmox-chats-restore-check-2"}'
+        values: '_x12 3600x48'
+      - series: 'kube_job_status_failed{namespace="tockmox-ai", job_name="tockmox-chats-restore-check-2"}'
+        values: '_x12 1x48'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-ai", job_name="tockmox-chats-restore-check-3"}'
+        values: '_x36 1x24'
+      - series: 'kube_job_status_completion_time{namespace="tockmox-ai", job_name="tockmox-chats-restore-check-3"}'
+        values: '_x36 10800x24'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: TockmoxChatsRestoreCheckFailed
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: TockmoxChatsRestoreCheckFailed
+        exp_alerts: &unproven
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "The backup of the chats has not been shown to restore"
+              description: "The newest weekly check failed, or none has passed for 15 days. The check restores the newest bundle into an empty directory and reads a known chat. The live chats are not touched; what is in question is whether the backup can bring them back. Read why with `kubectl -n tockmox-ai logs -l app.kubernetes.io/name=tockmox-chats-restore-check --all-containers --tail=20`, then docs/operations/backup-restore.md, \"The nightly backup of the chats\"."
+      - eval_time: 200m
+        alertname: TockmoxChatsRestoreCheckFailed
+        exp_alerts: []
+
+  # 5: no check has ever run, on a CronJob that is 15 days old one hour after the start.
+  - interval: 5m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="tockmox-ai", cronjob="tockmox-chats-restore-check"}'
+        values: '-1292400x24'
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: TockmoxChatsRestoreCheckFailed
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: TockmoxChatsRestoreCheckFailed
+        exp_alerts: *unproven

@@ -723,6 +723,100 @@ modelGateway:
     # default, the one the restore drill and the console-key Job already use.
     image: ""
 
+  chatsExport:
+    # THE NIGHTLY BACKUP OF THE CHATS: accounts, chats and uploaded files, as one bundle with a
+    # manifest beside it. Unset follows capabilities.dataProtection (on), like the databases'
+    # backups; false turns it off; true refuses to render if it cannot run. It covers the
+    # console's default database, a file on its volume. A bundle holds at most 4900 MiB before
+    # compression; the job stops and says so above that.
+    # Restoring one: docs/operations/backup-restore.md, "The nightly backup of the chats".
+    enabled: null
+    # Five fields, in global.timezone.
+    schedule: "15 2 * * *"
+    suspend: false
+    # TockmoxChatsExportOverdue fires when no backup has succeeded for this long. 30 is one
+    # missed night and six hours.
+    maxAgeHours: 30
+    # The copy in this cluster, in the store the gateway's database backs up to
+    # (modelGateway.database.backup.objectStore), under chats/. Not encrypted, like the
+    # databases there. It is lost with the cluster. Not made when that store is outside this
+    # cluster: name it as the destination below instead.
+    shippedStore:
+      enabled: true
+      # How many days stay, one bundle for each. The oldest is replaced. After making this
+      # smaller, delete the bundles with the higher numbers yourself.
+      keepDays: 7
+      # The largest compressed bundle this store takes. The shipped store holds 10Gi in all
+      # (garage.dataSize), with the databases' backups in it: 7 days of 500 MiB are 3.5 GiB.
+      # Above it the job sends the off-site copy, then fails and says so.
+      maxBundleMiB: 500
+    # Once a week, restore the newest bundle of the shipped store into an empty directory and
+    # read a known chat. TockmoxChatsRestoreCheckFailed fires when that fails. It cannot open
+    # an off-site bundle, because the private key is not in the cluster.
+    restoreCheck:
+      enabled: true
+      schedule: "40 5 * * 1"
+      suspend: false
+    encryption:
+      # For the off-site copy. The PUBLIC half of an age key pair (age1...). The bundle is
+      # encrypted to it before it leaves, and only the private half opens it. Keep that half off this cluster and out
+      # of the site repository. Without it no bundle can be read.
+      agePublicKey: ""
+      # Without a public key the layer refuses to render, unless you state here that the
+      # destination encrypts what it stores. Nothing checks that statement.
+      destinationIsEncrypted: false
+    destination:
+      # THE OFF-SITE COPY. Empty makes none. An S3-compatible store on another machine, for
+      # example https://s3.example.com. Nothing is ever deleted or replaced there: how long
+      # bundles stay is a lifecycle rule on the bucket.
+      # The address alone: the bucket and the prefix are the next two keys.
+      endpoint: ""
+      bucket: ""
+      prefix: ""
+      region: us-east-1
+      # A Secret in the AI namespace with ACCESS_KEY_ID and ACCESS_SECRET_KEY. The key needs
+      # to write and read objects. It does not need to delete them, so do not let it.
+      credentialsSecret: ""
+      # A Secret in the AI namespace with ca.crt, for a store whose certificate comes from
+      # a private CA. Empty uses the public ones.
+      caSecret: ""
+      # Where the job may connect to, as CIDRs. Empty allows the internet and no private
+      # range, so a store on your own network needs its address here, such as 192.0.2.10/32.
+      cidrs: []
+
+  databasesExport:
+    # Copies the model gateway's database (keys, teams, spend) and Authentik's (people,
+    # groups, sign-in) to the store named in chatsExport.destination, once a night, each as a
+    # dated bundle of at most 4900 MiB, protected the way chatsExport.encryption says. Off, because each database needs a Secret first:
+    # tools/mint-secrets.sh --only dbexport makes them.
+    # Restoring: docs/operations/backup-restore.md, "Restore a whole site from an export".
+    enabled: false
+    # Five fields, in global.timezone.
+    schedule: "45 2 * * *"
+    suspend: false
+    # TockmoxDatabasesExportOverdue fires when no export has succeeded for this long. 30 is one
+    # missed night and six hours.
+    maxAgeHours: 30
+    # The PostgreSQL image whose pg_dump is used. At least as new as both servers.
+    imageName: ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie
+    # Both are read as `tockmox_export`, a role that can read and not write.
+    gateway:
+      enabled: true
+      # Type kubernetes.io/basic-auth, in the AI namespace: username tockmox_export, password.
+      secretName: tockmox-litellm-db-export
+    signIn:
+      # Needs identity.database.exportRole.enabled in site/values/identity.yaml: that layer
+      # makes the role and lets this job in. Set false if Authentik is not on CloudNativePG.
+      enabled: true
+      # In the AI namespace, with the same password as the one the identity layer reads.
+      secretName: tockmox-authentik-db-export
+      namespace: tockmox-authentik
+      cluster: tockmox-authentik-db
+      # The database Authentik uses, and the role it signs in as. A restore gives the
+      # database a new name: set it here too. The job stops when the two differ.
+      database: authentik
+      owner: authentik
+
 # ---------------------------------------------------------------------------
 # Open WebUI settings that must survive a pod restart. The console runs with
 # ENABLE_PERSISTENT_CONFIG=False, so a change made in Admin Settings is lost
@@ -817,7 +911,7 @@ inferenceNodes:
   # Facts about the enrolled fleet. All optional.
   aiNodes: {}
   #   siteRepo: https://git.example.com/org/site.git      # the bootstrap's --site-repo
-  #   toolkitRef: v0.9.0                                   # the bootstrap's --toolkit-ref
+  #   toolkitRef: v0.9.1                                   # the bootstrap's --toolkit-ref
   #   convergeIntervalSeconds: 900                         # equal to ai-nodes/fleet.yaml; 3 x this is the Stale alert
   probe:
     allowedCidrs: []
@@ -1137,8 +1231,8 @@ contextAnalyzer:
 # ---------------------------------------------------------------------------
 tockmoxUi:
   enabled: true
-  # Empty: the published image, imageRepository at this chart's version (0.9.0 runs
-  # ghcr.io/tockmox/tockmox-ui:0.9.0), mirrored through global.imageRegistry. Set
+  # Empty: the published image, imageRepository at this chart's version (0.9.1 runs
+  # ghcr.io/tockmox/tockmox-ui:0.9.1), mirrored through global.imageRegistry. Set
   # to a full reference to run your own build; it is used exactly as written.
   image: ""
   imageRepository: ghcr.io/tockmox/tockmox-ui
