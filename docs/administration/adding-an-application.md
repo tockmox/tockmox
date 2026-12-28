@@ -460,7 +460,7 @@ spec:
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: miniflux-db-app, key: uri } }
             - { name: RUN_MIGRATIONS, value: "1" }
-            - { name: BASE_URL, value: "http://news.int.example.com/" }
+            - { name: BASE_URL, value: "https://news.int.example.com/" }
             # local break-glass admin, from a secret you sealed
             - { name: CREATE_ADMIN, value: "1" }
             - name: ADMIN_USERNAME
@@ -472,8 +472,8 @@ spec:
             - { name: OAUTH2_CLIENT_ID, value: "tockmox-miniflux" }
             - name: OAUTH2_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: miniflux-oauth, key: client-secret } }
-            - { name: OAUTH2_OIDC_DISCOVERY_ENDPOINT, value: "http://auth.int.example.com/application/o/tockmox-miniflux/" }
-            - { name: OAUTH2_REDIRECT_URL, value: "http://news.int.example.com/oauth2/oidc/callback" }
+            - { name: OAUTH2_OIDC_DISCOVERY_ENDPOINT, value: "https://auth.int.example.com/application/o/tockmox-miniflux/" }
+            - { name: OAUTH2_REDIRECT_URL, value: "https://news.int.example.com/oauth2/oidc/callback" }
             - { name: OAUTH2_USER_CREATION, value: "1" }
             # metrics (section 6)
             - { name: METRICS_COLLECTOR, value: "1" }
@@ -492,6 +492,15 @@ spec:
   ports: [{ name: http, port: 80, targetPort: http }]
 ```
 
+**Sign-in is a limit of this example.** The discovery address above is served under
+the shipped private CA. The application's own container must trust that CA for the
+discovery fetch and the token exchange, or sign-in fails with
+`CERTIFICATE_VERIFY_FAILED`. This page does not give that setting for Miniflux:
+nothing on main shows which runtime Miniflux is or which of its settings reads a CA
+file. For the general pattern, see
+[adding your own console](../architecture.md#adding-your-own-console). Nobody has run
+this example after this change, so treat sign-in as untested until you have.
+
 **Open the first-run page at once.** As soon as the address works (section 4),
 open it yourself, before anyone else does. Some applications hand the admin
 account to the first visitor to their first-run page. If yours does, sign in
@@ -503,8 +512,14 @@ above, so its admin comes from your sealed secret and not from the first visitor
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
-metadata: { name: miniflux, namespace: news }
+metadata:
+  name: miniflux
+  namespace: news
+  annotations: { cert-manager.io/cluster-issuer: tockmox-ca }
 spec:
+  tls:
+    - hosts: [news.int.example.com]
+      secretName: miniflux-tls
   rules:
     - host: news.int.example.com
       http:
@@ -514,11 +529,15 @@ spec:
             backend: { service: { name: miniflux, port: { number: 80 } } }
 ```
 
-No `ingressClassName` ... the shipped Traefik is the cluster default. Add
-`news.<internalDomain>` to your LAN DNS (it must resolve from workstations
-AND from inside the cluster; the OIDC discovery fetch is server-side).
-With a certIssuer, add the cert-manager annotation and a `tls` block exactly
-as the shipped ingresses do.
+No `ingressClassName` ... the shipped Traefik is the cluster default. The
+annotation and the `tls` block are the ones the shipped ingresses use, and
+`tockmox-ca` is the default `global.certIssuer`. Add `news.<internalDomain>` to
+your LAN DNS (it must resolve from workstations AND from inside the cluster; the
+OIDC discovery fetch is server-side).
+
+**Plain http install.** If your site sets no `global.certIssuer`, remove the
+annotation and the `tls` block, and write `http` instead of `https` in every
+address on this page.
 
 ## 5. Single sign-on
 
@@ -527,7 +546,7 @@ Two ways to register the app with Authentik. Same result; pick by taste.
 **Quick (admin UI or API):** Authentik admin interface ->
 Applications -> Providers -> create an OAuth2/OpenID provider:
 confidential client, client ID `tockmox-miniflux`, your generated client
-secret, redirect URI `http://news.<internalDomain>/oauth2/oidc/callback`,
+secret, redirect URI `https://news.<internalDomain>/oauth2/oidc/callback`,
 the default authorization + invalidation flows, the self-signed signing key,
 the openid/email/profile scope mappings ... **and explicit grant types
 `authorization_code` + `refresh_token`** (a provider created without them
@@ -568,7 +587,7 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
           redirect_uris:
             - matching_mode: strict
-              url: "http://news.int.example.com/oauth2/oidc/callback"
+              url: "https://news.int.example.com/oauth2/oidc/callback"
       - model: authentik_core.application
         state: present
         id: app-miniflux
@@ -577,9 +596,9 @@ data:
         attrs:
           name: Miniflux
           provider: !KeyOf provider-miniflux
-          meta_launch_url: "http://news.int.example.com"
+          meta_launch_url: "https://news.int.example.com"
           meta_description: "Feed reader"
-          meta_icon: "http://news.int.example.com/icon/tile/icon-192.png"
+          meta_icon: "https://news.int.example.com/icon/tile/icon-192.png"
           group: "Apps"             # a heading on the dashboard; it grants nothing
           open_in_new_tab: true
       # Who may open it: one group entry and one binding for each group.
@@ -617,8 +636,8 @@ data:
 
 The picture on the tile is the one Miniflux serves itself, so nothing is fetched
 from the internet. For another application, use the address of its own icon, or
-leave `meta_icon` out. If your site has a certIssuer, write `https` in all three
-addresses.
+leave `meta_icon` out. On a plain http install, write `http` in the three
+addresses instead.
 
 Add your key (`MINIFLUX_CLIENT_SECRET`) to the `tockmox-sso` Secret so `!Env`
 resolves, and add your ConfigMap to the identity chart's blueprint list in site
