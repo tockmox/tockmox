@@ -1,0 +1,83 @@
+# tockmox_schedule_last_success_timestamp: the newest PASSED drill, per drill.
+#
+# DO NOT SET rule_files; tools/check-alert-rules.sh injects the rendered rules.
+#
+# THE RULE is a recording rule in the restore-drill group of both drill
+# charts. It takes the newest kube_job_status_completion_time of the drill's
+# Jobs that succeeded, with the same selectors the alerts use, and labels the
+# result with the drill CronJob's name in `schedule`.
+#
+# THE CHECK. On main this rule does not exist, so every case here is red there.
+# The cases assert three things: the newest pass wins, a drill that never
+# passed has NO series (not 0), and a Job of another drill is ignored. The
+# identity drill is covered too, under its own namespace.
+#
+# Timing frame: promtool's clock starts at 0. Every case is read at 30m, which
+# is inside the 100 minutes the input series cover at 5m steps.
+
+evaluation_interval: 5m
+
+tests:
+  # CASE 1: one drill Job passed at 2h. The newest pass is its completion time.
+  - interval: 5m
+    input_series:
+      - series: 'kube_job_status_completion_time{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330000"}'
+        values: '7200x20'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330000"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tockmox_schedule_last_success_timestamp
+        eval_time: 30m
+        exp_samples:
+          - labels: 'tockmox_schedule_last_success_timestamp{schedule="tockmox-litellm-db-drill"}'
+            value: 7200
+
+  # CASE 2: two drill Jobs passed, at 2h and at 4h. The newer one wins.
+  - interval: 5m
+    input_series:
+      - series: 'kube_job_status_completion_time{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330000"}'
+        values: '7200x20'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330000"}'
+        values: '1x20'
+      - series: 'kube_job_status_completion_time{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330100"}'
+        values: '14400x20'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330100"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tockmox_schedule_last_success_timestamp
+        eval_time: 30m
+        exp_samples:
+          - labels: 'tockmox_schedule_last_success_timestamp{schedule="tockmox-litellm-db-drill"}'
+            value: 14400
+
+  # CASE 3: the drill has never passed. Its one Job failed, and a Job of a
+  # different drill passed. Neither gives a series for this drill: no value,
+  # and no 0.
+  - interval: 5m
+    input_series:
+      - series: 'kube_job_status_start_time{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330200"}'
+        values: '7000x20'
+      - series: 'kube_job_status_failed{namespace="tockmox-ai", job_name="tockmox-litellm-db-drill-29330200"}'
+        values: '1x20'
+      - series: 'kube_job_status_completion_time{namespace="tockmox-ai", job_name="tockmox-other-drill-29330000"}'
+        values: '7200x20'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-ai", job_name="tockmox-other-drill-29330000"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tockmox_schedule_last_success_timestamp{schedule="tockmox-litellm-db-drill"}
+        eval_time: 30m
+        exp_samples: []
+
+  # CASE 4: the identity drill passed at 2h, in its own namespace.
+  - interval: 5m
+    input_series:
+      - series: 'kube_job_status_completion_time{namespace="tockmox-authentik", job_name="tockmox-authentik-db-drill-29330000"}'
+        values: '7200x20'
+      - series: 'kube_job_status_succeeded{namespace="tockmox-authentik", job_name="tockmox-authentik-db-drill-29330000"}'
+        values: '1x20'
+    promql_expr_test:
+      - expr: tockmox_schedule_last_success_timestamp{schedule="tockmox-authentik-db-drill"}
+        eval_time: 30m
+        exp_samples:
+          - labels: 'tockmox_schedule_last_success_timestamp{schedule="tockmox-authentik-db-drill"}'
+            value: 7200

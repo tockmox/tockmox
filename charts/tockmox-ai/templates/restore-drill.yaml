@@ -473,5 +473,18 @@ spec:
               and the failed drill Job's log (`kubectl -n {{ .Values.namespaces.ai }} logs job/<name>`),
               then run the manual recovery in
               docs/operations/backup-restore.md section 5 to find out.
+        # The newest PASSED drill, as one series per drill, so a dashboard or
+        # an alert can read it under one name. The selectors are the ones the
+        # alerts above use. A drill that never passed has no series here: no
+        # value, not 0, because 0 would read as a pass at the epoch.
+        - record: tockmox_schedule_last_success_timestamp
+          labels:
+            schedule: {{ $drillName | quote }}
+          expr: >-
+            max(
+              kube_job_status_completion_time{namespace={{ .Values.namespaces.ai | quote }}, job_name=~"{{ $drillName }}-.*"}
+              and on (namespace, job_name)
+              kube_job_status_succeeded{namespace={{ .Values.namespaces.ai | quote }}, job_name=~"{{ $drillName }}-.*"} > 0
+            )
 {{- end }}
 {{- end }}
