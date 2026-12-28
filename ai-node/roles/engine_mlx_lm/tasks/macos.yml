@@ -257,6 +257,7 @@
         label: "{{ item.item.id }}"
 
     - name: Run each instance
+      when: item.id not in engine_mlx_lm_left_alone
       ansible.builtin.include_role:
         name: launchd_service
       vars:

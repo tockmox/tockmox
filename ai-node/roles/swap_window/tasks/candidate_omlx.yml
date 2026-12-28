@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# The candidate as an oMLX instance, by the engine role's own tasks. Left alone there means: its file is written
+# and nothing is loaded. No KeepAlive: a candidate that crashes ends its window, it is not started again.
+
+- name: Install the engine
+  ansible.builtin.include_role:
+    name: engine_omlx
+    tasks_from: prepare
+
+- name: Write the candidate's service file, outside the start-up folder  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.include_role:
+    name: engine_omlx
+    tasks_from: service
+  vars:
+    engine_omlx_left_alone: ["{{ swap_window_instance.id }}"]
+    engine_omlx_instance:
+      id: "{{ swap_window_instance.id }}"
+      port: "{{ swap_window_instance.port }}"
+      label: "{{ swap_window_candidate_label }}"
+      model: "{{ swap_window_instance.models[0].model }}"
+      snapshot: "{{ swap_window_instance.models[0].artifact.ref | tockmox_hf_snapshot(swap_window_instance.models[0].artifact.revision, tn_root) }}"
+      base: "{{ tn_root }}/engines/omlx/instances/{{ swap_window_instance | tockmox_instance_slug }}"
+      secret: ""
+      log: "{{ tn_root }}/log/{{ swap_window_instance | tockmox_instance_slug }}.log"
+      memory_guard_gib: "{{ tn_swap.window.memoryGuardGiB }}"
+    launchd_service_dir: "{{ swap_window_etc }}/service"
+    launchd_service_keep_alive: false

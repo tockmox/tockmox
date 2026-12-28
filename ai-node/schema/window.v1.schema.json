@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/tockmox/tockmox/blob/main/ai-node/schema/window.v1.schema.json",
+  "title": "tockmox ai-node window.yaml v1",
+  "description": "One booked swap window: ai-nodes/<id>/window.yaml in the site repository, AUTHORED, at most one per node. For a few hours a candidate model runs in the place of the engines in stop; then the node puts them back by itself. The standing rules (which engines may stop, which hours) are ai-node.yaml's swap block. The model, revision and engine are not repeated here: they come from the route and the catalog. A past booking does no harm and can stay until the next one replaces it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "route", "stop", "memoryGuardGiB", "earliest", "latest", "maxMinutes"],
+  "properties": {
+    "schema": {"const": "tockmox.ai-node.window/v1"},
+    "id": {"type": "string", "pattern": "^w-[0-9]{8}-[a-z0-9]{1,20}$", "description": "Never reused: the node opens an id once, so another test needs another id and another approval."},
+    "route": {"type": "string", "minLength": 1, "maxLength": 200, "description": "The candidate's route: its alias ends in -next and its endpoint is one of swap.slots."},
+    "stop": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"}, "description": "Endpoint ids of the engines to stop. Each must be in swap.mayStop."},
+    "memoryGuardGiB": {"type": "integer", "minimum": 1, "maximum": 4096, "description": "The candidate engine's hard memory ceiling. With the declared worst case of every engine left running it must fit the GPU limit."},
+    "earliest": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The first local date a window may start on, quoted."},
+    "latest": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The last, at most seven nights in all. The window opens once, on the first night that works."},
+    "maxMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "From opening to fully restored."}
+  }
+}

@@ -101,5 +101,22 @@ eq "no list at all is not an error" "$rc" 0
 left=""; for f in "$ROOT"/textfile/engine-watch.prom.*; do [ -e "$f" ] && left="$left $f"; done
 [ -z "$left" ] && ok "no temporary file is left behind" || bad "no temporary file is left behind" "$left"
 
+mkdir -p "$ROOT/etc/engine-watch.d" "$ROOT/bin"
+printf 'com.example.ai-node.mlx-lm-8080\t8080\t/health\n' > "$ROOT/etc/engine-watch.d/mlx-lm.tsv"
+# shellcheck disable=SC2016  # the stand-in expands it
+printf '#!/bin/bash\necho "$1" >> "$FAKE_DIR/rescue.log"\n[ "$1" = --held ] && [ -e "$FAKE_DIR/held" ] && printf "mlx-lm-8080\\tcom.example.ai-node.mlx-lm-8080\\n"\nexit 0\n' \
+  > "$ROOT/bin/tockmox-ai-node-swap-rescue"; chmod +x "$ROOT/bin/tockmox-ai-node-swap-rescue"
+rm -f "$FAKE/launchctl.log"; touch "$FAKE/held"; code 8080 503; run; run; run
+eq "an engine a swap window has stopped is not restarted" "$(kicks com.example.ai-node.mlx-lm-8080)" 0
+[ $(( $(date +%s) - $(cat "$ROOT/var/engine-watch/com.example.ai-node.mlx-lm-8080.active") )) -lt 60 ] \
+  && ok "... and its idle time starts again, so it is not probed while it loads" || bad "... and its idle time starts again, so it is not probed while it loads"
+eq "... and still measured" "$(metric tockmox_ai_node_engine_healthy 8080)" 0
+eq "the rescue runs before every check" "$(grep -c -- --rescue "$FAKE/rescue.log")" 3
+mv "$ROOT/textfile" "$ROOT/textfile.away"; : > "$ROOT/textfile"; rm -f "$FAKE/rescue.log"; run
+eq "... also when nothing can be written" "$(grep -c -- --rescue "$FAKE/rescue.log")" 1
+rm -f "$ROOT/textfile"; mv "$ROOT/textfile.away" "$ROOT/textfile"
+rm -f "$FAKE/held"; run; run
+eq "once the window is over it is watched as before" "$(kicks com.example.ai-node.mlx-lm-8080)" 1
+
 echo "engine-watch: $pass passed, $fail failed"
 [ "$fail" = 0 ]

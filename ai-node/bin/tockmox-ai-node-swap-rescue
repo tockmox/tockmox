@@ -1,0 +1,124 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# tockmox-ai-node-swap-rescue: the second safety net of the swap window.
+#
+#   tockmox-ai-node-swap-rescue --held     print, one a line, the endpoint ids and labels of the engines
+#                                          a live window has stopped on purpose: "id<TAB>label"
+#   tockmox-ai-node-swap-rescue --rescue   put every engine back when the window's own job cannot
+#
+# tockmox-ai-node-swap (every 60 s) opens and closes a window. If that job dies, hangs or breaks, the
+# engines it stopped would stay stopped. So two other things look after them: the engine watch runs
+# --rescue every 60 s, and so does each converge before its engine roles. This script shares no code with
+# the job it stands in for, and needs nothing but the state file and launchctl.
+#
+# A WINDOW IS LIVE, and its stopped engines are left alone, only while ALL of this holds:
+#   the state file reads, and its phase is draining, loading, open or restoring;
+#   its last tick is under 5 minutes old, and not in the future;
+#   its holdUntil has not passed.
+# Otherwise nothing is held. --rescue then takes the candidate away first (both would not fit in memory)
+# and loads every stopped engine whose LaunchDaemon file exists and which is not loaded. It touches no
+# other job. With neither a state file nor a window's service file it does nothing at all.
+#
+# Bash 3.2 and BSD userland only. No here-documents and no temporary files: it must work on a full disk.
+set -uo pipefail
+set -f    # the entries below are split on spaces, never expanded as file names
+
+SELF="${BASH_SOURCE[0]:-$0}"
+if [ -z "${TOCKMOX_ROOT:-}" ]; then
+  _bin_dir="$(cd "$(dirname "$SELF")" 2>/dev/null && pwd -P)"
+  case "$_bin_dir" in */bin) TOCKMOX_ROOT="$(dirname "$_bin_dir")" ;; *) TOCKMOX_ROOT=/opt/tockmox ;; esac
+fi
+DIR="$TOCKMOX_ROOT/var/swap"
+STATE="$DIR/state.json"
+LAUNCHCTL="${TOCKMOX_LAUNCHCTL:-launchctl}"
+LAUNCHD_DIR="${TOCKMOX_LAUNCHD_DIR:-/Library/LaunchDaemons}"
+PF_LOAD="${TOCKMOX_PF_LOAD:-/usr/local/libexec/tockmox-ai-node/pf-load.sh}"
+MAX_AGE=300
+TAB="$(printf '\t')"
+
+log() { printf '%s swap-rescue: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2; }
+get() { sed -n 's/^ *"'"$1"'": *"\{0,1\}\([^"]*[^",]\)"\{0,1\},\{0,1\}$/\1/p' "$STATE" 2>/dev/null | head -1; }
+is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; return 0; }
+loaded() { [ -n "$1" ] && "$LAUNCHCTL" print "system/$1" >/dev/null 2>&1; }
+
+[ -e "$STATE" ] || [ -e "$DIR/candidate.plist" ] || exit 0
+phase="$(get phase)"
+stop="$(get stop)"             # space-separated entries: id|label|port|health path|model
+tick="$(get lastTick)"
+hold="$(get holdUntil)"
+now="$(date +%s)"
+# Half a file, or one that names no engine in the middle of a window, is a file that does not read.
+[ "$(tail -n 1 "$STATE" 2>/dev/null)" = "}" ] || phase=""
+case "$phase" in
+  idle|booked|closed) ;;
+  draining|loading|open|restoring)
+    [ -n "$stop" ] || phase=""
+    for e in $stop; do case "$e" in ?*'|'?*'|'[0-9]*'|/'*'|'?*) ;; *) phase="" ;; esac; done ;;
+  *) phase="" ;;
+esac
+
+live=0; ended=0
+case "$phase" in
+  idle|booked|closed) ended=1 ;;
+  draining|loading|open|restoring)
+    if is_num "$tick" && is_num "$hold" && [ "$tick" -le $((now + 30)) ] && [ $((now - tick)) -lt "$MAX_AGE" ] && [ "$now" -lt "$hold" ]; then
+      live=1
+    fi ;;
+esac
+
+case "${1:-}" in
+  --held)
+    [ "$live" = 1 ] || exit 0
+    for e in $stop; do
+      id="${e%%|*}"; rest="${e#*|}"; label="${rest%%|*}"
+      # An engine whose LaunchDaemon file is gone is not held: only a converge can write it again.
+      [ -r "$LAUNCHD_DIR/$label.plist" ] && printf '%s%s%s\n' "$id" "$TAB" "$label"
+    done
+    # The candidate too: a change that makes it a production engine waits for the window to end.
+    printf '%s%s%s\n' "$(get endpoint)" "$TAB" "$(get candLabel)"
+    exit 0 ;;
+  --rescue) ;;
+  *) echo "usage: tockmox-ai-node-swap-rescue --held | --rescue" >&2; exit 64 ;;
+esac
+
+[ "$live" = 0 ] && [ "$ended" = 0 ] || exit 0
+
+# The candidate's label comes from the service file the window was opened with, so it is known even when
+# the state file is not readable.
+cand="$(sed -n '/<key>Label<\/key>/{n;s/.*<string>\([^<]*\)<\/string>.*/\1/p;}' "$DIR/candidate.plist" 2>/dev/null | head -1)"
+if [ -n "$cand" ] && loaded "$cand"; then
+  log "the window's own job is not looking after it (phase ${phase:-unreadable}, last tick ${tick:-unknown}); taking $cand away"
+  "$LAUNCHCTL" bootout "system/$cand" >/dev/null 2>&1
+  i=0
+  while loaded "$cand" && [ "$i" -lt 30 ]; do
+    [ "$i" = 20 ] && "$LAUNCHCTL" kill SIGKILL "system/$cand" >/dev/null 2>&1
+    sleep 1; i=$((i + 1))
+  done
+  loaded "$cand" && log "$cand will not go; loading the engines all the same"
+fi
+
+labels=""
+if [ -n "$phase" ]; then
+  for e in $stop; do rest="${e#*|}"; labels="$labels ${rest%%|*}"; done
+elif [ -e "$DIR/candidate.plist" ]; then
+  # The state does not say which engines were stopped. Their files were copied to keep/ before that; without
+  # it, every engine this node serves is looked at.
+  # shellcheck disable=SC2012  # names this toolkit gave
+  labels="$(ls "$DIR/keep" 2>/dev/null | sed -n 's/\.plist$//p')"
+  [ -n "$labels" ] || labels="$(sed -n "s/^\\([^#$TAB][^$TAB]*\\)$TAB.*/\\1/p" "$TOCKMOX_ROOT/etc/engines.tsv" 2>/dev/null)"
+fi
+# The engines start through start-when-firewalled, which waits for this boot's mark; setting the clock can change
+# the boot's id. --mark changes no rule: it writes the mark if the block rule is live now.
+[ -z "$labels" ] || [ ! -x "$PF_LOAD" ] || "$PF_LOAD" --mark >&2
+for l in $labels; do
+  loaded "$l" && continue
+  [ -r "$LAUNCHD_DIR/$l.plist" ] || { log "$l has no LaunchDaemon file; the converge writes it"; continue; }
+  if "$LAUNCHCTL" bootstrap system "$LAUNCHD_DIR/$l.plist" >/dev/null 2>&1; then
+    log "put $l back"
+  else
+    "$LAUNCHCTL" enable "system/$l" >/dev/null 2>&1
+    log "could not load $l; will try again"
+  fi
+done
+exit 0

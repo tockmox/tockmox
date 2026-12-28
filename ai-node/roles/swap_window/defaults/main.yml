@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+swap_window_toolkit_bin: "{{ tn_toolkit_dir }}/ai-node/bin"
+swap_window_etc: "{{ tn_root }}/etc/swap"
+swap_window_state: "{{ tn_root }}/var/swap"
+swap_window_label: "{{ tn_prefix }}.swap"
+swap_window_interval_seconds: 60
+# The path each engine answers 200 on only while it can serve; the same as converge_timer_serving_path.
+swap_window_health_path:
+  mlx-lm: /health
+  llama-server: /health
+  omlx: /health
+  ollama: /api/version
+# How a candidate's log shows a FINISHED request (grep -E). Health checks must not match. Each engine role
+# that can run a candidate says it here; without one the window could not tell a test that ended.
+swap_window_completed_pattern:
+  omlx: '"POST /v1/[^"]*" 200'

@@ -17,6 +17,20 @@ costs you, with the reasoning in the documentation rather than here.
   node, disk for a per-instance prompt cache, and no per-request metrics. Nothing has run on a
   Mac yet (docs/administration/ai-nodes.md, "oMLX").
 
+- **A swap window: a big candidate model runs in the place of a live one for a few hours at
+  night, and the live one comes back by itself (experimental).** You book it in git, in
+  `ai-nodes/<id>/window.yaml`; the node opens and closes it by its own clock and takes no
+  command from outside. The engine a window stops answers nobody while it is open. A node with
+  no `swap` block in `ai-node.yaml` never swaps. Pin a toolkit release that has it before you
+  add the block, and rehearse it once: nothing has run on a Mac yet
+  (docs/administration/ai-nodes.md, "Swap windows").
+
+- **The eval runner and the model pull requests know swap windows.** On a node that swaps, the runner
+  measures the live model before the window, tests the candidate inside it, and gives no verdict when the
+  window closes early. A model pull request now also carries `desired.yaml`, and `window.yaml` for a
+  candidate that needs a window. **For the operator:** run the watcher, the health watch and the runner
+  from the same Tockmox UI build (docs/administration/model-lifecycle.md, "Nodes that swap").
+
 - **Vaultwarden, a password manager, as an application, off by default.** It works with the Bitwarden apps. Sign-in
   goes through the identity provider, nobody can sign up without an invitation, and the admin page is off. With
   backups, a restore rehearsal and two alerts. It is new: read the note at the top of apps/vaultwarden/README.md first.

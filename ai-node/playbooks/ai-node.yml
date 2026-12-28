@@ -16,7 +16,7 @@
 #   2. firewall comes next, before any listener exists, and sets firewall_anchor_verified.
 #      Every role that opens a port binds 127.0.0.1 until that fact is true.
 #   3. Then the account tree, packages, base posture, GPU memory, exporters, ollama, the models,
-#      and last the engines that need models on disk, then the timers.
+#      then the engines that need models on disk, the timers, and last the swap window.
 #   4. rootfacts runs in `always`, so the root-only readiness facts are refreshed even when a
 #      role above failed.
 
@@ -94,6 +94,11 @@
     tn_instances: "{{ tn_desired.instances | default([]) }}"
     tn_models_present: "{{ tn_desired.modelsPresent | default([]) }}"
     tn_firewall: "{{ tn_desired.firewall | default({}) }}"
+    tn_swap: "{{ tn_desired.swap | default({}, true) }}"
+    # The engines a live swap window has stopped on purpose (role swap_window, tasks/hold.yml). The engine
+    # roles write nothing for them and start nothing; the window puts them back itself.
+    engine_mlx_lm_left_alone: "{{ swap_window_left_alone | default([]) }}"
+    engine_omlx_left_alone: "{{ swap_window_left_alone | default([]) }}"
     tn_brew: /opt/homebrew/bin/brew
     tn_brew_prefix: /opt/homebrew
     tn_launchd_dir: "{{ tockmox_launchd_dir | default('/Library/LaunchDaemons') }}"
@@ -118,6 +123,13 @@
           ansible.builtin.import_role:
             name: firewall
           tags: [firewall, security]
+
+        # Early, so that a converge that fails later (a download, a package) has still done it.
+        - name: Engines a swap window stopped (put back when its own job cannot, left alone while it is live)
+          ansible.builtin.import_role:
+            name: swap_window
+            tasks_from: hold
+          tags: [engines, mlx_lm, omlx, swap_window]
 
         - name: Accounts and the install tree
           ansible.builtin.import_role:
@@ -188,6 +200,12 @@
           ansible.builtin.import_role:
             name: converge_timer
           tags: [timer, converge_timer]
+
+        # Last: a candidate that cannot be prepared fails the converge after everything that serves is done.
+        - name: Swap window
+          ansible.builtin.import_role:
+            name: swap_window
+          tags: [swap_window]
       always:
         - name: Refresh the readiness facts only root can read
           ansible.builtin.import_role:

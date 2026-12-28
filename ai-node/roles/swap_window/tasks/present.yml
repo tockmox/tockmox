@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+- name: Install the swap job and its safety net
+  become: true
+  ansible.builtin.copy:
+    src: "{{ swap_window_toolkit_bin }}/{{ item.script }}"
+    dest: "{{ tn_root }}/bin/{{ item.script }}"
+    remote_src: true
+    owner: "{{ tn_converge_user }}"
+    group: staff
+    mode: "0755"
+  loop:
+    - {script: tockmox-ai-node-swap-rescue}
+    - {script: tockmox-ai-node-swap}
+  loop_control:
+    label: "{{ item.script }}"
+
+- name: Create the directories it reads and writes
+  become: true
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    follow: false
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "0755"
+  loop:
+    - {path: "{{ swap_window_etc }}", owner: "{{ tn_converge_user }}", group: staff}
+    - {path: "{{ swap_window_etc }}/service", owner: root, group: wheel}
+    - {path: "{{ swap_window_state }}", owner: root, group: wheel}
+  loop_control:
+    label: "{{ item.path }}"
+
+# In signing mode warn a converge also applies a commit nobody verified. That is a choice for settings; it is
+# not one for stopping an engine at night, so there a booking is not handed over.
+- name: Say why a booking is not taken
+  when:
+    - tn_swap.window is not none
+    - tn_signing_mode != 'enforce'
+  ansible.builtin.debug:
+    msg: >-
+      {{ tn_swap.window.id }} is booked and is not taken: this node's signing mode is {{ tn_signing_mode }}, and a
+      window opens only from a commit whose signature was checked (signing mode enforce).
+
+- name: Hand over the booking
+  when:
+    - tn_swap.window is not none
+    - tn_signing_mode == 'enforce'
+  block:
+    - name: "Prepare the candidate's engine and service file"
+      ansible.builtin.include_tasks: "candidate_{{ tn_swap.window.instance.engine }}.yml"
+      vars:
+        swap_window_instance: "{{ tn_swap.window.instance }}"
+        swap_window_candidate_label: "{{ tn_swap.window.instance | tockmox_instance_label(tn_prefix) }}"
+
+    - name: Put its service file where the swap job looks for it
+      become: true
+      when: not ansible_check_mode
+      ansible.builtin.copy:
+        src: "{{ swap_window_etc }}/service/{{ tn_swap.window.instance | tockmox_instance_label(tn_prefix) }}.plist"
+        dest: "{{ swap_window_etc }}/candidate.plist"
+        remote_src: true
+        owner: root
+        group: wheel
+        mode: "0644"
+
+    - name: Say how its log shows a finished request
+      become: true
+      ansible.builtin.copy:
+        dest: "{{ swap_window_etc }}/completed.pattern"
+        owner: root
+        group: wheel
+        mode: "0644"
+        content: "{{ swap_window_completed_pattern[tn_swap.window.instance.engine] }}\n"
+
+    # Last, and replaced whole: the swap job reads a booking only when everything it needs is there.
+    - name: Write the booking
+      become: true
+      ansible.builtin.copy:
+        dest: "{{ swap_window_etc }}/window.json"
+        owner: root
+        group: wheel
+        mode: "0644"
+        content: "{{ tn_swap | tockmox_swap_window(tn_instances, tn_prefix, tn_root, swap_window_health_path) | to_nice_json }}\n"
+
+- name: Withdraw a booking that is gone
+  when: tn_swap.window is none or tn_signing_mode != 'enforce'
+  become: true
+  ansible.builtin.file:
+    path: "{{ swap_window_etc }}/window.json"
+    state: absent
+
+- name: Run the swap job every minute
+  ansible.builtin.include_role:
+    name: launchd_service
+  vars:
+    launchd_service_label: "{{ swap_window_label }}"
+    launchd_service_args: ["{{ tn_root }}/bin/tockmox-ai-node-swap"]
+    launchd_service_keep_alive: false
+    launchd_service_interval: "{{ swap_window_interval_seconds }}"
+    launchd_service_log: "{{ tn_root }}/log/swap.log"
+    launchd_service_env:
+      TOCKMOX_ROOT: "{{ tn_root }}"
+      PATH: "/usr/bin:/bin:/usr/sbin:/sbin"

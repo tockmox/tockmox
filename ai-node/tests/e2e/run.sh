@@ -531,6 +531,71 @@ check "and it was not installed" "[ \"\$(cat /opt/tockmox/engines/mlx-lm/venv/bi
 play unceiling "$NODE"; rc=$?
 [ "$rc" = 0 ] && [ "$(mlx_env)" = "" ] && ok "removing maxOutputTokens takes the ceiling away" || bad "removing maxOutputTokens takes the ceiling away" "rc=$rc env=$(mlx_env)"
 
+echo "scenario 15: a swap window is handed over, its engines are left alone while it is live, and put back when it is not"
+mkdir -p "$WORK/node-swap" "$WORK/node-booked"
+python3 - "$NODE" "$WORK/node-swap" "$WORK/node-booked" <<'PY'
+import sys, yaml
+src, free, booked = sys.argv[1:]
+rev = "ef" * 20
+model = "example-org/Example-Nano-4bit"
+art = {"kind": "huggingface", "ref": model, "revision": rev}
+for out, book in ((free, False), (booked, True)):
+    n = yaml.safe_load(open(src + "/ai-node.yaml"))
+    n["engines"]["omlx"] = {"version": "0.8.9"}
+    n["swap"] = {"timezone": "Etc/UTC", "slots": ["omlx-8084"], "mayStop": ["mlx-lm-8080"], "hours": {"start": "22:00", "end": "06:00"}}
+    d = yaml.safe_load(open(src + "/desired.yaml"))
+    d["firewall"]["enginePorts"] = sorted(d["firewall"]["enginePorts"] + [8084])
+    d["swap"] = {"slotPorts": [8084], "limits": {"memoryUsedPercent": 92, "swapUsedGiB": 2, "strikes": 3}, "idleCloseMinutes": 20,
+                 "restoreMinutes": 15, "window": None}
+    if book:
+        d["modelsPresent"].append({"model": model, "stage": "candidate", "artifact": art})
+        d["swap"]["window"] = {"id": "w-20270104-a", "memoryGuardGiB": 84, "stop": ["mlx-lm-8080"], "maxMinutes": 240,
+            "openings": [{"notBefore": "2027-01-04T22:00:00Z", "restoredBy": "2027-01-05T06:00:00Z"}],
+            "instance": {"id": "omlx-8084", "engine": "omlx", "port": 8084, "gateway": "eval", "auth": {"secretRef": None},
+                "models": [{"model": model, "aliases": ["local-nano-next"], "contextTokens": 98304, "artifact": art}]}}
+    open(out + "/ai-node.yaml", "w").write(yaml.safe_dump(n, sort_keys=False))
+    open(out + "/desired.yaml", "w").write("# GENERATED test variant\n" + yaml.safe_dump(d, sort_keys=False))
+PY
+SW=/opt/tockmox/etc/swap; SV=/opt/tockmox/var/swap; CANDL="$(label omlx-8084)"; LIVEL="$(label mlx-lm-8080)"
+check "a node that never swapped has nothing of it" "[ ! -e $SW ] && [ ! -e $SV ] && [ ! -e /opt/tockmox/bin/tockmox-ai-node-swap ] && [ ! -e /Library/LaunchDaemons/$(label swap).plist ]"
+play swapfree "$WORK/node-swap" -e tockmox_signing_mode=enforce; rc=$?
+[ "$rc" = 0 ] && ok "a node with a swap block and no booking converges" || bad "a node with a swap block and no booking converges" "rc=$rc; $(tail -12 "$OUT/swapfree.log" | tr '\n' '|')"
+check "the swap job runs as root every minute" "[ -e $S/loaded/$(label swap) ] && [ \"\$(plist_get swap UserName)\" = None ] && [ \"\$(plist_get swap StartInterval)\" = 60 ]"
+check "there is no booking for it" "[ ! -e $SW/window.json ]"
+check "the firewall already admits the gateway to the slot" "grep -Eq '^engine_ports *= *.*8084' /etc/pf.anchors/com.tockmox.ai-node.allowlist"
+play booked "$WORK/node-booked" -e tockmox_signing_mode=enforce; rc=$?
+[ "$rc" = 0 ] && ok "a booked window converges" || bad "a booked window converges" "rc=$rc; $(tail -12 "$OUT/booked.log" | tr '\n' '|')"
+check "the booking is written for the swap job, one key a line" "grep -qx '    \"openings\": \"1799100000-1799128800\",' $SW/window.json && grep -qx '    \"stop\": \"mlx-lm-8080|$LIVEL|8080|/health|mlx-community/Example-27B-8bit\",' $SW/window.json"
+check "the candidate's service file is outside the start-up folder, and nothing loaded it" "[ -s $SW/candidate.plist ] && [ ! -e /Library/LaunchDaemons/$CANDL.plist ] && [ ! -e $S/loaded/$CANDL ]"
+check "it has the booking's memory ceiling, starts through the wrapper and is not kept alive" "python3 -c 'import plistlib;d=plistlib.load(open(\"$SW/candidate.plist\",\"rb\"));a=\" \".join(d[\"ProgramArguments\"]);assert d[\"Label\"]==\"$CANDL\" and a.startswith(\"/usr/local/libexec/tockmox-ai-node/start-when-firewalled \") and \"--memory-guard-gb 84 \" in a and \"--port 8084 \" in a and \"KeepAlive\" not in d'"
+check "the candidate is on disk already" "[ -s /opt/tockmox/models/.tockmox/verified/models--example-org--Example-Nano-4bit@efefefefefefefefefefefefefefefefefefefef.json ] && [ -s \"\$(sed -n 's/^ *\"verified\": \"\\(.*\\)\",*\$/\\1/p' $SW/window.json)\" ]"
+play booked2 "$WORK/node-booked" -e tockmox_signing_mode=enforce
+case "$(recap booked2)" in *"changed=0"*) ok "a converge after that changes nothing" ;; *) bad "a converge after that changes nothing" "$(recap booked2); $(grep -B3 '^changed:' "$OUT/booked2.log" | head -20 | tr '\n' '|')" ;; esac
+play bookedwarn "$WORK/node-booked"
+check "in signing mode warn a booking is not taken, and the converge says so" "[ ! -e $SW/window.json ] && grep -q 'w-20270104-a is booked and is not taken' $OUT/bookedwarn.log"
+swap_state() {  # phase, last tick
+  python3 - "$1" "$2" "$SV" "$LIVEL" "$CANDL" <<'PY'
+import sys
+phase, tick, d, live, cand = sys.argv[1:]
+open(d + "/state.json", "w").write('{\n "phase": "%s",\n "endpoint": "omlx-8084",\n "candLabel": "%s",\n "stop": "mlx-lm-8080|%s|8080|/health|m",\n "holdUntil": %d,\n "lastTick": %s\n}\n'
+                                   % (phase, cand, live, int(tick) + 3600, tick))
+PY
+}
+play bookedagain "$WORK/node-booked" -e tockmox_signing_mode=enforce
+cp "$SW/candidate.plist" "$SV/candidate.plist"
+launchctl bootout "system/$LIVEL"; launchctl bootstrap system "$SV/candidate.plist"; swap_state open "$(date +%s)"
+play live "$WORK/node-booked" -e tockmox_signing_mode=enforce; rc=$?
+[ "$rc" = 0 ] && ok "a converge during a live window exits 0" || bad "a converge during a live window exits 0" "rc=$rc; $(tail -12 "$OUT/live.log" | tr '\n' '|')"
+check "it leaves the stopped engine and the candidate as they are, and the other engine running" "[ ! -e $S/loaded/$LIVEL ] && [ -e $S/loaded/$CANDL ] && [ -e $S/loaded/$(label mlx-lm-8082) ]"
+play gone "$NODE"
+check "a swap block that leaves git in the middle withdraws the booking and keeps the job" "[ ! -e $SW/window.json ] && [ -e $S/loaded/$(label swap) ] && [ ! -e $S/loaded/$LIVEL ]"
+swap_state open "$(( $(date +%s) - 301 ))"
+play dead "$WORK/node-booked" -e tockmox_signing_mode=enforce; rc=$?
+check "when the window's job has been silent for 5 minutes a converge puts the engine back" "[ $rc = 0 ] && [ -e $S/loaded/$LIVEL ] && [ ! -e $S/loaded/$CANDL ]"
+swap_state closed "$(date +%s)"; rm -f "$SV/candidate.plist"
+play gone2 "$NODE"; rc=$?
+check "with no window under way the job goes" "[ $rc = 0 ] && [ ! -e $S/loaded/$(label swap) ] && [ ! -e /Library/LaunchDaemons/$(label swap).plist ]"
+
 cp "$S/calls.log" "$OUT/calls.log" 2>/dev/null; cp "$S/listener.err" "$OUT/listener.err" 2>/dev/null
 echo
 echo "e2e: $pass passed, $fail failed (logs in $OUT)"

@@ -4,9 +4,11 @@
 Everything here is a pure function of its arguments. The roles call them as, for example,
 ``item | tockmox_instance_label(tn_prefix)``.
 """
+import calendar
 import json
 import os
 import re
+import time
 
 __metaclass__ = type
 
@@ -109,6 +111,53 @@ def tockmox_ollama_manifest(ref, root):
     """Path of an Ollama model's manifest under <root>/models/ollama."""
     host, ns, name, tag = tockmox_ollama_parts(ref)
     return "%s/models/ollama/manifests/%s/%s/%s/%s" % (str(root).rstrip("/"), host, ns, name, tag)
+
+
+def _utc_epoch(text):
+    return calendar.timegm(time.strptime(str(text), "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def tockmox_swap_window(swap, instances, prefix, root, serving_path):
+    """What bin/tockmox-ai-node-swap is given for a booked window: a flat dict, one short value a key, because that
+    script reads it with sed. swap is desired.yaml's block; serving_path maps an engine to its health path.
+
+    An engine is written id|label|port|health path|model; engines, and openings (from-to, in epoch seconds), are
+    separated by spaces. None of these can hold a space, a quote or a bar: the schemas' patterns see to that.
+    """
+    w = swap["window"]
+    inst = w["instance"]
+    model = inst["models"][0]
+    art = model["artifact"]
+
+    def entry(i):
+        return "|".join([i["id"], tockmox_instance_label(i, prefix), str(i["port"]),
+                         serving_path.get(i["engine"], "/v1/models"), i["models"][0]["model"]])
+
+    base = str(root).rstrip("/")
+    return {
+        "id": w["id"],
+        "route": model["aliases"][0],
+        "endpoint": inst["id"],
+        "engine": inst["engine"],
+        "model": model["model"],
+        "revision": art["revision"],
+        "candLabel": tockmox_instance_label(inst, prefix),
+        "candPort": int(inst["port"]),
+        "candHealth": serving_path.get(inst["engine"], "/v1/models"),
+        "candLog": "%s/log/%s.log" % (base, _slug(inst)),
+        "stop": " ".join(entry(i) for i in instances if i["id"] in w["stop"]),
+        "others": " ".join(entry(i) for i in instances if i["id"] not in w["stop"]),
+        "openings": " ".join("%d-%d" % (_utc_epoch(o["notBefore"]), _utc_epoch(o["restoredBy"])) for o in w["openings"]),
+        "guardMiB": int(w["memoryGuardGiB"]) * 1024,
+        "maxMinutes": int(w["maxMinutes"]),
+        "restoreMinutes": int(swap["restoreMinutes"]),
+        "idleCloseMinutes": int(swap["idleCloseMinutes"]),
+        "usedPercent": int(swap["limits"]["memoryUsedPercent"]),
+        "swapMiB": int(swap["limits"]["swapUsedGiB"]) * 1024,
+        "strikes": int(swap["limits"]["strikes"]),
+        "snapshot": tockmox_hf_snapshot(art["ref"], art["revision"], root),
+        "verified": "%s/models/.tockmox/verified/models--%s@%s.json" % (base, str(art["ref"]).replace("/", "--"), art["revision"]),
+    }
 
 
 # --------------------------------------------------------------------------------------------
@@ -251,5 +300,6 @@ class FilterModule(object):
             "tockmox_choose_gguf": tockmox_choose_gguf,
             "tockmox_refs_at_several_revisions": tockmox_refs_at_several_revisions,
             "tockmox_ollama_manifest": tockmox_ollama_manifest,
+            "tockmox_swap_window": tockmox_swap_window,
             "tockmox_schema_errors": tockmox_schema_errors,
         }

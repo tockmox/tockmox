@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# The swap block left git. The booking goes at once, which closes a window that is open; the job goes at the
+# first converge that finds no window under way.
+
+- name: Is there a swap job
+  ansible.builtin.stat:
+    path: "{{ tn_launchd_dir }}/{{ swap_window_label }}.plist"
+  register: swap_window_job_stat
+
+- name: Withdraw the booking and remove the job
+  when: swap_window_job_stat.stat.exists
+  become: true
+  block:
+    - name: Withdraw the booking
+      ansible.builtin.file:
+        path: "{{ swap_window_etc }}/window.json"
+        state: absent
+
+    - name: Is a window under way
+      ansible.builtin.stat:
+        path: "{{ swap_window_state }}/candidate.plist"
+      register: swap_window_under_way
+
+    - name: Remove the job
+      when: not swap_window_under_way.stat.exists
+      ansible.builtin.include_role:
+        name: launchd_service
+      vars:
+        launchd_service_label: "{{ swap_window_label }}"
+        launchd_service_state: absent

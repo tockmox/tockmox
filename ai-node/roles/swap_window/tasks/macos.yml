@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# A swap window: for a few hours a candidate runs in the place of a live engine, then the live engine comes
+# back by itself. This role only hands over what a signed commit booked; it never opens or closes anything.
+#
+#   etc/swap/window.json        the booking, or no file
+#   etc/swap/candidate.plist    the candidate's service file, outside the start-up folder: a restart never starts it
+#   etc/swap/completed.pattern  how its log shows a finished request
+#   bin/tockmox-ai-node-swap    run as root every minute; the only thing that opens and closes a window
+#
+# A node whose desired.yaml has no swap block gets none of it.
+
+- name: Set up the swap job and hand over the booking
+  ansible.builtin.include_tasks: present.yml
+  when: tn_swap | length > 0
+
+- name: Take it away again
+  ansible.builtin.include_tasks: absent.yml
+  when: tn_swap | length == 0
