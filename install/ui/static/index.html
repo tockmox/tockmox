@@ -30,14 +30,14 @@
 <details><summary>The code does not work</summary><p>Press <strong>Print a new code</strong> and read it in the terminal. A code allows five tries. Another program on this computer's container network could use them up: it can delay you, but it cannot get in.</p></details></section>
 
 <section data-view="check" hidden><h1 id="check-h">Looking at your cluster</h1>
-<p class="lede">The installer only looked. Nothing has changed.</p>
+<p class="lede" id="check-l" role="status">The installer only looks. It changes nothing.</p>
 <ul class="needs-list" id="checks"></ul>
 <div class="acts"><button type="button" class="btn" id="to-answers" disabled>Continue</button><button type="button" class="btn-ghost" data-look>Check again</button></div></section>
 
 <section data-view="nocluster" hidden><h1>The installer cannot use a cluster yet</h1>
 <p class="lede" id="nc-why"></p>
-<div class="panel"><h2>I have a Linux machine, but no cluster</h2><p>Follow the guide's page <strong>Prepare a fresh cluster</strong>, steps 1 to 5. Allow 30 to 60 minutes for one machine. Stop after step 5: this installer does the rest.</p></div>
-<div class="panel"><h2>I have a cluster</h2><p>The installer reads the access file in <code>~/.kube/config</code>. Is yours somewhere else? Stop the installer, and start it with the file's name:</p><pre>./tockmox-kit --kubeconfig my-cluster.yaml ui</pre></div>
+<div class="panel"><h2>I have a Linux machine, but no cluster</h2><ol><li>Follow <a data-guide="docs/deployment/one-machine.md" target="_blank" rel="noopener">Prepare one machine</a> (new tab). It makes a small cluster, and saves its access file on this computer as <code>~/.kube/tockmox</code>.</li><li>In your terminal, stop the installer with Ctrl&#8209;C.</li><li>Start it again with that file:<pre>./tockmox-kit --kubeconfig "$HOME/.kube/tockmox" ui</pre></li></ol><p>The installer prints a new code, and then finds your cluster.</p></div>
+<div class="panel"><h2>I have a cluster</h2><p>The installer reads the access file that <code>KUBECONFIG</code> names in your terminal, or else <code>~/.kube/config</code>.</p><ul><li><strong>Is yours somewhere else?</strong> Stop the installer with Ctrl&#8209;C, and start it with the file's name:<pre>./tockmox-kit --kubeconfig my-cluster.yaml ui</pre></li><li><strong>Is it the right file?</strong> Start the cluster if it is off, then press <strong>Check again</strong>.</li></ul></div>
 <div class="acts"><button type="button" class="btn" data-look>Check again</button></div></section>
 
 <section data-view="answers" hidden><h1>Four answers</h1>

@@ -129,6 +129,8 @@ You need one x86_64 machine (8 cores, 24 GB of memory and a 250 GB SSD for a def
 | 3 | [Install Tockmox on it](docs/deployment/install-one-machine.md) | Not timed yet |
 | 4 | [Sign in and send your first message](docs/usage/getting-started.md) | 15 to 35 minutes |
 
+**Prefer a page in your browser?** After step 2, [the installer page](docs/deployment/install-kit.md#or-use-the-page-in-your-browser) asks four questions and runs most of step 3 for you. It is new.
+
 Three machines, another Linux, your own cluster or your own Git server? [The long pages](docs/README.md#install-tockmox-for-the-first-time) have every choice.
 
 The times are estimates for a person who reads along. The release gate tests one setup: a machine with openSUSE MicroOS (a small Linux that updates itself), running as a virtual machine on SUSE Harvester. You do not need Harvester. Other [deployment shapes](docs/deployment/deployment-shapes.md) are documented, but no release gate covers them.

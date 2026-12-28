@@ -103,6 +103,30 @@ def look(cluster):
     }
 
 
+# The size in the guide, and how much less a machine of that size may report: 24 GB of memory reads as 23,
+# and a 250 GB disk as 233 less what the system keeps. Several machines are measured one by one.
+SIZE_ONE = {"cpu": (8, 8), "memory": (24, 23), "disk": (250, 200)}
+SIZE_EACH = {"cpu": (8, 8), "memory": (32, 31), "disk": (500, 400)}
+SIZE_LINK = {"path": "docs/deployment/prerequisites.md#2-get-the-hardware-ready", "text": "What to have ready"}
+SHORT = (("cpu", "With too few cores, some parts may never start."),
+         ("memory", "With too little memory, parts stop and start again, and the installation may not finish."),
+         ("disk", "A disk that is too small fills up with logs and measurements, and then the databases stop."))
+
+
+def _size(node):
+    return "%d cores, %d GB of memory and %d GB of disk" % (node["cpu"], node["memory"], node["disk"])
+
+
+def small(nodes):
+    """The first machine below the documented size and what goes wrong on it, or None."""
+    want = SIZE_ONE if len(nodes) == 1 else SIZE_EACH
+    for node in nodes:
+        why = [text for key, text in SHORT if node[key] < want[key][1]]
+        if why:
+            return node, why, {key: want[key][0] for key in want}
+    return None
+
+
 def checks(facts):
     """The rows of the check screen. state "stop" means the page cannot install here."""
     rows = []
@@ -115,8 +139,17 @@ def checks(facts):
     row("ok", "Ready", "Cluster", "at %s, with %s." % (
         facts["server"], "one machine named " + nodes[0]["name"] if one else
         "%d machines: %s" % (len(nodes), ", ".join(n["name"] for n in nodes))))
-    row("ok", "Found", "Size.", "%d cores, %d GB of memory, %d GB of disk." % (
-        sum(n["cpu"] for n in nodes), sum(n["memory"] for n in nodes), sum(n["disk"] for n in nodes)))
+    found = small(nodes)
+    if found:
+        node, why, want = found
+        row("warning", "Small", "Below the recommended size.",
+            "%s has %s. Have %s ready%s. %s You can go on, but it is better to give it more first." % (
+                "This machine" if one else node["name"], _size(node), _size(want), "" if one else " on each machine",
+                " ".join(why)))
+        rows[-1]["link"] = SIZE_LINK
+    else:
+        row("ok", "Found", "Size.", "%d cores, %d GB of memory, %d GB of disk." % (
+            sum(n["cpu"] for n in nodes), sum(n["memory"] for n in nodes), sum(n["disk"] for n in nodes)))
     if facts["running"]:
         row("stop", "Stop", "Tockmox is already here.", "This page only does a first install.")
     elsewhere = [a for a in facts["argocd"] if not a.startswith("argocd/")]

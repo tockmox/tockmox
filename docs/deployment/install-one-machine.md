@@ -85,14 +85,14 @@ kubectl config view --minify --context="$KUBE_CONTEXT" \
 
     **Success condition:** `Argo CD is installed`.
 
-2. sealed-secrets encrypts your passwords, so that they are safe to keep in Git.
+2. sealed-secrets encrypts your passwords, so that they are safe to keep in Git. This installs chart 2.20.0, which brings version 0.40.0, the one the installer uses too.
 
     **WORKSTATION**
 
     ```bash
     : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see step 1}"
     helm install sealed-secrets oci://registry-1.docker.io/bitnamicharts/sealed-secrets \
-      --kube-context="$KUBE_CONTEXT" --namespace kube-system
+      --version 2.20.0 --kube-context="$KUBE_CONTEXT" --namespace kube-system
     kubectl --context="$KUBE_CONTEXT" -n kube-system rollout status \
       deployment/sealed-secrets --timeout=300s
     ```
