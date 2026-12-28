@@ -5,7 +5,7 @@
 {% block main %}
 <p class="crumb"><a href="/platform">Platform Management</a></p>
 <h1>Scheduled work</h1>
-<p class="lede">Every job the cluster runs on a timer, who owns it and whether it is keeping time, plus the agent tasks the design calls for that are not deployed yet. Problems first.</p>
+<p class="lede">Every job the cluster or the specialist host runs on a timer, who owns it and whether it is keeping time, plus the agent tasks the design calls for that are not deployed yet. Problems first.</p>
 
 <div class="table-wrap" tabindex="0" role="region" aria-labelledby="sched-cap">
 <table>
@@ -32,6 +32,6 @@
 
 <section aria-labelledby="s-sources">
   <h2 id="s-sources">Where this page reads from</h2>
-  <ul class="srcs">{% for k, r in readings.items() if k in ("cronjobs", "cronworkflows") %}<li>{{ source_line(r) }}</li>{% endfor %}</ul>
+  <ul class="srcs">{% for k, r in readings.items() if k in ("cronjobs", "cronworkflows", "index", "runs") %}<li>{{ source_line(r) }}</li>{% endfor %}</ul>
 </section>
 {% endblock %}
