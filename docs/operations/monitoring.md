@@ -26,7 +26,13 @@ The app is **ntfy**, on Android or iOS. It talks to your own server.
    If it is missing, [create it](../administration/secrets.md#notifications).
    Until it exists, no alert reaches anybody.
 2. On your phone, if your installation uses its own certificate authority (the
-   default), [make the phone trust it](../administration/tls-and-trust.md#3-choose-the-trust-scope--required).
+   default), the phone must trust it. The file it needs is `tockmox-ca.crt`, which
+   [step 2 of TLS and trust](../administration/tls-and-trust.md#getting-the-ca-out-of-the-cluster)
+   shows you how to get from the cluster. This page does not yet give tested steps
+   for trusting a certificate on a phone. Install and trust the file with your phone
+   maker's own instructions for a certificate you add yourself. Do not turn off
+   certificate checks to get past this step. You know it worked when step 3 connects
+   to the server without a certificate error.
 3. In the ntfy app, add the topic `alerts` on the server
    `https://ntfy.<yourdomain>`. Sign in as `you`, with the password you chose when
    the Secret was made.
@@ -40,7 +46,7 @@ The app is **ntfy**, on Android or iOS. It talks to your own server.
 | What you see | Why | What to do |
 |---|---|---|
 | No alert at all | `tockmox-ntfy-auth` is missing | [Create it](../administration/secrets.md#notifications) |
-| The app cannot connect | The phone does not trust the certificate, or cannot reach your network | [Trust the CA](../administration/tls-and-trust.md#3-choose-the-trust-scope--required) and check the phone is on your network |
+| The app cannot connect | The phone does not trust the certificate, or cannot reach your network | Get `tockmox-ca.crt` from [step 2 of TLS and trust](../administration/tls-and-trust.md#getting-the-ca-out-of-the-cluster), trust it with your phone maker's own instructions (this page has no tested phone steps), and check the phone is on your network |
 | The password is refused | It differs from the one typed when the Secret was made | Delete both halves of the Secret and make it again ([secrets](../administration/secrets.md#notifications)) |
 | No test alert button | The test alert is off, or observability is off | See [taking action](../administration/tockmox-ui.md#taking-action) |
 
