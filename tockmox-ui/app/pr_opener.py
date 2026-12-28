@@ -547,16 +547,19 @@ class Forge:
         return base64.b64decode(d.get("content") or "")
 
     def open_files_pr(self, base, spec: PRSpec, message):
-        """A branch that ADDS spec.files (a PUT with no sha fails if the path exists, so an existing file can never be
-        overwritten even if it appeared since the plan), and a PR for it. A failure part-way removes the branch."""
+        """A branch that ADDS spec.files, and a PR for it. Both forges refuse a path that already exists, so an existing
+        file can never be overwritten even if it appeared since the plan. GitHub adds a file with a PUT that has no sha;
+        Forgejo's PUT only updates a file (it answers 422 without a sha), so Forgejo adds it with a POST. A failure
+        part-way removes the branch."""
         if self.kind == "github":
             self._req("POST", "/git/refs", {"ref": f"refs/heads/{spec.branch}", "sha": self.base_sha(base)})
         else:
             self._req("POST", "/branches", {"new_branch_name": spec.branch, "old_branch_name": base})
         try:
+            create = "POST" if self.kind == "forgejo" else "PUT"
             for path, data in sorted(spec.files.items()):
-                self._req("PUT", f"/contents/{quote(path)}", {"message": f"{message}: add {path}", "branch": spec.branch,
-                                                              "content": base64.b64encode(data).decode()})
+                self._req(create, f"/contents/{quote(path)}", {"message": f"{message}: add {path}", "branch": spec.branch,
+                                                               "content": base64.b64encode(data).decode()})
             pr = self._req("POST", "/pulls", {"title": spec.title, "head": spec.branch, "base": base, "body": spec.body})
         except Exception:
             try:
