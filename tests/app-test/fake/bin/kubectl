@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 from state import state  # noqa: E402
 
 KINDS = {"namespace": "Namespace", "deployments.apps": "Deployment", "statefulsets.apps": "StatefulSet",
-         "daemonsets.apps": "DaemonSet", "pods": "Pod", "resourcequota": "ResourceQuota",
+         "daemonsets.apps": "DaemonSet", "persistentvolumeclaims": "PersistentVolumeClaim", "pods": "Pod", "resourcequota": "ResourceQuota",
          "resourcequotas": "ResourceQuota", "networkpolicies": "NetworkPolicy", "networkpolicy": "NetworkPolicy",
          "secret": "Secret", "secrets": "Secret", "configmaps": "ConfigMap",
          "applications.argoproj.io": "Application", "backups.postgresql.cnpg.io": "Backup",
@@ -49,7 +49,8 @@ def pod(world, workload):
     world["objects"].append({"kind": "Pod", "metadata": {
         "name": workload["metadata"]["name"] + "-0", "namespace": ns,
         "labels": workload["spec"]["template"]["metadata"]["labels"],
-        "ownerReferences": [{"kind": "Deployment", "name": workload["metadata"]["name"]}]}})
+        "ownerReferences": [{"kind": "Deployment", "name": workload["metadata"]["name"]}]},
+        "spec": {"volumes": workload["spec"]["template"]["spec"].get("volumes", [])}})
 
 
 def database(world, cluster):

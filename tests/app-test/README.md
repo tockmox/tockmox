@@ -53,10 +53,10 @@ The first argument is a verb. The shared part calls each verb.
 
 ## Exit codes
 
-| | 0 | 1 | 2 | 3 |
-|---|---|---|---|---|
-| **App script** | done, or yes | failed, or no | bad call | cannot run here (a tool is missing). The step is a SKIP. Say why on the last line of stderr |
-| **Runner** | all five PASS and nothing left behind | a FAIL, or something left behind | bad call, or the cluster cannot be used | no FAIL, but a step was skipped. **Never green** |
+| | 0 | 1 | 2 | 3 | 5 |
+|---|---|---|---|---|---|
+| **App script** | done, or yes | failed, or no | bad call | cannot run here (a tool is missing). The step is a SKIP. Say why on the last line of stderr | it does not apply, because the app stores no data. See [below](#an-app-that-stores-no-data) |
+| **Runner** | every step PASS or NA, and nothing left behind | a FAIL, or something left behind | bad call, or the cluster cannot be used | no FAIL, but a step was skipped. **Never green** | not used |
 
 Any other code from an app script is a FAIL. So is running past its time limit.
 
@@ -69,10 +69,47 @@ APPTEST app=tandoor step=install result=PASS seconds=212 reason="14 objects Heal
 APPTEST app=tandoor step=sign_in result=FAIL seconds=31 reason="the thing made is not there when read back"
 APPTEST app=tandoor step=backup result=SKIP seconds=0 reason="needs sign_in, which did not pass"
 APPTEST app=tandoor step=cleanup result=PASS seconds=40 reason="nothing left"
-APPTEST app=tandoor run=RED pass=1 fail=1 skip=3
+APPTEST app=tandoor run=RED pass=1 fail=1 skip=3 na=0
 ```
 
-`run=GREEN` needs five PASS lines and a clean `cleanup` line. `restore` needs `backup`, `backup` needs `sign_in`, and all need `install`. `alert` needs only `install`.
+`run=GREEN` needs five lines that are PASS or NA, and a clean `cleanup` line. `restore` needs `backup`, `backup` needs `sign_in`, and all need `install`. `alert` needs only `install`.
+
+## An app that stores no data
+
+A search page, say. It has nothing to back up, nothing to restore, and nothing to read back. **It says so in its
+recipe, on one line, with the reason:**
+
+```yaml
+stores_no_data: "SearXNG answers a search and keeps nothing"
+```
+
+Then three calls, and no other, may end with exit code 5, "does not apply":
+
+| Call | What the runner makes of it |
+|---|---|
+| `sign_in.sh find` | The step still passes, because `act` and the sign-in were checked. Its line says that the read-back does not apply |
+| `backup.sh take` | The step is NA |
+| `restore.sh into` | The step is NA |
+
+NA is not SKIP. SKIP means that a check could not run, and that is never green. The reason comes from the recipe, so
+it is reviewed. It is on the line of each such step, and the last line names them all:
+
+```
+APPTEST app=searxng step=backup result=NA seconds=0 reason="does not apply: SearXNG answers a search and keeps nothing"
+APPTEST app=searxng run=GREEN pass=3 fail=0 skip=0 na=2 does_not_apply="sign_in read-back (...); backup (...); restore (...)"
+```
+
+**It is not a way out.** An app that answers 5 fails that step, and the run is red, unless all of this holds:
+
+- `recipe.yaml` has `stores_no_data` with a reason.
+- The parts `database`, `backup`, `restore` and `alert_backup` are all `{na: reason}`.
+- No YAML file or template of the app has a volume that lasts, a database, or the word backup outside a comment.
+  `tools/check-app-recipe.py` refuses the recipe for the same things.
+- The running app has none either: no volume claim in its namespace, no database or backup among its objects, and no
+  pod with a volume other than settings, secrets and scratch space that ends with the pod.
+
+**What this cannot see:** an app that keeps its data somewhere else, such as in a database outside the cluster, or in
+scratch space that it loses at every restart. The reviewer of the recipe has to ask.
 
 ## What a script gets (environment)
 

@@ -244,3 +244,58 @@ def test_a_root_that_is_not_a_folder_is_bad_input(tmp_path, capsys):
     err = capsys.readouterr().err
     assert rc == 2
     assert "is not a folder" in err
+
+
+def no_data():
+    recipe = complete()
+    recipe["stores_no_data"] = "it shows a page and keeps nothing"
+    for part in ("database", "backup", "restore", "alert_backup"):
+        recipe["parts"][part] = {"na": "it keeps nothing"}
+    return recipe
+
+
+def only_fault(tmp_path, capsys):
+    rc, lines, _ = run_on(tmp_path, capsys)
+    assert rc == 1
+    assert len(lines) == 1, lines
+    app, field, problem = lines[0].split(": ", 2)
+    assert (app, field) == ("demo", "stores_no_data")
+    return problem
+
+
+def test_an_app_that_stores_no_data_passes(tmp_path, capsys):
+    make_app(tmp_path, no_data())
+    put(os.path.join(str(tmp_path), "apps", "demo", "chart", "app.yaml"),
+        "# no persistentVolumeClaim and no backup here\n{{/* nor a hostPath:\n   here */}}\nkind: ClusterRole\nemptyDir: {}\n")
+    assert run_on(tmp_path, capsys)[0] == 0
+
+
+@pytest.mark.parametrize("reason", ["", True, "two\nlines", ["x"]])
+def test_no_data_needs_a_reason(tmp_path, capsys, reason):
+    recipe = no_data()
+    recipe["stores_no_data"] = reason
+    make_app(tmp_path, recipe)
+    assert "reason on one line" in only_fault(tmp_path, capsys)
+
+
+@pytest.mark.parametrize("part", ["database", "backup", "restore", "alert_backup"])
+def test_no_data_and_a_data_part_is_a_fault(tmp_path, capsys, part):
+    recipe = no_data()
+    recipe["parts"][part] = "parts/%s.txt" % part
+    make_app(tmp_path, recipe)
+    assert "parts." + part in only_fault(tmp_path, capsys)
+
+
+@pytest.mark.parametrize("text", [
+    "kind: PersistentVolumeClaim", "kind: 'Cluster'", "- { kind: ScheduledBackup }", "volumeClaimTemplates:",
+    "persistentVolumeClaim: { claimName: x }", "- { name: d, hostPath: { path: /x } }", "nfs:", "name: demo-backup"])
+def test_no_data_and_a_chart_that_stores_is_a_fault(tmp_path, capsys, text):
+    make_app(tmp_path, no_data())
+    put(os.path.join(str(tmp_path), "apps", "demo", "chart", "templates", "x.yaml"), "a: 1\n%s\n" % text)
+    assert "chart/templates/x.yaml line 2" in only_fault(tmp_path, capsys)
+
+
+def test_an_app_that_stores_data_may_have_all_of_that(tmp_path, capsys):
+    make_app(tmp_path, complete())
+    put(os.path.join(str(tmp_path), "apps", "demo", "chart", "x.yaml"), "kind: PersistentVolumeClaim\n")
+    assert run_on(tmp_path, capsys)[0] == 0

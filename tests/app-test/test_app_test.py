@@ -228,5 +228,123 @@ class Careful(Case):
         self.assertFalse(os.path.exists(os.path.join(self.state, "state.json")))
 
 
+class NoData(Case):
+    """An app that stores nothing may say that the data steps do not apply. An app that stores something may not."""
+
+    WHY = "Notes shows a page and keeps nothing"
+    PARTS = "parts:\n" + "".join("  %s: {na: keeps nothing}\n" % p for p in ("database", "backup", "restore", "alert_backup"))
+
+    def declare(self, text=None):
+        with open(os.path.join(self.app, "recipe.yaml"), "a") as fh:
+            fh.write(text if text is not None else "stores_no_data: %s\n%s" % (self.WHY, self.PARTS))
+
+    def keep_nothing(self):
+        """Take the database out of the fake app, so that it is what it says."""
+        path = os.path.join(self.app, "tests", "install.sh")
+        with open(path) as fh:
+            head, rest = fh.read().split("<<YAML\n")
+        docs, tail = rest.split("\nYAML\n")
+        docs = [d for d in docs.split("\n---\n") if re.search(r"^kind: (Namespace|Application|Deployment)$", d, re.M)]
+        with open(path, "w") as fh:
+            fh.write(head + "<<YAML\n" + "\n---\n".join(docs) + "\nYAML\n" + tail)
+
+    def say_does_not_apply(self):
+        self.change("sign_in.sh", "  find)\n", "  find) exit 5 ;;\n  never)\n")
+        self.change("backup.sh", "take)", "take) exit 5; ")
+        self.change("restore.sh", "into)", "into) exit 5; ")
+
+    def honest(self):
+        self.keep_nothing()
+        self.say_does_not_apply()
+        self.declare()
+
+    def refused(self, step, words):
+        self.assertEqual(self.run_it(), 1, self.out)
+        self.assertEqual(self.results[step], "FAIL", self.out)
+        self.assertIn(words, self.reasons[step])
+        self.assertNotIn("NA", self.results.values(), self.out)
+        self.assertIn("run=RED", self.out)
+        self.assert_nothing_left()
+
+    def test_an_app_without_data_is_green_and_every_such_step_is_named(self):
+        self.honest()
+        self.assertEqual(self.run_it(), 0, self.out)
+        self.assertEqual(self.results, {"install": "PASS", "sign_in": "PASS", "backup": "NA", "restore": "NA",
+                                        "alert": "PASS", "cleanup": "PASS"}, self.out)
+        for step in ("sign_in", "backup", "restore"):
+            self.assertIn("does not apply: " + self.WHY, self.reasons[step])
+        last = [ln for ln in self.out.splitlines() if " run=" in ln][-1]
+        self.assertIn("run=GREEN pass=3 fail=0 skip=0 na=2 ", last)
+        for step in ("sign_in read-back", "backup", "restore"):
+            self.assertIn("%s (%s)" % (step, self.WHY), last)
+        self.assert_nothing_left()
+
+    def test_cannot_run_is_still_not_green(self):
+        self.honest()
+        self.change("backup.sh", "take) exit 5; ", "take) exit 3; ")
+        self.assertEqual(self.run_it(), 3, self.out)
+        self.assertEqual((self.results["backup"], self.results["restore"]), ("SKIP", "SKIP"), self.out)
+        self.assertIn("run=RED", self.out)
+
+    def test_a_failed_step_is_still_red(self):
+        self.honest()
+        self.change("alert.sh", "NotesDown", "SomethingElse")
+        self.assertEqual(self.run_it(), 1, self.out)
+        self.assertIn("run=RED", self.out)
+
+    def test_cheat_it_is_not_declared(self):
+        self.keep_nothing()
+        self.say_does_not_apply()
+        self.refused("sign_in", "does not say stores_no_data")
+
+    def test_cheat_the_recipe_names_a_backup(self):
+        self.keep_nothing()
+        self.say_does_not_apply()
+        self.declare("stores_no_data: %s\n%s" % (self.WHY, self.PARTS.replace("backup: {na: keeps nothing}", "backup: tests/backup.sh", 1)))
+        self.refused("sign_in", "parts.backup")
+
+    def test_cheat_the_chart_has_a_volume(self):
+        self.honest()
+        os.mkdir(os.path.join(self.app, "chart"))
+        with open(os.path.join(self.app, "chart", "app.yaml"), "w") as fh:
+            fh.write("volumes:\n  - name: data\n    persistentVolumeClaim: { claimName: data }\n")
+        self.refused("sign_in", "chart/app.yaml")
+
+    def test_cheat_a_database_that_no_file_shows(self):
+        self.say_does_not_apply()
+        self.declare()
+        self.refused("sign_in", "Cluster notes-db")
+
+    def test_cheat_a_volume_that_no_file_shows(self):
+        self.honest()
+        self.change("install.sh", "kind: Namespace\nmetadata: { name: notes }\n", "kind: Namespace\nmetadata: { name: notes }\n---\n"
+                    "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata: { name: hidden, namespace: notes }\n")
+        self.refused("sign_in", "volume claim hidden")
+
+    def test_cheat_a_folder_of_the_node(self):
+        self.honest()
+        self.change("install.sh", "containers: []", "containers: [], volumes: [{ name: d, hostPath: { path: /x } }]")
+        self.refused("sign_in", "hostPath")
+
+    def test_cheat_only_the_data_steps_may_say_it(self):
+        for name, old, new, step in (
+                ("sign_in.sh", "  act)", "  act) exit 5; ", "sign_in"), ("alert.sh", "name)", "name) exit 5; ", "alert"),
+                ("install.sh", "  on)", "  on) exit 5 ;;\n  never)", "install")):
+            with self.subTest(step=step):
+                shutil.rmtree(self.app)
+                shutil.copytree(os.path.join(FAKE, "apps", "notes"), self.app)
+                self.honest()
+                self.change(name, old, new)
+                self.assertEqual(self.run_it(), 1, self.out)
+                self.assertEqual(self.results[step], "FAIL", self.out)
+                self.assertIn("may not say", self.reasons[step])
+
+    def test_cheat_a_backup_that_exists_cannot_be_excused_later(self):
+        self.change("backup.sh", "holds)", "holds) exit 5; ")
+        self.declare()
+        self.assertEqual(self.run_it(), 1, self.out)
+        self.assertEqual(self.results["backup"], "FAIL", self.out)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,6 +18,11 @@ WHAT IT ASSERTS. For each folder apps/<app>/ (the folder's name is the app):
   5. parts has exactly the eleven keys. Each is a path inside the app folder, or {na: "reason"} with a
      reason on one line.
   6. tests has exactly the five keys. Each is a path inside the app folder.
+  7. stores_no_data is optional. It is a reason on one line, and it lets the app test say "does not apply"
+     for the steps about data (tests/app-test/README.md). With it, the parts database, backup, restore and
+     alert_backup are all {na: reason}, and no YAML file or template of the app has a volume that lasts, a
+     database or a backup. This reads text, so a chart can hide one from it. The app test loads this same
+     rule, and then looks at the running app too.
 A path must exist. It must not be absolute, have .. in it, name the app folder itself, or resolve
 (through a symlink) outside the folder.
 
@@ -42,6 +47,15 @@ PARTS = ("sign_in", "database", "backup", "restore", "probe", "alert_down", "ale
          "network_policy", "import", "doc")
 TESTS = ("install", "sign_in", "backup", "restore", "alert")
 KINDS = ("open-source", "commercial")
+DATA_PARTS = ("database", "backup", "restore", "alert_backup")
+# Kinds that hold data or copy it. The app test looks for the same ones among the live app's objects.
+STORING_KINDS = ("PersistentVolumeClaim", "PersistentVolume", "Cluster", "Backup", "ScheduledBackup", "ObjectStore")
+# Volumes that end with the pod, or that only show it something. Any other volume can keep data.
+PASSING_VOLUMES = ("configMap", "downwardAPI", "emptyDir", "image", "projected", "secret", "serviceAccountToken")
+STORES = re.compile(
+    r"\bkind:\s*[\"']?(?:%s)\b|\bvolumeClaimTemplates?\b"
+    r"|\b(?:persistentVolumeClaim|hostPath|nfs|csi|iscsi|fc|cephfs|rbd|glusterfs|portworxVolume)\s*:|(?i:backup)"
+    % "|".join(STORING_KINDS))
 IMAGE = re.compile(r"[^\s@]+@sha256:[0-9a-f]{64}")
 
 
@@ -100,6 +114,43 @@ def part_problem(app, value):
     return None
 
 
+def storing_line(app):
+    """The first line in the app's YAML and templates that stores data, as "file line N", or None.
+
+    Comments do not count. The recipe is read as a recipe, and the tests folder is not part of the app.
+    """
+    for folder, folders, names in os.walk(app):
+        folders[:] = sorted(f for f in folders if os.path.join(folder, f) != os.path.join(app, "tests"))
+        for name in sorted(names):
+            path = os.path.join(folder, name)
+            shown = os.path.relpath(path, app)
+            if shown == "recipe.yaml" or not name.endswith((".yaml", ".yml", ".tpl", ".json")):
+                continue
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            # A template comment goes, and its line breaks stay, so that the line numbers are right.
+            text = re.sub(r"\{\{-?\s*/\*.*?\*/\s*-?\}\}", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)
+            for number, line in enumerate(text.splitlines(), 1):
+                if STORES.search(re.sub(r"(^|\s)#.*", "", line)):
+                    return "%s line %d" % (shown, number)
+    return None
+
+
+def no_data_problem(app, recipe):
+    """What is wrong with a recipe that says stores_no_data, or None."""
+    reason = recipe.get("stores_no_data")
+    if not is_text(reason) or len(reason.strip().splitlines()) != 1:
+        return "needs a reason on one line"
+    parts = recipe.get("parts") if isinstance(recipe.get("parts"), dict) else {}
+    for part in DATA_PARTS:
+        if not isinstance(parts.get(part), dict) or set(parts[part]) != {"na"}:
+            return "parts.%s has to be {na: reason} in an app that stores no data" % part
+    line = storing_line(app)
+    if line:
+        return "%s has a volume that lasts, a database or a backup" % line
+    return None
+
+
 def check_app(app):
     """The faults in one app folder, as (field, problem) pairs."""
     if not os.path.isfile(os.path.join(app, "recipe.yaml")):
@@ -142,6 +193,10 @@ def check_app(app):
                 problem = path_problem(app, tests[name])
                 if problem:
                     faults.append(("tests." + name, problem))
+    if "stores_no_data" in recipe:
+        problem = no_data_problem(app, recipe)
+        if problem:
+            faults.append(("stores_no_data", problem))
     return faults
 
 

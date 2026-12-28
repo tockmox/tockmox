@@ -11,10 +11,14 @@
 The steps are install, sign_in, backup, restore and alert. The app supplies five scripts, named in its
 recipe.yaml. This file calls them, waits, reads the cluster and decides. README.md is the contract.
 
-Exit 0 every step passed and nothing was left behind; 1 a step failed, or something was left behind;
+An app that stores no data can say so in its recipe. Then the steps about data may answer "does not apply",
+and a run whose other steps pass is green. Nothing else may answer that.
+
+Exit 0 every step passed or does not apply, and nothing was left behind; 1 a step failed, or something was left behind;
 2 a bad call, or a cluster that cannot be used; 3 nothing failed but a step was skipped.
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -35,6 +39,11 @@ except ImportError:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
+
+# What a recipe has to look like to say that the app stores no data. The recipe checker holds that rule, once.
+_SPEC = importlib.util.spec_from_file_location("check_app_recipe", os.path.join(REPO, "tools", "check-app-recipe.py"))
+RECIPE = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(RECIPE)
 
 STEPS = ("install", "sign_in", "backup", "restore", "alert")
 NEEDS = {"install": None, "sign_in": "install", "backup": "sign_in", "restore": "backup", "alert": "install"}
@@ -59,6 +68,10 @@ class Fail(Exception):
 
 class Skip(Exception):
     """The app's script said that it cannot run here."""
+
+
+class DoesNotApply(Exception):
+    """The app stores no data, so the step has nothing to do. The text is the reason, from the recipe."""
 
 
 class Unreadable(Exception):
@@ -165,6 +178,9 @@ class AppTest:
         self.cluster = Cluster(settings["context"])
         self.settings = settings
         self.scripts = {}
+        self.recipe = {}
+        # What did not apply, and why. A part of a step can be in here while the step passes.
+        self.not_applicable = {}
         self.owners = set()
         self.results = {}
         # What this run began to make. Cleanup touches nothing that is not in here.
@@ -187,6 +203,7 @@ class AppTest:
         tests = recipe.get("tests") if isinstance(recipe, dict) else None
         if not isinstance(tests, dict):
             raise Fail("recipe.yaml has no tests block")
+        self.recipe = recipe
         root = os.path.realpath(self.folder)
         for step in STEPS:
             named = tests.get(step)
@@ -218,10 +235,34 @@ class AppTest:
             env["APPTEST_PASSWORD"] = self.password
         return env
 
-    def script(self, step, *args, answers=False):
+    def no_data(self):
+        """Why the steps about data do not apply to this app. Fail when the app may not say so."""
+        if "stores_no_data" not in self.recipe:
+            raise Fail("it says that this does not apply, but recipe.yaml does not say stores_no_data")
+        problem = RECIPE.no_data_problem(os.path.realpath(self.folder), self.recipe)
+        if problem:
+            raise Fail("it says that this does not apply, but in recipe.yaml stores_no_data is refused: %s" % problem)
+        # The files can hide something, so look at what runs.
+        found = []
+        application = self.cluster.get(APPLICATION, self.app, ARGOCD_NS) or {}
+        for item in application.get("status", {}).get("resources") or []:
+            if item.get("kind") in RECIPE.STORING_KINDS:
+                found.append("%s %s" % (item["kind"], item.get("name")))
+        for claim in self.cluster.items("persistentvolumeclaims", "-n", self.app):
+            found.append("volume claim %s" % claim["metadata"]["name"])
+        for pod in self.cluster.items("pods", "-n", self.app):
+            for volume in pod.get("spec", {}).get("volumes") or []:
+                kinds = [k for k in volume if k != "name" and k not in RECIPE.PASSING_VOLUMES]
+                found += ["%s in pod %s" % (kind, pod["metadata"]["name"]) for kind in kinds]
+        if found:
+            raise Fail("it says that this does not apply, but the app stores data: %s" % ", ".join(found[:3]))
+        return one_line(self.recipe["stores_no_data"])
+
+    def script(self, step, *args, answers=False, data=False):
         """Run one script. Returns (exit code, last line of stdout).
 
         With answers, exit 1 is the answer no and is returned. Without, it is a failure.
+        With data, the call is about data the app keeps, and exit 5 says that it keeps none.
         """
         what = "%s %s" % (os.path.basename(self.scripts[step]), args[0])
         say("  > %s" % " ".join([os.path.basename(self.scripts[step]), *args]))
@@ -254,15 +295,19 @@ class AppTest:
         code = child.returncode
         if code == 3:
             raise Skip("%s cannot run here: %s" % (what, last[1] or "it did not say why"))
+        if code == 5:
+            if not data:
+                raise Fail("%s may not say that it does not apply" % what)
+            raise DoesNotApply(self.no_data())
         if code == 0 or (code == 1 and answers):
             return code, last[0]
         raise Fail("%s ended with %d%s" % (what, code, ": " + last[1] if last[1] else ""))
 
-    def answer(self, step, *args):
-        return self.script(step, *args, answers=True)[0] == 0
+    def answer(self, step, *args, data=False):
+        return self.script(step, *args, answers=True, data=data)[0] == 0
 
-    def value(self, step, *args):
-        text = self.script(step, *args)[1]
+    def value(self, step, *args, data=False):
+        text = self.script(step, *args, data=data)[1]
         if not text:
             raise Fail("%s %s printed nothing" % (os.path.basename(self.scripts[step]), args[0]))
         return text
@@ -368,7 +413,12 @@ class AppTest:
         self.script("sign_in", "act", self.marker)
         if self.let_in() == "0":
             raise Fail("the app was used, but Authentik never let the test user into an application")
-        if not self.answer("sign_in", "find", self.marker):
+        try:
+            found = self.answer("sign_in", "find", self.marker, data=True)
+        except DoesNotApply as why:
+            self.not_applicable["sign_in read-back"] = str(why)
+            return "signed in through Authentik and used the app; the read-back does not apply: %s" % why
+        if not found:
             raise Fail("the thing made in the app is not there when it is read back")
         if self.answer("sign_in", "find", self.absent):
             raise Fail("find says yes to a thing that was never made, so it proves nothing")
@@ -377,7 +427,7 @@ class AppTest:
     # ---------------------------------------------------------------- 3. backup
 
     def step_backup(self):
-        name = self.value("backup", "take")
+        name = self.value("backup", "take", data=True)
         if not self.answer("backup", "holds", name, self.marker):
             raise Fail("backup %s completed without the thing made in the app" % name)
         return "backup %s holds it" % name
@@ -388,7 +438,7 @@ class AppTest:
         self.made.add("restore")
         self.cluster.create({"apiVersion": "v1", "kind": "Namespace",
                              "metadata": {"name": self.restore_ns, "labels": {LABEL: self.run_id}}})
-        self.script("restore", "into", self.restore_ns)
+        self.script("restore", "into", self.restore_ns, data=True)
         if not self.answer("restore", "find", self.restore_ns, self.marker):
             raise Fail("the restored copy does not hold the thing made in the app")
         if self.answer("restore", "find", self.restore_ns, self.absent):
@@ -523,6 +573,9 @@ class AppTest:
         began = time.monotonic()
         try:
             self.report(step, "PASS", began, action())
+        except DoesNotApply as why:
+            self.not_applicable[step] = str(why)
+            self.report(step, "NA", began, "does not apply: %s" % why)
         except Skip as why:
             self.report(step, "SKIP", began, why)
         except Fail as why:
@@ -552,7 +605,7 @@ class AppTest:
                 now = time.monotonic()
                 if stopped:
                     self.report(step, "SKIP", now, "the run was stopped")
-                elif need and self.results[need] != "PASS":
+                elif need and self.results[need] not in ("PASS", "NA"):
                     self.report(step, "SKIP", now, "needs %s, which did not pass" % need)
                 else:
                     stopped = not self.attempt_step(step, getattr(self, "step_" + step))
@@ -563,10 +616,12 @@ class AppTest:
             finally:
                 for number_, handler in handlers.items():
                     signal.signal(number_, handler)
-        count = {r: sum(self.results[s] == r for s in STEPS) for r in ("PASS", "FAIL", "SKIP")}
-        green = count["PASS"] == len(STEPS) and self.results["cleanup"] == "PASS"
-        say("APPTEST app=%s run=%s pass=%d fail=%d skip=%d"
-            % (self.app, "GREEN" if green else "RED", count["PASS"], count["FAIL"], count["SKIP"]))
+        count = {r: sum(self.results[s] == r for s in STEPS) for r in ("PASS", "FAIL", "SKIP", "NA")}
+        green = count["PASS"] + count["NA"] == len(STEPS) and self.results["cleanup"] == "PASS"
+        named = "; ".join("%s (%s)" % item for item in self.not_applicable.items())
+        say("APPTEST app=%s run=%s pass=%d fail=%d skip=%d na=%d%s"
+            % (self.app, "GREEN" if green else "RED", count["PASS"], count["FAIL"], count["SKIP"], count["NA"],
+               ' does_not_apply="%s"' % named if named else ""))
         if green:
             return 0
         return 1 if count["FAIL"] or self.results["cleanup"] != "PASS" else 3
