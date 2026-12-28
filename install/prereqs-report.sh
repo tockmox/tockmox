@@ -16,7 +16,7 @@
 # ============================================================================
 set -euo pipefail
 
-TOOLS=(git kubectl helm openssl kubeseal)
+TOOLS=(git kubectl helm openssl kubeseal curl tar)
 
 missing=0
 for tool in "${TOOLS[@]}"; do

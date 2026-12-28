@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# Sourced by run.sh. Group PR1-PR4: install/prereqs-report.sh, the one list of the tools the installer
+# Sourced by run.sh. Group PR1-PR5: install/prereqs-report.sh, the one list of the tools the installer
 # needs on the workstation it runs on.
 #
 # HERMETIC. Each case runs the script with PATH set to a folder holding shims for exactly the tools that
@@ -28,20 +28,20 @@ pr_run() {
 }
 
 path_begin "PR1" "install/prereqs-report.sh, every tool present: exit 0 and no missing line"
-pr_run "$WORK/prs-all" git kubectl helm openssl kubeseal
+pr_run "$WORK/prs-all" git kubectl helm openssl kubeseal curl tar
 
 assert_artifact \
-  "all five tools present: the script exits 0" \
+  "all seven tools present: the script exits 0" \
   "echo $PR_STATUS" \
   "0"
 
 assert_artifact \
-  "all five tools present: no line names a missing tool" \
+  "all seven tools present: no line names a missing tool" \
   "grep -c '^missing:' '$WORK/prs-all/out.txt' || true" \
   "0"
 
 path_begin "PR2" "install/prereqs-report.sh, one tool missing: exit 1 and that tool is named"
-pr_run "$WORK/prs-one" git kubectl helm openssl
+pr_run "$WORK/prs-one" git kubectl helm openssl curl tar
 
 assert_artifact \
   "one tool missing: the script exits 1" \
@@ -59,7 +59,7 @@ assert_artifact \
   "1"
 
 path_begin "PR3" "install/prereqs-report.sh, two tools missing: both are named in one run"
-pr_run "$WORK/prs-two" git kubectl kubeseal
+pr_run "$WORK/prs-two" git kubectl kubeseal curl tar
 
 assert_artifact \
   "two tools missing: the script exits 1" \
@@ -71,7 +71,7 @@ assert_artifact \
   "{ grep '^missing:' '$WORK/prs-two/out.txt' || true; } | tr '\n' '|'" \
   "missing: helm|missing: openssl|"
 
-path_begin "PR4" "install/prereqs-report.sh, no tool present: all five are named in one run"
+path_begin "PR4" "install/prereqs-report.sh, no tool present: all seven are named in one run"
 pr_run "$WORK/prs-none"
 
 assert_artifact \
@@ -80,6 +80,19 @@ assert_artifact \
   "1"
 
 assert_artifact \
-  "no tool present: all five are named, one line each" \
+  "no tool present: all seven are named, one line each" \
   "grep -c '^missing:' '$WORK/prs-none/out.txt' || true" \
-  "5"
+  "7"
+
+path_begin "PR5" "install/prereqs-report.sh, curl and tar missing: exit 1 and both are named"
+pr_run "$WORK/prs-curl-tar" git kubectl helm openssl kubeseal
+
+assert_artifact \
+  "curl and tar missing: the script exits 1" \
+  "echo $PR_STATUS" \
+  "1"
+
+assert_artifact \
+  "curl and tar missing: both are named, one line each, in list order" \
+  "{ grep '^missing:' '$WORK/prs-curl-tar/out.txt' || true; } | tr '\n' '|'" \
+  "missing: curl|missing: tar|"
