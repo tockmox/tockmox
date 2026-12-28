@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% from "macros.html" import badge, source_line, tune %}
+{% from "macros.html" import badge, source_line, tune as tune_cell %}
+{#- A tuning the route does not report reads a muted "default" here; the legend under Models on this node says so once. -#}
+{% macro tune(x) -%}
+{%- if x.source == "unknown" -%}<span class="muted">default</span>{%- else -%}{{ tune_cell(x) }}{%- endif -%}
+{%- endmacro %}
 {% block title %}{{ node.name }}{% endblock %}
 {% block main %}
 <h1>{{ node.name }}</h1>
@@ -78,7 +82,7 @@
     {% else %}<tbody><tr><td colspan="8">This node has no engine endpoints.</td></tr></tbody>{% endfor %}
   </table>
   </div>
-  <p class="muted small">Planned memory is weights plus the cache for context x slots, plus engine overhead, from the routes as recorded, the same arithmetic as the fit checks. A route that does not state its context is planned at the fit default context (8K) and at one slot unless a slot count is on record, and the cell says so. A candidate counts while its -next route exists. <b>default</b> means the route does not state it and the engine's own setting applies; <b>engine default, not reported</b> means Tockmox does not know what that is. Hover a default for what it is.</p>
+  <p class="muted small">Planned memory is weights plus the cache for context x slots, plus engine overhead, from the routes as recorded, the same arithmetic as the fit checks. A route that does not state its context is planned at the fit default context (8K) and at one slot unless a slot count is on record, and the cell says so. A candidate counts while its -next route exists. <b>default</b> means the route does not state it and the engine's own setting applies; A muted <b>default</b> with no hover text means Tockmox does not know what that setting is. Hover a default for what it is.</p>
 </section>
 
 {#- the build each pinned model is held at, against what the node serves. Moved here from the Models page, next to the routes it is about. -#}
