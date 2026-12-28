@@ -28,6 +28,8 @@ This page puts a small Kubernetes, k3s, on one machine. At the end, your own com
 | An address that never changes. Reserve it in your router's DHCP settings | You know the address |
 | Your own computer, with the [tools](prerequisites.md#4-get-your-workstation-ready) | `kubectl version --client && helm version --short` |
 
+**No openSUSE MicroOS on the machine yet?** Get it from [the openSUSE download page](https://get.opensuse.org/microos/). For a real machine, take the **ISO image**, which has an installer. For a virtual machine, there are ready images too. That page also says how to check your download, and how to set a password or an SSH key for the first start. Come back when you can sign in over SSH.
+
 **NODE** is that machine, over SSH. **WORKSTATION** is your own computer.
 
 ## 1. Add the storage packages
@@ -138,6 +140,7 @@ The file `k3s.yaml` lets a computer control the cluster. **Treat it like a passw
 ## What is not certified here
 
 - **This page has not been followed from start to finish yet.** Its commands come from [prepare a fresh cluster](fresh-install.md), where parts of them are run by tests. The commands of step 3, number 2, are new.
+- **Installing openSUSE MicroOS itself is not covered here.** For that, follow openSUSE's own pages.
 
 ## Next
 

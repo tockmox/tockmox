@@ -14,7 +14,7 @@
   var STEPS = ["Check", "Answers", "Review", "Install", "Save"];
   var AT = { code: -1, check: 0, nocluster: 0, answers: 1, review: 2, install: 3, failed: 3, resume: 3, save: 4, done: 5 };
 
-  var token = null, view = "", state = null, seen = null, confirmed = null;
+  var token = null, view = "", state = null, seen = null, confirmed = null, guide = "";
   var models = [], modelFor = null, probing = null, log = [], stream = null, stopAsked = 0, finished = false;
 
   function $(id) { return document.getElementById(id); }
@@ -31,6 +31,14 @@
     b.appendChild(node("span", word));
     return b;
   }
+  // A page of the guide opens beside this one: leaving this page would cost the person a new code.
+  function guideLink(link) {
+    var a = node("a", link.text + " (new tab)");
+    a.href = guide + link.path;
+    a.target = "_blank";
+    a.rel = "noopener";
+    return a;
+  }
   function rows(list, items) {
     var ul = $(list);
     ul.textContent = "";
@@ -39,6 +47,7 @@
       li.appendChild(badge(r.kind, r.word));
       div.appendChild(node("strong", r.title));
       if (r.text) { div.appendChild(document.createTextNode(" " + r.text)); }
+      if (r.link) { div.appendChild(document.createTextNode(" ")); div.appendChild(guideLink(r.link)); }
       li.appendChild(div);
       ul.appendChild(li);
     });
@@ -145,6 +154,7 @@
   function look(then) {
     show("check");
     $("check-h").textContent = "Looking at your cluster";
+    $("check-l").textContent = "The installer only looks. It changes nothing.";
     $("to-answers").disabled = true;
     rows("checks", []);
     return api("GET", "/api/look").then(function (data) {
@@ -154,8 +164,11 @@
         show("nocluster");
         return;
       }
-      $("check-h").textContent = data.blocked ? "This cluster needs a change first" : "Your cluster is ready for Tockmox";
-      rows("checks", data.checks.map(function (c) { return { kind: c.state, word: c.word, title: c.title, text: c.text }; }));
+      $("check-h").textContent = data.blocked ? "This cluster needs a change first" :
+        data.small ? "Your cluster is smaller than recommended" : "Your cluster is ready for Tockmox";
+      $("check-l").textContent = (data.blocked ? "Read the line marked Stop. " : data.small ? "Read the line marked Small before you go on. " :
+        "") + "The installer only looked. Nothing has changed.";
+      rows("checks", data.checks.map(function (c) { return { kind: c.state, word: c.word, title: c.title, text: c.text, link: c.link }; }));
       $("to-answers").disabled = data.blocked;
       if (then) { then(); }
     }).catch(failedCall);
@@ -450,7 +463,11 @@
     }).catch(failedCall);
   });
 
-  api("GET", "/api/hello").then(function (d) { $("version").textContent = d.version ? "v" + d.version : ""; });
+  api("GET", "/api/hello").then(function (d) {
+    $("version").textContent = d.version ? "v" + d.version : "";
+    guide = d.guide;
+    each("[data-guide]", function (a) { a.href = guide + a.getAttribute("data-guide"); });
+  });
   show("code");
   refresh(true);
 }());

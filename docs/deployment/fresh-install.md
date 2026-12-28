@@ -738,20 +738,18 @@ kubectl --context="$KUBE_CONTEXT" -n argocd get svc | grep metrics
 
 sealed-secrets encrypts your credentials, so that you can keep them safely in Git. Only your cluster can open them.
 
-1. Find the newest version.
+1. Choose the version that Tockmox's own installer uses, and look at it.
 
     **WORKSTATION**
 
     ```bash
+    export SEALED_SECRETS_CHART_VERSION=2.20.0
     helm show chart oci://registry-1.docker.io/bitnamicharts/sealed-secrets \
+      --version "$SEALED_SECRETS_CHART_VERSION" \
       | grep -E '^(version|appVersion):'
-    export SEALED_SECRETS_CHART_VERSION="$(helm show chart \
-      oci://registry-1.docker.io/bitnamicharts/sealed-secrets \
-      | awk '/^version:/{print $2; exit}')"
-    echo "installing sealed-secrets chart $SEALED_SECRETS_CHART_VERSION"
     ```
 
-    **Success condition:** the version on the last line matches the `version:` line above it.
+    **Success condition:** it prints `appVersion: 0.40.0` and `version: 2.20.0`. The first is the version of sealed-secrets, and the second is the chart's own number.
 
 2. Install it. Use this `oci://` address. The other published sources are missing or out of date. `helm` prints long notes here too, about installing `kubeseal` and creating secrets. Ignore them: the installation page does both.
 

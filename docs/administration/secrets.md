@@ -108,8 +108,9 @@ history. To keep it out, read it first with `read -rs VALUE`, and write
 
 ### Keep kubeseal at the controller's version
 
-The controller was installed at whatever chart version the cluster preparation
-page derived on the day, so it moves on its own. `kubeseal` on your
+The cluster preparation pages install one fixed chart version of the controller,
+2.20.0. Up to 0.9.0 they took the newest one on the day, so an older cluster can
+have another version, and an upgrade by hand changes it too. `kubeseal` on your
 workstation was installed whenever it was, and nothing on either side checks
 the other. On the reference lab on 2026-09-12 the pair read `kubeseal
 v0.39.1` against `sealed-secrets-controller:0.40.0`, caught only because

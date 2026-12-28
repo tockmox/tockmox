@@ -45,7 +45,8 @@ elif words[:2] == ["get", "nodes"]:
     print(json.dumps({"items": [{
         "metadata": {"name": n}, "spec": {"podCIDRs": ["10.42.%d.0/24" % i]},
         "status": {"addresses": [{"type": "InternalIP", "address": ip}],
-                   "capacity": {"cpu": "8", "memory": "32Gi", "ephemeral-storage": "500Gi"}}}
+                   "capacity": dict({"cpu": "8", "memory": "32Gi", "ephemeral-storage": "500Gi"},
+                                    **cluster.get("capacity", {}))}}
         for i, (n, ip) in enumerate(cluster["nodes"])]}))
 elif words[:2] == ["get", "deployments"] and opt("-n") == "tockmox-forge":
     print(json.dumps({"items": [{"metadata": {"namespace": "tockmox-forge", "name": "tockmox-forge"}}]
