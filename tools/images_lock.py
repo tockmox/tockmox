@@ -10,7 +10,7 @@ such as a database operator's PostgreSQL image or a storage engine's images. A r
 resolved digest of each container that ran, in status.containerStatuses[].imageID. The pod list is
 saved with `kubectl get pods -A -o json` from the cluster at a tag.
 
-WHAT WRITE DOES. For each running container, and each init container that exited 0, it pairs the spec
+WHAT WRITE DOES. For each running container, and each init container that is running (a sidecar) or exited 0, it pairs the spec
 image with the imageID of the same container name, and writes `<reference>@sha256:<64 hex>`, sorted and
 distinct. If a container's imageID has no sha256, it prints the namespace, pod and container, exits 1
 and writes nothing.
@@ -36,10 +36,15 @@ def exited_zero(state):
     return state.get("terminated", {}).get("exitCode") == 0
 
 
+def running_or_exited_zero(state):
+    # A sidecar is an init container with restartPolicy Always, so it is still running while the pod runs.
+    return is_running(state) or exited_zero(state)
+
+
 # The spec key, the status key, and the test that a container status counts as having run.
 RAN = (
     ("containers", "containerStatuses", is_running),
-    ("initContainers", "initContainerStatuses", exited_zero),
+    ("initContainers", "initContainerStatuses", running_or_exited_zero),
 )
 
 
