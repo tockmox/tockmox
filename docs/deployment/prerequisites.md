@@ -69,7 +69,7 @@ Two checks save trouble later:
 
 ### Add the wildcard record with dnsmasq or Pi-hole
 
-Use this part if your home DNS server runs dnsmasq, or Pi-hole, which runs dnsmasq. Add the record during the installation, once you know the load-balancer address. Replace `YOUR_LOAD_BALANCER_ADDRESS` with that address, and `YOUR_DNS_SERVER_ADDRESS` with the address of your DNS server, in every command. Run the commands on the DNS server, unless a step says otherwise.
+Use this part if your home DNS server runs dnsmasq, or Pi-hole, which runs dnsmasq. Add the record during the installation, once you know the load-balancer address. Each command block that needs an address starts with a line that sets it. Replace `YOUR_LOAD_BALANCER_ADDRESS` with that address, and `YOUR_DNS_SERVER_ADDRESS` with the address of your DNS server, on that first line. Run the commands on the DNS server, unless a step says otherwise.
 
 1. Check that dnsmasq reads files in `/etc/dnsmasq.d/`.
 
@@ -82,7 +82,8 @@ Use this part if your home DNS server runs dnsmasq, or Pi-hole, which runs dnsma
 2. Add the wildcard line. It answers for `int.example.com` and every name under it, such as `auth.int.example.com`.
 
     ```bash
-    echo 'address=/int.example.com/YOUR_LOAD_BALANCER_ADDRESS' | sudo tee /etc/dnsmasq.d/tockmox.conf > /dev/null
+    LOAD_BALANCER_ADDRESS=YOUR_LOAD_BALANCER_ADDRESS
+    echo "address=/int.example.com/$LOAD_BALANCER_ADDRESS" | sudo tee /etc/dnsmasq.d/tockmox.conf > /dev/null
     ```
 
     **Success condition:** `grep address= /etc/dnsmasq.d/tockmox.conf` prints `address=/int.example.com/` followed by your load-balancer address.
@@ -98,7 +99,8 @@ Use this part if your home DNS server runs dnsmasq, or Pi-hole, which runs dnsma
 4. Ask the DNS server for a name under the domain. You can run this from any computer on your network that uses this DNS server.
 
     ```bash
-    dig +short anything.int.example.com @YOUR_DNS_SERVER_ADDRESS
+    DNS_SERVER_ADDRESS=YOUR_DNS_SERVER_ADDRESS
+    dig +short anything.int.example.com @"$DNS_SERVER_ADDRESS"
     ```
 
     **Success condition:** the output is your load-balancer address. `dig` is in the `dnsutils` package on Debian and Ubuntu.
