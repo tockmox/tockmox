@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Vaultwarden
+# LICENSE.txt was read at tag 1.38.0: the plain GNU AGPL, version 3, with nothing added. Tockmox runs the image
+# unmodified and ships none of Vaultwarden's code: the files in this folder are Tockmox's own.
+license: AGPL-3.0
+kind: open-source
+default: off
+images:
+  - vaultwarden/server:1.38.0-alpine@sha256:2a74f1a9c84a5c51a516e506628b0ceadc4b86d59612857a724f4a0f91aa9707
+  - ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie@sha256:c3c5892ccc22ed7767e3ba27dedfe6befe460d4b2a8aaa4b0371c1041b2dc701
+  - alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+parts:
+  sign_in: chart/templates/sign-in.yaml
+  database: chart/templates/database.yaml
+  backup: chart/templates/files-backup.yaml     # the files; the database's is in database.yaml
+  restore: rehearse-restore.sh
+  probe: chart/templates/monitoring.yaml
+  alert_down: chart/templates/monitoring.yaml
+  alert_backup: chart/templates/backup-check.yaml
+  tile: chart/templates/sign-in.yaml
+  network_policy: chart/templates/networkpolicy.yaml
+  import: IMPORT.md
+  doc: README.md
+tests:
+  install: tests/install.sh
+  sign_in: tests/sign_in.sh
+  backup: tests/backup.sh
+  restore: tests/restore.sh
+  alert: tests/alert.sh

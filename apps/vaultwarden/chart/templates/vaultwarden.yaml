@@ -1,0 +1,233 @@
+{{- if .Values.vaultwarden.enabled }}
+{{- $t := .Values.vaultwarden }}
+{{- $g := .Values.global | default dict }}
+{{- $host := include "vaultwarden.host" . }}
+{{- $scheme := include "vaultwarden.scheme" . }}
+{{- $idp := include "vaultwarden.identityHost" . }}
+{{- $ca := and (include "vaultwarden.privateCA" .) (not $t.restore.rehearsal) }}
+{{- $image := include "vaultwarden.image" (dict "ctx" . "image" $t.images.app) }}
+# SPDX-License-Identifier: Apache-2.0
+# Attachments, Sends and the server's signing key. Kept when the switch goes off.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vaultwarden-files
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $t.files.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ $t.files.size }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vaultwarden
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: vaultwarden
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }        # one pod at a time can mount the files
+  selector:
+    matchLabels: { app.kubernetes.io/name: vaultwarden }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: vaultwarden
+        {{- include "vaultwarden.labels" . | nindent 8 }}
+      {{- if $t.restore.enabled }}
+      annotations:
+        checksum/restore-files: {{ .Files.Get "files/restore-files.sh" | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      # Service variables start with VAULTWARDEN_, and nothing here should read them.
+      enableServiceLinks: false
+      securityContext:
+        {{- include "vaultwarden.podSecurity" . | nindent 8 }}
+      initContainers:
+        {{- if $ca }}
+        # The public roots plus your site's private CA. The CA arrives with this address's own certificate,
+        # so wait for it: a bundle built without it would break sign-in for the life of the pod.
+        - name: ca-bundle
+          image: {{ $image }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              i=0
+              while [ ! -s /site-ca/ca.crt ]; do
+                i=$((i + 1))
+                if [ "$i" -gt 60 ]; then
+                  echo "no CA in the vaultwarden-tls Secret after 300 s."
+                  echo "If your issuer is a public one, set vaultwarden.privateCA: false."
+                  exit 1
+                fi
+                sleep 5
+              done
+              cat /etc/ssl/certs/ca-certificates.crt /site-ca/ca.crt > /cabundle/cacert.pem
+          securityContext:
+            {{- include "vaultwarden.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          volumeMounts:
+            - { name: site-ca, mountPath: /site-ca, readOnly: true }
+            - { name: cabundle, mountPath: /cabundle }
+        {{- end }}
+        {{- if $t.restore.enabled }}
+        - name: restore-files
+          image: {{ include "vaultwarden.image" (dict "ctx" . "image" $t.images.app) }}
+          command: ["/bin/sh", "/scripts/restore-files.sh"]
+          env:
+            {{- include "vaultwarden.storeEnv" . | nindent 12 }}
+            - { name: MANIFEST, value: {{ $t.restore.filesManifest | quote }} }
+          securityContext:
+            {{- include "vaultwarden.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          volumeMounts:
+            - { name: files, mountPath: /files, subPath: data }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: backup-key, mountPath: /keys, readOnly: true }
+            - { name: work, mountPath: /tmp }
+        {{- end }}
+        {{- if not $t.restore.rehearsal }}
+        # Nobody can sign up here. This invites one address, and only while there is no account at all.
+        - name: first-account
+          image: {{ $image }}
+          command: ["/bin/sh", "/scripts/first-account.sh"]
+          env:
+            - { name: FIRST_ACCOUNT, value: {{ $t.firstAccount | quote }} }
+            {{- include "vaultwarden.serverEnv" . | nindent 12 }}
+          securityContext:
+            {{- include "vaultwarden.locked" . | nindent 12 }}
+          resources:
+            {{- toYaml $t.resources | nindent 12 }}
+          volumeMounts:
+            - { name: files, mountPath: /data, subPath: data }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: work, mountPath: /tmp }
+        {{- end }}
+      containers:
+        - name: vaultwarden
+          image: {{ $image }}
+          # Refuses to start with an admin password that is not hashed.
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              case "${ADMIN_TOKEN-none}" in
+                none) ;;
+                '$argon2id$'*) ;;
+                *) echo "STOP: admin-token-hash is not an argon2id hash. README.md says how to make one."; exit 1 ;;
+              esac
+              exec /start.sh
+          ports:
+            - { name: http, containerPort: 8080 }
+          securityContext:
+            {{- include "vaultwarden.locked" . | nindent 12 }}
+          env:
+            {{- include "vaultwarden.serverEnv" . | nindent 12 }}
+            {{- if $t.restore.rehearsal }}
+            - { name: DOMAIN, value: "http://localhost:8080" }
+            - { name: SSO_ENABLED, value: "false" }
+            {{- else }}
+            - { name: DOMAIN, value: "{{ $scheme }}://{{ $host }}" }
+            # Sign-in is the identity provider only. The master password still opens the vault, on the device.
+            - { name: SSO_ENABLED, value: "true" }
+            - { name: SSO_ONLY, value: {{ $t.signIn.only | quote }} }
+            - { name: SSO_SIGNUPS_ALLOWED, value: "false" }
+            - { name: SSO_PKCE, value: "true" }
+            - { name: SSO_AUTHORITY, value: "{{ $scheme }}://{{ $idp }}/application/o/tockmox-vaultwarden/" }
+            - { name: SSO_SCOPES, value: "email profile offline_access" }
+            - { name: SSO_CLIENT_ID, value: tockmox-vaultwarden }
+            - name: SSO_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $t.secretName }}, key: client-secret } }
+            {{- if $t.adminPage.enabled }}
+            - name: ADMIN_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $t.secretName }}, key: admin-token-hash } }
+            {{- end }}
+            {{- if $ca }}
+            - { name: SSL_CERT_FILE, value: /cabundle/cacert.pem }
+            {{- end }}
+            {{- end }}
+          startupProbe:
+            httpGet: { path: /alive, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /alive, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            {{- toYaml $t.resources | nindent 12 }}
+          volumeMounts:
+            - { name: files, mountPath: /data, subPath: data }
+            - { name: work, mountPath: /tmp }
+            {{- if $ca }}
+            - { name: cabundle, mountPath: /cabundle, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: files
+          persistentVolumeClaim: { claimName: vaultwarden-files }
+        - name: scripts
+          configMap: { name: vaultwarden-scripts }
+        - name: work
+          emptyDir: { sizeLimit: 1Gi }
+        {{- if $ca }}
+        - name: site-ca
+          secret:
+            secretName: vaultwarden-tls
+            optional: true
+            items: [{ key: ca.crt, path: ca.crt }]
+        - name: cabundle
+          emptyDir: { sizeLimit: 2Mi }
+        {{- end }}
+        {{- if $t.restore.enabled }}
+        - name: backup-key
+          secret: { secretName: {{ $t.secretName }}, items: [{ key: backup-key, path: backup-key }] }
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vaultwarden
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: vaultwarden
+    {{- include "vaultwarden.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: vaultwarden }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+{{- end }}
+
+{{/* What the server needs wherever it runs: for real, in a rehearsal, and for the first invitation. */}}
+{{- define "vaultwarden.serverEnv" -}}
+- { name: TZ, value: {{ (.Values.global | default dict).timezone | default "UTC" | quote }} }
+- { name: DATA_FOLDER, value: /data }
+# Settings come from this chart and nowhere else. What the admin page saves is lost at the next start.
+- { name: CONFIG_FILE, value: /tmp/config.json }
+- name: DATABASE_URL
+  valueFrom: { secretKeyRef: { name: {{ .Values.vaultwarden.database.name }}-app, key: uri } }
+- { name: ROCKET_ADDRESS, value: "0.0.0.0" }
+- { name: ROCKET_PORT, value: "8080" }        # the image's own 80 needs root
+- { name: SIGNUPS_ALLOWED, value: "false" }
+- { name: INVITATIONS_ALLOWED, value: "true" }
+- { name: SHOW_PASSWORD_HINT, value: "false" }
+- { name: LOG_LEVEL, value: warn }            # no request lines
+- { name: DISABLE_ICON_DOWNLOAD, value: {{ not .Values.vaultwarden.iconDownloads | quote }} }
+{{- end -}}

@@ -1,0 +1,266 @@
+{{- if .Values.vaultwarden.enabled }}
+{{- $t := .Values.vaultwarden }}
+{{- $g := .Values.global | default dict }}
+# SPDX-License-Identifier: Apache-2.0
+# Nothing in, nothing out, for every pod. Each policy after this one opens one path.
+# They stay when the switch goes off, because the database stays too.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-dns
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Traefik to the application.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-traefik
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [vaultwarden] }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports:
+        - { protocol: TCP, port: 8080 }
+---
+# The application to its database, both ends.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-database-link
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vaultwarden }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { cnpg.io/podRole: instance }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# Into the database: the application, its own replicas, and the CloudNativePG operator. Every database
+# pod in the namespace, not one by name: a restored copy has a name of its own.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-to-database
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/podRole: instance }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app.kubernetes.io/name: vaultwarden }
+        - podSelector:
+            matchExpressions:
+              - { key: cnpg.io/cluster, operator: Exists }
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - from:
+        - podSelector:
+            matchExpressions:
+              - { key: cnpg.io/cluster, operator: Exists }
+      ports:
+        - { protocol: TCP, port: 8000 }
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 5432 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-prometheus-scrape
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/podRole: instance }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ $t.monitoring.namespace }} }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus }
+      ports:
+        - { protocol: TCP, port: 9187 }
+---
+# Out of the database pods, including the short-lived ones that make or restore a database, which carry
+# only the cluster label: each other, the Kubernetes API, the backup store.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-database
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: cnpg.io/cluster, operator: Exists }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchExpressions:
+              - { key: cnpg.io/cluster, operator: Exists }
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 8000 }
+    {{- include "vaultwarden.apiEgress" . | nindent 4 }}
+    {{- include "vaultwarden.storeEgress" . | nindent 4 }}
+---
+# The backup check reads Backup objects from the Kubernetes API. The backup check and the file backup
+# both reach the store.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-backup-check
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vaultwarden-backup-check }
+  policyTypes: [Egress]
+  egress:
+    {{- include "vaultwarden.apiEgress" . | nindent 4 }}
+    {{- include "vaultwarden.storeEgress" . | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-files-store
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      # A restore reads the files back in the application's own pod, before the application starts.
+      - { key: app.kubernetes.io/name, operator: In, values: [vaultwarden-files-backup{{ if $t.restore.enabled }}, vaultwarden{{ end }}] }
+  policyTypes: [Egress]
+  egress:
+    {{- include "vaultwarden.storeEgress" . | nindent 4 }}
+{{- if not $t.restore.rehearsal }}
+---
+# Sign-in: Vaultwarden reads the identity provider's address through Traefik. Traefik's pods and their own
+# ports, because the Service's 80 and 443 are already translated when the rule is checked.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-sign-in
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "vaultwarden.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vaultwarden }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports:
+        - { protocol: TCP, port: 8000 }
+        - { protocol: TCP, port: 8443 }
+{{- if $t.iconDownloads }}
+---
+# Website icons: public addresses only, so an icon address cannot reach your own network or the cluster.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-icons
+  namespace: {{ .Release.Namespace }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: vaultwarden }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- range (concat (list "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "100.64.0.0/10" "169.254.0.0/16") (compact (list ($g.lanCIDR | default "") ($g.clusterCIDR | default "") ($g.serviceCIDR | default ""))) | uniq) }}
+              - {{ . }}
+              {{- end }}
+      ports:
+        - { protocol: TCP, port: 80 }
+        - { protocol: TCP, port: 443 }
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "vaultwarden.apiEgress" -}}
+{{- $g := .Values.global | default dict -}}
+{{- $api := .Values.vaultwarden.apiServerCIDRs | default (compact (list ($g.serviceCIDR | default "") ($g.lanCIDR | default ""))) -}}
+{{- if not $api }}{{ fail "The database cannot reach the Kubernetes API: set vaultwarden.apiServerCIDRs, or global.serviceCIDR and global.lanCIDR in site/values/global.yaml." }}{{ end -}}
+- to:
+    {{- range $api }}
+    - ipBlock: { cidr: {{ . }} }
+    {{- end }}
+  ports:
+    - { protocol: TCP, port: 443 }
+    - { protocol: TCP, port: 6443 }
+{{- end -}}
+
+{{- define "vaultwarden.storeEgress" -}}
+- to:
+    - namespaceSelector:
+        matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+      podSelector:
+        matchLabels: { app.kubernetes.io/name: tockmox-garage }
+  ports:
+    - { protocol: TCP, port: 3900 }
+{{- with .Values.vaultwarden.backup.extraEgress }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
