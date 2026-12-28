@@ -31,8 +31,11 @@ to this Job's reach: it already holds the database password (review D-12 had kep
 
 IMAGE AND ENV: the server's, derived exactly as templates/admin-users.yaml derives them (that file says why each
 value comes from where it does). It runs `ak shell` against the database and makes no Kubernetes API call.
+
+WHILE AUTHENTIK IS STOPPED (authentik.server.replicas: 0) it is not rendered: the database can be a new and still empty
+one then (templates/open-applications.yaml says why that matters).
 */ -}}
-{{- if and (include "tockmox.appEnabled" (dict "ctx" $ "app" "authentik")) .Values.sso.consoleActions.enabled }}
+{{- if and (include "tockmox.appEnabled" (dict "ctx" $ "app" "authentik")) .Values.sso.consoleActions.enabled (ne (toString ((.Values.authentik.server | default dict).replicas)) "0") }}
 {{- $ak := .Values.authentik }}
 {{- $akGlobal := mergeOverwrite (deepCopy (.Values.global | default dict)) (deepCopy ($ak.global | default dict)) }}
 {{- $fullCtx := dict "Values" (dict "global" $akGlobal "nameOverride" ($ak.nameOverride | default "") "fullnameOverride" ($ak.fullnameOverride | default "")) "Chart" (dict "Name" "authentik") "Release" .Release }}

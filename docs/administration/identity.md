@@ -230,7 +230,8 @@ with no enabled group or user binding to the ConfigMap
 reads it and shows it on **Status**, as the **Open applications** part of the
 Identity band: one warning per application, named, and the part reads Unknown
 when the list is missing or more than an hour old. It does not depend on the
-console's identity actions (`sso.consoleActions`).
+console's identity actions (`sso.consoleActions`). While Authentik is stopped
+(`authentik.server.replicas: 0`) the job does not exist, and the last list stays.
 
 To clear a warning, bind the application to a group: the blueprint entries
 are in [adding an application](adding-an-application.md#5-single-sign-on).
@@ -1113,13 +1114,17 @@ Authentik on a fresh install, proves they bind. The
 The dates in the greenfield section come from the commit history of this
 repository and are checkable there.
 
-**Authentik on CloudNativePG (0.9.0) is a render, not yet a running install.**
+**Authentik on CloudNativePG (0.9.0): what has been run.**
 The cluster, its backups, its drill, the render guards and the upgrade guard
 are proved by `tools/check-identity-seams.sh`, and the drill's and the guard's
-scripts are run against a stub `kubectl`; no fresh install has yet signed a
-user in through Authentik on this database, no drill of it has passed, and the
-move from the bundled server has not been run on a populated install (planned
-for 0.9.1). The bundled server's last measurements (its memory limit, the
+scripts are run against a stub `kubectl`. On single-node test machines, a user signed
+in on this database on a fresh 0.9.0 install (2026-12-28), and its drill passed on a
+fresh 0.9.1-rc1 install (2026-12-27).
+
+**The move from the bundled server was run on 2026-12-28,** on a single-node test
+cluster with six users, and a user from before could sign in on the new database
+([upgrade § move Authentik's database](../deployment/upgrade.md#move-authentiks-database-to-cloudnativepg)).
+The bundled server's last measurements (its memory limit, the
 `pg_dump` restore) do not transfer to it.
 
 **Forward-auth (added for 0.9.0) is a render, not a login.** The proxy

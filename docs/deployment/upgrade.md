@@ -69,9 +69,8 @@ Without them the identity layer's sync fails before anything is applied: the
 PreSync Job `tockmox-authentik-db-upgrade-guard` finds the bundled server's
 volume and refuses, naming the two keys, rather than starting Authentik on an
 empty database. Moving the data across is a separate window, and the procedure
-is [below](#move-authentiks-database-to-cloudnativepg). **It has not yet been
-proven on a populated install** (planned for 0.9.1); keeping the bundled server
-until then is the conservative choice.
+is [below](#move-authentiks-database-to-cloudnativepg). You can stay on the
+bundled server and move later.
 
 **For 0.8.0, three values are required before you push the revision (one only on
 a site that backs up a database of its own to the shipped object store, one only
@@ -642,14 +641,11 @@ prints nothing (kept off) or shows `1/1` ready (taken).
 
 ### Move Authentik's database to CloudNativePG
 
-**NOT YET PROVEN.** This procedure is written from the chart, from
-CloudNativePG's documented behaviour and from the `pg_dump` restore the
-[backup page](../operations/backup-restore.md#what-is-not-certified-here)
-records for the bundled server. It has not been run on a populated install.
-The proof it waits for, a lab install with users, flows, applied blueprints and
-a live session moved across with the same user count and a working sign-in
-after, is planned for 0.9.1. Until it has run, keep the bundled server unless
-you are prepared to restore from the dump in step 2 by hand.
+**Run on a single-node test cluster,** on 2026-12-28, on 0.9.1-rc1 and the built-in
+forge: the move, going back, and the move again. Every account, password and group
+was the same after each, and a user from before could sign in. The test had six users.
+**Not tested:** an install that began on 0.8, a session that stays signed in across the
+move, and step 6.
 
 **Only for an install that runs Authentik on the bundled PostgreSQL**, kept
 through the 0.9.0 bump with the two keys at the [top of this
@@ -660,8 +656,8 @@ CloudNativePG.
 nobody can sign in to any console through it in that window; the consoles'
 [break-glass](../administration/identity.md#break-glass-deliberately) logins
 still work. **On the built-in forge, two of the changes below need another way to be
-approved:** see [approve while sign-in is down](#approve-while-sign-in-is-down). Estimate, not a measurement: 15 to 30 minutes for a household-sized
-instance, most of it two syncs.
+approved:** see [approve while sign-in is down](#approve-while-sign-in-is-down). Allow 30 minutes for a
+small install. Most of it is waiting for three syncs.
 
 **Before you begin:**
 
@@ -697,10 +693,10 @@ administrator:
   again in the forge after step 5.
 - With your own Git server you sign in there as always, and need none of this.
 
-**Run once for this move,** on 2026-12-27, on a single-node test cluster. A script sent the
-same merge for the changes of steps 3 and 5, and the database moved. The console could not
-approve them while Authentik was stopped: it said that sign-in is unavailable, and did
-nothing.
+**Tested for this move,** on 2026-12-28, on a single-node test cluster: these commands merged
+the changes of steps 3 and 5 while Authentik was stopped. The console cannot approve them
+then: it says that sign-in is unavailable, and does nothing. Signing in to the forge through
+Authentik fails too.
 
 **1. Stop Authentik.** Add the replica counts to the block that keeps the
 bundled server, commit and push.
@@ -834,9 +830,28 @@ passes either way. The bridge's last seven dumps stay in the object store under
 back in place of `bundledDataMigrated` and push. The bundled StatefulSet is
 recreated under its old name and binds its old volume, with the data as it was
 at step 1; anything Authentik wrote after step 5 is not in it. Argo CD leaves the
-CNPG cluster running. Delete it before you try the move again, because the move
-needs an empty one:
-`kubectl -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
+CNPG cluster running.
+
+**Before you try the move again,** do two things:
+
+1. Delete the CNPG cluster, because the move needs an empty one:
+   `kubectl -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
+2. In step 3, give the new cluster a new archive name, and keep it afterwards. Use one
+   you have not used before:
+
+   ```yaml
+   # site/values/identity.yaml ... only on a second try, beside `upgrade:`
+   identity:
+     database:
+       backup:
+         serverName: tockmox-authentik-db-r1
+   ```
+
+**Without the new name the new database has no backups.** The first cluster's archive is
+still in the object store, and the new one cannot write to the same place. Sign-in works
+and Argo CD shows `Healthy`, so only the backup check in step 5 shows it. If you
+are already there, add the name now: on the test cluster archiving began within minutes, and
+the backup in step 5 then completed.
 
 ### The LiteLLM migrations Job becomes an Argo CD hook, and a backup runs first, on upgrade to 0.9.0
 
