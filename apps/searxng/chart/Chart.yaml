@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: searxng
+description: SearXNG, a private web search page, on Tockmox. Off by default.
+type: application
+version: 0.1.0
+appVersion: "2026.10.29-cff884f98"

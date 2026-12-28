@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# The recipe for SearXNG. tools/check-app-recipe.py reads it; the app test reads its tests block.
+name: SearXNG
+license: "AGPL-3.0"  # the license in its repository
+kind: open-source
+default: off
+# It lets the app test say "does not apply" for the steps about data (tests/app-test/README.md).
+stores_no_data: "SearXNG answers a search and keeps nothing: its settings come from the chart, and its cache can be lost"
+images:
+  - docker.io/searxng/searxng:2026.10.29-cff884f98@sha256:dc2f7ed8a215b2f8244eaed083acdd50406f0de18bf43410cc460a4b511b7424
+parts:
+  sign_in: chart/templates/sign-in.yaml
+  database: { na: "SearXNG keeps no data of value: its settings come from the chart and its cache can be lost" }
+  backup: { na: "SearXNG keeps no data of value, so there is nothing to back up" }
+  restore: { na: "SearXNG keeps no data of value, so there is nothing to restore" }
+  probe: chart/templates/monitoring.yaml
+  alert_down: chart/templates/monitoring.yaml
+  alert_backup: { na: "SearXNG has no backup, so there is no backup alert" }
+  tile: chart/templates/sign-in.yaml
+  network_policy: chart/templates/networkpolicy.yaml
+  import: IMPORT.md
+  doc: README.md
+tests:
+  install: tests/install.sh
+  sign_in: tests/sign_in.sh
+  backup: tests/backup.sh
+  restore: tests/restore.sh
+  alert: tests/alert.sh

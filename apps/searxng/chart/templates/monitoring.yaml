@@ -1,0 +1,48 @@
+{{- if and .Values.searxng.enabled (include "searxng.monitoring" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $m := .Values.searxng.monitoring }}
+# SPDX-License-Identifier: Apache-2.0
+# Asks SearXNG itself, inside the cluster, every 30 seconds. Not through the web address: there the sign-in
+# answers first, and its page is healthy even when SearXNG is stopped, so the alert would never come.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: searxng
+  namespace: {{ $ns }}
+  labels:
+    {{- include "searxng.labels" . | nindent 4 }}
+spec:
+  jobName: searxng-probe
+  interval: 30s
+  scrapeTimeout: 10s
+  module: {{ $m.module }}
+  prober:
+    url: {{ $m.prober }}     # no scheme: the operator adds it
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - http://searxng.{{ $ns }}.svc:8080/healthz
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: searxng
+  namespace: {{ $ns }}
+  labels:
+    {{- include "searxng.labels" . | nindent 4 }}
+    prometheus: kube-prometheus-stack
+    role: alert-rules
+spec:
+  groups:
+    - name: searxng
+      interval: 1m
+      rules:
+        - alert: SearxngDown
+          expr: probe_success{job="searxng-probe"} == 0 or absent(probe_success{job="searxng-probe"})
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "SearXNG does not answer"
+            description: "SearXNG has not answered for five minutes. Look at its pods first: kubectl -n {{ $ns }} get pods."
+{{- end }}
