@@ -287,8 +287,7 @@ databaseBackup:
 #      nothing is pruned until you choose.
 #
 # Moving the data across is docs/deployment/upgrade.md, "Move Authentik's
-# database to CloudNativePG". That procedure is written and NOT YET PROVEN on a
-# populated install (the proof is planned for 0.9.1).
+# database to CloudNativePG". It was run on a single-node test cluster for 0.9.1.
 # ---------------------------------------------------------------------------
 identity:
   database:

@@ -16,6 +16,11 @@ derivation as templates/console-identity-grants.yaml). In Kubernetes: its own Se
 `patch` on this one ConfigMap and nothing else. The console's ServiceAccount gets `get` on the same one object.
 The chart renders the ConfigMap with no `data`; the Job owns `data`, which Argo CD does not compare because the
 chart never sets it.
+
+NO CRONJOB WHILE AUTHENTIK IS STOPPED (authentik.server.replicas: 0). The Job asks Authentik's database, not its
+server, so it goes on running with the server off, and docs/deployment/upgrade.md stops Authentik to point it at a new
+and still EMPTY database. A run then fails, Argo CD calls the CronJob Degraded, and a sync can use up its retries on
+that. The ConfigMap and the roles stay, so the console shows the last list and calls it stale after an hour.
 */ -}}
 {{- $rep := ((.Values.sso.access | default dict).report | default dict) }}
 {{- if and (include "tockmox.appEnabled" (dict "ctx" $ "app" "authentik")) $rep.enabled }}
@@ -112,6 +117,7 @@ metadata:
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: tockmox-open-applications-read }
 subjects:
   - { kind: ServiceAccount, name: tockmox-ui, namespace: {{ $rep.consoleNamespace | default "tockmox-ai" }} }
+{{- if ne (toString $srv.replicas) "0" }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -181,4 +187,5 @@ spec:
                 {{- with $envFrom }}
                 {{- toYaml . | nindent 16 }}
                 {{- end }}
+{{- end }}
 {{- end }}

@@ -92,6 +92,15 @@ first install.
   show the old value until the console restarted.
 - **A key backup sealed with a passphrase works on a Mac.** Setting up or repairing the
   built-in Git server could stop there with `Illegal byte sequence`.
+- **Moving Authentik's database to CloudNativePG could leave the identity layer
+  `Degraded`, and its last sync could run out of tries.** The job that lists open
+  applications ran on the new, still empty database and failed. That job, and the one behind
+  the console's identity actions, no longer exist while Authentik is stopped
+  (`authentik.server.replicas: 0`). The guide for the move has now been run on a test
+  cluster. It also says what a second try needs: a new archive name, or the new
+  database has no backups (docs/deployment/upgrade.md, "Move Authentik's database to
+  CloudNativePG").
+
 
 ## [0.9.0] ... 2026-12-27
 
