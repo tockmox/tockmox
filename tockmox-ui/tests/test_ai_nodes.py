@@ -298,6 +298,38 @@ def test_two_models_on_a_llama_server_endpoint(tmp_path):
     assert refusal(make_site(tmp_path, f)).names == ["two-models-one-endpoint"]
 
 
+def _omlx_endpoint(d, *pairs):
+    node_of(d)["endpoints"].append({"id": "omlx-8000", "engine": "omlx", "url": "http://192.0.2.10:8000"})
+    for alias, model in pairs:
+        d["inferenceNodes"]["routes"].append({"alias": alias, "node": "example-mac", "endpoint": "omlx-8000", "model": model})
+
+
+def test_an_omlx_endpoint_is_one_instance_with_one_model(tmp_path):
+    _, d = render_text(make_site(tmp_path, lambda d: _omlx_endpoint(d, ("a-one", "mlx-community/Example-27B-8bit"))))
+    inst = next(i for i in d["instances"] if i["engine"] == "omlx")
+    assert inst["port"] == 8000 and [m["model"] for m in inst["models"]] == ["mlx-community/Example-27B-8bit"]
+    assert 8000 in d["firewall"]["enginePorts"]
+
+
+def test_two_models_on_an_omlx_endpoint(tmp_path):
+    values = lambda d: _omlx_endpoint(d, ("a-one", "mlx-community/Example-27B-8bit"), ("a-two", "example-embed"))
+    assert refusal(make_site(tmp_path, values)).names == ["two-models-one-endpoint"]
+
+
+def test_the_skeleton_offers_omlx_on_a_mac_only():
+    mac = an.default_ai_node_doc("studio", "apple-silicon-mac", 256, ["203.0.113.0/24"])
+    linux = an.default_ai_node_doc("box", "nvidia-gpu-linux", 256, ["203.0.113.0/24"])
+    assert mac["engines"]["omlx"]["version"] == "0.8.9" and "omlx" not in linux["engines"]
+    assert yaml.safe_load(an.skeleton_ai_node_yaml("studio", "apple-silicon-mac", 256, ["203.0.113.0/24"])) == mac
+
+
+def test_the_skeletons_omlx_release_is_one_the_role_has_a_lock_for():
+    role = Path(__file__).resolve().parents[2] / "ai-node/roles/engine_omlx"
+    version = an.DEFAULTS["engines"]["omlx"]["version"]
+    assert version in yaml.safe_load((role / "defaults/main.yml").read_text())["engine_omlx_guard_vetted"]
+    assert (role / "files" / version / "requirements.txt").is_file()
+
+
 def test_one_model_under_two_aliases_is_one_model(tmp_path):
     def f(d):
         d["inferenceNodes"]["routes"].append(

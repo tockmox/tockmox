@@ -295,9 +295,11 @@
       // google-re2 it needs, --require-hashes refused the file, and every gate
       // venv went red (PR #144, 2026-11-02). pip-compile bumps the .in and
       // regenerates the whole lockfile instead. docs-site/requirements.txt is a
-      // plain pin list and stays with pip_requirements.
+      // plain pin list and stays with pip_requirements. The oMLX lock under
+      // ai-node/ is hashed too, and moves only with a release the guard was
+      // tried against.
       matchManagers: ["pip_requirements"],
-      matchFileNames: ["tools/requirements-gates.txt", "tockmox-ui/requirements.txt"],
+      matchFileNames: ["tools/requirements-gates.txt", "tockmox-ui/requirements.txt", "ai-node/roles/engine_omlx/files/**"],
       enabled: false,
     },
     {

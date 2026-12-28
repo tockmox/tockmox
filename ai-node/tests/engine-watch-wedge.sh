@@ -83,6 +83,12 @@ printf 'RuntimeError: again\n' >> "$ROOT/log/mlx-lm-8080.log"
 run; run
 eq "a RuntimeError line and then a failed probe restart the engine" "$(kicks)" 1
 
+echo "engine watch, instance that asks for an API key"
+rm -f "$FAKE/launchctl.log" "$FAKE/probe.log"; printf '401' > "$FAKE/probe"
+idle; run; idle; run; idle; run
+eq "a probe answered 401 is asked" "$(probes)" 3
+eq "... and is not a strike: no restart" "$(kicks)" 0
+
 echo "engine watch, serving engine"
 rm -f "$FAKE/launchctl.log" "$FAKE/probe.log"
 idle; served; run; idle; served; run; idle; served; run

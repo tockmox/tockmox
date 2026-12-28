@@ -24,6 +24,8 @@ def test_omlx_and_vllm_mlx_are_described():
         assert e["base_path"]["chat"] == "/v1" and e["base_path"]["embedding"] == "/v1"
         assert e["pull"] and e["note"]
     assert nm.loading("omlx") == "on-demand"           # swappable: its engine pool evicts least recently used
+    assert nm.loading("omlx", enrolled=True) == "resident"      # tockmox-ai-node: one pinned model per process
+    assert nm.loading("ollama", enrolled=True) == "on-demand"
     assert nm.loading("vllm-mlx") == "resident"        # a server process holds its model
     assert nm.loading("vllm") == "resident" and nm.loading("mlx-lm") == "resident"
 

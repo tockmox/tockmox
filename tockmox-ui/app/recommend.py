@@ -67,7 +67,7 @@ DEFAULT_KNOWN_ISSUES = (
 
 # Which engines can serve which weights format (mlx-lm loads standard safetensors checkpoints as well as MLX conversions). A candidate with no known format is offered on any endpoint, and says so.
 ENGINE_FORMATS = {
-    "mlx-lm": {"mlx", "safetensors"}, "exo": {"mlx", "safetensors"}, "lm-studio": {"mlx", "gguf"}, "llama-server": {"gguf"}, "ollama": {"ollama"},
+    "mlx-lm": {"mlx", "safetensors"}, "omlx": {"mlx", "safetensors"}, "exo": {"mlx", "safetensors"}, "lm-studio": {"mlx", "gguf"}, "llama-server": {"gguf"}, "ollama": {"ollama"},
     "vllm": {"safetensors"}, "sglang": {"safetensors"}, "nim": {"safetensors"}, "tgi": {"safetensors"},
 }
 

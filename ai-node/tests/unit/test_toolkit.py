@@ -517,12 +517,65 @@ class EnginePatches(unittest.TestCase):
         self.assertIn("engine_mlx_lm_patch is changed", role)
 
 
+class OmlxEngine(unittest.TestCase):
+    """What the oMLX role promises other parts of the toolkit, and what its lock files must be."""
+
+    ROLE = os.path.join(AI, "roles", "engine_omlx")
+
+    def read(self, *parts):
+        with open(os.path.join(self.ROLE, *parts), encoding="utf-8") as f:
+            return f.read()
+
+    def vetted(self):
+        import yaml
+        return yaml.safe_load(self.read("defaults", "main.yml"))["engine_omlx_guard_vetted"]
+
+    def test_the_guard_and_the_role_vet_the_same_releases_and_each_has_a_lock(self):
+        guard = self.read("files", "tockmox_omlx_guard.py")
+        named = re.findall(r'"([^"]+)"', re.search(r"(?m)^VETTED = \((.*)\)$", guard).group(1))
+        self.assertEqual(named, self.vetted())
+        for version in named:
+            for name in ("build-requirements.txt", "requirements.txt", "engine.txt"):
+                self.assertTrue(os.path.isfile(os.path.join(self.ROLE, "files", version, name)), name)
+
+    def test_every_locked_requirement_carries_a_hash_and_no_branch_or_tag(self):
+        for version in self.vetted():
+            for name in ("build-requirements.txt", "requirements.txt", "engine.txt"):
+                text = self.read("files", version, name).replace("\\\n", " ")
+                entries = [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+                self.assertTrue(entries, name)
+                for entry in entries:
+                    self.assertIn("--hash=sha256:", entry, "%s: %s" % (name, entry[:80]))
+                    spec = entry.split()[0]
+                    if " @ " in entry:
+                        self.assertRegex(entry, r"/archive/[0-9a-f]{40}\.tar\.gz", name)
+                    else:
+                        self.assertIn("==", spec, name)
+            self.assertIn("omlx @ ", self.read("files", version, "engine.txt"))
+
+    def test_the_finished_request_pattern_matches_the_guards_line_and_the_engine_watch(self):
+        import yaml
+        pattern = yaml.safe_load(self.read("defaults", "main.yml"))["engine_omlx_completed_pattern"]
+        self.assertRegex('tockmox guard: "POST /v1/chat/completions HTTP/1.1" 200', pattern)
+        self.assertNotRegex('tockmox guard: "POST /v1/chat/completions HTTP/1.1" 500', pattern)
+        with open(os.path.join(AI, "bin", "tockmox-ai-node-engine-watch"), encoding="utf-8") as f:
+            self.assertIn("grep -cE '%s'" % pattern, f.read())
+
+    def test_the_role_restarts_the_instances_when_what_they_run_changes(self):
+        service = self.read("tasks", "service.yml")
+        for name in ("engine_omlx_pip", "engine_omlx_patch", "engine_omlx_guard_copy"):
+            self.assertIn("%s is changed" % name, service)
+            self.assertIn("register: %s\n" % name, self.read("tasks", "prepare.yml") + "\n")
+
+
 class StartWrapper(unittest.TestCase):
     """Engines and exporters start through the firewall role's wrapper; nothing else does."""
 
     def test_every_engine_and_exporter_job_is_firewalled(self):
-        for role in ("engine_ollama", "engine_mlx_lm", "engine_llama_server", "exporters"):
-            with open(os.path.join(AI, "roles", role, "tasks", "macos.yml")) as f:
+        for role, tasks in (("engine_ollama", "macos.yml"), ("engine_mlx_lm", "macos.yml"),
+                            ("engine_llama_server", "macos.yml"), ("engine_omlx", "service.yml"),
+                            ("exporters", "macos.yml")):
+            with open(os.path.join(AI, "roles", role, "tasks", tasks)) as f:
                 text = f.read()
             self.assertGreater(text.count("launchd_service_args"), 0, role)
             self.assertEqual(text.count("launchd_service_args"), text.count("launchd_service_firewalled: true"),
@@ -530,7 +583,8 @@ class StartWrapper(unittest.TestCase):
 
     def test_no_other_role_listens_through_the_wrapper_by_accident(self):
         for role in os.listdir(os.path.join(AI, "roles")):
-            if role in ("engine_ollama", "engine_mlx_lm", "engine_llama_server", "exporters", "launchd_service", "firewall"):
+            if role in ("engine_ollama", "engine_mlx_lm", "engine_llama_server", "engine_omlx", "exporters",
+                        "launchd_service", "firewall"):
                 continue
             for dirpath, _d, files in os.walk(os.path.join(AI, "roles", role)):
                 for n in files:

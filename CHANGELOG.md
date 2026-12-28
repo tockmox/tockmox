@@ -11,6 +11,12 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Added
 
+- **tockmox-ai-node can run oMLX (experimental).** An `omlx` endpoint on an enrolled Mac now
+  gets a pinned, hash-locked install of oMLX 0.8.9, one service per instance behind a guard that
+  serves only its own model, health checks and the engine watch. It costs a source build on the
+  node, disk for a per-instance prompt cache, and no per-request metrics. Nothing has run on a
+  Mac yet (docs/administration/ai-nodes.md, "oMLX").
+
 - **Vaultwarden, a password manager, as an application, off by default.** It works with the Bitwarden apps. Sign-in
   goes through the identity provider, nobody can sign up without an invitation, and the admin page is off. With
   backups, a restore rehearsal and two alerts. It is new: read the note at the top of apps/vaultwarden/README.md first.

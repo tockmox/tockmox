@@ -136,8 +136,10 @@ def test_the_firewall_step_comes_before_any_engine_serves(app):
 
 def test_a_converged_engine_has_no_warning_and_another_has(app):
     ok = app.get("/nodes/add/apple-silicon-mac", params={"engine": "mlx-lm"}).text
-    other = app.get("/nodes/add/apple-silicon-mac", params={"engine": "omlx"}).text
+    other = app.get("/nodes/add/apple-silicon-mac", params={"engine": "vllm-mlx"}).text
+    omlx = app.get("/nodes/add/apple-silicon-mac", params={"engine": "omlx"}).text
     assert "The converger handles" not in ok and "The converger handles" in other
+    assert "The converger handles" not in omlx
 
 
 # ---- the change

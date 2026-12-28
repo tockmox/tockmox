@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+engine_omlx_dir: "{{ tn_root }}/engines/omlx"
+# One virtual environment per release: an upgrade builds the new one beside the old, and the instances move to
+# it when their daemons reload. Going back is the version in ai-node.yaml going back.
+engine_omlx_venv: "{{ engine_omlx_dir }}/venv-{{ tn_omlx_version }}"
+engine_omlx_lock_dir: "{{ engine_omlx_dir }}/lock-{{ tn_omlx_version }}"
+engine_omlx_patch_dir: "{{ engine_omlx_dir }}/patches"
+# Each instance has a base directory of its own here: its settings, its one-model model directory and its
+# prompt cache. The guard writes the first two at every start.
+engine_omlx_instances_dir: "{{ engine_omlx_dir }}/instances"
+# Every instance runs `omlx serve` under the guard (files/tockmox_omlx_guard.py). The releases listed here
+# each have a lock file under files/<version>/ and were read for the routes and settings the guard relies on.
+engine_omlx_guard: "{{ engine_omlx_dir }}/tockmox_omlx_guard.py"
+engine_omlx_guard_vetted: ["0.8.9"]
+# mlx-lm's source archive carries no version number; its build is told one.
+engine_omlx_build_env:
+  SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MLX_LM: "0.32.3"
+# How this engine's log shows a FINISHED request (a grep -E pattern). The guard writes the line when an answer
+# to a completion or embedding request has ended; a health check writes nothing.
+engine_omlx_completed_pattern: '"POST /v1/[^"]*" 200'
+# Instance ids this converge leaves as it finds them: the daemon's file is written, and the daemon is neither
+# loaded nor reloaded. For whatever stops an instance on purpose for a while and starts it again itself.
+engine_omlx_left_alone: []
+# The engine watch's list is tab-separated. A YAML double-quoted "\t" is a real tab.
+engine_omlx_tab: "\t"

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The engine itself, alone, so that the patch helper can reinstall it clean.
+# Generated; do not edit. From this directory:
+#   SETUPTOOLS_SCM_PRETEND_VERSION_FOR_MLX_LM=0.32.3 MACOSX_DEPLOYMENT_TARGET=15.0 \
+#   uv pip compile requirements.in --override override.txt --python-platform=aarch64-apple-darwin --python-version=3.11 --generate-hashes
+# then the omlx entry goes to engine.txt and every other entry to requirements.txt.
+omlx @ https://github.com/jundot/omlx/archive/7053ba8ec993290e17856c317e184a20a4a016f7.tar.gz \
+    --hash=sha256:3b5f29d1f5e446cc87e439efbc496b7afcd5e967d002f0b1bfe33d886b56a4ac

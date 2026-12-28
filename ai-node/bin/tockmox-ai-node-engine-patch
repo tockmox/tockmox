@@ -5,7 +5,10 @@
 # for ... the pinned release, plus the named toolkit patches and nothing else. Run by the engine role at
 # every converge, as the account that owns the engine's virtual environment.
 #
-#   tockmox-ai-node-engine-patch --venv DIR --package NAME --version V --patches DIR [PATCH ...]
+#   tockmox-ai-node-engine-patch --venv DIR --package NAME --version V --patches DIR [--requirement FILE] [PATCH ...]
+#
+# --requirement FILE is for an engine that is not installed from an index: the release is then reinstalled
+# from FILE, a requirements file that names it alone, with its hash.
 #
 # WHY. A pinned release can carry a defect whose fix exists upstream but is not released yet. The
 # toolkit ships such a fix as a patch file vetted against one exact release
@@ -29,15 +32,16 @@
 
 set -uo pipefail
 
-usage() { echo "usage: tockmox-ai-node-engine-patch --venv DIR --package NAME --version V --patches DIR [PATCH ...]" >&2; exit 64; }
+usage() { echo "usage: tockmox-ai-node-engine-patch --venv DIR --package NAME --version V --patches DIR [--requirement FILE] [PATCH ...]" >&2; exit 64; }
 
-VENV=""; PKG=""; VER=""; PDIR=""
+VENV=""; PKG=""; VER=""; PDIR=""; REQ=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --venv) [ $# -ge 2 ] || usage; VENV="$2"; shift 2 ;;
     --package) [ $# -ge 2 ] || usage; PKG="$2"; shift 2 ;;
     --version) [ $# -ge 2 ] || usage; VER="$2"; shift 2 ;;
     --patches) [ $# -ge 2 ] || usage; PDIR="$2"; shift 2 ;;
+    --requirement) [ $# -ge 2 ] || usage; REQ="$2"; shift 2 ;;
     --) shift; break ;;
     -*) usage ;;
     *) break ;;
@@ -73,7 +77,11 @@ if [ "$HAVE" = "$WANT" ] || { [ $# -eq 0 ] && [ -z "$HAVE" ]; }; then
 fi
 
 clean() {
-  "$PIP" install --disable-pip-version-check --force-reinstall --no-deps "$PKG==$VER" >/dev/null 2>&1
+  if [ -n "$REQ" ]; then
+    "$PIP" install --disable-pip-version-check --force-reinstall --no-deps --require-hashes --no-build-isolation -r "$REQ" >/dev/null 2>&1
+  else
+    "$PIP" install --disable-pip-version-check --force-reinstall --no-deps "$PKG==$VER" >/dev/null 2>&1
+  fi
 }
 
 rm -f "$RECORD"

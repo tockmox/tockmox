@@ -503,14 +503,14 @@ def fit_compat(node: nm.Node, routes: list, new_size: float | None, new_engine: 
             unknown.append(r.alias)
             continue
         prov = worst(prov, fp.provenance)
-        if ep is not None and nm.loading(ep.engine) == "on-demand":
+        if ep is not None and nm.loading(ep.engine, node.enrolled) == "on-demand":
             od_max = max(od_max, fp.total_gib)
         else:
             resident += fp.total_gib
         lines.append(f"{r.alias}: {fp.total_gib:.1f} GiB ({fp.provenance})")
     placed = round(resident + od_max, 1)
     nfp = footprint(new_record, new_size, need, overhead.get(new_engine, ENGINE_OVERHEAD_FRACTION), new_measured)
-    nod = nm.loading(new_engine) == "on-demand" if new_engine else False
+    nod = nm.loading(new_engine, node.enrolled) == "on-demand" if new_engine else False
     f = nm.Fit("unknown", usable.gib, placed, nfp.total_gib, unknown, "", round(resident, 1), od_max, nod)
     basis = [usable.line, f"planned = resident {resident:.1f} GiB + largest on-demand {od_max:.1f} GiB"]
     if lines:

@@ -376,7 +376,7 @@ layer ships:
 - a **ScrapeConfig**, `tockmox-inference-nodes`, with one target per exporter a
   node lists under `metrics`, at `<address>:<port>`;
 - a **Probe**, `tockmox-inference-nodes`, with one blackbox target per engine
-  endpoint: `<url>/api/version` for Ollama, `<url>/health` for mlx-lm,
+  endpoint: `<url>/api/version` for Ollama, `<url>/health` for mlx-lm and oMLX,
   `<url>/v1/models` for everything else. mlx-lm gets `/health` because its
   `/v1/models` keeps answering 200 after the thread that generates has died,
   while `/health` answers 503 (mlx-lm 0.32 and later).

@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# The engine's files: Python, the virtual environment built from the hashed lock, the named patches and the
+# guard. Nothing here starts or stops anything.
+
+- name: The engine version and the Python are pinned in ai-node.yaml, and the version is one this role has a lock for
+  ansible.builtin.assert:
+    that:
+      - tn_omlx_version in engine_omlx_guard_vetted
+      - tn_omlx_python is match('^3\.1[123]$')
+    fail_msg: >-
+      An oMLX instance is asked for and engines.omlx.version is '{{ tn_omlx_version }}'. Pin a release this
+      toolkit has a lock file and a tested guard for ({{ engine_omlx_guard_vetted | join(', ') }}), and a
+      Python of 3.11, 3.12 or 3.13 (the lock is made for 3.11).
+    quiet: true
+
+- name: Install the Python
+  ansible.builtin.include_role:
+    name: homebrew_baseline
+    tasks_from: ensure
+  vars:
+    homebrew_baseline_ensure: ["python@{{ tn_omlx_python }}"]
+
+- name: Create the engine directories
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ tn_service_user }}"
+    group: staff
+    mode: "0755"
+  loop:
+    - "{{ engine_omlx_dir }}"
+    - "{{ engine_omlx_instances_dir }}"
+    - "{{ engine_omlx_lock_dir }}"
+
+- name: Create the virtual environment
+  become: true
+  become_user: "{{ tn_service_user }}"
+  ansible.builtin.command:
+    cmd: "{{ tn_brew_prefix }}/opt/python@{{ tn_omlx_python }}/bin/python{{ tn_omlx_python }} -m venv {{ engine_omlx_venv }}"
+    creates: "{{ engine_omlx_venv }}/bin/python"
+
+- name: Copy the lock files of this release
+  become: true
+  ansible.builtin.copy:
+    src: "{{ role_path }}/files/{{ tn_omlx_version }}/{{ item }}"
+    dest: "{{ engine_omlx_lock_dir }}/{{ item }}"
+    owner: "{{ tn_service_user }}"
+    group: staff
+    mode: "0644"
+  loop: [build-requirements.txt, requirements.txt, engine.txt]
+
+# The stamp is written only after all three installs, so an interrupted one is done again.
+- name: Read which lock the virtual environment was built from
+  become: true
+  ansible.builtin.slurp:
+    src: "{{ engine_omlx_venv }}/.tockmox-lock"
+  register: engine_omlx_stamp
+  failed_when: false
+  check_mode: false
+
+- name: Name the lock that is wanted
+  ansible.builtin.set_fact:
+    engine_omlx_lock_sum: >-
+      {{ (lookup('ansible.builtin.file', role_path ~ '/files/' ~ tn_omlx_version ~ '/build-requirements.txt')
+          ~ lookup('ansible.builtin.file', role_path ~ '/files/' ~ tn_omlx_version ~ '/requirements.txt')
+          ~ lookup('ansible.builtin.file', role_path ~ '/files/' ~ tn_omlx_version ~ '/engine.txt')) | hash('sha256') }}
+
+- name: Install exactly the locked packages
+  when: (engine_omlx_stamp.content | default('') | b64decode | trim) != engine_omlx_lock_sum
+  block:
+    - name: Install the build tools, then the dependencies, then the engine, every file checked against its hash
+      become: true
+      become_user: "{{ tn_service_user }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ [engine_omlx_venv ~ '/bin/pip', 'install', '--disable-pip-version-check', '--require-hashes', '--no-deps']
+             + item + ['-r', engine_omlx_lock_dir ~ '/' ~ (['build-requirements.txt', 'requirements.txt', 'engine.txt'][engine_omlx_step])] }}
+      environment: "{{ engine_omlx_build_env | combine({'HOME': tn_root ~ '/var/service-home'}) }}"
+      loop:
+        - []
+        - [--no-build-isolation]
+        - [--no-build-isolation, --force-reinstall]
+      loop_control:
+        index_var: engine_omlx_step
+      changed_when: true
+
+    - name: Forget the patch record of the engine that was just replaced
+      become: true
+      become_user: "{{ tn_service_user }}"
+      ansible.builtin.file:
+        path: "{{ engine_omlx_venv }}/.tockmox-engine-patches"
+        state: absent
+
+    - name: Record which lock it was built from
+      become: true
+      become_user: "{{ tn_service_user }}"
+      ansible.builtin.copy:
+        dest: "{{ engine_omlx_venv }}/.tockmox-lock"
+        content: "{{ engine_omlx_lock_sum }}\n"
+        mode: "0644"
+      register: engine_omlx_pip
+
+# Toolkit patches (engines.omlx.patches), the same way as for mlx-lm: vetted against one release, kept at
+# files/patches/<version>/<name>.patch, and applied to a clean reinstall of the locked engine.
+- name: Every named patch exists for the pinned oMLX release
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/patches/{{ tn_omlx_version }}/{{ item }}.patch"
+  loop: "{{ tn_omlx_patches }}"
+  register: engine_omlx_patch_stat
+
+- name: A patch the toolkit does not have for this release is refused
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: >-
+      engines.omlx.patches names {{ item.item }}, and the toolkit has no {{ item.item }} patch for
+      oMLX {{ tn_omlx_version }}. A patch is vetted against one release: remove the name, or pin the
+      release it was written for.
+    quiet: true
+  loop: "{{ engine_omlx_patch_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Stage the patch helper and the named patches
+  become: true
+  block:
+    - name: Create the patch directory
+      ansible.builtin.file:
+        path: "{{ engine_omlx_patch_dir }}"
+        state: directory
+        owner: "{{ tn_service_user }}"
+        group: staff
+        mode: "0755"
+
+    - name: Copy the helper from the toolkit checkout
+      ansible.builtin.copy:
+        src: "{{ tn_toolkit_dir }}/ai-node/bin/tockmox-ai-node-engine-patch"
+        dest: "{{ engine_omlx_patch_dir }}/tockmox-ai-node-engine-patch"
+        owner: "{{ tn_service_user }}"
+        group: staff
+        mode: "0755"
+
+    - name: Copy each named patch
+      ansible.builtin.copy:
+        src: "{{ role_path }}/files/patches/{{ tn_omlx_version }}/{{ item }}.patch"
+        dest: "{{ engine_omlx_patch_dir }}/{{ item }}.patch"
+        owner: "{{ tn_service_user }}"
+        group: staff
+        mode: "0644"
+      loop: "{{ tn_omlx_patches }}"
+
+- name: Put exactly the named patches on the engine in the virtual environment
+  become: true
+  become_user: "{{ tn_service_user }}"
+  when: not ansible_check_mode
+  ansible.builtin.command:
+    argv: "{{ [engine_omlx_patch_dir ~ '/tockmox-ai-node-engine-patch', '--venv', engine_omlx_venv,
+               '--package', 'omlx', '--version', tn_omlx_version, '--patches', engine_omlx_patch_dir,
+               '--requirement', engine_omlx_lock_dir ~ '/engine.txt', '--'] + tn_omlx_patches }}"
+  environment: "{{ engine_omlx_build_env | combine({'HOME': tn_root ~ '/var/service-home'}) }}"
+  register: engine_omlx_patch
+  changed_when: engine_omlx_patch.stdout is search('^changed')
+
+- name: Say which patches the engine runs with
+  become: true
+  vars:
+    engine_omlx_patch_labels: 'ai_node="{{ tn_node_id }}",engine="omlx",version="{{ tn_omlx_version }}"'
+  ansible.builtin.copy:
+    dest: "{{ tn_root }}/textfile/engine-patches-omlx.prom"
+    owner: "{{ tn_converge_user }}"
+    group: staff
+    mode: "0644"
+    content: |
+      # HELP tockmox_ai_node_engine_patch_info A toolkit patch the engine's package carries (1 per patch).
+      # TYPE tockmox_ai_node_engine_patch_info gauge
+      {% for p in tn_omlx_patches %}tockmox_ai_node_engine_patch_info{{ '{' ~ engine_omlx_patch_labels ~ ',patch="' ~ p ~ '"}' }} 1
+      {% endfor %}
+
+- name: Install the guard
+  become: true
+  ansible.builtin.copy:
+    src: tockmox_omlx_guard.py
+    dest: "{{ engine_omlx_guard }}"
+    owner: "{{ tn_service_user }}"
+    group: staff
+    mode: "0755"
+  register: engine_omlx_guard_copy

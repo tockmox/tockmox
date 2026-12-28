@@ -3,7 +3,7 @@ okf_version: "0.2"
 type: HowTo
 title: "AI nodes"
 description: "Turn an Apple-silicon Mac into an inference node that converges itself from your site repository: accounts, firewall, engines, pinned models, telemetry and its own updates, with no agent that accepts commands."
-tags: [ai-plane, inference, macos, mlx, ollama, llama-server, gitops, ansible, experimental]
+tags: [ai-plane, inference, macos, mlx, omlx, ollama, llama-server, gitops, ansible, experimental]
 status: draft
 generated:
   by: hand
@@ -40,8 +40,8 @@ description every fifteen minutes, and say whether it is ready.
   non-loopback address, with a timed rollback for the change that could lock
   you out. Every engine and exporter starts through a wrapper that waits until
   the allowlist is in force for the current boot.
-- Engines from one pinned set: mlx-lm in a pinned virtualenv, llama-server from
-  Homebrew, and Ollama from Homebrew, each as a LaunchDaemon.
+- Engines from one pinned set: mlx-lm and oMLX each in a pinned virtualenv,
+  llama-server from Homebrew, and Ollama from Homebrew, each as a LaunchDaemon.
 - Models fetched at an exact Hugging Face commit or an exact Ollama manifest
   digest, verified on disk, retained for a grace period after they leave the
   list, and written to an audit log.
@@ -219,7 +219,7 @@ non-loopback port until it is verified:
 | `macos_updates` | Automatic install off, records the OS build |
 | `gpu_memory` | Sets `iogpu.wired_limit_mb` live and at every boot |
 | `exporters` | node_exporter and macmon |
-| `engine_ollama`, `model_sync`, `engine_mlx_lm`, `engine_llama_server` | Engines and the models they serve |
+| `engine_ollama`, `model_sync`, `engine_mlx_lm`, `engine_llama_server`, `engine_omlx` | Engines and the models they serve |
 | `converge_timer` | Installs the converger, the facts writer and their LaunchDaemons |
 
 Engines and exporters bind `127.0.0.1` until the firewall is verified in force
@@ -303,6 +303,75 @@ today). Pinning another `version` stops the converge until a toolkit release
 lists it, and the guard refuses to start if a handler it wraps is missing.
 Gateway routes already send the repository id, so they see no change.
 
+### oMLX
+
+One `omlx serve` process per instance, one model per process. oMLX 0.8.9 is not
+on the Python package index, so the role builds a virtual environment (Python
+3.11) from a lock under `ai-node/roles/engine_omlx/files/0.8.9/`: every package
+and source archive is pinned and checked against its hash, and the source
+archives are built on the node. A release with no lock there stops the converge.
+
+```yaml
+engines:
+  omlx:
+    version: "0.8.9"
+    memoryGuardGiB: 120          # one instance's ceiling; default: the GPU wired limit
+    maxConcurrentRequests: 4     # default 4
+    ssdCacheMaxSize: 20GB        # prompt cache on disk, per instance; default 20GB
+    maxOutputTokens: 8192        # optional ceiling on one answer
+    # draftHeads: false          # default: on for a model that carries draft heads
+```
+
+Each instance is a process with a memory ceiling of its own, and the toolkit
+does not add them up. With more than one oMLX instance `memoryGuardGiB` is
+required: choose it so that all of them, and every other engine, fit the GPU
+limit.
+
+Left alone, oMLX serves every model in its model directory and in the Hugging
+Face cache, has routes that load and unload models, search the web and fetch
+pages, and keeps its settings in a file those routes and its own options write.
+So every instance starts through
+`ai-node/roles/engine_omlx/files/tockmox_omlx_guard.py`, which runs the pinned
+release in the same process behind a filter:
+
+- The instance has a base directory, `/opt/tockmox/engines/omlx/instances/<instance>`,
+  whose model directory holds one link, to the pinned snapshot. Hugging Face
+  cache discovery is off.
+- The settings file is written again at every start: web search and every proxy
+  point at a closed port, model fallback and usage history are off.
+- Only `GET /health`, `GET /v1/models` and `POST` on `/v1/chat/completions`,
+  `/v1/completions` and `/v1/embeddings` pass. Everything else answers 404,
+  including the admin pages, model load and unload, web search and fetch,
+  `/v1/messages`, `/v1/responses` and rerank.
+- A request that names another model answers 404 `model_not_found`.
+- With `maxOutputTokens` set, a larger `max_tokens` is lowered to it.
+- With `auth.secretRef` on the endpoint, the API routes ask for that key (16
+  characters or more). Without one they need none, like the other engines, and
+  the firewall is what limits who reaches the port.
+
+`extraArgs` cannot set the model directory, base path, address, key, Hugging Face
+cache, MCP, proxy or TLS options.
+
+The prompt cache on disk holds what callers sent. It lives under the instance's
+base directory, is limited by `ssdCacheMaxSize`, and is removed with the
+instance. A prompt that does not fit the memory ceiling is answered `400` with
+`prefill_memory_exceeded`.
+
+**Health.** oMLX has no Prometheus endpoint. Its health is what the node asks and
+publishes: `engine_serving` and `readiness{check="engines_serving"}` from the
+facts writer, `engine_healthy` and `engine_restarts_total` from the engine watch,
+and the cluster's blackbox probe of `/health`. The guard answers `425` while the
+model is still loading, so the watch does not restart a long load, and `503` when
+no model is loaded. There are no per-request or token metrics from the engine;
+count those at the gateway. The engine watch's one-token probe carries no key: on
+an instance with a key it is answered `401`, which is not counted, so a hung
+keyed instance is not restarted by the probe.
+
+For each completion or embedding request that ends, the guard writes one line to
+the instance's log (`"POST /v1/... HTTP/1.1" 200`); health checks write none.
+That line is how the watch, and anything that needs a quiet engine, can tell it
+is serving.
+
 ### Engine patches
 
 A pinned mlx-lm release can carry a defect whose fix is known upstream and not
@@ -325,6 +394,9 @@ toolkit has no patch for at the pinned version stops the converge, so bumping
 `version` with a patch still listed is refused until the patch is re-vetted or
 removed. Removing a name puts the release back as published. A patch that does
 not apply or compile leaves the clean release and fails the converge.
+`engines.omlx.patches` works the same way, from
+`ai-node/roles/engine_omlx/files/patches/<version>/`; the toolkit ships no oMLX
+patch today.
 
 | Patch | For | Fixes | Drop it when |
 |---|---|---|---|
@@ -436,8 +508,9 @@ secrets:
 Each secret is written to `/opt/tockmox/secrets/<name>` at mode 0600, owned by the
 service account (`owner: service`) or the converge account. A secret removed from
 git is removed from the node. A secret a name refers to (`auth.secretRef`) must
-exist before the engine that wants it starts. Only llama-server reads
-`secretRef` today, through `--api-key-file`. The token the converge uses to fetch
+exist before the engine that wants it starts. llama-server (through
+`--api-key-file`) and oMLX (through its guard) read `secretRef`; mlx-lm and
+Ollama have no login. The token the converge uses to fetch
 gated Hugging Face models is the secret named `hf-token`.
 
 ## Reading the node
@@ -462,14 +535,14 @@ The last command changes nothing and shows what a converge would change.
 | `tockmox_ai_node_converge_signature_ok` | 1 when every new commit verified |
 | `tockmox_ai_node_readiness{check=...}` | 1 holds, 0 does not, absent is unknown |
 | `tockmox_ai_node_model_present` | A pinned model revision that is on disk |
-| `tockmox_ai_node_readiness{check="engines_serving"}` | 1 when every instance in `desired.yaml` answers its serving path 200 (mlx-lm and llama-server `/health`, Ollama `/api/version`); an mlx-lm that still answers `/v1/models` but 503 on `/health` reads 0 |
+| `tockmox_ai_node_readiness{check="engines_serving"}` | 1 when every instance in `desired.yaml` answers its serving path 200 (mlx-lm, llama-server and oMLX `/health`, Ollama `/api/version`); an mlx-lm that still answers `/v1/models` but 503 on `/health` reads 0 |
 | `tockmox_ai_node_engine_serving{label=...,port=...}` | The same, per instance, as the facts writer saw it |
 | `tockmox_ai_node_engine_healthy{label=...,port=...}` | 1 when the engine's health path answered 200 at the last check |
 | `tockmox_ai_node_engine_restarts_total{label=...,port=...}` | Restarts the engine watch made because the engine was up but unhealthy |
 | `tockmox_ai_node_engine_patch_info{engine=...,version=...,patch=...}` | A toolkit patch the engine runs with, 1 per patch; absent means the release as published |
 
 The engine watch (`tockmox-ai-node-engine-watch`, root, every 60 s) asks each
-mlx-lm instance for `/health` on 127.0.0.1. Two 503 answers in a row mean the
+mlx-lm and oMLX instance for `/health` on 127.0.0.1. Two 503 answers in a row mean the
 process is up but its generation thread died, which launchd's KeepAlive never
 sees: the watch restarts that engine with `launchctl kickstart -k` and counts
 it. No answer at all (the process is down or loading its model) is left to
@@ -566,6 +639,10 @@ the toolkit assumes.
 | The engine watch restarts an mlx-lm instance whose `/health` answers 503, and only then | on a node serving mlx-lm 0.32 or later, `sudo /opt/tockmox/bin/tockmox-ai-node-engine-watch` and `cat /opt/tockmox/textfile/engine-watch.prom` (healthy 1, restarts 0); the 503 path itself needs an engine whose generation thread died |
 | The request guard refuses a sibling model before mlx-lm loads it, and the ceiling holds through the gateway | after a converge, `curl -s http://127.0.0.1:8080/v1/models` lists one id; a chat request naming another model on the node answers 404 and the node's memory does not step up; a request with `max_tokens` above the ceiling ends with `finish_reason` `length` |
 | A toolkit patch reaches the engine: the reinstall, the patch and the compile work as the service account with the Mac's `patch` and Python | after a converge that lists one, `cat /opt/tockmox/engines/mlx-lm/venv/.tockmox-engine-patches` and `sudo -u inference /opt/tockmox/engines/mlx-lm/venv/bin/python -c 'import mlx_lm.generate'` |
+| The oMLX lock installs on the Mac: every wheel fits it and the five source archives build | after a converge with an oMLX instance, `/opt/tockmox/engines/omlx/venv-0.8.9/bin/python -c 'import omlx.server, mlx.core'` |
+| An oMLX instance loads its model through the link to the snapshot and serves it on the GPU | `curl -s http://127.0.0.1:8000/health` shows `loaded_count` 1, `curl -s http://127.0.0.1:8000/v1/models` lists one id, and a chat request answers |
+| The guard holds on the Mac: other models and other routes are refused | a chat request naming another model, `curl -si http://127.0.0.1:8000/admin` and `curl -si -X POST http://127.0.0.1:8000/v1/web/fetch` all answer 404 |
+| `stop-listeners.sh` ends an oMLX listener, whose process renames itself `omlx-server` | `sudo /usr/local/libexec/tockmox-ai-node/stop-listeners.sh`, then `sudo lsof -nP -iTCP:8000 -sTCP:LISTEN` (nothing) |
 | A converge can reload its own LaunchDaemon without dying | change the interval in `fleet.yaml`, then `sudo launchctl print system/com.tockmox.ai-node.converge` after the run |
 | The Apple Account check finds a signed-in account | `sudo defaults read /Users/admin/Library/Preferences/MobileMeAccounts Accounts` |
 | The scripts run under macOS's bash 3.2 | `/bin/bash --version` and `/bin/bash -n /opt/tockmox/bin/tockmox-ai-node-converge` |

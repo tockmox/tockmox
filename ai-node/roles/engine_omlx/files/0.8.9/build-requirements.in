@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# What has to be in the virtual environment before the source packages of requirements.txt and engine.txt
+# can be built (pip runs with --no-build-isolation, so that nothing unhashed is fetched to build them).
+setuptools>=84.1.0
+setuptools-scm>=9
+wheel
