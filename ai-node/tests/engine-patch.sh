@@ -145,5 +145,14 @@ rm -f "$W/pip-fail"
 ( cd "$W" && PD=patches run eval-state > "$W/rc" ); eq "a relative patch directory works (patch -d changes directory)" "$(cat "$W/rc")" 0
 grep -q 'evaluate the tokens and the state' "$SITE/demo/core.py" && ok "  and the file is patched" || bad "  and the file is patched"
 
+# An engine that is not installed from an index is reinstalled from the requirements file that names it.
+printf 'demo @ https://example.invalid/demo.tar.gz --hash=sha256:%064d\n' 0 > "$W/engine.txt"
+rm -f "$REC"; : > "$W/pip.log"
+eq "with --requirement: exit 0" "$(run --requirement "$W/engine.txt" eval-state)" 0
+grep -q -- "--force-reinstall --no-deps --require-hashes --no-build-isolation -r $W/engine.txt" "$W/pip.log" \
+  && ok "  the reinstall comes from the file, checked against its hash" || bad "  the reinstall comes from the file, checked against its hash" "$(cat "$W/pip.log")"
+grep -q 'demo==' "$W/pip.log" && bad "  and never from the index by name" || ok "  and never from the index by name"
+grep -q 'evaluate the tokens and the state' "$SITE/demo/core.py" && ok "  and the file is patched" || bad "  and the file is patched"
+
 echo "engine-patch: $pass passed, $fail failed"
 [ "$fail" = 0 ]

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# oMLX 0.8.9 and its dependencies. The engine itself is pinned by the commit of its v0.8.9 tag, and each
+# package its pyproject.toml takes from git is taken as that commit's source archive (override.txt), which
+# pip can check against a hash. A git reference cannot be hashed.
+omlx @ https://github.com/jundot/omlx/archive/7053ba8ec993290e17856c317e184a20a4a016f7.tar.gz

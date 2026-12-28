@@ -118,7 +118,9 @@ for list in "$LISTDIR"/*.tsv; do
             pcode="$(curl -s -o /dev/null -m "$PROBE_TIMEOUT" -w '%{http_code}' -H 'Content-Type: application/json' \
               -d '{"messages":[{"role":"user","content":"hi"}],"max_tokens":1}' "http://127.0.0.1:${port}/v1/chat/completions" 2>/dev/null)"
             case "${pcode:-000}" in
-              2??) active="$now" ;;
+              # 401: the instance asks for an API key, which the watch does not hold. It answered, so it is
+              # not counted against it, and the probe says nothing about completions there.
+              2??|401) active="$now" ;;
               *) [ -n "$why" ] || why="a one-token completion did not finish (answered ${pcode:-000})" ;;
             esac
           fi

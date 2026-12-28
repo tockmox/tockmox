@@ -171,7 +171,7 @@ pr = find(nodes, "Probe", "tockmox-inference-nodes")
 eps = [e for n in fix["inferenceNodes"]["nodes"] for e in n["endpoints"]]
 got_pr = (pr or {}).get("spec", {}).get("targets", {}).get("staticConfig", {}).get("static", [])
 check(pr is not None and len(got_pr) == len(eps) and all(
-          any(t == e["url"].rstrip("/") + {"ollama": "/api/version", "mlx-lm": "/health"}.get(e["engine"], "/v1/models") for t in got_pr)
+          any(t == e["url"].rstrip("/") + {"ollama": "/api/version", "mlx-lm": "/health", "omlx": "/health"}.get(e["engine"], "/v1/models") for t in got_pr)
           and any(t.startswith(e["url"] + "/") for t in got_pr) for e in eps),
       "one blackbox target per engine endpoint: <url>/api/version for Ollama, <url>/health for mlx-lm, <url>/v1/models otherwise")
 check(pr is not None and "http://192.0.2.10:8080/health" in got_pr and "http://192.0.2.10:8080/v1/models" not in got_pr,

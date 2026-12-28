@@ -130,6 +130,21 @@
             "patches": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, "description": "Toolkit patches to apply to the pinned release, by name, in order. Each must exist at ai-node/roles/engine_mlx_lm/files/patches/<version>/<name>.patch for exactly this version, or the converge stops. Removing a name reinstalls the release as published."}
           }
         },
+        "omlx": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "version": {"type": "string", "pattern": "^[0-9][0-9A-Za-z.+-]*$", "description": "oMLX release to install, such as \"0.8.9\". The toolkit installs only a release it has a hashed lock file for (ai-node/roles/engine_omlx/files/)."},
+            "python": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "Python minor version for the virtual environment. Default \"3.11\", which the lock files are made for."},
+            "extraArgs": {"$ref": "#/$defs/args", "description": "More options for omlx serve. The options the toolkit sets itself (model directory, base path, address, key, Hugging Face cache, MCP, proxies, TLS) are refused."},
+            "maxOutputTokens": {"type": "integer", "minimum": 1, "maximum": 1048576, "description": "The most tokens one request may generate on an oMLX instance of this node. A request asking more is lowered to this. Unset: oMLX's own default applies and a request's value replaces it."},
+            "memoryGuardGiB": {"type": "integer", "minimum": 1, "maximum": 4096, "description": "Memory ceiling of ONE oMLX instance, passed as --memory-guard-gb. Default: gpu.wiredLimitMiB in GiB. Required when the node has more than one oMLX instance."},
+            "maxConcurrentRequests": {"type": "integer", "minimum": 1, "maximum": 256, "description": "Requests one instance works on at once. Default 4."},
+            "ssdCacheMaxSize": {"type": "string", "pattern": "^[0-9]+(MB|GB|TB)$", "description": "Size limit of one instance's prompt cache on disk. Default 20GB."},
+            "draftHeads": {"type": "boolean", "description": "Run a model's own draft heads. Unset: on for a model whose weights carry them, off otherwise."},
+            "patches": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"}, "description": "Toolkit patches to apply to the pinned release, by name, in order. Each must exist at ai-node/roles/engine_omlx/files/patches/<version>/<name>.patch. This release ships none."}
+          }
+        },
         "llama-server": {
           "type": "object",
           "additionalProperties": false,

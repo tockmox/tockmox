@@ -9,6 +9,7 @@ converge_timer_engine_watch_interval_seconds: 60
 converge_timer_serving_path:
   mlx-lm: /health
   llama-server: /health
+  omlx: /health
   ollama: /api/version
 converge_timer_sudoers: /etc/sudoers.d/tockmox-ai-node
 # The detached reload of the converge job runs as a one-shot loaded from this root-owned file.

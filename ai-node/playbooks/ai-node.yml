@@ -65,6 +65,19 @@
     tn_mlx_patches: "{{ ((tn_ai_node.engines | default({}))['mlx-lm'] | default({})).patches | default([], true) | map('string') | list }}"
     tn_llama_formula: "{{ ((tn_ai_node.engines | default({}))['llama-server'] | default({})).brewFormula | default('llama.cpp', true) }}"
     tn_llama_extra_args: "{{ ((tn_ai_node.engines | default({}))['llama-server'] | default({})).extraArgs | default([], true) }}"
+    tn_omlx_version: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).version | default('', true) | string }}"
+    tn_omlx_python: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).python | default('3.11', true) | string }}"
+    tn_omlx_extra_args: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).extraArgs | default([], true) }}"
+    tn_omlx_max_output_tokens: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).maxOutputTokens | default(0, true) | int }}"
+    tn_omlx_patches: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).patches | default([], true) | map('string') | list }}"
+    tn_omlx_memory_guard_set: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).memoryGuardGiB is defined }}"
+    tn_omlx_memory_guard_gib: >-
+      {{ ((tn_ai_node.engines | default({})).omlx | default({})).memoryGuardGiB | default(tn_wired_limit_mib | int // 1024, true) | int }}
+    tn_omlx_max_concurrent: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).maxConcurrentRequests | default(4, true) | int }}"
+    tn_omlx_ssd_cache_max: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).ssdCacheMaxSize | default('20GB', true) }}"
+    # Unset is "auto": on for a model whose weights carry draft heads, as oMLX itself would do.
+    tn_omlx_draft_heads_raw: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).draftHeads | default('auto') | string | lower }}"
+    tn_omlx_draft_heads: "{{ {'true': 'on', 'false': 'off'}.get(tn_omlx_draft_heads_raw, 'auto') }}"
     tn_ollama_env: "{{ ((tn_ai_node.engines | default({})).ollama | default({})).env | default({}, true) }}"
     tn_keep_unreferenced_days: "{{ (((tn_ai_node.models | default({})).retain | default({})).keepUnreferencedDays) | default(14, true) | int }}"
     tn_strip_spotlight_raw: "{{ (tn_ai_node.strip | default({})).spotlight | default('off', true) | string | lower }}"
@@ -165,6 +178,11 @@
           ansible.builtin.import_role:
             name: engine_llama_server
           tags: [engines, llama_server]
+
+        - name: Run the oMLX engines
+          ansible.builtin.import_role:
+            name: engine_omlx
+          tags: [engines, omlx]
 
         - name: Converge and facts timers
           ansible.builtin.import_role:

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The git references of oMLX 0.8.9's pyproject.toml, as source archives of the same commits.
+mlx==0.32.5
+mlx-lm @ https://github.com/ml-explore/mlx-lm/archive/0d4d3d04f8ab7ce4a51e7209e8615755a48ba94d.tar.gz
+mlx-embeddings @ https://github.com/Blaizzy/mlx-embeddings/archive/32981fa4e8064ed664b52071789dd18271fe4206.tar.gz
+mlx-vlm @ https://github.com/Neywa-Labs/mlx-vlm/archive/36494b42c7676081aa3c14878b3175b90c2fedf4.tar.gz
+mlx-audio @ https://github.com/Neywa-Labs/mlx-audio/archive/a6fd88e302b25cbb65bba75fa95b62f9fe431e56.tar.gz

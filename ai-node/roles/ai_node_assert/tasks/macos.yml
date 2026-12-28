@@ -103,16 +103,16 @@
   ansible.builtin.assert:
     that:
       - item.id is match('^[a-z0-9][a-z0-9-]{0,39}$')
-      - item.engine in ['mlx-lm', 'llama-server', 'ollama']
+      - item.engine in ['mlx-lm', 'llama-server', 'ollama', 'omlx']
       - item.models | length > 0
       - item.engine == 'ollama' or item.models | length == 1
       - >-
         item.models | map(attribute='artifact.kind') | unique | list
         == (['ollama'] if item.engine == 'ollama' else ['huggingface'])
     fail_msg: >-
-      Instance {{ item.id }} ({{ item.engine }}) cannot be built here. This toolkit runs mlx-lm and
-      llama-server from Hugging Face files and ollama from Ollama manifests, one model per
-      mlx-lm or llama-server process. Other engines and other artifact kinds (modelkit) are not
+      Instance {{ item.id }} ({{ item.engine }}) cannot be built here. This toolkit runs mlx-lm, llama-server
+      and omlx from Hugging Face files and ollama from Ollama manifests, one model per
+      mlx-lm, llama-server or omlx process. Other engines and other artifact kinds (modelkit) are not
       implemented in this release.
     quiet: true
   loop: "{{ tn_instances }}"

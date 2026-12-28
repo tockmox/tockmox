@@ -244,6 +244,54 @@ play back "$NODE"; rc=$?
 [ "$rc" = 0 ] && ok "converging back to the smaller node succeeds" || bad "converging back to the smaller node succeeds" "rc=$rc"
 check "the llama-server daemon is unloaded and its plist gone" "[ ! -e $S/loaded/$(label llama-server-8090) ] && [ ! -e /Library/LaunchDaemons/$(label llama-server-8090).plist ]"
 
+echo "scenario 7a: two oMLX instances, one of them left alone"
+mkdir -p "$WORK/node-omlx" "$WORK/node-omlx-one"
+python3 - "$NODE" "$WORK/node-omlx" "$WORK/node-omlx-one" <<'PY'
+import sys, yaml
+src, two, one = sys.argv[1:]
+rev = "cd" * 20
+for out, ports, guard in ((two, (8095, 8096), True), (one, (8095,), True)):
+    n = yaml.safe_load(open(src + "/ai-node.yaml"))
+    n.setdefault("engines", {})["omlx"] = {"version": "0.8.9", "memoryGuardGiB": 96, "maxOutputTokens": 4096}
+    d = yaml.safe_load(open(src + "/desired.yaml"))
+    for port in ports:
+        d["instances"].append({"id": "omlx-%d" % port, "engine": "omlx", "port": port, "gateway": "production",
+            "auth": {"secretRef": "example-omlx-key" if port == 8096 else None},
+            "models": [{"model": "example-org/Example-Nano-4bit", "aliases": ["local-nano-%d" % port], "contextTokens": 32768,
+                        "artifact": {"kind": "huggingface", "ref": "example-org/Example-Nano-4bit", "revision": rev}}]})
+    d["modelsPresent"].append({"model": "example-org/Example-Nano-4bit", "stage": "promoted",
+        "artifact": {"kind": "huggingface", "ref": "example-org/Example-Nano-4bit", "revision": rev}})
+    d["firewall"]["enginePorts"] = sorted(d["firewall"]["enginePorts"] + list(ports))
+    open(out + "/ai-node.yaml", "w").write(yaml.safe_dump(n, sort_keys=False))
+    open(out + "/desired.yaml", "w").write("# GENERATED test variant\n" + yaml.safe_dump(d, sort_keys=False))
+PY
+printf 'k' > /opt/tockmox/secrets/example-omlx-key
+play omlx "$WORK/node-omlx" -e '{"engine_omlx_left_alone": ["omlx-8096"]}'; rc=$?
+[ "$rc" = 0 ] && ok "a node with oMLX instances converges" || bad "a node with oMLX instances converges" "rc=$rc; $(tail -15 "$OUT/omlx.log" | tr '\n' '|')"
+check "oMLX runs under the toolkit's guard, on one pinned snapshot, in its own base directory" "plist_get omlx-8095 args | grep -- '/opt/tockmox/engines/omlx/venv-0.8.9/bin/python -I /opt/tockmox/engines/omlx/tockmox_omlx_guard.py --served example-org/Example-Nano-4bit --snapshot /opt/tockmox/models/hf/hub/models--example-org--Example-Nano-4bit/snapshots/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd --base /opt/tockmox/engines/omlx/instances/omlx-8095 '"
+check "it gets the memory ceiling and keeps its prompt cache under its base, with a limit" "plist_get omlx-8095 args | grep -- '--port 8095 --memory-guard-gb 96 --max-concurrent-requests 4 --paged-ssd-cache-dir /opt/tockmox/engines/omlx/instances/omlx-8095/cache --paged-ssd-cache-max-size 20GB'"
+check "it starts through the wrapper, as the service account, on all interfaces once pf is verified" "plist_get omlx-8095 args | grep '^/usr/local/libexec/tockmox-ai-node/start-when-firewalled ' && [ \"\$(plist_get omlx-8095 UserName)\" = inference ] && plist_get omlx-8095 args | grep -- '--host 0.0.0.0 '"
+check "the output ceiling reaches the guard, and the hub is offline" "python3 -c 'import plistlib;e=plistlib.load(open(\"/Library/LaunchDaemons/$(label omlx-8095).plist\",\"rb\"))[\"EnvironmentVariables\"];assert e[\"TOCKMOX_OMLX_MAX_OUTPUT_TOKENS\"]==\"4096\" and e[\"HF_HUB_OFFLINE\"]==\"1\"'"
+check "the instance with no secret gets no key file" "! plist_get omlx-8095 args | grep -- '--api-key-file'"
+check "the guard is the toolkit's file" "cmp -s $AI/roles/engine_omlx/files/tockmox_omlx_guard.py /opt/tockmox/engines/omlx/tockmox_omlx_guard.py"
+check "the lock files and the build record are on the node" "cmp -s $AI/roles/engine_omlx/files/0.8.9/requirements.txt /opt/tockmox/engines/omlx/lock-0.8.9/requirements.txt && [ -s /opt/tockmox/engines/omlx/venv-0.8.9/.tockmox-lock ]"
+check "the engine watch and the facts writer list both instances with /health" "[ \$(grep -c 'omlx-809[56].809[56]./health' /opt/tockmox/etc/engine-watch.d/omlx.tsv) = 2 ] && [ \$(grep -c 'omlx-809[56].809[56]./health' /opt/tockmox/etc/engines.tsv) = 2 ]"
+check "the first instance is loaded" "[ -e $S/loaded/$(label omlx-8095) ]"
+check "an instance that is left alone has its file and is not started" "[ -e /Library/LaunchDaemons/$(label omlx-8096).plist ] && [ ! -e $S/loaded/$(label omlx-8096) ] && plist_get omlx-8096 args | grep -- '--api-key-file /opt/tockmox/secrets/example-omlx-key'"
+play omlx2 "$WORK/node-omlx"; rc=$?
+[ "$rc" = 0 ] && [ -e "$S/loaded/$(label omlx-8096)" ] && ok "without the exception the next converge starts it" || bad "without the exception the next converge starts it" "rc=$rc"
+play omlx3 "$WORK/node-omlx"; rc=$?
+case "$(recap omlx3)" in *"changed=0"*) ok "a converge after that changes nothing" ;; *) bad "a converge after that changes nothing" "$(recap omlx3); $(grep -B3 '^changed:' "$OUT/omlx3.log" | head -20 | tr '\n' '|')" ;; esac
+mkdir -p /opt/tockmox/engines/omlx/instances/omlx-8096/cache
+play omlxone "$WORK/node-omlx-one"; rc=$?
+[ "$rc" = 0 ] && ok "converging to one oMLX instance succeeds" || bad "converging to one oMLX instance succeeds" "rc=$rc; $(tail -15 "$OUT/omlxone.log" | tr '\n' '|')"
+check "the other one is unloaded, its file and its prompt cache gone" "[ ! -e $S/loaded/$(label omlx-8096) ] && [ ! -e /Library/LaunchDaemons/$(label omlx-8096).plist ] && [ ! -e /opt/tockmox/engines/omlx/instances/omlx-8096/cache ] && [ -e $S/loaded/$(label omlx-8095) ]"
+sed 's|version: 0.8.9|version: 0.9.9|' "$WORK/node-omlx-one/ai-node.yaml" > "$WORK/node-omlx/ai-node.yaml"
+play omlxunvetted "$WORK/node-omlx"; rc=$?
+[ "$rc" != 0 ] && grep -q "engines.omlx.version is '0.9.9'" "$OUT/omlxunvetted.log" && ok "a release with no lock file is refused by name" || bad "a release with no lock file is refused by name" "rc=$rc"
+play omlxgone "$NODE"; rc=$?
+[ "$rc" = 0 ] && [ ! -e "$S/loaded/$(label omlx-8095)" ] && ! grep -q '^com' /opt/tockmox/etc/engine-watch.d/omlx.tsv && ok "with no oMLX instance the last one is taken away" || bad "with no oMLX instance the last one is taken away" "rc=$rc"
+
 # ---- scenarios 8 to 10: the allowlist is what lets an engine listen
 LIBEXEC=/usr/local/libexec/tockmox-ai-node
 MARK=/var/db/tockmox-ai-node/pf-boot-ok

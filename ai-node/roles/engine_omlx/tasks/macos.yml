@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# oMLX, one server process per instance (one instance serves one model), in a virtual environment built from
+# the hashed lock files of a pinned release, with the Hugging Face hub in offline mode. The weights arrive only
+# through model_sync.
+#
+# EVERY INSTANCE RUNS UNDER THE GUARD (files/tockmox_omlx_guard.py). oMLX on its own serves every model in its
+# model directory and in the Hugging Face cache, answers admin, model load and web fetch routes, and saves its
+# settings over whatever was there. The guard gives the instance a model directory with one link, to the pinned
+# snapshot, writes its settings at every start and lets only health, the model list and the completion and
+# embedding routes through, for the instance's own model.
+#
+# UNWANTED INSTANCES GO FIRST. A model of this size fills the GPU limit: the old process must be gone before
+# the new one loads.
+
+- name: Make sure the firewall verdict is known
+  ansible.builtin.include_role:
+    name: firewall
+    tasks_from: verify
+  when: firewall_anchor_verified is not defined
+
+- name: Pick the oMLX instances
+  ansible.builtin.set_fact:
+    engine_omlx_wanted: "{{ tn_instances | selectattr('engine', 'equalto', 'omlx') | list }}"
+
+- name: Resolve each instance to its label, directory and model path
+  ansible.builtin.set_fact:
+    engine_omlx_resolved: >-
+      {{ (engine_omlx_resolved | default([])) + [ {
+           'id': item.id,
+           'port': item.port | int,
+           'label': item | tockmox_instance_label(tn_prefix),
+           'model': item.models[0].model,
+           'snapshot': item.models[0].artifact.ref | tockmox_hf_snapshot(item.models[0].artifact.revision, tn_root),
+           'base': engine_omlx_instances_dir ~ '/' ~ (item | tockmox_instance_slug),
+           'secret': item.auth.secretRef,
+           'log': tn_root ~ '/log/' ~ (item | tockmox_instance_slug) ~ '.log'
+         } ] }}
+  loop: "{{ engine_omlx_wanted }}"
+  loop_control:
+    label: "{{ item.id }}"
+
+# The engine watch restarts an instance whose /health answers 503. The guard answers 425 while the model is
+# still loading, so a long load is not restarted. Written on every run, empty when no instance is wanted.
+- name: Tell the engine watch which instances to check
+  become: true
+  block:
+    - name: Create the engine watch directory
+      ansible.builtin.file:
+        path: "{{ tn_root }}/etc/engine-watch.d"
+        state: directory
+        owner: "{{ tn_converge_user }}"
+        group: staff
+        mode: "0755"
+
+    - name: List the oMLX instances and their health path
+      ansible.builtin.copy:
+        dest: "{{ tn_root }}/etc/engine-watch.d/omlx.tsv"
+        owner: "{{ tn_converge_user }}"
+        group: staff
+        mode: "0644"
+        content: |
+          # Managed by tockmox-ai-node (role engine_omlx). label<TAB>port<TAB>health path.
+          {% for i in engine_omlx_resolved | default([]) %}{{ [i.label, i.port, '/health'] | join(engine_omlx_tab) }}
+          {% endfor %}
+
+- name: Find daemons of instances that are no longer wanted
+  when: tn_legacy is none
+  become: true
+  ansible.builtin.find:
+    paths: "{{ tn_launchd_dir }}"
+    patterns: "{{ tn_prefix }}.omlx*.plist"
+  register: engine_omlx_existing
+
+- name: Pick the ones to take away
+  ansible.builtin.set_fact:
+    engine_omlx_gone: >-
+      {{ engine_omlx_existing.files | default([]) | map(attribute='path') | map('basename')
+         | map('regex_replace', '\.plist$', '')
+         | difference(engine_omlx_resolved | default([]) | map(attribute='label') | list) }}
+
+- name: Take them away
+  ansible.builtin.include_role:
+    name: launchd_service
+  vars:
+    launchd_service_label: "{{ item }}"
+    launchd_service_state: absent
+  loop: "{{ engine_omlx_gone }}"
+
+# The prompt cache holds what callers sent. It goes with the instance, removed by the account that owns it.
+- name: Remove the prompt cache of an instance that is gone
+  become: true
+  become_user: "{{ tn_service_user }}"
+  ansible.builtin.file:
+    path: "{{ engine_omlx_instances_dir }}/{{ item[(tn_prefix | length) + 1 :] }}/cache"
+    state: absent
+  loop: "{{ engine_omlx_gone }}"
+
+- name: Install and run the instances
+  when: engine_omlx_wanted | length > 0
+  block:
+    - name: Install the engine
+      ansible.builtin.include_tasks: prepare.yml
+
+    - name: Each instance has a memory ceiling, stated when there is more than one
+      ansible.builtin.assert:
+        that:
+          - tn_omlx_memory_guard_gib | int > 0
+          - engine_omlx_wanted | length == 1 or tn_omlx_memory_guard_set | bool
+        fail_msg: >-
+          Each oMLX instance is a process with a memory ceiling of its own, by default the whole GPU wired
+          limit. With {{ engine_omlx_wanted | length }} instances, set engines.omlx.memoryGuardGiB in
+          ai-node.yaml so that together they fit.
+        quiet: true
+
+    - name: Look for each instance's model on disk
+      ansible.builtin.stat:
+        path: "{{ item.snapshot }}"
+      loop: "{{ engine_omlx_resolved }}"
+      loop_control:
+        label: "{{ item.id }}"
+      register: engine_omlx_model_stat
+
+    - name: A model that is not on disk is not started
+      when: not ansible_check_mode
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: >-
+          {{ item.item.model }} is not on disk at {{ item.item.snapshot }}. model_sync fetches it at the
+          pinned revision; run the whole converge, not only this role.
+        quiet: true
+      loop: "{{ engine_omlx_model_stat.results }}"
+      loop_control:
+        label: "{{ item.item.id }}"
+
+    - name: Look for each instance's API key file
+      ansible.builtin.stat:
+        path: "{{ tn_root }}/secrets/{{ item.secret }}"
+      loop: "{{ engine_omlx_resolved | selectattr('secret') | list }}"
+      loop_control:
+        label: "{{ item.id }}"
+      register: engine_omlx_keys
+
+    - name: A key that is named must exist
+      when: not ansible_check_mode
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+        fail_msg: >-
+          Instance {{ item.item.id }} names the secret '{{ item.item.secret }}' but {{ tn_root }}/secrets/{{ item.item.secret }}
+          does not exist. Add it to ai-nodes/{{ tn_node_id }}/secrets.sops.yaml with owner service.
+        quiet: true
+      loop: "{{ engine_omlx_keys.results }}"
+      loop_control:
+        label: "{{ item.item.id }}"
+
+    - name: Run each instance
+      ansible.builtin.include_tasks: service.yml
+      loop: "{{ engine_omlx_resolved }}"
+      loop_control:
+        loop_var: engine_omlx_instance
+        label: "{{ engine_omlx_instance.id }}"

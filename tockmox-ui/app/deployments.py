@@ -45,6 +45,7 @@ ENGINE_DEFAULTS: dict[str, dict[str, str]] = {
     "mlx-lm": {"context": "the engine has no context setting; the prompt is capped at the gateway or not at all",
                "max_output": "the request's own value, unless the node sets a ceiling"},
     "llama-server": {"context": "the model's full trained context (-c 0)"},
+    "omlx": {"max_output": "32,768 when the request asks nothing, unless the node sets a ceiling"},
 }
 
 _NOT_REPORTED = "engine default, not reported"
@@ -236,7 +237,7 @@ def deployment_rows(inv: nm.Inventory, lc: ml.Lifecycle | None = None, fit_input
         d = Deployment(r.alias, r.node, n.name if n else r.node, ref, r.model, r.kind, _short(rev), rev,
                        "eval" if cand else "production", cand, tunings, more,
                        planned_at=f"{short_count(need.context_tokens)} x {need.slots} slot{'s' if need.slots != 1 else ''}",
-                       on_demand=bool(ep) and nm.loading(engine) == "on-demand")
+                       on_demand=bool(ep) and nm.loading(engine, n.enrolled) == "on-demand")
         key = (r.node, r.endpoint, r.model)
         if key in seen:
             d.planned_gib, d.shares_with, d.provenance = 0.0, seen[key], "exact"

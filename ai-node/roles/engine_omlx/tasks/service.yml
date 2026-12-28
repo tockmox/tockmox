@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# One instance's daemon. engine_omlx_instance is an entry of engine_omlx_resolved, and may carry its own
+# memory_guard_gib. A caller that must not start it (or keeps its file outside the system's start-up folder)
+# passes launchd_service_dir and launchd_service_activate; prepare.yml must have run.
+
+- name: "Create the instance's base directory: {{ engine_omlx_instance.id }}"
+  become: true
+  become_user: "{{ tn_service_user }}"
+  ansible.builtin.file:
+    path: "{{ engine_omlx_instance.base }}"
+    state: directory
+    follow: false
+    mode: "0700"
+
+- name: "Run the instance: {{ engine_omlx_instance.id }}"
+  ansible.builtin.include_role:
+    name: launchd_service
+  vars:
+    launchd_service_label: "{{ engine_omlx_instance.label }}"
+    launchd_service_user: "{{ tn_service_user }}"
+    launchd_service_firewalled: true
+    launchd_service_args: >-
+      {{ [engine_omlx_venv ~ '/bin/python', '-I', engine_omlx_guard,
+          '--served', engine_omlx_instance.model, '--snapshot', engine_omlx_instance.snapshot,
+          '--base', engine_omlx_instance.base, '--draft-heads', tn_omlx_draft_heads]
+         + (['--api-key-file', tn_root ~ '/secrets/' ~ engine_omlx_instance.secret] if engine_omlx_instance.secret else [])
+         + ['--', '--host', ('0.0.0.0' if (firewall_anchor_verified | bool) else '127.0.0.1'),
+            '--port', engine_omlx_instance.port | string,
+            '--memory-guard-gb', engine_omlx_instance.memory_guard_gib | default(tn_omlx_memory_guard_gib) | string,
+            '--max-concurrent-requests', tn_omlx_max_concurrent | string,
+            '--paged-ssd-cache-dir', engine_omlx_instance.base ~ '/cache',
+            '--paged-ssd-cache-max-size', tn_omlx_ssd_cache_max]
+         + (tn_omlx_extra_args | map('string') | list) }}
+    launchd_service_log: "{{ engine_omlx_instance.log }}"
+    launchd_service_hold: "{{ tn_hold_engine_settings | bool }}"
+    launchd_service_activate: "{{ engine_omlx_instance.id not in engine_omlx_left_alone }}"
+    launchd_service_force_reload: >-
+      {{ (engine_omlx_pip is defined and engine_omlx_pip is changed)
+         or (engine_omlx_patch is defined and engine_omlx_patch is changed)
+         or (engine_omlx_guard_copy is defined and engine_omlx_guard_copy is changed) }}
+    launchd_service_process_type: Interactive
+    launchd_service_env:
+      HOME: "{{ tn_root }}/var/service-home"
+      HF_HOME: "{{ tn_root }}/models/hf"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      # Empty: no ceiling. The guard reads it.
+      TOCKMOX_OMLX_MAX_OUTPUT_TOKENS: "{{ (tn_omlx_max_output_tokens | int > 0) | ternary(tn_omlx_max_output_tokens | string, '') }}"
+      PATH: "{{ engine_omlx_venv }}/bin:{{ tn_brew_prefix }}/bin:/usr/bin:/bin:/usr/sbin:/sbin"

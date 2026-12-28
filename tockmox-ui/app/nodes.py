@@ -825,9 +825,12 @@ def estimate_size_gib(model_id: str, default_bits: float = 4.6) -> float | None:
     return planning_size(params_b * bits / 8 * GB_TO_GIB)
 
 
-def loading(engine: str) -> str:
+def loading(engine: str, enrolled: bool = False) -> str:
     """resident: the server holds its model all the time (mlx-lm, llama-server, vLLM ...).
-    on-demand: the engine loads a model when asked and can unload it (Ollama, LM Studio)."""
+    on-demand: the engine loads a model when asked and can unload it (Ollama, LM Studio, oMLX).
+    enrolled: tockmox-ai-node runs the engine. It gives each oMLX instance one pinned model, so it is resident."""
+    if enrolled and engine == "omlx":
+        return "resident"
     return ENGINES.get(engine, {}).get("loading", "resident")
 
 
@@ -839,7 +842,7 @@ def loading(engine: str) -> str:
 
 # The engines tockmox-ai-node v1 converges (CONTRACT, ai-node.yaml `engines`). Any other engine id is still a valid
 # endpoint to record and route to; the admin starts it themselves.
-CONVERGED_ENGINES = ("mlx-lm", "llama-server", "ollama")
+CONVERGED_ENGINES = ("mlx-lm", "omlx", "llama-server", "ollama")
 
 # The facts exporter's checks on macOS, in the order the readiness panel lists them (CONTRACT, metrics).
 READINESS_CHECKS = {
@@ -966,7 +969,7 @@ def fit(node: Node, routes: list[Route], new_size: float | None, new_engine: str
             unknown.append(r.alias)
             continue
         ep = node.endpoint(r.endpoint)
-        if ep is not None and loading(ep.engine) == "on-demand":
+        if ep is not None and loading(ep.engine, node.enrolled) == "on-demand":
             od_max = max(od_max, r.size_gib)
         else:
             resident += r.size_gib
@@ -974,7 +977,7 @@ def fit(node: Node, routes: list[Route], new_size: float | None, new_engine: str
     basis = (f"{mem:g} GiB x {node.kind['usable']:.0%} usable ({node.kind['memory_kind']} memory planning default); "
              f"planned = resident {resident:.1f} GiB + largest on-demand {od_max:.1f} GiB"
              if mem else "no memory figure for this node")
-    nod = loading(new_engine) == "on-demand" if new_engine else False
+    nod = loading(new_engine, node.enrolled) == "on-demand" if new_engine else False
     f = Fit("unknown", usable, placed, new_size, unknown, basis, round(resident, 1), od_max, nod)
     if usable is None:
         return f
