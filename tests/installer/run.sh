@@ -581,7 +581,7 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 
 # ----------------------------------------------------------------
 # install/prereqs-report.sh: the one list of the workstation's tools.
-# shellcheck source=prereqs-report-tests.sh
+# shellcheck disable=SC1091
 . "$HERE/prereqs-report-tests.sh"
 
 assert_summary
