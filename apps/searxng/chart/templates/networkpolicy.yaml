@@ -1,0 +1,106 @@
+{{- if .Values.searxng.enabled }}
+{{- $s := .Values.searxng }}
+{{- $g := .Values.global | default dict }}
+# SPDX-License-Identifier: Apache-2.0
+# Nothing in, nothing out, for every pod. Each policy after this one opens one path.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "searxng.keep" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-dns
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "searxng.keep" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# Traefik to the application. Traefik also asks the platform's sign-in before it passes a request on.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-traefik
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "searxng.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: searxng }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-platform }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: traefik }
+      ports:
+        - { protocol: TCP, port: 8080 }
+{{- if include "searxng.monitoring" . }}
+---
+# The probe behind the alert.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-probe
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "searxng.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: searxng }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ $s.monitoring.namespace }} }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus-blackbox-exporter }
+      ports:
+        - { protocol: TCP, port: 8080 }
+{{- end }}
+{{- if $s.webSearch }}
+---
+# Search needs the public web on 443. The private ranges are closed, so a search cannot reach your own
+# network or the cluster. Set searxng.webSearch: false to close it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-web-search
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "searxng.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: searxng }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- range (concat (list "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" "100.64.0.0/10" "169.254.0.0/16") (compact (list ($g.lanCIDR | default "") ($g.clusterCIDR | default "") ($g.serviceCIDR | default ""))) | uniq) }}
+              - {{ . }}
+              {{- end }}
+      ports:
+        - { protocol: TCP, port: 443 }
+{{- end }}
+{{- end }}

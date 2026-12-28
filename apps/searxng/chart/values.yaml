@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# SearXNG's values. Everything sits under one key, so the site can set it in one place.
+searxng:
+  # THE SWITCH: false renders nothing. true turns SearXNG on.
+  enabled: false
+  # The address people use. Empty: searxng.<global.internalDomain>.
+  host: ""
+  images:
+    app: docker.io/searxng/searxng:2026.10.29-cff884f98@sha256:dc2f7ed8a215b2f8244eaed083acdd50406f0de18bf43410cc460a4b511b7424
+  # The secret key SearXNG signs its cookies with. The site makes this Secret; the chart never makes a value.
+  # It must hold the key secret-key, and that key must not be the default.
+  secretName: searxng-app
+  signIn:
+    # Who may search. Each is a group in the identity provider.
+    groups: [tockmox-admins, tockmox-users]
+  # Where the identity provider runs, and the name of its Service there.
+  identity:
+    namespace: tockmox-authentik
+    server: tockmox-identity-authentik-server
+  # The user the app runs as: the image's own user, searxng.
+  runAsUser: 977
+  # Reaching public web addresses on 443 to search. The private ranges stay closed. Set false to close it.
+  webSearch: true
+  monitoring:
+    enabled: true
+    namespace: tockmox-monitoring
+    prober: tockmox-exporters-prometheus-blackbox-exporter.tockmox-monitoring.svc:9115
+    module: http_console
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
