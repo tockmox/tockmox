@@ -1,0 +1,645 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# tockmox-ai-node-swap: open and close a swap window. For a few hours a candidate model runs in the
+# place of a live engine, and then the live engine comes back by itself.
+#
+#   tockmox-ai-node-swap            one tick, as launchd runs it (root, every 60 s)
+#   tockmox-ai-node-swap --status   print the state and exit
+#
+# THE ONE RULE. Whatever fails, the stopped engines are back by the end of the opening. So:
+#   - this job never needs the network, the candidate, or a person to put them back;
+#   - their LaunchDaemon files stay where they are and are never disabled, and the candidate's service file is
+#     never in the start-up folder, so a restart alone puts everything back;
+#   - the state is on disk before anything stops, and each tick starts from it, so a tick that dies at any
+#     point is continued, or undone, by the next;
+#   - when in doubt it closes: a state it cannot write, a clock that went back, a firewall mark that is
+#     gone, a booking that changed;
+#   - restoring never gives up;
+#   - if this job itself is gone, tockmox-ai-node-swap-rescue does it, from the engine watch and the converge.
+#
+# INPUT, all of it written by the converge from a verified commit (role swap_window), nothing else:
+#   <root>/etc/swap/window.json        the booking, one key a line
+#   <root>/etc/swap/candidate.plist    the candidate's service file
+#   <root>/etc/swap/completed.pattern  how its log shows a finished request (grep -E)
+# It listens on nothing, asks nobody, and speaks only to engines on 127.0.0.1.
+#
+# STATE, in <root>/var/swap: state.json; used-ids (an id opens once); and, only during a window, live.json,
+# candidate.plist and keep/ (the booking, the service file and the stopped engines' files as they were at the
+# opening, so a change that arrives in the middle changes nothing but whether the window goes on).
+#
+# PHASES  idle, booked, draining, loading, open, restoring, closed.
+# It closes on: deadline idle unused withdrawn memory neighbour candidate-died load-failed outside rebooted clock
+# firewall disk state-lost. `busy` is not a close: nothing was stopped, and the next opening is tried.
+#
+# SERIES (<root>/textfile/swap.prom): tockmox_ai_node_swap_{phase,info,stopped,deadline_timestamp_seconds,result,
+# last_tick_timestamp_seconds}.
+#
+# Bash 3.2 and BSD userland only. No here-documents: bash 3.2 keeps one in a temporary file, so on a full disk it
+# is empty, and this job must work on a full disk.
+# shellcheck disable=SC2154,SC2034  # S_* (state) and W_* (booking) are read and written by name, over their keys
+# shellcheck disable=SC2015  # "A && B || refuse": C is the refusal, and must run when either fails
+set -uo pipefail
+set -f    # lists below are split on spaces, never expanded as file names
+
+SELF="${BASH_SOURCE[0]:-$0}"
+BIN="$(cd "$(dirname "$SELF")" 2>/dev/null && pwd -P)"
+if [ -z "${TOCKMOX_ROOT:-}" ]; then
+  case "$BIN" in */bin) TOCKMOX_ROOT="$(dirname "$BIN")" ;; *) TOCKMOX_ROOT=/opt/tockmox ;; esac
+fi
+ROOT="$TOCKMOX_ROOT"
+CFG="$ROOT/etc/swap"
+DIR="$ROOT/var/swap"
+STATE="$DIR/state.json"
+USED="$DIR/used-ids"
+LAUNCHCTL="${TOCKMOX_LAUNCHCTL:-launchctl}"
+LAUNCHD_DIR="${TOCKMOX_LAUNCHD_DIR:-/Library/LaunchDaemons}"
+MARKER="${TOCKMOX_BOOT_MARKER:-/var/db/tockmox-ai-node/pf-boot-ok}"
+PF_LOAD="${TOCKMOX_PF_LOAD:-/usr/local/libexec/tockmox-ai-node/pf-load.sh}"
+
+OPEN_NEEDS=3600       # seconds of the opening that must be left to open at all
+DRAIN_QUIET=60        # no connection for this long
+DRAIN_LIMIT=600       # then `busy`
+LOAD_LIMIT=900        # then `load-failed`
+UNUSED_LIMIT=2700     # open and never used
+STEADY_TICKS=5        # normal ticks in a row before a window may open (a clock that jumps is not trusted)
+HOLD_GRACE=120        # how long after its deadline the window's own job is still left to close it
+RESTORE_HOLD=600      # how long restoring is left to this job alone
+STEP_LIMIT=240        # a tick that was stuck this long does not go on taking things down
+
+now() { date +%s; }
+log() { printf '%s swap: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
+is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; return 0; }
+
+# get FILE KEY: one value out of a flat JSON file with one key a line (ours, both of them).
+get() { sed -n 's/^ *"'"$2"'": *"\{0,1\}\([^"]*[^",]\)"\{0,1\},\{0,1\}$/\1/p' "$1" 2>/dev/null | head -1; }
+
+# read_flat FILE PREFIX KEYS: every one of KEYS it holds, into PREFIX<key>.
+read_flat() {
+  local line k v
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *'"'*'": '*) ;; *) continue ;; esac
+    k="${line#*\"}"; k="${k%%\"*}"
+    v="${line#*\": }"; v="${v%,}"; v="${v#\"}"; v="${v%\"}"
+    case "$3" in *" $k "*) printf -v "$2$k" '%s' "$v" ;; esac
+  done < "$1"
+}
+
+# field ENTRY N: entries are id|label|port|health path|model
+field() {
+  local v="$1" i=1
+  while [ "$i" -lt "$2" ]; do v="${v#*|}"; i=$((i + 1)); done
+  [ "$2" = 5 ] || v="${v%%|*}"
+  printf '%s\n' "$v"
+}
+
+# ------------------------------------------------------------------ the machine
+
+loaded() { [ -n "$1" ] && "$LAUNCHCTL" print "system/$1" >/dev/null 2>&1; }
+pid_of() { "$LAUNCHCTL" print "system/$1" 2>/dev/null | sed -n 's/^[[:space:]]*pid = \([0-9][0-9]*\).*/\1/p' | head -1; }
+code() { curl -s -o /dev/null -m 10 -w '%{http_code}' "http://127.0.0.1:$1$2" 2>/dev/null; }
+healthy() { [ "$(code "$1" "$2")" = 200 ]; }
+
+# answers PORT MODEL: one real completion.
+answers() {
+  curl -s -m 90 -H 'Content-Type: application/json' \
+    -d "{\"model\":\"$2\",\"messages\":[{\"role\":\"user\",\"content\":\"Say ready.\"}],\"max_tokens\":8}" \
+    "http://127.0.0.1:$1/v1/chat/completions" 2>/dev/null | grep '"choices"' >/dev/null
+}
+
+# gone LABEL SECONDS: boot a job out and see it gone; SIGKILL near the end of the wait.
+gone() {
+  local i=0
+  loaded "$1" || return 0
+  "$LAUNCHCTL" bootout "system/$1" >/dev/null 2>&1
+  while loaded "$1"; do
+    [ "$i" -lt "$2" ] || return 1
+    [ "$i" = $(( $2 * 2 / 3 )) ] && "$LAUNCHCTL" kill SIGKILL "system/$1" >/dev/null 2>&1
+    sleep 1; i=$((i + 1))
+  done
+  return 0
+}
+
+# One id per boot. kern.bootsessionuuid does not move when the clock is set; kern.boottime does.
+boot_id() {
+  local b
+  b="$(sysctl -n kern.bootsessionuuid 2>/dev/null)"
+  [ -n "$b" ] || b="$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9]*\).*/\1/p')"
+  printf '%s\n' "${b:-unknown}"
+}
+
+# The same test start-when-firewalled makes: an engine started now would not wait.
+firewalled() {
+  local want have=""
+  want="$(sysctl -n kern.boottime 2>/dev/null | sed 's/}.*/}/')"
+  [ -r "$MARKER" ] && { IFS= read -r have < "$MARKER" || true; }
+  [ -n "$want" ] && [ "$have" = "$want" ]
+}
+
+# memory: "used percent, used MiB, total MiB, swap used MiB", or nothing when it cannot be read.
+# Used is what Activity Monitor calls it: everything but free, file-backed and purgeable pages.
+memory() {
+  local total swap
+  total="$(sysctl -n hw.memsize 2>/dev/null)"
+  is_num "$total" && [ "$total" -gt 0 ] || return 1
+  swap="$(sysctl -n vm.swapusage 2>/dev/null | awk '{ for (i = 1; i < NF; i++) if ($i == "used") { v = $(i + 2)
+    u = substr(v, length(v)); n = v + 0
+    if (u == "G") n *= 1024; else if (u == "K") n /= 1024; else if (u != "M") exit
+    printf "%d", n + 0.999; exit } }')"
+  is_num "$swap" || return 1
+  vm_stat 2>/dev/null | awk -v total="$total" -v swap="$swap" '
+    /page size of/ { for (i = 1; i < NF; i++) if ($i == "of") ps = $(i + 1) }
+    { v = $NF; sub(/\.$/, "", v) }
+    /^Pages active/ { a = v; n++ } /^Pages inactive/ { b = v; n++ } /^Pages speculative/ { c = v; n++ }
+    /^Pages wired down/ { d = v; n++ } /^Pages occupied by compressor/ { e = v; n++ }
+    /^Pages purgeable/ { f = v; n++ } /^File-backed pages/ { g = v; n++ }
+    END { if (!ps || n != 7) exit 1
+          used = (a + b + c + d + e - f - g) * ps; mib = 1048576
+          printf "%d %d %d %d\n", used * 100 / total, used / mib, total / mib, swap }'
+}
+
+# busy_port PORT: somebody is connected to it. When that cannot be read, somebody is.
+busy_port() {
+  command -v lsof >/dev/null 2>&1 || return 0
+  lsof -nP -iTCP:"$1" -sTCP:ESTABLISHED 2>/dev/null | grep -F ":$1->" >/dev/null
+}
+
+converge_runs() {
+  local p
+  [ -d "$ROOT/var/converge.lock" ] || return 1
+  p="$(cat "$ROOT/var/converge.lock/pid" 2>/dev/null)"
+  is_num "$p" || return 0
+  kill -0 "$p" 2>/dev/null && ps -p "$p" -o command= 2>/dev/null | grep 'tockmox-ai-node-converge' >/dev/null
+}
+
+# ------------------------------------------------------------------ state
+
+KEYS="phase id route endpoint engine model revision candLabel candPort candHealth candLog stop others opening openedAt closeBy
+ restoredBy holdUntil bootId guardMiB usedPercent swapMiB strikes idleClose loadingSince started pid ticks completions lastDone
+ logSize memStrikes neighbourStrikes diedStrikes restoringSince stuck kicks kickedAt reason resultId skip steady note lastTick"
+NUMS="openedAt closeBy restoredBy holdUntil guardMiB usedPercent swapMiB strikes idleClose loadingSince started ticks completions
+ lastDone logSize memStrikes neighbourStrikes diedStrikes restoringSince stuck kicks kickedAt skip steady lastTick"
+KEYS=" $(printf '%s' "$KEYS" | tr '\n' ' ') "
+NUMS=" $(printf '%s' "$NUMS" | tr '\n' ' ') "
+
+fresh_state() {
+  local k
+  for k in $KEYS; do printf -v "S_$k" '%s' ''; done
+  for k in $NUMS; do printf -v "S_$k" '%s' 0; done
+  S_phase=idle
+}
+
+# load_state: 0 read; 1 there is none; 2 it does not read.
+load_state() {
+  local k v
+  fresh_state
+  [ -e "$STATE" ] || return 1
+  [ -r "$STATE" ] && [ "$(tail -n 1 "$STATE" 2>/dev/null)" = "}" ] || return 2
+  S_phase=""
+  read_flat "$STATE" S_ "$KEYS"
+  for k in $NUMS; do v="S_$k"; is_num "${!v}" || return 2; done
+  case "$S_phase" in
+    idle|booked|closed) ;;
+    draining|loading|open|restoring)
+      [ -n "$S_id" ] && [ -n "$S_stop" ] && [ -n "$S_candLabel" ] || return 2
+      for v in $S_stop $S_others; do case "$v" in ?*'|'?*'|'[0-9]*'|/'*'|'?*) ;; *) return 2 ;; esac; done ;;
+    *) return 2 ;;
+  esac
+  return 0
+}
+
+# save_state: whole or not at all. 1 when it could not be written.
+save_state() {
+  local k v sep new="$DIR/state.json.new"
+  S_lastTick="$(now)"
+  {
+    printf '{\n'
+    for k in $KEYS; do
+      v="S_$k"; sep=,; [ "$k" = lastTick ] && sep=""
+      case "$NUMS" in
+        *" $k "*) printf ' "%s": %s%s\n' "$k" "${!v}" "$sep" ;;
+        *) printf ' "%s": "%s"%s\n' "$k" "${!v}" "$sep" ;;
+      esac
+    done
+    printf '}\n'
+  } 2>/dev/null > "$new" || return 1
+  [ "$(tail -n 1 "$new" 2>/dev/null)" = "}" ] && [ "$(get "$new" lastTick)" = "$S_lastTick" ] || return 1
+  chmod 0644 "$new" && mv -f "$new" "$STATE"
+}
+
+phase() { [ "$S_phase" = "$1" ] || log "$S_phase -> $1${2:+ ($2)}"; S_phase="$1"; }
+
+used() { grep -Fx "$1" "$USED" >/dev/null 2>&1; }
+use_up() { used "$1" || printf '%s\n' "$1" >> "$USED" 2>/dev/null; sync; used "$1"; }
+
+# ------------------------------------------------------------------ the booking
+
+WKEYS=" id route endpoint engine model revision candLabel candPort candHealth candLog stop others openings guardMiB maxMinutes \
+restoreMinutes idleCloseMinutes usedPercent swapMiB strikes snapshot verified "
+
+# load_window: W_* from window.json; 1 when there is no booking that reads whole.
+load_window() {
+  local k v f="$CFG/window.json"
+  [ -r "$f" ] || return 1
+  for k in $WKEYS; do printf -v "W_$k" '%s' ''; done
+  read_flat "$f" W_ "$WKEYS"
+  for k in $WKEYS; do
+    v="W_$k"; v="${!v}"
+    case "$k" in
+      others) ;;
+      candPort|guardMiB|maxMinutes|restoreMinutes|idleCloseMinutes|usedPercent|swapMiB|strikes) is_num "$v" || return 1 ;;
+      *) [ -n "$v" ] || return 1 ;;
+    esac
+  done
+  [ -r "$CFG/candidate.plist" ] && [ -s "$CFG/completed.pattern" ]
+}
+
+# opening: the first opening this moment is inside, with enough of it left; sets O_FROM and O_BY.
+opening() {
+  local o a b t="$1"
+  for o in $W_openings; do
+    a="${o%-*}"; b="${o#*-}"
+    is_num "$a" && is_num "$b" || continue
+    if [ "$a" -gt "$S_skip" ] && [ "$t" -ge "$a" ] && [ $((b - t)) -ge "$OPEN_NEEDS" ]; then O_FROM="$a"; O_BY="$b"; return 0; fi
+  done
+  return 1
+}
+
+# not_ready: why a booked window does not open now; nothing when it may.
+not_ready() {
+  local e m
+  [ "$S_steady" -ge "$STEADY_TICKS" ] || { echo "waiting for $STEADY_TICKS normal ticks"; return; }
+  converge_runs && { echo "a converge is running"; return; }
+  [ -d "$W_snapshot" ] && [ -s "$W_verified" ] || { echo "the candidate is not on disk and verified"; return; }
+  loaded "$W_candLabel" && { echo "$W_candLabel is already loaded"; return; }
+  firewalled || { echo "the firewall is not in force for this boot"; return; }
+  for e in $W_stop; do
+    [ -r "$LAUNCHD_DIR/$(field "$e" 2).plist" ] && loaded "$(field "$e" 2)" || { echo "$(field "$e" 1) is not loaded"; return; }
+  done
+  for e in $W_stop $W_others; do
+    healthy "$(field "$e" 3)" "$(field "$e" 4)" || { echo "$(field "$e" 1) is not healthy"; return; }
+  done
+  m="$(memory)" || { echo "memory use cannot be read"; return; }
+  # shellcheck disable=SC2086  # four numbers
+  set -- $m
+  [ "$1" -le "$W_usedPercent" ] && [ "$4" -le "$W_swapMiB" ] || echo "memory is over the limits already"
+}
+
+waiting() { [ "$S_note" = "$1" ] || { [ -n "$1" ] && log "booked $W_id: $1"; }; S_note="$1"; }
+
+# idle, booked, closed: look at the booking.
+consider() {
+  local gap t why e
+  t="$(now)"; gap=$((t - S_lastTick))
+  if [ "$gap" -ge 30 ] && [ "$gap" -le 150 ]; then S_steady=$((S_steady + 1)); [ "$S_steady" -le 99 ] || S_steady=99; else S_steady=0; fi
+  if ! load_window; then phase idle; S_id=""; S_note=""; S_skip=0; return; fi
+  if used "$W_id"; then phase closed; S_id="$W_id"; S_note=""; return; fi
+  [ "$S_id" = "$W_id" ] || { S_id="$W_id"; S_skip=0; S_note=""; }
+  phase booked "$W_id"
+  opening "$t" || { waiting "not inside an opening"; return; }
+  why="$(not_ready)"
+  [ -z "$why" ] || { waiting "$why"; return; }
+  waiting ""
+
+  # Everything the window needs is copied first; nothing has changed yet if that fails.
+  rm -rf "$DIR/keep"
+  { mkdir -p "$DIR/keep" && cp "$CFG/window.json" "$DIR/live.json" && cp "$CFG/candidate.plist" "$DIR/candidate.plist" \
+      && cp "$CFG/completed.pattern" "$DIR/completed.pattern" && chmod 0644 "$DIR/candidate.plist"; } 2>/dev/null \
+    || { waiting "the state directory cannot be written"; return; }
+  for e in $W_stop; do
+    e="$(field "$e" 2)"
+    cp "$LAUNCHD_DIR/$e.plist" "$DIR/keep/$e.plist" 2>/dev/null || { waiting "the state directory cannot be written"; return; }
+  done
+  # What was copied is what was read: a converge could have replaced it in between.
+  cmp -s "$CFG/window.json" "$DIR/live.json" && [ "$(get "$DIR/live.json" id)" = "$W_id" ] || { waiting "the booking just changed"; return; }
+
+  S_route="$W_route"; S_endpoint="$W_endpoint"; S_engine="$W_engine"; S_model="$W_model"; S_revision="$W_revision"
+  S_candLabel="$W_candLabel"; S_candPort="$W_candPort"; S_candHealth="$W_candHealth"; S_candLog="$W_candLog"
+  S_stop="$W_stop"; S_others="$W_others"; S_guardMiB="$W_guardMiB"; S_usedPercent="$W_usedPercent"; S_swapMiB="$W_swapMiB"
+  S_strikes="$W_strikes"; S_idleClose=$((W_idleCloseMinutes * 60)); S_opening="$O_FROM"; S_openedAt="$(now)"
+  S_restoredBy=$((S_openedAt + W_maxMinutes * 60)); [ "$S_restoredBy" -le "$O_BY" ] || S_restoredBy="$O_BY"
+  S_closeBy=$((S_restoredBy - W_restoreMinutes * 60)); S_holdUntil=$((S_closeBy + HOLD_GRACE))
+  S_bootId="$(boot_id)"; S_loadingSince=0; S_started=0; S_pid=""; S_ticks=0; S_completions=0; S_lastDone=0; S_logSize=0
+  S_memStrikes=0; S_neighbourStrikes=0; S_diedStrikes=0; S_restoringSince=0; S_stuck=0; S_kicks=0; S_kickedAt=0; S_reason=""
+  phase draining "$W_id, back by $S_restoredBy"
+  save_state || { log "the state cannot be written; nothing was stopped"; phase booked; return; }
+  drain
+}
+
+# ------------------------------------------------------------------ closing
+
+# judge: WHY is the reason a live window ends now, or empty when it goes on. Not in a subshell: it counts strikes.
+judge() {
+  local t e ok m n size
+  WHY=""
+  t="$(now)"
+  [ "$(boot_id)" = "$S_bootId" ] || { WHY=rebooted; return; }
+  [ "$t" -ge $((PREV_TICK - 30)) ] || { WHY=clock; return; }
+  cmp -s "$CFG/window.json" "$DIR/live.json" || { WHY=withdrawn; return; }
+  # Ticks come at least a minute apart, so they bound the time even when the clock has been set back a little.
+  { [ "$t" -ge "$S_closeBy" ] || [ $((S_ticks * 60)) -gt $((S_closeBy - S_openedAt + 300)) ]; } && { WHY=deadline; return; }
+  firewalled || { WHY=firewall; return; }
+  if [ "$S_phase" != draining ]; then
+    for e in $S_stop; do loaded "$(field "$e" 2)" && { WHY=outside; return; }; done
+  fi
+  if [ "$S_started" = 1 ]; then
+    loaded "$S_candLabel" || { WHY=candidate-died; return; }
+    e="$(pid_of "$S_candLabel")"
+    [ -z "$S_pid" ] || [ "$e" = "$S_pid" ] || { WHY=candidate-died; return; }
+    if [ "$S_phase" = open ]; then
+      if healthy "$S_candPort" "$S_candHealth"; then S_diedStrikes=0; else S_diedStrikes=$((S_diedStrikes + 1)); fi
+      [ "$S_diedStrikes" -lt "$S_strikes" ] || { WHY=candidate-died; return; }
+    fi
+  fi
+  ok=1
+  for e in $S_others; do healthy "$(field "$e" 3)" "$(field "$e" 4)" || ok=0; done
+  if [ "$ok" = 1 ]; then S_neighbourStrikes=0; else S_neighbourStrikes=$((S_neighbourStrikes + 1)); fi
+  [ "$S_neighbourStrikes" -lt "$S_strikes" ] || { WHY=neighbour; return; }
+  # Memory that cannot be read counts as too much of it.
+  m="$(memory)" || m="101 0 0 0"
+  # shellcheck disable=SC2086  # four numbers
+  set -- $m
+  if [ "$1" -gt "$S_usedPercent" ] || [ "$4" -gt "$S_swapMiB" ]; then S_memStrikes=$((S_memStrikes + 1)); else S_memStrikes=0; fi
+  [ "$S_memStrikes" -lt "$S_strikes" ] || { WHY=memory; return; }
+  if [ "$S_phase" = loading ]; then
+    [ $((t - S_loadingSince)) -lt "$LOAD_LIMIT" ] || { WHY=load-failed; return; }
+  fi
+  if [ "$S_phase" = open ]; then
+    size="$(log_size)"; [ "$S_logSize" -le "$size" ] || S_logSize=0
+    n="$(tail -c +$((S_logSize + 1)) "$S_candLog" 2>/dev/null | grep -cE -f "$DIR/completed.pattern")"
+    S_logSize="$size"
+    if is_num "$n" && [ "$n" -gt 0 ]; then S_completions=$((S_completions + n)); S_lastDone="$t"; fi
+    if [ "$S_completions" -gt 0 ]; then
+      [ $((t - S_lastDone)) -lt "$S_idleClose" ] || { WHY=idle; return; }
+    else
+      [ $((t - S_lastDone)) -lt "$UNUSED_LIMIT" ] || { WHY=unused; return; }
+    fi
+  fi
+}
+log_size() { local n; n="$(wc -c < "$S_candLog" 2>/dev/null | tr -d ' ')"; is_num "$n" || n=0; printf '%s\n' "$n"; }
+
+# close_now REASON: from here the engines are coming back.
+close_now() {
+  S_reason="$1"; S_resultId="$S_id"
+  if [ "$S_phase" = draining ]; then
+    use_up "$S_id" || log "could not note $S_id as used"
+    phase closed "$1; nothing was stopped"
+    save_state && tidy
+    return
+  fi
+  phase restoring "$1"
+  S_restoringSince="$(now)"; S_holdUntil=$((S_restoringSince + RESTORE_HOLD)); S_kickedAt="$S_restoringSince"
+  S_stuck=0; S_kicks=0
+  save_state || log "the state cannot be written; putting the engines back all the same"
+  restore
+}
+
+tidy() { rm -rf "$DIR/live.json" "$DIR/candidate.plist" "$DIR/completed.pattern" "$DIR/keep"; }
+
+# wanted LABEL: this node is still meant to serve it.
+wanted() { cut -f1 "$ROOT/etc/engines.tsv" 2>/dev/null | grep -Fx "$1" >/dev/null; }
+
+put_back() {  # LABEL
+  local l="$1" f="$LAUNCHD_DIR/$1.plist" i=0
+  [ -r "$f" ] || f="$DIR/keep/$l.plist"
+  while [ "$i" -lt 3 ]; do
+    "$LAUNCHCTL" bootstrap system "$f" >/dev/null 2>&1
+    loaded "$l" && { log "loaded $l"; return 0; }
+    i=$((i + 1)); sleep 2
+  done
+  # The file may have been damaged since: the copy taken at the opening is the one it ran with.
+  "$LAUNCHCTL" enable "system/$l" >/dev/null 2>&1
+  "$LAUNCHCTL" bootstrap system "$DIR/keep/$l.plist" >/dev/null 2>&1
+  loaded "$l" && { log "loaded $l from the copy taken at the opening"; return 0; }
+  log "could not load $l; will try again"
+  return 1
+}
+
+# restore: one round of putting everything back. It is run every tick until it is done.
+restore() {
+  local e l t all=1 patience=600 i=0
+  if ! gone "$S_candLabel" 30; then
+    S_stuck=$((S_stuck + 1))
+    log "$S_candLabel will not go ($S_stuck)"
+    # Two models may be one too many for the memory, but no model is worse: do not wait for ever.
+    [ "$S_stuck" -ge 3 ] || { save_state; return; }
+  fi
+  # Setting the clock can change this boot's id, and an engine then waits at start-when-firewalled for a mark
+  # only a converge would write. --mark changes no rule: it writes the mark if the block rule is live now.
+  firewalled || "$PF_LOAD" --mark || log "the firewall is not in force, so no engine can listen yet"
+  for e in $S_stop; do
+    l="$(field "$e" 2)"
+    loaded "$l" && continue
+    if [ ! -r "$LAUNCHD_DIR/$l.plist" ] && ! wanted "$l"; then log "$l is no longer wanted"; continue; fi
+    put_back "$l" || all=0
+  done
+  save_state
+  t="$(now)"
+  # Loaded and not answering: a fresh start after 10 minutes, then after 20, 40, ... so a slow load gets through.
+  while [ "$i" -lt "$S_kicks" ] && [ "$i" -lt 5 ]; do patience=$((patience * 2)); i=$((i + 1)); done
+  for e in $S_stop; do
+    l="$(field "$e" 2)"
+    if ! loaded "$l"; then
+      [ ! -r "$LAUNCHD_DIR/$l.plist" ] && ! wanted "$l" && continue
+      all=0; continue
+    fi
+    if healthy "$(field "$e" 3)" "$(field "$e" 4)" && answers "$(field "$e" 3)" "$(field "$e" 5)"; then continue; fi
+    all=0
+    if [ $((t - S_kickedAt)) -ge "$patience" ]; then
+      log "$l is loaded and does not answer; starting it again"
+      "$LAUNCHCTL" kickstart -k "system/$l" >/dev/null 2>&1
+      S_kickedAt="$t"; S_kicks=$((S_kicks + 1))
+    fi
+  done
+  loaded "$S_candLabel" && all=0
+  if [ "$all" = 1 ]; then
+    use_up "$S_id" || log "could not note $S_id as used"
+    phase closed "$S_reason; every engine answers again"
+    save_state && tidy
+    return
+  fi
+  save_state
+}
+
+# ------------------------------------------------------------------ opening
+
+# drain: wait for a quiet minute, then take the engines down.
+drain() {
+  local i=0 e quiet=1
+  while [ "$i" -le "$DRAIN_QUIET" ]; do
+    for e in $S_stop; do busy_port "$(field "$e" 3)" && quiet=0; done
+    [ "$quiet" = 1 ] || break
+    sleep 5; i=$((i + 5))
+  done
+  if [ "$quiet" = 0 ] || converge_runs; then
+    if [ $(( $(now) - S_openedAt )) -ge "$DRAIN_LIMIT" ]; then
+      S_reason=busy; S_resultId="$S_id"; S_skip="$S_opening"
+      phase booked "busy; nothing was stopped"
+      save_state && tidy
+      return
+    fi
+    save_state
+    return
+  fi
+  judge
+  [ -z "$WHY" ] || { close_now "$WHY"; return; }
+  take_down
+}
+
+take_down() {
+  local e t0
+  use_up "$S_id" || { close_now disk; return; }
+  phase loading; S_loadingSince="$(now)"; t0="$S_loadingSince"
+  save_state || { S_phase=draining; close_now disk; return; }
+  for e in $S_stop; do
+    [ $(( $(now) - t0 )) -lt "$STEP_LIMIT" ] || { close_now load-failed; return; }
+    gone "$(field "$e" 2)" 60 || { log "$(field "$e" 1) would not stop"; close_now load-failed; return; }
+    log "stopped $(field "$e" 1)"
+  done
+  start_candidate "$t0"
+}
+
+# start_candidate T0: once the stopped engines' memory is free and the candidate's ceiling fits.
+start_candidate() {
+  local i=0 m t0="$1"
+  while :; do
+    m="$(memory)" || m="101 0 0 0"
+    # shellcheck disable=SC2086  # four numbers: percent, used, total, swap
+    set -- $m
+    [ "$3" -gt 0 ] && [ $(($2 + S_guardMiB)) -le $(($3 * S_usedPercent / 100)) ] && break
+    [ "$i" -lt 12 ] || { log "not enough memory is free yet for the candidate"; save_state; return; }
+    sleep 5; i=$((i + 1))
+  done
+  [ $(( $(now) - t0 )) -lt "$STEP_LIMIT" ] || { close_now load-failed; return; }
+  "$LAUNCHCTL" bootstrap system "$DIR/candidate.plist" >/dev/null 2>&1
+  loaded "$S_candLabel" || { log "the candidate would not load"; close_now load-failed; return; }
+  S_started=1
+  save_state || { close_now disk; return; }
+  log "started $S_candLabel ($S_model)"
+}
+
+# loading and open: go on, or close.
+live() {
+  local size
+  S_ticks=$((S_ticks + 1))
+  [ "$S_phase" != loading ] || [ "$S_started" = 1 ] || { loaded "$S_candLabel" && S_started=1; }
+  judge
+  [ -z "$WHY" ] || { close_now "$WHY"; return; }
+  save_state || { close_now disk; return; }
+  [ "$S_phase" = loading ] || return
+  if [ "$S_started" != 1 ]; then start_candidate "$(now)"; return; fi
+  healthy "$S_candPort" "$S_candHealth" && answers "$S_candPort" "$S_model" || return
+  sleep 2     # so that the node's own request is in the log before counting starts
+  size="$(log_size)"; S_logSize="$size"; S_pid="$(pid_of "$S_candLabel")"; S_lastDone="$(now)"
+  phase open "$S_model"
+  save_state || close_now disk
+}
+
+plist_label() { sed -n '/<key>Label<\/key>/{n;s/.*<string>\([^<]*\)<\/string>.*/\1/p;}' "$1" 2>/dev/null | head -1; }
+
+# lost: the state is unreadable or gone, and a window had begun.
+lost() {
+  local l all=1 id
+  log "the state does not read and a window had begun; putting every engine back"
+  id="$(get "$DIR/live.json" id)"
+  /bin/bash "$BIN/tockmox-ai-node-swap-rescue" --rescue
+  # shellcheck disable=SC2012  # names this toolkit gave
+  for l in $(ls "$DIR/keep" 2>/dev/null | sed -n 's/\.plist$//p'); do loaded "$l" || all=0; done
+  loaded "$(plist_label "$DIR/candidate.plist")" && all=0
+  [ "$all" = 1 ] || return
+  fresh_state
+  [ -z "$id" ] || use_up "$id"
+  S_phase=closed; S_id="$id"; S_resultId="$id"; S_reason=state-lost
+  save_state && tidy
+}
+
+# ------------------------------------------------------------------ report
+
+write_metrics() {
+  local tmp idl p e t
+  t="$(now)"
+  tmp="$(mktemp "$ROOT/textfile/swap.prom.XXXXXX" 2>/dev/null)" || return 0
+  idl="ai_node=\"$(sed -n 's/^AI_NODE_ID=//p' "$ROOT/etc/facts.env" 2>/dev/null | head -1)\""
+  {
+    echo '# HELP tockmox_ai_node_swap_phase 1 for the phase the swap window is in, 0 for the others.'
+    echo '# TYPE tockmox_ai_node_swap_phase gauge'
+    for p in idle booked draining loading open restoring closed; do
+      e=0; [ "$S_phase" = "$p" ] && e=1
+      echo "tockmox_ai_node_swap_phase{$idl,window=\"$S_id\",phase=\"$p\"} $e"
+    done
+    if [ "$S_phase" = open ]; then
+      echo '# HELP tockmox_ai_node_swap_info The candidate a window has open.'
+      echo '# TYPE tockmox_ai_node_swap_info gauge'
+      echo "tockmox_ai_node_swap_info{$idl,window=\"$S_id\",route=\"$S_route\",endpoint=\"$S_endpoint\",engine=\"$S_engine\",model=\"$S_model\",revision=\"$S_revision\"} 1"
+    fi
+    case "$S_phase" in loading|open|restoring)
+      echo '# HELP tockmox_ai_node_swap_stopped 1 for an engine a window has stopped on purpose.'
+      echo '# TYPE tockmox_ai_node_swap_stopped gauge'
+      for e in $S_stop; do
+        echo "tockmox_ai_node_swap_stopped{$idl,window=\"$S_id\",endpoint=\"$(field "$e" 1)\",port=\"$(field "$e" 3)\"} 1"
+      done ;;
+    esac
+    case "$S_phase" in draining|loading|open|restoring)
+      echo '# HELP tockmox_ai_node_swap_deadline_timestamp_seconds When putting the engines back starts at the latest.'
+      echo '# TYPE tockmox_ai_node_swap_deadline_timestamp_seconds gauge'
+      echo "tockmox_ai_node_swap_deadline_timestamp_seconds{$idl,window=\"$S_id\"} $S_closeBy" ;;
+    esac
+    if [ -n "$S_reason" ]; then
+      echo '# HELP tockmox_ai_node_swap_result Why the last window closed.'
+      echo '# TYPE tockmox_ai_node_swap_result gauge'
+      echo "tockmox_ai_node_swap_result{$idl,window=\"$S_resultId\",reason=\"$S_reason\"} 1"
+    fi
+    echo '# HELP tockmox_ai_node_swap_last_tick_timestamp_seconds When the swap job last ran.'
+    echo '# TYPE tockmox_ai_node_swap_last_tick_timestamp_seconds gauge'
+    echo "tockmox_ai_node_swap_last_tick_timestamp_seconds{$idl} $t"
+  } > "$tmp" 2>/dev/null
+  chmod 0644 "$tmp" 2>/dev/null
+  mv -f "$tmp" "$ROOT/textfile/swap.prom" 2>/dev/null || rm -f "$tmp"
+}
+
+# ------------------------------------------------------------------ one tick
+
+# One tick at a time. A lock whose owner is gone is taken over, and a lock that cannot be made (a full disk)
+# does not stop a tick: not putting the engines back would be worse than two of them trying.
+LOCK="$DIR/tick.lock"
+lock() {
+  local p
+  p="$(cat "$LOCK" 2>/dev/null)"
+  if is_num "$p" && [ "$p" != "$$" ] && kill -0 "$p" 2>/dev/null \
+     && ps -p "$p" -o command= 2>/dev/null | grep 'tockmox-ai-node-swap' >/dev/null; then return 1; fi
+  { printf '%s\n' "$$" > "$LOCK"; } 2>/dev/null
+  return 0
+}
+
+tick() {
+  local rc
+  mkdir -p "$DIR" 2>/dev/null
+  chmod 0755 "$DIR" 2>/dev/null
+  lock || { log "another tick is running"; return; }
+  load_state; rc=$?
+  if [ "$rc" != 0 ] && [ -e "$DIR/candidate.plist" ]; then
+    lost
+  else
+    [ "$rc" != 2 ] || { log "the state does not read; no window had begun, starting afresh"; fresh_state; }
+    PREV_TICK="$S_lastTick"
+    case "$S_phase" in
+      idle|booked|closed) consider; case "$S_phase" in idle|booked|closed) save_state || log "the state cannot be written" ;; esac ;;
+      draining)
+        S_ticks=$((S_ticks + 1)); judge
+        if [ -n "$WHY" ]; then close_now "$WHY"
+        elif save_state; then drain
+        else close_now disk; fi ;;
+      loading|open) live ;;
+      restoring) restore ;;
+    esac
+  fi
+  write_metrics
+  rm -f "$LOCK"
+}
+
+case "${1:-}" in
+  "") tick ;;
+  --status) cat "$STATE" 2>/dev/null || echo "no state yet" ;;
+  *) echo "usage: tockmox-ai-node-swap [--status]" >&2; exit 64 ;;
+esac
+exit 0

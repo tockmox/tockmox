@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+---
+# Before the engine roles. On a node that never had a window this reads one path and does nothing.
+#
+# The scripts come from the toolkit checkout, not from <root>/bin: a converge is the second safety net, and
+# must not depend on what an earlier one installed.
+
+- name: Has this node ever opened a swap window
+  ansible.builtin.stat:
+    path: "{{ swap_window_state }}"
+  register: swap_window_state_stat
+
+- name: Look after the engines a window has stopped
+  when: swap_window_state_stat.stat.exists
+  become: true
+  environment:
+    TOCKMOX_ROOT: "{{ tn_root }}"
+    TOCKMOX_LAUNCHD_DIR: "{{ tn_launchd_dir }}"
+  block:
+    - name: Put them back when the window's own job cannot
+      when: not ansible_check_mode
+      ansible.builtin.command: "/bin/bash {{ swap_window_toolkit_bin }}/tockmox-ai-node-swap-rescue --rescue"
+      register: swap_window_rescue
+      changed_when: "'swap-rescue: ' in swap_window_rescue.stderr"
+
+    - name: Read which are stopped on purpose
+      ansible.builtin.command: "/bin/bash {{ swap_window_toolkit_bin }}/tockmox-ai-node-swap-rescue --held"
+      register: swap_window_held
+      changed_when: false
+      check_mode: false
+
+    - name: Leave those alone in this converge
+      ansible.builtin.set_fact:
+        swap_window_left_alone: "{{ swap_window_held.stdout_lines | map('regex_replace', '\\t.*$', '') | list }}"

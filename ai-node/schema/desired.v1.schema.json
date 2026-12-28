@@ -19,7 +19,7 @@
     "inputsSha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
-      "description": "SHA-256 of the canonical JSON (sorted keys, no whitespace) of the inputs this file was derived from: the node's inferenceNodes slice, its routes, the joined catalog entries, the gateway's CIDRs and the node's ai-node.yaml. The exact projection is in tockmox-ui/app/ai_nodes.py. The converger reports it as desired_sha256."
+      "description": "SHA-256 of the canonical JSON (sorted keys, no whitespace) of the inputs this file was derived from: the node's inferenceNodes slice, its routes, the joined catalog entries, the gateway's CIDRs, the node's ai-node.yaml and, when that has a swap block, its window.yaml. The exact projection is in tockmox-ui/app/ai_nodes.py. The converger reports it as desired_sha256."
     },
     "instances": {
       "type": "array",
@@ -32,7 +32,7 @@
       "required": ["enginePorts", "engineAllowFrom", "exporterPorts", "exporterAllowFrom", "adminCidrs", "adminPorts"],
       "description": "The host firewall. Engine ports are open only to the gateway's source networks, exporter ports to the scrape networks, administration ports to the administrators.",
       "properties": {
-        "enginePorts": {"$ref": "#/$defs/ports", "description": "Every instance's port."},
+        "enginePorts": {"$ref": "#/$defs/ports", "description": "Every instance's port, and every swap slot's port when the node has a swap block."},
         "engineAllowFrom": {"$ref": "#/$defs/cidrs", "description": "inferenceNodes.gateway.sourceCidrs. Never empty."},
         "exporterPorts": {"$ref": "#/$defs/ports", "description": "node_exporter, and macmon on macOS."},
         "exporterAllowFrom": {"$ref": "#/$defs/cidrs", "description": "inferenceNodes.gateway.scrapeCidrs when set, else engineAllowFrom. Never empty."},
@@ -63,9 +63,56 @@
           "stage": {"enum": ["candidate", "promoted"]}
         }
       }
+    },
+    "swap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slotPorts", "limits", "idleCloseMinutes", "restoreMinutes", "window"],
+      "description": "Present only when ai-node.yaml has a swap block. The candidate in window is never in instances: the node runs it only inside an opening, in the place of the engines in stop.",
+      "properties": {
+        "slotPorts": {"$ref": "#/$defs/ports"},
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["memoryUsedPercent", "swapUsedGiB", "strikes"],
+          "properties": {
+            "memoryUsedPercent": {"type": "integer", "minimum": 50, "maximum": 98},
+            "swapUsedGiB": {"type": "integer", "minimum": 0, "maximum": 64},
+            "strikes": {"type": "integer", "minimum": 1, "maximum": 10}
+          }
+        },
+        "idleCloseMinutes": {"type": "integer", "minimum": 5, "maximum": 240},
+        "restoreMinutes": {"type": "integer", "minimum": 5, "maximum": 60},
+        "window": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/window"}], "description": "The booking, or null."}
+      }
     }
   },
   "$defs": {
+    "utc": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "instance", "memoryGuardGiB", "stop", "maxMinutes", "openings"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^w-[0-9]{8}-[a-z0-9]{1,20}$", "description": "An id opens once."},
+        "instance": {"$ref": "#/$defs/instance"},
+        "memoryGuardGiB": {"type": "integer", "minimum": 1, "maximum": 4096, "description": "The candidate engine's own memory ceiling."},
+        "stop": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"}, "description": "Ids found in instances: the engines that make room."},
+        "maxMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "From opening to fully restored."},
+        "openings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 7,
+          "description": "One per night, in UTC, with protected times cut out. The window opens in the first the node can use.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["notBefore", "restoredBy"],
+            "properties": {"notBefore": {"$ref": "#/$defs/utc"}, "restoredBy": {"$ref": "#/$defs/utc"}}
+          }
+        }
+      }
+    },
     "port": {"type": "integer", "minimum": 1, "maximum": 65535},
     "ports": {"type": "array", "items": {"$ref": "#/$defs/port"}, "uniqueItems": true},
     "cidrs": {

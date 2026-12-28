@@ -26,6 +26,9 @@
 #                            "generation thread died|RuntimeError"), is a strike, counted with the 503
 #                            strikes. A strike is followed by a probe at the next check. An engine that
 #                            completed a request since the last check is never probed.
+#   a live swap window       has stopped the engine on purpose: measured, never probed, never restarted.
+#                            Before the checks, tockmox-ai-node-swap-rescue --rescue puts back the engines
+#                            of a window whose own job is gone
 #   anything else            clear the strikes and do nothing: no answer means the process is down
 #                            or still loading its model, which launchd and the converge own
 #
@@ -68,6 +71,13 @@ read_int() { local v; v="$(cat "$1" 2>/dev/null)"; case "$v" in ''|*[!0-9]*) ech
 AI_NODE_ID="$(sed -n 's/^AI_NODE_ID=//p' "$ENVF" 2>/dev/null | head -1)"
 IDL="$(prom_escape "${AI_NODE_ID:-unknown}")"
 
+# First, before anything that a full disk would stop.
+held=""
+if [ -x "$ROOT/bin/tockmox-ai-node-swap-rescue" ]; then
+  "$ROOT/bin/tockmox-ai-node-swap-rescue" --rescue 2>&1
+  held="$("$ROOT/bin/tockmox-ai-node-swap-rescue" --held 2>/dev/null)"
+fi
+
 mkdir -p "$STATE" "$ROOT/textfile" 2>/dev/null || exit 0
 TMP="$(mktemp "$ROOT/textfile/engine-watch.prom.XXXXXX")" || exit 0
 trap 'rm -f "$TMP"' EXIT
@@ -85,6 +95,10 @@ for list in "$LISTDIR"/*.tsv; do
     strikes_f="$STATE/$label.strikes"
     restarts_f="$STATE/$label.restarts"
     strikes=0
+    act="$code"
+    printf '%s\n' "$held" | cut -f2 | grep -Fx "$label" >/dev/null && act=held
+    # An engine that has just come back is loading, not hung: its idle time starts when the window lets go of it.
+    [ "$act" != held ] || date +%s > "$STATE/$label.active"
     # The wedge check reads the engine's own log (<root>/log/<instance>.log, the instance being the
     # label's last dot-part): lines written since the last check are scanned for completed requests
     # and for the generation-thread RuntimeError. No log, no wedge check (nothing says it is idle).
@@ -102,7 +116,7 @@ for list in "$LISTDIR"/*.tsv; do
       fi
       printf '%s\n' "$size" > "$off_f"
     fi
-    case "$code" in
+    case "$act" in
       200)
         if [ "$have_log" = 1 ]; then
           now="$(date +%s)"

@@ -81,7 +81,9 @@
 - name: Check the ports
   ansible.builtin.assert:
     that:
-      - (tn_firewall.enginePorts | default([]) | map('int') | sort | list) == (tn_instances | map(attribute='port') | map('int') | sort | list)
+      - >-
+        (tn_firewall.enginePorts | default([]) | map('int') | sort | list)
+        == ((tn_instances | map(attribute='port') | map('int') | list) + (tn_swap.slotPorts | default([]))) | unique | sort | list
       - tn_firewall.exporterPorts | default([]) | map('int') | list | intersect([tn_node_exporter_port, tn_macmon_port]) | length == 2
       - (tn_desired.exporters | default({})).node_exporter | default(tn_node_exporter_port) | int == tn_node_exporter_port
       - (tn_desired.exporters | default({})).macmon | default(tn_macmon_port) | int == tn_macmon_port
@@ -94,7 +96,7 @@
           + (tn_firewall.adminPorts | default([]) | map('int') | list)) | length
     fail_msg: >-
       desired.yaml and ai-node.yaml disagree about ports, or two services claim one. The engine
-      ports must be exactly the instances' ports, the exporter ports must include telemetry's two,
+      ports must be exactly the instances' ports (and the swap slots'), the exporter ports must include telemetry's two,
       administration must include 22 (and 5900 with screenSharing), and no port may repeat.
       Render desired.yaml again after changing ai-node.yaml.
     quiet: true
@@ -141,6 +143,27 @@
   loop: "{{ tn_instances | subelements('models') }}"
   loop_control:
     label: "{{ item.0.id }} {{ item.1.model }}"
+
+- name: Check the booked swap window
+  when: tn_swap.window | default(none, true) is not none
+  ansible.builtin.assert:
+    that:
+      - tn_swap.window.instance.engine in ['omlx']
+      - tn_swap.window.instance.models | length == 1
+      - tn_swap.window.instance.port in tn_swap.slotPorts
+      - tn_swap.window.instance.port not in (tn_instances | map(attribute='port') | list)
+      - tn_swap.window.instance.auth.secretRef is none
+      - tn_swap.window.stop | difference(tn_instances | map(attribute='id') | list) | length == 0
+      - tn_instances | selectattr('id', 'in', tn_swap.window.stop) | rejectattr('engine', 'in', ['mlx-lm', 'omlx']) | list | length == 0
+      - tn_instances | selectattr('id', 'in', tn_swap.window.stop) | selectattr('auth.secretRef') | list | length == 0
+      - >-
+        (tn_models_present | selectattr('model', 'equalto', tn_swap.window.instance.models[0].model) | map(attribute='artifact.revision') | list)
+        is contains(tn_swap.window.instance.models[0].artifact.revision)
+    fail_msg: >-
+      The booking {{ tn_swap.window.id }} cannot be run here. A candidate runs on omlx, on a slot port nothing else
+      has, with its model in modelsPresent; a window stops mlx-lm or omlx instances of this node; none of them may
+      take an API key. Render desired.yaml again.
+    quiet: true
 
 - name: Read the FileVault state
   ansible.builtin.command: /usr/bin/fdesetup status

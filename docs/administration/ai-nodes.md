@@ -221,6 +221,7 @@ non-loopback port until it is verified:
 | `exporters` | node_exporter and macmon |
 | `engine_ollama`, `model_sync`, `engine_mlx_lm`, `engine_llama_server`, `engine_omlx` | Engines and the models they serve |
 | `converge_timer` | Installs the converger, the facts writer and their LaunchDaemons |
+| `swap_window` | Before the engines: leaves alone, or puts back, what a swap window stopped. Last: hands a booked window to the swap job. Does nothing without a `swap` block |
 
 Engines and exporters bind `127.0.0.1` until the firewall is verified in force
 on that run, and `0.0.0.0` after. A run with `--tags` verifies the firewall
@@ -401,6 +402,71 @@ patch today.
 | Patch | For | Fixes | Drop it when |
 |---|---|---|---|
 | `batch-decode-eval-cache` | 0.32.2 | The batched decode step never evaluates the prompt cache, so live Metal buffers pile up until the batch drains and the generation thread dies at `[metal::malloc] Resource limit (499000) exceeded`, typically after about 10k decode steps under steady concurrent load. Serial engines (`--decode-concurrency 1 --prompt-concurrency 1`) avoid it as long as one request stays under that length | The pinned release contains ml-explore/mlx-lm pull request 1911 or an equivalent fix |
+
+## Swap windows
+
+A big candidate model often fits only in the place of a model that is serving. A swap
+window does that for a few hours at night: the node stops the engines you name, runs the
+candidate, and puts the engines back by itself. You book it in git. The node takes no
+command from outside, and a window never changes the firewall or the GPU limit.
+
+This needs a toolkit release that has the `swap_window` role. An older one refuses a
+`desired.yaml` with a `swap` block, so pin the new `toolkit.ref`, wait for one clean
+converge, and only then merge the block.
+
+**Standing rules** go in `ai-node.yaml`. Without this block the node never swaps, and its
+`desired.yaml` does not change.
+
+```yaml
+swap:
+  timezone: "Etc/UTC"                 # IANA name
+  slots: [omlx-8084]                  # endpoint ids kept free for candidates
+  mayStop: [mlx-lm-8083]              # endpoint ids a window may stop; no other
+  hours: {start: "22:00", end: "06:00"}   # local; the engines are back by end
+  protected:                          # never open across these
+    - {name: morning-report, days: [mon, tue, wed, thu, fri], start: "05:30", end: "07:00", needs: [mlx-lm-8083]}
+  limits: {memoryUsedPercent: 92, swapUsedGiB: 2, strikes: 3}
+  idleCloseMinutes: 20
+  restoreMinutes: 15                  # kept free before the end, for putting back
+```
+
+Say also what each engine that stays up can take at most, weights and prompts together, as
+`engines.<engine>.worstCaseGiB.<endpoint>`. A window is refused unless the candidate's
+ceiling and those numbers fit the GPU limit together.
+
+**One booking** goes in `window.yaml` beside it. There is one file per node, so there can
+be only one booking.
+
+```yaml
+schema: tockmox.ai-node.window/v1
+id: w-20270104-a                      # never reused: an id opens once
+route: local-large-next               # a -next route on a slot endpoint
+stop: [mlx-lm-8083]                   # from swap.mayStop
+memoryGuardGiB: 84                    # the candidate engine's own ceiling
+earliest: "2027-01-04"                # local dates it may start on, at most 7 nights
+latest: "2027-01-08"
+maxMinutes: 240                       # opening to fully restored
+```
+
+Render again after either file changes. The model and its revision come from the route and
+the catalog, so the model downloads as soon as the change merges, before the first night.
+A `-next` route on a slot is never an always-on engine. A production route on a slot is:
+that is how a candidate becomes the live model.
+
+The renderer refuses a booking by name:
+
+| Refusal | Means |
+|---|---|
+| `window-without-swap` | `window.yaml` exists and `ai-node.yaml` has no `swap` block |
+| `window-route-not-next`, `window-route-not-on-slot` | The route is a production route, or is not on one of `swap.slots` |
+| `candidate-without-window` | A `-next` route is on a slot and no booking names it |
+| `stop-not-allowed`, `stop-not-running` | An engine in `stop` is not in `mayStop`, or serves nothing |
+| `engine-cannot-swap` | The candidate is not on oMLX, the one engine that holds itself to a memory ceiling, or an engine to stop is neither mlx-lm nor oMLX |
+| `engine-needs-key` | The candidate or an engine to stop takes an API key. The node proves an engine with a real completion and reads no key for it |
+| `candidate-repo-in-use` | The candidate is another revision of a repository an mlx-lm engine serves; one node cannot hold both |
+| `window-over-seven-nights`, `no-opening-left` | The dates are too far apart, or no night has `maxMinutes` (at least 60) free of protected times |
+| `slot-shares-port`, `unknown-endpoint`, `unknown-timezone` | A slot has another endpoint's port, or a name does not exist |
+| `guard-too-big` | The ceiling and the worst cases do not fit the GPU limit, or a worst case is not declared |
 
 ## Signatures and the history they cover
 

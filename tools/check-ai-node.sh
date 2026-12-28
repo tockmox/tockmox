@@ -23,6 +23,9 @@
 #   - the mlx-lm request guard refuses a request for another model, adapters or a draft model before
 #     mlx-lm reads it, lists one model, and lowers max_tokens to the ceiling (in the unit tests, against
 #     a stand-in handler, and against the real mlx_lm.server where one is installed);
+#   - a swap window puts the live engine back, answering, and the candidate gone, by the end of its opening: on a
+#     stand-in node, for every close reason, and with the swap job killed, the machine restarted, the disk full,
+#     the state damaged, the clock moved or the job gone altogether (tests/unit/test_swap.py, about two minutes);
 #   - the engine patch helper puts the pinned release plus exactly the named toolkit patches in place,
 #     from a clean reinstall, once; a patch that does not apply or compile leaves the clean release;
 #   - the toolkit selection (the repository is pinned on the node, the ref comes only from a verified
@@ -154,7 +157,7 @@ for f in "$AI/bootstrap-node.sh" "$AI"/bin/*; do
   head -n 1 "$f" | grep -E '^#!(/bin/bash|/usr/bin/env bash)$' >/dev/null || bad "$f has a shebang other than bash" "$(head -n 1 "$f")"
   [ -x "$f" ] || bad "$f is not executable"
 done
-bash -n "$AI/bootstrap-node.sh" && bash -n "$AI/bin/tockmox-ai-node-converge" && bash -n "$AI/bin/tockmox-ai-node-facts" && bash -n "$AI/bin/tockmox-ai-node-engine-watch" && bash -n "$AI/bin/tockmox-ai-node-engine-patch" && ok "bash -n passes" || bad "bash -n"
+bash -n "$AI/bootstrap-node.sh" && bash -n "$AI/bin/tockmox-ai-node-converge" && bash -n "$AI/bin/tockmox-ai-node-facts" && bash -n "$AI/bin/tockmox-ai-node-engine-watch" && bash -n "$AI/bin/tockmox-ai-node-engine-patch" && bash -n "$AI/bin/tockmox-ai-node-swap" && bash -n "$AI/bin/tockmox-ai-node-swap-rescue" && ok "bash -n passes" || bad "bash -n"
 
 # --------------------------------------------------------------------- the playbook
 echo "playbook"
