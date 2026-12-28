@@ -130,15 +130,16 @@ def test_a_twin_or_verdict_that_does_not_parse_or_sits_in_the_wrong_place_is_ref
 # ------------------------------------------------------------ against a forge
 
 @pytest.mark.parametrize("kind", ["github", "forgejo"])
-def test_applying_opens_one_branch_adds_files_with_puts_and_touches_nothing_else(kind):
+def test_applying_opens_one_branch_adds_files_and_touches_nothing_else(kind):
     f, forge = forge_for(kind, repo_files())
     spec, url = po.run_evidence(cfg(kind), files(), forge, apply=True, log=lambda *_: None)
     assert url.startswith("https://forge.example/o/r/pull/") and spec.branch in f.prs
-    puts = [r for r in f.requests if r.method == "PUT"]
-    assert sorted(r.url.path.split("/contents/")[1] for r in puts) == sorted(files())
-    for r in puts:
+    adds = [r for r in f.requests if r.method != "GET" and "/contents" in r.url.path]       # every write to a file, by any method
+    assert {r.method for r in adds} == {"POST" if kind == "forgejo" else "PUT"}             # how each forge adds a file
+    assert sorted(r.url.path.split("/contents/")[1] for r in adds) == sorted(files())
+    for r in adds:
         body = json.loads(r.content)
-        assert "sha" not in body                                     # a PUT without a sha cannot overwrite an existing path
+        assert "sha" not in body                                     # without a sha neither forge overwrites an existing path
         assert body["branch"] == spec.branch and "Evidence" in body["message"] and "Tockmox-Origin: model-watcher" in body["message"]
     assert not [r for r in f.requests if PATH in r.url.path and r.method != "GET"]
     assert f.files["main"] == repo_files()                           # main is untouched

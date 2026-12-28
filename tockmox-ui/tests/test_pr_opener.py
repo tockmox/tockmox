@@ -72,10 +72,16 @@ class FakeForge:
             self.branches[body["new_branch_name"]] = "x"
             self.files[body["new_branch_name"]] = dict(self.files[body["old_branch_name"]])
             return httpx.Response(201, json={})
-        if req.method == "PUT" and p.startswith("/contents/"):
-            self.files[body["branch"]][p[len("/contents/"):]] = base64.b64decode(body["content"]).decode()
+        if p.startswith("/contents/") and (req.method == "PUT" or (req.method == "POST" and self.kind == "forgejo")):
+            path, tree = p[len("/contents/"):], self.files[body["branch"]]
+            # Forgejo adds with POST, and its PUT only updates; GitHub does both with PUT. Neither replaces a file without its sha.
+            if req.method == "PUT" and "sha" not in body and (self.kind == "forgejo" or path in tree):
+                return httpx.Response(422, json={"message": "sha is required"})
+            if req.method == "POST" and path in tree:
+                return httpx.Response(422, json={"message": "file already exists"})
+            tree[path] = base64.b64decode(body["content"]).decode()
             self.last_message = body["message"]
-            return httpx.Response(200, json={})
+            return httpx.Response(201 if req.method == "POST" else 200, json={})
         if req.method == "POST" and p == "/pulls":
             self.prs.append(body["head"])
             self.last_pr = body
