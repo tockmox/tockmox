@@ -39,7 +39,7 @@
 #   `or on() vector(0)`: that turns a missing metric into a healthy 0. `or (count(<metric>) * 0)` is zero
 #   only while the metric exists.
 version: 2
-specialistsSource: {file: roles/platform-roles.yaml, sha256: fbb708023a64379b3ec3f825dfff7a6b2d4b8426aa319bde6d42b08c9fc751f2}   # generated: tools/gen-platform-specialists.py
+specialistsSource: {file: roles/platform-roles.yaml, sha256: daed046340163219a1f370032b4afccabfcde21e60f13d81f0cc54e2c772046c}   # generated: tools/gen-platform-specialists.py
 
 teams:
   # ------------------------------------------------------------------ RUN
@@ -119,7 +119,7 @@ teams:
       - id: capacity
         name: Capacity Manager
         agentRole: capacity-manager   # generated: tools/gen-platform-specialists.py
-        specialists: [{id: capacity-analyst, state: proposed}]
+        specialists: [{id: capacity-analyst, state: built}]
         reference: {itil: "Capacity and performance management", fitsm: "CAPM"}
         mission: >-
           Watches how much of the platform is in use and how fast that is growing: compute, memory,
@@ -146,7 +146,7 @@ teams:
       - id: continuity
         name: Continuity Manager
         agentRole: continuity-manager   # generated: tools/gen-platform-specialists.py
-        specialists: [{id: continuity-checker, state: proposed}]
+        specialists: [{id: continuity-checker, state: built}]
         reference: {itil: "Service continuity management; Availability management", fitsm: "SACM"}
         mission: >-
           Makes sure the platform can be brought back. Backups run, restore drills prove the data
@@ -218,7 +218,7 @@ teams:
       id: project-manager
       name: Project Manager
       agentRole: project-manager   # generated: tools/gen-platform-specialists.py
-      specialists: [{id: task-clerk, state: built}, {id: planner, state: proposed}]
+      specialists: [{id: task-clerk, state: built}, {id: work-planner, state: built}]
       reference: {itil: "Project management; Portfolio management", fitsm: "SPM (portfolio)"}
       mission: >-
         Oversees the whole effort: what is being built, in what order and why. Keeps the roadmap
@@ -340,7 +340,7 @@ teams:
       - id: suppliers
         name: Supplier Manager
         agentRole: supplier-manager   # generated: tools/gen-platform-specialists.py
-        specialists: [{id: upgrade-triager, state: built}, {id: supplier-watch, state: proposed}]
+        specialists: [{id: upgrade-triager, state: built}, {id: supplier-watch, state: built}]
         reference: {itil: "Supplier management; Relationship management", fitsm: "SUPPM"}
         mission: >-
           Watches the projects and vendors the platform depends on: upstream releases and security
@@ -424,10 +424,24 @@ teams:
         never: [apply a tuning change, resize or restart anything]
         dataClass: internal
 
+      - id: data-privacy
+        name: Data and Privacy Steward
+        agentRole: data-and-privacy-steward   # generated: tools/gen-platform-specialists.py
+        specialists: []
+        reference: {itil: "Information security management; Records management", fitsm: "ISM"}
+        mission: >-
+          Keeps what the platform stores only as long as its window, sees that what was asked to be erased
+          is gone, and knows who may read each kind of record.
+        mode: observe
+        mayRead: [retention settings, erasure records, access lists]
+        mayPropose: [a retention change, an erasure, a card for a record kept too long]
+        never: [erase anything, change an access list itself]
+        dataClass: internal
+
       - id: finance
         name: Finance Manager
         agentRole: finance-manager   # generated: tools/gen-platform-specialists.py
-        specialists: [{id: cost-reporter, state: proposed}]
+        specialists: [{id: cost-reporter, state: built}]
         reference: {itil: "Service financial management", fitsm: "-"}
         mission: >-
           Watches what the platform costs to run: frontier model spend against budget, which work pays
@@ -469,7 +483,7 @@ teams:
       - id: risk
         name: Risk and Compliance Manager
         agentRole: risk-and-compliance-manager   # generated: tools/gen-platform-specialists.py
-        specialists: [{id: risk-register, state: proposed}]
+        specialists: [{id: risk-register, state: built}]
         reference: {itil: "Risk management; Information security management (compliance)", fitsm: "ISM (risk)"}
         mission: >-
           Keeps the list of what could go badly wrong and whether each control still holds: licences,

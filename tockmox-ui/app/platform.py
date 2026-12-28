@@ -8,8 +8,11 @@ What this module shows, and from where:
                   Argo CronWorkflows and the Workflows they made through the Kubernetes API (list cronworkflows,
                   list workflows)
   practice health each manager's signals: PromQL instant queries with thresholds
-  agent runs      the agent ledger (features.platform.ledgerUrl, GET /v1/jobs); unset, every agent
-                  reads "Not connected", which is Unknown and never healthy
+  agent runs      with a specialist host (features.platform.specialistsUrl), what each role's built specialists
+                  did, from the calls the host counts in Prometheus and the schedules in its index
+                  (platform_runs.py); the agent ledger (features.platform.ledgerUrl, GET /v1/jobs) adds the
+                  orchestrator's own runs. With neither, every agent reads "Not connected", which is Unknown and
+                  never healthy
   cases           the Service Desk on the specialist host (features.platform.specialistsUrl, caller
                   client/tockmox-ui, reads only): what the operations agents worked on and what waits on
                   whom (platform_cases.py)
@@ -25,7 +28,7 @@ The rules it keeps, from the UI design:
   - Absence is not green. A schedule that never ran, a signal that did not answer, an agent with no
     ledger, work this page cannot observe: each reads Unknown (or Planned), with the reason.
   - Two facts per manager, never merged: how its PRACTICE is doing (signals and schedules, live today)
-    and how its AGENT is doing (the ledger). An agent that is only planned cannot make a practice look
+    and how its AGENT is doing (its specialists' runs and the ledger). An agent that is only planned cannot make a practice look
     healthy or broken.
 """
 from __future__ import annotations
@@ -43,7 +46,7 @@ import yaml
 from fastapi import Request
 from zoneinfo import ZoneInfo
 
-from . import platform_cases, platform_report, specialist_page
+from . import platform_cases, platform_report, platform_runs, specialist_page
 from .cronexpr import Cron, describe
 from .sources import CRIT, OK, UNKNOWN, WARN, KubeClient, Reading, Source, _parse_ts, _why, worst
 
@@ -64,9 +67,10 @@ SPECIALIST_WORDS = {"built": "Built", "specced": "Specified, not built", "propos
 # from last RUN, a missed run is its own failure class, and nothing is healthy before it has run.
 SCHED_WORDS = {
     "up": ("On schedule", OK), "running": ("Running", OK), "late": ("Late", WARN),
-    "stuck": ("Running too long", WARN),
+    "stuck": ("Running too long", WARN), "look": ("Ran, needs a look", WARN),
     "failed": ("Last run failed", CRIT), "missed": ("Missed its run", CRIT),
     "paused": ("Paused", UNKNOWN), "never": ("Never run", UNKNOWN), "unknown": ("Unknown", UNKNOWN),
+    "waiting": ("Not due yet", UNKNOWN),
     "planned": ("Planned", UNKNOWN), "external": ("Not observable here", UNKNOWN),
 }
 
@@ -698,15 +702,24 @@ class AgentView:
     last_success: float | None = None
     next_run: float | None = None
     cost: float | None = None
+    agent_last: dict | None = None     # its specialists' newest run: {t, how, words, who, exact, recent}
+
+    @property
+    def folded(self):
+        """Nothing to show at all: no live check, no schedule, and no agent that is built."""
+        return self.practice_state == "planned" and self.agent_word in platform_runs.FOLDED
 
 
 def build(cat: Catalog, readings: dict, now: float | None = None, ledger_configured: bool = False, tz: str = "UTC",
-          assign: dict | None = None, tasks: dict | None = None, site_namespaces=(), protects: dict | None = None):
+          assign: dict | None = None, tasks: dict | None = None, site_namespaces=(), protects: dict | None = None,
+          host: dict | None = None):
     """Assemble one AgentView per manager plus the unowned scheduled work, and the site applications' own
     (work no role owns in a namespace named in features.platform.siteNamespaces). A deployed job linked to a
     planned task (tasks: job name -> planned task name) is that task: the task's Planned row gives way to it.
     protects (job name -> what it protects, in a user's words) labels a job; a CronWorkflow's
-    tockmox.com/protects annotation wins over it. Returns (views, unowned, site)."""
+    tockmox.com/protects annotation wins over it. host ({index, runs}, two Readings) is the specialist host, when one
+    is connected: its schedules join each role's scheduled work and its runs say how each role's agent is doing.
+    Returns (views, unowned, site)."""
     now = now or time.time()
     views = {a.id: AgentView(a) for a in cat.all()}
     sched_readings = [readings["cronjobs"], readings["cronworkflows"]]
@@ -734,8 +747,10 @@ def build(cat: Catalog, readings: dict, now: float | None = None, ledger_configu
             site.append(dict(row, site_app=True))
         else:
             unowned.append(row)
+    host_rows, spec_rows = platform_runs.place_schedules(cat, host["index"], host["runs"], now) if host else ({}, {})
     for a in cat.all():
         v = views[a.id]
+        v.schedules.extend(host_rows.get(a.id, []))
         for p in a.planned:
             if p["name"] in deployed_tasks:
                 continue        # deployed under its own name: the cluster row above is this task
@@ -762,20 +777,27 @@ def build(cat: Catalog, readings: dict, now: float | None = None, ledger_configu
                 st, why = UNKNOWN, f"{sig_r.source}: {sig_r.reason or 'no answer'}"
             v.signals.append({"sig": s, "value": val, "text": fmt_value(s, val), "state": st, "why": why,
                               "threshold": fmt_threshold(s)})
-    # practice state: signals that count, plus cluster-observed schedules
+    # practice state: signals that count, plus deployed schedules (the cluster's and the specialist host's)
     sched_known = all(r.fetched_at is not None for r in sched_readings)
     for a in cat.all():
         v = views[a.id]
         counted = [x["state"] for x in v.signals if x["state"] in (OK, WARN, CRIT, UNKNOWN)]
-        live = [x for x in v.schedules if x["source"] == "cluster"]
-        # every deployed job counts: one never run or paused cannot be confirmed healthy (Unknown)
-        counted += [SCHED_WORDS[x["state"]][1] for x in live]
+        live = [x for x in v.schedules if x["source"] in platform_runs.SOURCES]
+        # every deployed job counts: one never run or paused cannot be confirmed healthy (Unknown). One that was not
+        # due yet says nothing either way, so it counts only when the role has nothing else to go by.
+        counted += [SCHED_WORDS[x["state"]][1] for x in live if x["state"] != "waiting"]
+        if not counted and live:
+            counted.append(UNKNOWN)
+        host_gap = ""
+        if host and host["index"].fetched_at is None and any(x["state"] == "built" for x in a.specialists):
+            counted.append(UNKNOWN)
+            host_gap = f"the specialist host did not answer ({host['index'].reason or 'no answer'}), so its schedules cannot be read"
         sched_gap = ""
         if not sched_known and a.match:
             counted.append(UNKNOWN)
             down = [r for r in sched_readings if r.fetched_at is None]
             sched_gap = "its scheduled work cannot be read (" + "; ".join(f"{r.source}: {r.reason or 'no answer'}" for r in down) + ")"
-        if a.is_lead and not a.signals and not live:
+        if a.is_lead and not a.signals and not live and not host_gap:
             continue        # a lead with nothing of its own is judged by its team, below
         if not counted:
             # Nothing live to judge: every signal is informational or absent and no scheduled job of
@@ -785,10 +807,12 @@ def build(cat: Catalog, readings: dict, now: float | None = None, ledger_configu
         else:
             v.practice_state = worst(counted)
             bad = [x["sig"].label for x in v.signals if x["state"] == v.practice_state] + \
-                  [f'{x["name"]} ({SCHED_WORDS[x["state"]][0].lower()})' if x["state"] in ("never", "paused", "stuck") else x["name"]
+                  [f'{x["name"]} ({SCHED_WORDS[x["state"]][0].lower()})' if x["state"] in ("never", "paused", "stuck", "look", "waiting") else x["name"]
                    for x in live if SCHED_WORDS[x["state"]][1] == v.practice_state]
             if sched_gap and v.practice_state == UNKNOWN:
                 bad.append(sched_gap)     # lab finding D2 (2026-10-23): an Unknown with no reason named
+            if host_gap and v.practice_state == UNKNOWN:
+                bad.insert(0, host_gap)
             v.practice_reason = (", ".join(bad[:3]) + (f" and {len(bad) - 3} more" if len(bad) > 3 else "")) \
                 if v.practice_state != OK else "every signal and scheduled job is healthy"
         lr = [x["last_run"] for x in live if x.get("last_run")]
@@ -800,7 +824,9 @@ def build(cat: Catalog, readings: dict, now: float | None = None, ledger_configu
     for t in cat.teams:
         lv = views[t.lead.id]
         sub = [views[m.id].practice_state for m in t.members if views[m.id].practice_state != "planned"]
-        if lv.practice_state not in ("planned", UNKNOWN) or lv.agent.signals:
+        own = any(x["source"] == "host" and x["state"] != "waiting" for x in lv.schedules)
+        unread = host and host["index"].fetched_at is None and any(x["state"] == "built" for x in lv.agent.specialists)
+        if lv.practice_state not in ("planned", UNKNOWN) or lv.agent.signals or own or unread:
             sub.append(lv.practice_state)
         n_planned = sum(1 for m in t.members if views[m.id].practice_state == "planned")
         n_bad = sum(1 for x in sub if x != OK)
@@ -841,6 +867,8 @@ def build(cat: Catalog, readings: dict, now: float | None = None, ledger_configu
         else:
             v.agent_state, v.agent_word = UNKNOWN, "Unknown"
             v.agent_reason = f"its newest run reads {newest!r}" if newest else "its newest run has no status"
+    if host:
+        platform_runs.apply(views, cat, host["index"], host["runs"], spec_rows, led, ledger_configured, now)
     # Waiting items whose profile is no role in this catalog still need a person: they go to the lead of
     # the first team (the one you talk to), marked, rather than vanish.
     if ledger_configured and led.fetched_at is not None and cat.teams:
@@ -900,7 +928,7 @@ def day_rail(views, unowned, now: float, tz: str, hours: int = 24, site=()):
                 c = Cron(expr, s.get("timezone") or tz)
             except Exception:  # noqa: BLE001
                 continue
-            planned = s.get("source") != "cluster"
+            planned = s.get("source") not in platform_runs.SOURCES
             gap = c.interval_hint(now) or 86400
             if gap < 3600:
                 # every few minutes: a band on the rail and one line in the list, not hundreds of ticks
@@ -911,7 +939,7 @@ def day_rail(views, unowned, now: float, tz: str, hours: int = 24, site=()):
             t = c.next_after(now - 1)
             n = 0
             while t and t <= end and n < 96:
-                planned = s.get("source") != "cluster"
+                planned = s.get("source") not in platform_runs.SOURCES
                 ticks.append({"x": (t - now) / (end - now), "planned": planned, "name": s["name"], "t": t})
                 rows.append({"t": t, "when": datetime.fromtimestamp(t, z).strftime("%a %H:%M"),
                              "name": s.get("protects") or s["name"], "owner": name, "owner_id": aid, "planned": planned,
@@ -986,6 +1014,8 @@ def register(app, s, render, user_of, need_login, forbidden, kube: KubeClient, t
         "health": specialist_page.HealthSource(s.prometheus_url if opt.get("specialistsUrl") else "", s.source_timeout_s,
                                                str(opt.get("specialistsJob") or "specialist-host"),
                                                str(opt.get("specialistsDeployment") or "specialist-host"), tp.prometheus),
+        "runs": platform_runs.RunsSource(s.prometheus_url if opt.get("specialistsUrl") else "", s.source_timeout_s,
+                                         str(opt.get("specialistsJob") or "specialist-host"), tp.prometheus),
     }
     interface_url = str(opt.get("interfaceUrl", "")).rstrip("/")
     tz = str(opt.get("timezone", "UTC"))
@@ -1002,23 +1032,11 @@ def register(app, s, render, user_of, need_login, forbidden, kube: KubeClient, t
     assign_on = bool(s.actions and s.actions.on("assign-job"))
 
     def snapshot():
-        r = {k: v.read() for k, v in srcs.items() if k not in ("desk", "index", "health")}
+        r = {k: v.read() for k, v in srcs.items() if k not in ("desk", "index", "health", "runs")}
+        host = {"index": srcs["index"].read(), "runs": srcs["runs"].read()} if srcs["index"].configured() else None
+        r.update(host or {})
         views, unowned, site = build(cat, r, ledger_configured=srcs["ledger"].configured(), tz=tz, assign=assign,
-                                     tasks=tasks, site_namespaces=site_ns, protects=protects)
-        if not srcs["ledger"].configured() and srcs["index"].configured():
-            # No orchestrator ledger, but the specialist host answers: say which of the role's built specialists it
-            # serves instead of a bare Not connected. Served is not healthy (their call health is not read here),
-            # so the state stays Unknown.
-            idx = srcs["index"].read()
-            served = ((idx.data or {}).get("served") or {}) if idx.fetched_at is not None else None
-            for v in views:
-                built = [x["id"] for x in v.agent.specialists if x["state"] == "built"]
-                if not built or served is None:
-                    continue
-                n = sum(1 for x in built if x in served)
-                v.agent_state, v.agent_word = (UNKNOWN, "Served") if n == len(built) else (WARN, f"{n} of {len(built)} served")
-                v.agent_reason = (f"the specialist host serves {n} of its {len(built)} built specialists; "
-                                  "how their calls are going is not read on this page yet")
+                                     tasks=tasks, site_namespaces=site_ns, protects=protects, host=host)
         return r, views, unowned, site
 
     app.state.platform["unowned"] = lambda: [x["name"] for x in snapshot()[2]]
@@ -1087,8 +1105,8 @@ def register(app, s, render, user_of, need_login, forbidden, kube: KubeClient, t
             return deny
         r, views, unowned, site = snapshot()
         rows = [(v.agent, x) for v in views for x in v.schedules] + [(None, x) for x in site + unowned]
-        order = {"failed": 0, "missed": 1, "stuck": 2, "late": 2, "unknown": 3, "never": 4, "paused": 5,
-                 "running": 6, "up": 7, "external": 8, "planned": 9}
+        order = {"failed": 0, "missed": 1, "stuck": 2, "late": 2, "look": 2, "unknown": 3, "never": 4, "paused": 5,
+                 "running": 6, "up": 7, "waiting": 8, "external": 8, "planned": 9}
         rows.sort(key=lambda ax: (order.get(ax[1]["state"], 9), ax[1]["name"]))
         rail = day_rail(views, unowned, time.time(), tz, hours=24 * 7, site=site)
         return render(request, "platform_schedule.html", u, readings=r, rows=rows, rota=rail, **common(u))

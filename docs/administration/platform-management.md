@@ -21,7 +21,8 @@ ITIL 4 practices they cover: a Platform Manager who leads, and an Incident
 Manager, a Capacity Manager, a Continuity Manager and so on below. For each
 role the page shows two separate facts: how its **practice** is doing (the
 scheduled work it owns and the numbers it watches, live today) and how its
-**agent** is doing (from an agent ledger, if you run one). A role with no agent
+**agent** is doing (from what its specialists did, if you run a specialist host,
+and from an agent ledger, if you run one). A role with no agent
 yet reads **Not started**; it never makes a practice look healthy or broken.
 
 > **Experimental, and off by default.** It needs the Tockmox UI, which is on
@@ -58,7 +59,7 @@ Optional keys under `config.features.platform`:
 
 | Key | What it does |
 |---|---|
-| `ledgerUrl` | Your agent orchestrator's read API (`GET <ledgerUrl>/v1/jobs`). Unset, every role's agent reads **Not connected**, which is Unknown and never healthy. Must be an absolute `http(s)` URL; with a token, prefer `https`, because over `http` the token crosses the network in clear. |
+| `ledgerUrl` | Your agent orchestrator's read API (`GET <ledgerUrl>/v1/jobs`). With neither it nor `specialistsUrl` set, every role's agent reads **Not connected**, which is Unknown and never healthy. Must be an absolute `http(s)` URL; with a token, prefer `https`, because over `http` the token crosses the network in clear. |
 | `interfaceUrl` | Where a person answers an agent's question. The page links there; approving never happens on this page. |
 | `agentName` | What the pages call the orchestrator agent you talk to, default `Tockmox`: "decisions happen in the conversation with Tockmox", and its own steps on a case. Up to 40 printable characters. |
 | `agentActors` | The ids your agent ledger and Service Desk record for that agent's own steps, default `[orchestrator]`. A step by one of them shows `agentName`; any other id shows as written. Set it when your orchestrator records another id, rather than rewriting its history. |
@@ -102,8 +103,8 @@ Nothing on it reads healthy.
 
 Platform has a rail: **Overview** (the verdict, one line per team,
 what waits on you, the next 24 hours), **Cases**, **Organization** (every role,
-one team at a time; roles with no live check or scheduled job yet fold under
-**Not started**), **Schedule**, **Specialists**, then **Settings** (with a
+one team at a time; roles with no live check, no scheduled job and no built
+agent fold under **Not started**), **Schedule**, **Specialists**, then **Settings** (with a
 warning on the rail when a capability's switch and what is deployed disagree),
 each installed feature, and **Updates** (the update check, the upgrade steps,
 and the release notes folded by section).
@@ -133,7 +134,33 @@ and the release notes folded by section).
   Unknown. An optional number reads **Not installed** only while its component
   has never reported; once it has (`presence` in the catalog), silence reads
   Unknown.
-- **Agents.** With a ledger connected, a role's agent reads **Healthy** only
+- **Agents, with a specialist host.** A role's agent is its built specialists. The
+  page shows when they last ran, how that ended and what started it: the
+  schedule, an event, or somebody asking. It reads the calls the host counts in
+  Prometheus (`specialist_calls_total`) over the last 14 days, and the schedules
+  in the host's index. It needs no new permission. Times are known to the hour,
+  except for a schedule with a clock time.
+
+  | It reads | When |
+  |---|---|
+  | **Working** | a specialist ran on its schedule, or was asked or started by an event in the last 7 days, and nothing below applies |
+  | **Failing** | the newest run of a schedule failed, or every call in the newest hour it was asked failed |
+  | **Missed a run** | a scheduled run was due and was not seen |
+  | **Needs a look** | the newest scheduled run was refused or did only part of its work, a run is late, or some of the newest runs failed (5% or more, or fewer than 20 to judge by) |
+  | **No run seen** | a scheduled run was due in the last 14 days and none was seen, even if somebody asked the specialist |
+  | **On call** | built, runs only when asked, and nobody asked in the last 7 days |
+  | **Not due yet** | on a schedule, and no run was due in the last 14 days |
+  | **Off**, **Partly off** | built, and the host serves none, or not all, of its specialists |
+  | **Not built** | no specialist of the role is built yet |
+  | **Unknown** | the host or Prometheus did not answer, Prometheus does not scrape the host, the page cannot read a schedule, or a run ended in a word that does not say it did its work (such as `unavailable`) |
+
+  Only **Working** is healthy. The host's own schedules are listed with the
+  role's scheduled work, under the role accountable for the specialist. While the
+  host does not answer, the practice of a role with a built specialist reads
+  **Unknown** too, however healthy its numbers are. A ledger,
+  if you run one, adds its runs and what waits on you; a ledger with no run for a
+  role hides nothing.
+- **Agents, with only a ledger.** A role's agent reads **Healthy** only
   when its newest run completed; any other status it does not know reads
   Unknown with that word. An item waiting on a person whose profile is no role
   in the catalog is still listed, under "no role in this catalog". If the
@@ -331,6 +358,7 @@ approve; **Act** (no role has it) would run named, reversible actions.
 | Improvement Manager (lead) | Propose | Continual improvement; Measurement and reporting; Strategy management | `.*improvement-fetch.*`; 1 planned | none yet |
 | Knowledge Manager | Propose | Knowledge management | none yet; 1 planned | none yet |
 | Performance Manager | Propose | Capacity and performance management; Continual improvement | none yet | none yet |
+| Data and Privacy Steward | Observe | Information security management; Records management | none yet | none yet |
 | Finance Manager | Observe | Service financial management | none yet; 1 planned | Frontier spend, last 24h, Frontier spend, last 30 days, Least budget left on any gateway key |
 | Architect | Propose | Architecture management; Service design | none yet; 1 planned | none yet |
 | Risk and Compliance Manager | Observe | Risk management; Information security management (compliance) | none yet; 1 planned | none yet |

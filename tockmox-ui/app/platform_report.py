@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 import time
 
-from . import platform_cases
+from . import platform_cases, platform_runs
 from .sources import CRIT, OK, UNKNOWN, WARN, _parse_ts, worst
 
 SEEN_PREFIX = "tmx_seen_"
@@ -90,7 +90,7 @@ def role_report(v, readings: dict, desk, cases: list, *, cases_on: bool, ledger_
     # ---- what it watches
     sig_r = readings["signals"]
     watches = {"signals": list(v.signals), "gaps": [],
-               "deployed": [x for x in v.schedules if x.get("source") == "cluster"],
+               "deployed": [x for x in v.schedules if x.get("source") in platform_runs.SOURCES],
                "planned": [x for x in v.schedules if x.get("source") == "planned"],
                "deployed_known": not sched_down}
     if a.signals and sig_r.fetched_at is None:
@@ -189,7 +189,7 @@ def overview_tiles(views, unowned, readings: dict, desk, rows: list, *, cases_on
     # 1. practices: the roles that have started, how many are confirmed healthy
     started = [v for v in views if v.practice_state != "planned"
                and not (v.agent.is_lead and not v.agent.signals
-                        and not any(x.get("source") == "cluster" for x in v.schedules))]
+                        and not any(x.get("source") in platform_runs.SOURCES for x in v.schedules))]
     gaps = []
     if readings["signals"].fetched_at is None:
         gaps.append(_down(readings["signals"], "no practice can be confirmed healthy."))
