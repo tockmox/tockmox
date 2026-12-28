@@ -118,6 +118,9 @@ class FakeForge:
     def open_branches(self):
         return self.branches
 
+    def list_entries(self, path, ref):
+        return []                       # no AI node enrolled: the revert touches the values file alone
+
     def open_pr(self, base, spec, path, file_sha, message):
         self.opened.append((spec, message))
         return "https://forge.test/acme/site/pull/42"

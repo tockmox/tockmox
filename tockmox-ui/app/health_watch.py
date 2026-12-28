@@ -564,7 +564,8 @@ def act(report: dict, forge, ntfy: Ntfy | None, hw: dict, pr_cfg: dict, apply: b
             row["note"] = out.get("_forge", {}).get("note", "no values file")
         elif values is not None:
             try:
-                spec = build_revert(res, values, report["generated"][:10], auto)
+                spec = po.complete(build_revert(res, values, report["generated"][:10], auto), values,
+                                   po.read_site(forge, base), path)
                 row["spec"] = spec
                 if spec.branch in busy:
                     row["note"] = "a revert PR for it is already open"

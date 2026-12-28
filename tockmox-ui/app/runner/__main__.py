@@ -19,13 +19,15 @@ import json
 import os
 import re
 import sys
+import time
 
 import httpx
 
 from . import evalset
 from . import legs
 from . import status as st
-from .run import RunError, load_request, run
+from . import window as wn
+from .run import RunError, load_request, measure_baseline, run
 
 LABEL_OF = {"better": "better", "same": "same", "worse": "worse", "inconclusive": "inconclusive", "tradeoff": "tradeoff"}
 
@@ -131,6 +133,13 @@ def main(argv=None) -> int:
     r.add_argument("--run-id", default="", help="the run's id (the scheduler's); default <class>-<alias>-<date>-<seed>")
     r.add_argument("--route", default="", help="the gateway route that serves the build under test; default <alias>-next")
     r.add_argument("--legs", default="", help="comma list of smoke,perf,quality; default all. Without quality: no verdict")
+    r.add_argument("--window", default="", help="the swap window the candidate is served in (window.py)")
+    r.add_argument("--deadline", type=int, default=0, help="stop, aborted, at this Unix time")
+    r.add_argument("--baseline", default="", help="the live model's stored answers, used instead of asking it")
+    r.add_argument("--baseline-engine", default="", help="the live model's engine now: the stored answers must match")
+    r.add_argument("--baseline-engine-version", default="")
+    r.add_argument("--baseline-out", default="", help="measure only the live model and store its answers here")
+    r.add_argument("--baseline-route-digest", default="")
     a, _unknown = p.parse_known_args(argv)
     if a.cmd == "schedule":
         from . import scheduler
@@ -143,6 +152,8 @@ def main(argv=None) -> int:
         return 2
 
     def health():
+        if a.deadline and time.time() >= a.deadline:
+            raise legs.Aborted("the swap window is ending: the run stops")
         for u in a.health_url:
             try:
                 ok = httpx.get(u, timeout=10, follow_redirects=False).status_code < 300
@@ -158,18 +169,40 @@ def main(argv=None) -> int:
     if a.tool_reliability_calls < 0 or a.prefill_requests < 1 or any(c < 1 for c in contexts):
         print("runner: --tool-reliability-calls must be 0 or more, --prefill-requests 1 or more, contexts above 0", file=sys.stderr)
         return 2
+    steps = tuple(int(x) for x in a.steps.split(","))
+    if a.baseline_out:
+        try:
+            doc = measure_baseline(load_request(a.request), evalset.load(a.set), gateway=a.gateway, key=key, node=a.node,
+                                   engine=a.engine, engine_version=a.engine_version, steps=steps,
+                                   perf_requests=a.perf_requests, workers=a.workers, seed=a.seed,
+                                   health=health if a.health_url else None, route_digest=a.baseline_route_digest)
+        except (legs.Aborted, RunError, evalset.SetError, legs.BudgetSpent) as e:
+            print(f"runner: {e}", file=sys.stderr)
+            return 1
+        wn.save(a.baseline_out, doc)
+        print(f"stored the live model's answers: {len(doc['quality'])} cases")
+        return 0
     tr = Tracker(a.status_dir, a.run_id)
     try:
         tr.start()
+        if a.window and tr.doc is not None:
+            tr.doc["window"] = a.window
+        stored = {}
+        if a.baseline:
+            stored = {"baseline": wn.load(a.baseline) or {}, "baseline_engine": a.baseline_engine,
+                      "baseline_engine_version": a.baseline_engine_version}
+        if a.window:
+            stored["windowed"] = True
         req = load_request(a.request)
         es = evalset.load(a.set)
         opts = {"run_id": a.run_id or None, "progress": tr.leg, "route": a.route or None,
                 "only": set(x for x in a.legs.split(",") if x) or None}
+        opts.update(stored)
         opts.update(tool_calls=a.tool_reliability_calls, prefill_contexts=contexts, prefill_requests=a.prefill_requests,
                     route_info={"max_input_tokens": a.max_input_tokens} if a.max_input_tokens else None)
         res = run(req, es, gateway=a.gateway, key=key, node=a.node, engine=a.engine, engine_version=a.engine_version,
-                  out=a.out, steps=tuple(int(x) for x in a.steps.split(",")), perf_requests=a.perf_requests,
-                  workers=a.workers, seed=a.seed, health=health if a.health_url else None, quant=a.quant,
+                  out=a.out, steps=steps, perf_requests=a.perf_requests,
+                  workers=a.workers, seed=a.seed, health=health if (a.health_url or a.deadline) else None, quant=a.quant,
                   **_supported(run, opts))
     except legs.Aborted as e:
         print(f"runner: {e}", file=sys.stderr)
@@ -180,6 +213,13 @@ def main(argv=None) -> int:
         tr.finish("failed", str(e))
         return 1
     except Exception as e:      # a crash must still leave a status that says so
+        if a.window:
+            try:
+                health()
+            except legs.Aborted as gone:      # the request failed because the window closed
+                print(f"runner: {gone}", file=sys.stderr)
+                tr.finish("aborted", str(gone))
+                return 1
         tr.finish("failed", f"{type(e).__name__}: {e}"[:300])
         raise
     note = ""
