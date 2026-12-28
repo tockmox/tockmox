@@ -469,6 +469,8 @@ assert_artifact "F37 it is in Owners only (ruled 2026-11-11): not approvers, not
   "fk_forge \"sorted(t['name'] for t in st['teams'].values() if '$WATCHER' in t['members'])\"" "['Owners']"
 assert_artifact "F37 Owners holds the admin and the watcher, and nobody else" \
   "fk_forge \"[sorted(t['members']) for t in st['teams'].values() if t['name'] == 'Owners']\"" "[['tockmox-admin', '$WATCHER']]"
+assert_artifact "F37 the readers team may read issues, where a repair puts the old changes, and no other team is given them" \
+  "fk_forge \"sorted((t['name'], 'repo.issues' in (t.get('units') or [])) for t in st['teams'].values() if t['name'] != 'Owners')\"" "[('approvers', False), ('changes', False), ('readers', True)]"
 assert_artifact "F37 the forge Secret holds the token the forge issued, and an Authentik token of 48 characters" \
   "t=\$(fk_get $FKNS Secret $WNAME data/forge-token); a=\$(fk_get $FKNS Secret $WNAME data/authentik-token); [ \"\$t\" = \"\$(fk_forge \"list(st['tokens']['$WATCHER'].values())[0]['sha1']\")\" ] && echo token-matches; echo \${#a}" "$(printf 'token-matches\n48')"
 assert_artifact "F37 the identity Secret holds the SAME Authentik token under the name the blueprint reads" \
@@ -504,8 +506,12 @@ assert_artifact "F37 ... and the chart's PodMonitor selects that label (the rele
 
 # F38. A re-run on the finished install changes nothing the watcher is made of, keeps its token and mints none.
 fk_watch_sum > "$D/sum1"
+# a readers team as an earlier version made it: without the right to read issues
+python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); [t.update(units=["repo.code","repo.pulls"]) for t in st["teams"].values() if t["name"]=="readers"]; json.dump(st,open(p,"w"))' "$D/state/forge/forge.json"
 fk_run
 fk_watch_sum > "$D/sum2"
+assert_artifact "F38 a re-run lets a readers team made by an earlier version read issues, and stays read-only" \
+  "fk_forge \"[(t['permission'], t['units']) for t in st['teams'].values() if t['name'] == 'readers']\"" "[('read', ['repo.code', 'repo.pulls', 'repo.issues'])]"
 assert_artifact "F38 a re-run succeeds and says the watcher's token still works" \
   "echo $FS_STATUS; grep -c \"the approvers watcher's forge token still works; kept\" '$D/out/stdout'" "$(printf '0\n1')"
 assert_artifact "F38 ... and changes nothing: the Secrets, ConfigMap, Deployment, policies, token and the site's values are byte-identical" \
