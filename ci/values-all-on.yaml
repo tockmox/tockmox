@@ -42,6 +42,19 @@ modelGateway:
       # the ScheduledBackup, the WAL-archiver plugin config, the restore
       # drill CronJob + RBAC + register + freshness rules.
       enabled: true
+  # The off-site copy of the chats, which only a site can name the store for. A documentation address and the example key of age's own README.
+  chatsExport:
+    enabled: true
+    encryption:
+      agePublicKey: age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p
+    destination:
+      endpoint: https://s3.example.com
+      bucket: site-backups
+      credentialsSecret: tockmox-chats-export-s3
+  # Its twin for the two databases. The role's other half, identity.database.exportRole, is a
+  # key only the identity layer accepts: tests/databases-export/run.sh renders it.
+  databasesExport:
+    enabled: true
 
 ingress:
   apps:

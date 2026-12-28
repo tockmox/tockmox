@@ -28,6 +28,9 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=tools/lib/tool-runs.sh
 . tools/lib/tool-runs.sh
+. tools/lib/kubeconform-retry.sh
+KC_TMP="$(mktemp -d)"; trap 'rm -rf "$KC_TMP"' EXIT
+KUBECONFORM_CACHE="$KC_TMP/cache"; mkdir "$KUBECONFORM_CACHE"
 
 KC_FLAGS="-strict -summary -ignore-missing-schemas"
 # KUBECONFORM_SCHEMA_DIR: validate against a local copy of the
@@ -47,8 +50,10 @@ fi
 VALID=""
 validate() {
   local out rc
+  cat > "$KC_TMP/in"
   # shellcheck disable=SC2086
-  out="$(kubeconform $KC_FLAGS 2>&1)"; rc=$?
+  kubeconform_retry "$KC_TMP/in" "$KC_TMP/out" $KC_FLAGS; rc=$?
+  out="$(cat "$KC_TMP/out")"
   printf '%s\n' "$out" | sed 's/^/    /'
   VALID="$(printf '%s\n' "$out" | sed -n 's/.*Valid: \([0-9][0-9]*\).*/\1/p' | tail -1)"
   return "$rc"
@@ -122,6 +127,23 @@ spec:
   else
     echo "  selftest ok: empty input is refused, not passed"
   fi
+  # A schema that cannot be downloaded, with a stand-in kubeconform. stand_in LABEL LOST THEN STATUS CALLS WORDS
+  stand_in() {
+    local out rc calls
+    kubeconform_stand_in "$KC_TMP/bin" "$2" "$3"
+    out="$(export PATH="$KC_TMP/bin:$PATH" KUBECONFORM_WAIT=0; printf '%s\n' "$good" | validate_some "$1" 2>&1)"; rc=$?
+    calls="$(wc -l < "$KC_TMP/bin/calls" | tr -d ' ')"
+    if [ "$rc" -eq "$4" ] && [ "$calls" -eq "$5" ] && printf '%s\n' "$out" | grep "$6" >/dev/null \
+       && [ "$(grep -c -e '^-cache ' "$KC_TMP/bin/calls")" -eq "$calls" ]; then
+      echo "  selftest ok: $1 ($calls call(s), exit $rc)"
+    else
+      echo "  SELFTEST FAIL: $1: exit $rc after $calls call(s), wanted $4 after $5, with '$6':"; printf '%s\n' "$out" | head -5; fails=1
+    fi
+  }
+  stand_in "a download that fails twice passes on the third try" 2 ok 0 3 "Valid: 2"
+  stand_in "a download that fails three times fails, and says it was the download" 9 ok 1 3 "THE DOWNLOAD FAILED"
+  stand_in "a finding fails at once" 0 invalid 1 1 "portz"
+  stand_in "a finding beside a failed download fails at once" 9 invalid 1 1 "portz"
   [ "$fails" -eq 0 ] && { echo "selftest PASSED"; exit 0; }
   echo "selftest FAILED"; exit 1
 fi

@@ -57,6 +57,9 @@ alert TockmoxWalArchiveBacklog            pass   # archiving is behind; availabi
 alert TockmoxRestoreDrillStale            pass   # the drill is overdue
 alert TockmoxRestoreDrillNeverRan         pass   # the drill has not run
 alert TockmoxRestoreDrillFailed           pass   # the drill failed
+alert TockmoxChatsExportOverdue           pass   # the nightly backup of the chats is overdue
+alert TockmoxDatabasesExportOverdue       pass   # the off-site copy of the databases is overdue
+alert TockmoxChatsRestoreCheckFailed      pass   # the weekly restore of the chats' backup failed or is overdue
 alert TockmoxResilientDrillAbsent         pass   # the resilient profile has no running drill (disabled, missing or suspended); a reboot neither causes nor cures that
 alert TockmoxResilientNoPassingDrill      pass   # no drill has passed yet under the resilient profile; a claim is unproven, not a node at risk
 alert TockmoxSiteRepositoryCopyBehind     pass   # the off-site copy of the site repository is behind; a reboot neither causes nor cures it

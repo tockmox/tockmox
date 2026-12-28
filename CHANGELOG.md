@@ -7,7 +7,10 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
-## [Unreleased]
+## [0.9.1] ... GAP: date set at the tag
+
+Fixes and additions to 0.9.0: backups before a change, clearer messages, and an easier
+first install.
 
 ### Added
 
@@ -33,6 +36,24 @@ costs you, with the reasoning in the documentation rather than here.
 - **A guide to tracing.** Connect a tracing tool of your own to the model gateway.
   Diagrams are pictures on every page, and most commands in the documentation no longer
   put a key where other programs can see it.
+- **Your chats are backed up every night.** Accounts, chats and uploaded files go to the same
+  store as the databases, and 7 days stay. Every week the newest copy is restored and a known
+  chat is read back. Alerts fire when a night is missed or a restore fails. It is on when
+  backups are on, so **it starts on upgrade** and can use up to 3.5 GiB of the store;
+  `modelGateway.chatsExport.enabled: false` turns it off. It has run on a
+  single-node test cluster (docs/operations/backup-restore.md, "The nightly backup of the chats").
+- **Your chats can also be copied off the cluster.** Name a bucket on another machine and an
+  `age` public key, and the same job stores an encrypted copy there every night. Only your
+  private key opens it: `install/restore-chats.py` checks a bundle and brings it back
+  (docs/operations/backup-restore.md, "Copy the chats off the cluster").
+- **The model gateway's and Authentik's databases can be copied off the cluster every
+  night,** to the same store and with the same encryption as the chats. A role that can
+  read and not write makes the copy. `install/restore-databases.py` checks a bundle, or
+  loads it into a new database beside the one in use, and the switch is a commit. With the
+  chats, the sealing key and the site repository, that brings a whole site back
+  (docs/operations/backup-restore.md, "Restore a whole site from an export"). It is off by
+  default. Both databases were restored this way on a single-node test cluster; the
+  applications have not been started on the restored databases yet.
 
 ### Changed
 
@@ -49,6 +70,16 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **Install guide: a host name of more than 63 characters.** k3s then never reached
+  `Ready`. The preparation page now has a check for it, and gives the commands that install
+  the workstation tools on Rocky Linux and openSUSE Leap, and refreshes the package list
+  first on Debian and Ubuntu.
+- **`mint-secrets.sh` with podman.** It names the registry of the ntfy image, and says why
+  when the image does not run. Before, it could end without a message.
+- **The built-in Git server holds changes your folder does not.** Publishing still refuses
+  and pushes nothing. It now says how to get a current clone and run the command again.
+- **A restore from a bucket with an older curl.** When the copy cannot be read, the message
+  names the curl version you have, and `--restore-from file:PATH` as the way round.
 - **The console says things once, in plain words.** When a source is silent, Home and
   Status say so in one sentence and link to help. Status has no wave numbers, and a
   switch you left off reads Off.
@@ -3113,6 +3144,7 @@ on what hardware, and what has not: [project-status.md](docs/project-status.md).
   by default.
 
 [Unreleased]: https://github.com/tockmox/tockmox/compare/v0.9.0...main
+[0.9.1]: https://github.com/tockmox/tockmox/releases/tag/v0.9.1
 [0.9.0]: https://github.com/tockmox/tockmox/releases/tag/v0.9.0
 [0.8.7]: https://github.com/tockmox/tockmox/releases/tag/v0.8.7
 [0.8.6]: https://github.com/tockmox/tockmox/releases/tag/v0.8.6

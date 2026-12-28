@@ -146,6 +146,19 @@ spec:
     storageClass: {{ . | quote }}
     {{- end }}
     size: {{ $db.storage }}
+  {{- if and (.Values.modelGateway.databasesExport | default dict).enabled ((.Values.modelGateway.databasesExport | default dict).gateway | default dict).enabled }}
+  managed:
+    roles:
+      # The nightly export's way in: it reads every table and writes none.
+      - name: tockmox_export
+        ensure: present
+        login: true
+        inherit: true
+        connectionLimit: 4
+        inRoles: [pg_read_all_data]
+        passwordSecret:
+          name: {{ .Values.modelGateway.databasesExport.gateway.secretName | quote }}
+  {{- end }}
   bootstrap:
     {{- if $rec.enabled }}
     recovery:

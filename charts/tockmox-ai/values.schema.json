@@ -529,6 +529,202 @@
             }
           }
         },
+        "databasesExport": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A nightly copy of the model gateway's and Authentik's databases to the store chatsExport.destination names. Off by default.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Renders the export. Needs chatsExport.destination and chatsExport.encryption, and the Secrets first."
+            },
+            "schedule": {
+              "type": "string",
+              "description": "When it runs, five cron fields, in global.timezone."
+            },
+            "suspend": {
+              "type": "boolean",
+              "description": "Pauses the schedule. TockmoxDatabasesExportOverdue still fires once maxAgeHours have passed."
+            },
+            "maxAgeHours": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Hours without a successful export before TockmoxDatabasesExportOverdue fires. 30 is one missed night and six hours."
+            },
+            "imageName": {
+              "type": "string",
+              "description": "The PostgreSQL image whose pg_dump is used. At least as new as the servers."
+            },
+            "gateway": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The model gateway's database.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Copies it."
+                },
+                "secretName": {
+                  "type": "string",
+                  "description": "A basic-auth Secret in the AI namespace for the role tockmox_export."
+                }
+              }
+            },
+            "signIn": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Authentik's database.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Copies it. Needs identity.database.exportRole.enabled in the identity layer, and the Secret."
+                },
+                "secretName": {
+                  "type": "string",
+                  "description": "A basic-auth Secret in the AI namespace, with the password the identity layer's Secret has."
+                },
+                "namespace": {
+                  "type": "string",
+                  "description": "The namespace Authentik's database is in."
+                },
+                "cluster": {
+                  "type": "string",
+                  "description": "The name of its CloudNativePG Cluster."
+                },
+                "database": {
+                  "type": "string",
+                  "description": "The database Authentik uses."
+                },
+                "owner": {
+                  "type": "string",
+                  "description": "The role Authentik signs in to it as."
+                }
+              }
+            }
+          }
+        },
+        "chatsExport": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The nightly backup of Open WebUI's accounts, chats and uploaded files: to the shipped store, and encrypted to a store outside the cluster when one is named.",
+          "properties": {
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Unset follows capabilities.dataProtection. true refuses to render when the backup cannot run."
+            },
+            "schedule": {
+              "type": "string",
+              "description": "When it runs, five cron fields, in global.timezone."
+            },
+            "suspend": {
+              "type": "boolean",
+              "description": "Pauses the schedule. TockmoxChatsExportOverdue still fires once maxAgeHours have passed."
+            },
+            "maxAgeHours": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Hours without a successful backup before TockmoxChatsExportOverdue fires. More than the time between runs."
+            },
+            "shippedStore": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The copy in this cluster, in the store of modelGateway.database.backup.objectStore. Not encrypted.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Makes the copy in this cluster."
+                },
+                "keepDays": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 60,
+                  "description": "Days that stay, one bundle for each. The oldest is replaced."
+                },
+                "maxBundleMiB": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 5000,
+                  "description": "The largest compressed bundle this store takes. Above it the job fails."
+                }
+              }
+            },
+            "restoreCheck": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The weekly restore of the newest bundle in the shipped store, checked by reading a known chat.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Renders the weekly check."
+                },
+                "schedule": {
+                  "type": "string",
+                  "description": "When it runs, five cron fields, in global.timezone."
+                },
+                "suspend": {
+                  "type": "boolean",
+                  "description": "Pauses the schedule. TockmoxChatsRestoreCheckFailed fires after 15 days without a pass."
+                }
+              }
+            },
+            "encryption": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "How a bundle is protected once it has left the cluster.",
+              "properties": {
+                "agePublicKey": {
+                  "type": "string",
+                  "description": "The public half of an age key pair (age1...). The bundle is encrypted to it. Never the private half."
+                },
+                "destinationIsEncrypted": {
+                  "type": "boolean",
+                  "description": "The site's own statement that the destination encrypts what it stores. It allows an export with no age public key. Nothing checks it."
+                }
+              }
+            },
+            "destination": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The S3-compatible store the bundles go to. It must be outside this cluster.",
+              "properties": {
+                "endpoint": {
+                  "type": "string",
+                  "description": "Its address alone, for example https://s3.example.com. Empty makes no off-site copy."
+                },
+                "bucket": {
+                  "type": "string",
+                  "description": "The bucket. It must exist."
+                },
+                "prefix": {
+                  "type": "string",
+                  "description": "Optional path inside the bucket. Bundles go under <prefix>/chats/."
+                },
+                "region": {
+                  "type": "string",
+                  "description": "The region requests are signed for."
+                },
+                "credentialsSecret": {
+                  "type": "string",
+                  "description": "Name of a Secret in the AI namespace with ACCESS_KEY_ID and ACCESS_SECRET_KEY."
+                },
+                "caSecret": {
+                  "type": "string",
+                  "description": "Name of a Secret in the AI namespace with ca.crt, for a store behind a private CA."
+                },
+                "cidrs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The addresses the job may connect to. Empty allows the internet and no private range."
+                }
+              }
+            }
+          }
+        },
         "keyPolicy": {
           "type": "object",
           "description": "The Tockmox key policy: LiteLLM's custom_key_policy, refusing on every key write a key with no model list or a wildcard one (except named aliases; the console key's alias is added automatically), a key naming a candidate (-next), and a new key that does not state its MCP access. Off by default. Enabling it also needs litellm.proxy_config.general_settings.custom_key_policy: hooks.tockmox_key_policy.check; templates/preflight.yaml checks both. docs/usage/ai-plane.md.",

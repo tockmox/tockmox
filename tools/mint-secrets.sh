@@ -256,7 +256,7 @@ usage: tools/mint-secrets.sh [options]
                      and the sealed files land in that repository.
   --only LIST        mint only these groups, comma separated: authentik, sso,
                      grafana, openwebui, ntfy, litellm, apprise, tockmoxui,
-                     evalgateway, consoleactions. Default: everything this
+                     evalgateway, consoleactions, dbexport. Default: everything this
                      script mints today. A group is its whole set of files, so
                      `--only sso` mints sso.sealed.yaml and its three per-console
                      halves together and never touches the rest. Pair checks run
@@ -264,7 +264,9 @@ usage: tools/mint-secrets.sh [options]
                      the list stand in for --with-litellm / --with-apprise
                      (a list without `litellm` mints no gateway credential),
                      and `tockmoxui`, `evalgateway` and `consoleactions` for the
-                     three flags above.
+                     three flags above. `dbexport` is minted only when it is
+                     named here: the passwords of the read-only role the nightly
+                     databases export uses (modelGateway.databasesExport).
                      For a site that already owns the other Secrets and needs
                      only the new SSO client secrets, instead of minting
                      everything into a scratch directory and deleting most of it.
@@ -310,8 +312,8 @@ done
 # silently select nothing and report an empty success.
 if [ -n "$ONLY" ]; then
   for _g in ${ONLY//,/ }; do
-    case "$_g" in authentik|sso|grafana|openwebui|ntfy|litellm|apprise|tockmoxui|evalgateway|consoleactions) ;;
-      *) echo "unknown --only group '$_g' (authentik, sso, grafana, openwebui, ntfy, litellm, apprise, tockmoxui, evalgateway, consoleactions)" >&2; exit 2 ;;
+    case "$_g" in authentik|sso|grafana|openwebui|ntfy|litellm|apprise|tockmoxui|evalgateway|consoleactions|dbexport) ;;
+      *) echo "unknown --only group '$_g' (authentik, sso, grafana, openwebui, ntfy, litellm, apprise, tockmoxui, evalgateway, consoleactions, dbexport)" >&2; exit 2 ;;
     esac
   done
   WITH_LITELLM=false; WITH_APPRISE=false; WITH_UI=false; WITH_EVAL=false; WITH_CA=false
@@ -391,6 +393,9 @@ $WITH_UI && PAIRS="$PAIRS sso-tockmox-ui.sealed.yaml:sso-tockmox-ui-authentik.se
 # AI namespace, the identity layer's blueprint sets it as the service account's
 # key in the Authentik one.
 $WITH_CA && PAIRS="$PAIRS console-actions-token.sealed.yaml:console-actions-token-authentik.sealed.yaml"
+# The databases export's password for Authentik's database: CloudNativePG gives it to the
+# role in the Authentik namespace, and the export job in the AI namespace signs in with it.
+[ -n "$ONLY" ] && want dbexport && PAIRS="$PAIRS authentik-db-export.sealed.yaml:authentik-db-export-ai.sealed.yaml"
 # ONE-WAY PAIRS: b holds a's value, and a b WITHOUT its a is refused
 # like any half pair (minting a would generate a value b does not hold). An a
 # without its b is NOT refused: b is new in 0.9.0, an install minted before it
@@ -764,7 +769,9 @@ ntfy_run() {
       kubectl "${KCTX[@]}" -n default delete "pod/$pod" --wait=false >/dev/null 2>&1
     fi
   else
-    "$NTFY_VIA" run --rm -i "$NTFY_IMAGE" "$@"
+    # The registry is named: podman will not guess one for a short name when it
+    # cannot ask, and here its input is a pipe.
+    "$NTFY_VIA" run --rm -i "docker.io/$NTFY_IMAGE" "$@"
   fi
 }
 
@@ -821,11 +828,11 @@ else
       grep -oE '\$2[aby]\$[0-9]{2}\$[A-Za-z0-9./]{53}' "$NTFY_RAW" | head -1
     }
     NTFY_RAW="$(mktemp)"
-    YOU_HASH=$(nhash "$NTFY_PASSWORD")
+    YOU_HASH=$(nhash "$NTFY_PASSWORD") || true
     YOU_RAW="$(grep -v '^[[:space:]]*$' "$NTFY_RAW" | tail -1 | cut -c1-200)"
-    BRIDGE_HASH=$(nhash "$(openssl rand -base64 18)")
+    BRIDGE_HASH=$(nhash "$(openssl rand -base64 18)") || true
     BRIDGE_TOKEN=$(ntfy_run token generate </dev/null \
-      | tr -d '\r' | grep -oE 'tk_[A-Za-z0-9]+' | head -1)
+      | tr -d '\r' | grep -oE 'tk_[A-Za-z0-9]+' | head -1) || true
     # Both assertions name the PATH that produced the value. A pull failure or a
     # missing egress route through the kubectl path yields an empty string, and
     # "not a bcrypt hash: " with nothing after it sends you looking at ntfy
@@ -954,6 +961,28 @@ if $WITH_CA; then
   have console-actions-token-authentik.sealed.yaml tockmox-console-actions-token || \
   mk console-actions-token-authentik.sealed.yaml tockmox-authentik tockmox-console-actions-token \
     --from-literal=TOCKMOX_CONSOLE_ACTIONS_TOKEN="$CA_TOKEN"
+fi
+
+# The read-only role of the nightly databases export (modelGateway.databasesExport), one
+# password for each database. Only when asked for by name: a site without the export has no use
+# for them. The username is the role's name, which CloudNativePG requires to match.
+if [ -n "$ONLY" ] && want dbexport; then
+  have litellm-db-export.sealed.yaml tockmox-litellm-db-export || \
+  mk litellm-db-export.sealed.yaml tockmox-ai tockmox-litellm-db-export \
+    --type=kubernetes.io/basic-auth \
+    --from-literal=username=tockmox_export \
+    --from-literal=password="$(openssl rand -hex 32)"
+  AK_EXPORT=$(openssl rand -hex 32)
+  have authentik-db-export.sealed.yaml tockmox-authentik-db-export || \
+  mk authentik-db-export.sealed.yaml tockmox-authentik tockmox-authentik-db-export \
+    --type=kubernetes.io/basic-auth \
+    --from-literal=username=tockmox_export \
+    --from-literal=password="$AK_EXPORT"
+  have authentik-db-export-ai.sealed.yaml tockmox-authentik-db-export || \
+  mk authentik-db-export-ai.sealed.yaml tockmox-ai tockmox-authentik-db-export \
+    --type=kubernetes.io/basic-auth \
+    --from-literal=username=tockmox_export \
+    --from-literal=password="$AK_EXPORT"
 fi
 
 if $WITH_EVAL; then

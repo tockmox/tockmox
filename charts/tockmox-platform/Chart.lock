@@ -1,7 +1,7 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.9.0
+  version: 0.9.1
 - name: cert-manager
   repository: https://charts.jetstack.io
   version: v1.21.4
@@ -26,5 +26,5 @@ dependencies:
 - name: snapshot-controller
   repository: https://piraeus.io/helm-charts/
   version: 5.4.1
-digest: sha256:e7aa9649b198e7c32192edcd27f42cff05986a5542513a6de480d6bd52c2ccbe
-generated: "2026-12-23T12:10:18.228190312-06:00"
+digest: sha256:c92c4e5996349b2237ed941f9055bbb1844defc350aedf37e28c33c659fe7cde
+generated: "2026-12-27T23:38:36.000000Z"
