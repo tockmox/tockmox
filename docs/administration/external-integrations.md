@@ -68,6 +68,19 @@ On Unbound (OPNsense: Services, Unbound DNS, Host Overrides) a wildcard is a
 host override with `*` as the host. Every console, and every app you add later,
 resolves the day it ships, with no DNS change.
 
+On dnsmasq it is two lines. Give `local=` the **same** domain as `address=`:
+
+```
+address=/int.example.com/192.0.2.200
+local=/int.example.com/
+```
+
+With `local=/example.com/`, the domain above it, dnsmasq 2.91 answers "no such
+name" when a program asks for an IPv6 address of the same name. Some programs
+then ignore the IPv4 address too. Up to 0.9.0 the Tockmox console was one of
+them, and said "Sign-in is unavailable". `test-dns` names this when it sees it.
+(Measured on 2026-12-28.)
+
 **A wildcard makes a whole class of mistake impossible**, and the class is real:
 on the 0.5.0 clean-install test every console record shipped except `llm`, and
 `TockmoxConsoleUnreachable` fired for precisely that hostname within ten
@@ -672,18 +685,7 @@ workload. It carries no allowlist, deliberately.
 
 ## The dependency picture
 
-```mermaid
-flowchart TB
-  DNS["LAN DNS<br/><i>int.example.com zone</i>"] --- FW
-  FW["Firewall/router<br/><i>port-forwards · syslog src · DNS</i>"] --> SW["Managed switch<br/><i>SNMP-monitored</i>"]
-  SW --> K["Tockmox cluster<br/><i>k3s nodes</i>"]
-  K --> AI["Inference host(s)<br/><i>OpenAI-compatible endpoint</i>"]
-  K --> ST["NAS / object store<br/><i>Longhorn + DB backups</i>"]
-  SW --> ST
-  PWR["UPS (battery-backed)"] --- K
-  PWR --- SW
-  PWR --- ST
-```
+![The equipment around the cluster. The firewall or router feeds the managed switch, and often serves LAN DNS. The switch feeds the Kubernetes cluster and the NAS or object store. The cluster calls the inference hosts for models and writes backups to the storage. A UPS powers the cluster, the switch and the storage.](../diagrams/rendered/deployment-equipment.svg)
 
 **Text equivalent.** LAN DNS and the firewall/router sit together at the top;
 the same box usually serves both. The firewall feeds the managed switch. The
@@ -713,5 +715,5 @@ that have been repeated.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

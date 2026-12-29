@@ -76,7 +76,9 @@ For administrators, Home opens with one sentence built from the same parts as
 Status: **Everything is running.** when every part is OK, or the worst part named
 with what is wrong with it ("Forgejo has a problem: forgejo-backup application
 (Synced · Degraded). Everything else is running."), with up to two chips that
-open those parts on Status. For the first 14 days of a built-in forge, when the
+open those parts on Status. When nothing can be checked, because a source is silent, there is one
+sentence: **The console cannot check the platform right now.** Under it is the source's name, and a
+link to **If something is down**. For the first 14 days of a built-in forge, when the
 only open item is an off-site copy that was never set up, Home reads **Your
 platform is up and running.** and lists that one item under it. While chat and the
 model gateway run and no model is set up, that list starts with **a model for chat**,
@@ -91,8 +93,8 @@ Members see the verdict for the platform and their apps, as before.
 
 **Status** draws the platform as the stack it is. Your own applications are at
 the top, what you provide (the cluster nodes, any inference nodes) at the
-bottom, and the Tockmox layers in between, in the order Argo CD deploys them
-(the sync waves). Argo CD runs down the side, because it reconciles every band.
+bottom, and the Tockmox layers in between, in the order Argo CD deploys them.
+The page calls each of these bands an **area**. Argo CD runs down the side, because it reconciles every band.
 
 Every signal the UI reads sits on exactly one **part**: an Argo CD application,
 a firing alert, a scrape target that stopped answering, a node that is not
@@ -118,7 +120,7 @@ its shape and, in the drawer and the list, its word.
 - A band or part your install does not deploy (a layer you declined, Workflows
   off) is absent. While Argo CD cannot be read, every band shows, as Unknown.
 
-Below the stack, **Sources, as read** folds what each source said, as before.
+Below the stack, open **What each source said** to see the answer of every source.
 
 **Heartbeats are not alerts.** `Watchdog` (Prometheus to Alertmanager) and
 `TockmoxHeartbeat` (the self-check to its off-cluster dead-man's switch) fire
@@ -235,15 +237,15 @@ holds the credentials ([Taking action](#taking-action)).
 ## The image
 
 A fresh install runs the image the project publishes for its release:
-`ghcr.io/tockmox/tockmox-ui:<version>`, the chart's version (0.9.0 runs
-`ghcr.io/tockmox/tockmox-ui:0.9.0`). It is built by the repository's own
+`ghcr.io/tockmox/tockmox-ui:<version>`, the chart's version (0.9.1 runs
+`ghcr.io/tockmox/tockmox-ui:0.9.1`). It is built by the repository's own
 workflow from `tockmox-ui/Dockerfile` at the signed release tag, for
 `linux/amd64` and `linux/arm64`, minutes after that version's GitHub Release is
 published, with a signed build provenance beside it. To check it before you run
 it:
 
 ```text
-gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:0.9.0 --repo tockmox/tockmox \
+gh attestation verify oci://ghcr.io/tockmox/tockmox-ui:0.9.1 --repo tockmox/tockmox \
   --signer-workflow tockmox/tockmox/.github/workflows/ui-image.yaml
 ```
 
@@ -259,9 +261,9 @@ The image's labels and the Release notes name it too, a release candidate's
 included. It stays available for as long as the image does.
 
 With `global.imageRegistry` set, the chart pulls it through your mirror, like
-every other image it names (`<your-registry>/ghcr.io/tockmox/tockmox-ui:0.9.0`);
+every other image it names (`<your-registry>/ghcr.io/tockmox/tockmox-ui:0.9.1`);
 mirror it there first ([airgap](../deployment/airgap.md)). A release candidate
-has its own image, `ghcr.io/tockmox/tockmox-ui:0.9.0-rcN`: name it in
+has its own image, `ghcr.io/tockmox/tockmox-ui:0.9.1-rcN`: name it in
 `tockmoxUi.image` when you install a candidate.
 
 ### Run your own build instead
@@ -274,8 +276,8 @@ release notes it shows. From a checkout of the tag, with your registry in place
 of `registry.example.com`:
 
 ```text
-docker build -f tockmox-ui/Dockerfile -t registry.example.com/tockmox/tockmox-ui:0.9.0 .
-docker push registry.example.com/tockmox/tockmox-ui:0.9.0
+docker build -f tockmox-ui/Dockerfile -t registry.example.com/tockmox/tockmox-ui:0.9.1 .
+docker push registry.example.com/tockmox/tockmox-ui:0.9.1
 ```
 
 Tag the image with the Tockmox version it was built from, so the image and the
@@ -734,9 +736,9 @@ single-node install answers, cut down:
  "sources": {"apps": {"name": "Argo CD applications", "state": "ok", "reason": "4 synced and healthy",
                       "fetchedAt": "2026-10-08T21:14:03Z", "lastOkAt": "2026-10-08T21:14:03Z"}, ...},
  "applications": [{"name": "tockmox-ai", "tockmoxLayer": true, "repo": "https://github.com/tockmox/tockmox",
-                   "revision": "v0.9.0", "sync": "Synced", "health": "Healthy",
+                   "revision": "v0.9.1", "sync": "Synced", "health": "Healthy",
                    "reconciledAt": "2026-10-08T21:13:41Z", "state": "ok", "reason": ""}, ...],
- "version": {"state": "single", "version": "v0.9.0"},
+ "version": {"state": "single", "version": "v0.9.1"},
  "nodes": [{"name": "node-1", "ready": "Ready", "version": "v1.36.5+k3s1"}],
  "alerts": [{"name": "Watchdog", "severity": "none", "namespace": "", "summary": "", "startsAt": "..."}],
  "inferenceNodes": null}
@@ -782,5 +784,5 @@ from the same report. To start from an empty one, delete the claim
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

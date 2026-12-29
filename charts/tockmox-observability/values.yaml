@@ -406,6 +406,14 @@ notifications:
     # "ntfy" or "apprise". Set to apprise (and enable it) to fan out; put an
     # ntfy:// URL in your Apprise config to keep the phone path as well.
     sink: ntfy
+    # WHICH ALERTS ARE SENT. Every alert has a tier: `page` (act now), `digest`
+    # (read it today) or `silent` (a record). It is the alert's `tier` label when a
+    # rule sets one of the three, otherwise its severity: critical is page, info
+    # and none are silent, everything else is digest. All three are sent by default.
+    # An alert that is held back still fires in Alertmanager and on Status; the bridge
+    # logs it and counts it. `page` cannot be left out: with it gone nothing urgent
+    # would reach anyone. The console's test alert is always sent.
+    sendTiers: [page, digest, silent]
     resources:
       requests: {cpu: 10m, memory: 32Mi}
       limits: {memory: 64Mi}

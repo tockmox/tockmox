@@ -15,6 +15,35 @@ tockmox:
 
 # Upgrade to a new release
 
+<a id="from-090-to-091"></a>
+
+## From 0.9.0 to 0.9.1, do these
+
+**You are on 0.9.0?** This list sends you to the parts of this page that you need. The rest is for older versions, or for when something goes wrong.
+
+**Choose a moment when nobody needs chat.** On one test cluster with one machine, every part was healthy again about 4 minutes after the change, on 2026-12-28.
+
+1. **Set the values once,** with [the first block](#before-you-begin): `CURRENT_REVISION` is `v0.9.0`, and `TARGET_REVISION` is `v0.9.1`.
+2. **Check that all is well now:** [step 0](#0-write-down-what-you-are-on-now). Every part is `Synced` and `Healthy`.
+3. **Check the release's signature:** [verify what you downloaded](verify.md).
+4. **Write down your volumes,** with the command block in [step 2](#2-back-up-what-a-rollback-will-not-bring-back). Step 7 compares them. You can skip the rest of step 2: 0.9.1 brings no newer version of an application that changes its own database.
+5. **Look at the table below.** Does a line fit your site? Do what it says.
+6. **Move the revision:** [step 5](#5-move-the-revision). It changes one line in several files.
+7. **Check it:** [step 6](#6-confirm-every-layer-landed-on-the-new-revision), and then [step 7](#7-confirm-the-workloads-actually-came-up).
+
+| If | Then |
+|---|---|
+| Your backups are on, which is the default | Your chats are backed up every night from now on. That uses up to 3.5 GiB of the store that holds your backups. To say no, set `modelGateway.chatsExport.enabled: false` in the same change |
+| You use the store that comes with Tockmox | It restarts once, and does not answer while it does |
+| You repaired or rebuilt the built-in Git server on 0.9.0 | After the upgrade, run `bootstrap-forge` once more, **before** you ever repair it again. [Why](../administration/site-forge-recovery.md#what-a-rebuild-can-lose) |
+| Your settings name a version of the sign-in service, in `authentik.global.image.tag` | Do not change it in the same step. Move to 0.9.1 first, and change it afterwards |
+
+**You can skip** the upgrade of the built-in Git server: 0.9.1 uses the same version of it as 0.9.0.
+
+**Success condition:** step 6 shows `v0.9.1`, `Synced` and `Healthy` for every part, and chat answers.
+
+## What an upgrade does, and notes for older versions
+
 **The edit is one line. The blast radius is the whole cluster.** Changing
 `targetRevision` hands ArgoCD a different set of manifests for every layer at
 once, and `prune: true` means anything the new release stops declaring is
@@ -69,9 +98,8 @@ Without them the identity layer's sync fails before anything is applied: the
 PreSync Job `tockmox-authentik-db-upgrade-guard` finds the bundled server's
 volume and refuses, naming the two keys, rather than starting Authentik on an
 empty database. Moving the data across is a separate window, and the procedure
-is [below](#move-authentiks-database-to-cloudnativepg). **It has not yet been
-proven on a populated install** (planned for 0.9.1); keeping the bundled server
-until then is the conservative choice.
+is [below](#move-authentiks-database-to-cloudnativepg). You can stay on the
+bundled server and move later.
 
 **For 0.8.0, three values are required before you push the revision (one only on
 a site that backs up a database of its own to the shipped object store, one only
@@ -642,14 +670,11 @@ prints nothing (kept off) or shows `1/1` ready (taken).
 
 ### Move Authentik's database to CloudNativePG
 
-**NOT YET PROVEN.** This procedure is written from the chart, from
-CloudNativePG's documented behaviour and from the `pg_dump` restore the
-[backup page](../operations/backup-restore.md#what-is-not-certified-here)
-records for the bundled server. It has not been run on a populated install.
-The proof it waits for, a lab install with users, flows, applied blueprints and
-a live session moved across with the same user count and a working sign-in
-after, is planned for 0.9.1. Until it has run, keep the bundled server unless
-you are prepared to restore from the dump in step 2 by hand.
+**Run on a single-node test cluster,** on 2026-12-28, on 0.9.1-rc1 and the built-in
+forge: the move, going back, and the move again. Every account, password and group
+was the same after each, and a user from before could sign in. The test had six users.
+**Not tested:** an install that began on 0.8, a session that stays signed in across the
+move, and step 6.
 
 **Only for an install that runs Authentik on the bundled PostgreSQL**, kept
 through the 0.9.0 bump with the two keys at the [top of this
@@ -659,8 +684,9 @@ CloudNativePG.
 **It needs a write freeze.** Authentik is stopped from step 1 to step 5, and
 nobody can sign in to any console through it in that window; the consoles'
 [break-glass](../administration/identity.md#break-glass-deliberately) logins
-still work. Estimate, not a measurement: 15 to 30 minutes for a household-sized
-instance, most of it two syncs.
+still work. **On the built-in forge, two of the changes below need another way to be
+approved:** see [approve while sign-in is down](#approve-while-sign-in-is-down). Allow 30 minutes for a
+small install. Most of it is waiting for three syncs.
 
 **Before you begin:**
 
@@ -674,6 +700,32 @@ instance, most of it two syncs.
   step 5. Its PostSync Job runs Authentik's own code against the database on
   every sync, and on step 3's sync that database is the new, empty one; nothing
   should write to it before step 4 has.
+
+<a id="approve-while-sign-in-is-down"></a>
+
+**Approve while sign-in is down (built-in forge only).** Every change to your site
+needs an approval, and approvers sign in through Authentik. Step 1's change is
+approved as usual, because Authentik still runs then. The changes of **steps 3 and
+5** come while it is stopped, and so does a rollback. Merge those as the forge's own
+administrator:
+
+- **The way is [merge a change when nobody can approve
+  it](../administration/site-forge-recovery.md#emergency-only-merge-a-change-when-nobody-can-approve-it).**
+  It uses the password in the cluster's Secret `tockmox-forge-admin`, and not Authentik.
+  Do its three steps once for each change, and make the edit from this page in its step 2.
+  Before each new use, move the folder `tockmox-site-recovery` out of the way, because
+  the commands make it again.
+- **Check it before step 1,** while sign-in still works: do that section's step 1 only, and then
+  run `unset FORGE_PASS; kill "$FORGE_FORWARD"`. If the clone worked, you have your way in.
+  If it did not, do not stop Authentik.
+- **It skips the review.** Ask a second person to read both changes before you start, and
+  again in the forge after step 5.
+- With your own Git server you sign in there as always, and need none of this.
+
+**Tested for this move,** on 2026-12-28, on a single-node test cluster: these commands merged
+the changes of steps 3 and 5 while Authentik was stopped. The console cannot approve them
+then: it says that sign-in is unavailable, and does nothing. Signing in to the forge through
+Authentik fails too.
 
 **1. Stop Authentik.** Add the replica counts to the block that keeps the
 bundled server, commit and push.
@@ -807,9 +859,28 @@ passes either way. The bridge's last seven dumps stay in the object store under
 back in place of `bundledDataMigrated` and push. The bundled StatefulSet is
 recreated under its old name and binds its old volume, with the data as it was
 at step 1; anything Authentik wrote after step 5 is not in it. Argo CD leaves the
-CNPG cluster running. Delete it before you try the move again, because the move
-needs an empty one:
-`kubectl -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
+CNPG cluster running.
+
+**Before you try the move again,** do two things:
+
+1. Delete the CNPG cluster, because the move needs an empty one:
+   `kubectl -n tockmox-authentik delete clusters.postgresql.cnpg.io tockmox-authentik-db`.
+2. In step 3, give the new cluster a new archive name, and keep it afterwards. Use one
+   you have not used before:
+
+   ```yaml
+   # site/values/identity.yaml ... only on a second try, beside `upgrade:`
+   identity:
+     database:
+       backup:
+         serverName: tockmox-authentik-db-r1
+   ```
+
+**Without the new name the new database has no backups.** The first cluster's archive is
+still in the object store, and the new one cannot write to the same place. Sign-in works
+and Argo CD shows `Healthy`, so only the backup check in step 5 shows it. If you
+are already there, add the name now: on the test cluster archiving began within minutes, and
+the backup in step 5 then completed.
 
 ### The LiteLLM migrations Job becomes an Argo CD hook, and a backup runs first, on upgrade to 0.9.0
 
@@ -895,8 +966,20 @@ A site that moved Open WebUI's database to CNPG names the Cluster in
 `modelGateway.upgradeBackup.openWebuiClusterName` and gets the CNPG step. If you
 moved it and name nothing, the Job refuses the upgrade and says so.
 
+**Authentik's database gets the same backup** before a new Authentik version starts, by a
+Job of the same name in `tockmox-authentik`. It applies while that database is on
+CloudNativePG with its backups on. With backups off there is no Job and no backup, and the
+`TockmoxIdentityDatabaseUnbacked` alert is already firing. The bundled PostgreSQL server
+is not covered: its nightly dump is.
+
+**Do you name Authentik's version yourself**, in `authentik.global.image.tag`? Then do not
+change it in the same commit as the move to 0.9.1. Argo CD can apply your new settings with
+the old chart first, and the old chart has no such Job. Move to 0.9.1, wait until
+`tockmox-identity` is `Synced` and `Healthy`, and then change the version.
+
 To upgrade without the hook, for databases covered some other way or while the
-object store is down, set `modelGateway.upgradeBackup.enabled: false`. To upgrade
+object store is down, set `modelGateway.upgradeBackup.enabled: false`, or
+`identity.database.upgradeBackup.enabled: false` for Authentik's. To upgrade
 without the console's copy only, for a console that no longer starts, set
 `modelGateway.upgradeBackup.openWebuiFile.enabled: false`, after backing up its
 volume.
@@ -1725,5 +1808,5 @@ and the output you got rather than a summary of it.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

@@ -68,9 +68,10 @@ your plaintext ──seal──▶ SealedSecret ──commit──▶ git ──
 ## Sealing one
 
 ```bash
-kubectl create secret generic my-secret \
+printf '%s\n' api-key='...' \
+| kubectl create secret generic my-secret \
   --namespace tockmox-ai \
-  --from-literal=api-key='...' \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml \
 | kubeseal --format yaml \
     --controller-name sealed-secrets \
@@ -98,10 +99,17 @@ Commit the `.sealed.yaml`. Never commit the intermediate. The site template's
 `.gitignore` blocks `secrets/*.plain.yaml` as a backstop, but the real defence
 is the pipe above ... the plaintext never touches disk.
 
+**Why `printf` and a pipe.** A value given to `kubectl` as an argument can be
+seen in the list of running programs while it runs. `printf` is part of the
+shell, so the value is in no such list. For more than one value, give `printf`
+one `KEY=value` each. A value typed into a command still stays in your shell's
+history. To keep it out, read it first with `read -rs VALUE`, and write
+`"api-key=$VALUE"`. This form cannot hold a value with a line break.
+
 ### Keep kubeseal at the controller's version
 
-The cluster preparation page installs one fixed chart version of the controller,
-2.20.0. Up to 0.9.0 it took the newest one on the day, so an older cluster can
+The cluster preparation pages install one fixed chart version of the controller,
+2.20.0. Up to 0.9.0 they took the newest one on the day, so an older cluster can
 have another version, and an upgrade by hand changes it too. `kubeseal` on your
 workstation was installed whenever it was, and nothing on either side checks
 the other. On the reference lab on 2026-09-12 the pair read `kubeseal
@@ -252,6 +260,9 @@ values file points:
 | `tockmox-litellm` | `tockmox-ai` | `masterkey` | The model gateway's admin key. Needed with the model gateway, which is on by default since 0.8.0 (`apps.litellm` follows `capabilities.aiPlane`); `mint-secrets.sh` mints it by default, `--without-litellm` opts out |
 | `tockmox-litellm-db` | `tockmox-ai` | `username`, `password` (type `kubernetes.io/basic-auth`) | The model gateway's database. CloudNativePG bootstraps the owner from this same Secret, so one object holds the credential. `username` must EQUAL `modelGateway.database.owner` |
 | `tockmox-openwebui-gateway` | `tockmox-ai` | `api-key` | The console's virtual key for the gateway. **Not yours to mint**: a Job in the AI layer creates it once the gateway answers (`modelGateway.consoleKey`, since 0.8.0). Listed here because the console waits on it, and because the manual fallback below writes the same object |
+| `tockmox-chats-export-s3`, or the name you choose | `tockmox-ai` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | The off-site copy of the chats, only with `modelGateway.chatsExport.destination` (0.9.1). You make it: [copy the chats off the cluster](../operations/backup-restore.md#copy-the-chats-off-the-cluster) |
+| `tockmox-litellm-db-export` | `tockmox-ai` | `username` (= `tockmox_export`), `password` (type `kubernetes.io/basic-auth`) | The read-only role the nightly copy of the gateway's database uses, only with `modelGateway.databasesExport.enabled` (0.9.1). `mint-secrets.sh --only dbexport` mints it: [copy the databases off the cluster](../operations/backup-restore.md#copy-the-databases-off-the-cluster) |
+| `tockmox-authentik-db-export` | `tockmox-authentik` **and** `tockmox-ai` | the same two keys | The same role on Authentik's database. CloudNativePG reads the first, the export job the second. One password in both, minted together |
 
 **`openssl rand -base64` has two hazards, and both bite downstream rather than
 here.**
@@ -281,44 +292,58 @@ seal() {
     --controller-name sealed-secrets --controller-namespace kube-system
 }
 
-kubectl -n tockmox-monitoring create secret generic tockmox-grafana-admin \
-  --from-literal=admin-user=admin \
-  --from-literal=admin-password="$(openssl rand -base64 24)" \
+printf '%s\n' \
+    admin-user=admin \
+    "admin-password=$(openssl rand -base64 24)" \
+  | kubectl -n tockmox-monitoring create secret generic tockmox-grafana-admin \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/grafana-admin.sealed.yaml
 
-kubectl -n tockmox-authentik create secret generic tockmox-authentik \
-  --from-literal=AUTHENTIK_SECRET_KEY="$(openssl rand -base64 60 | tr -d '\n')" \
-  --from-literal=AUTHENTIK_POSTGRESQL__PASSWORD="$AK_PG" \
+printf '%s\n' \
+    "AUTHENTIK_SECRET_KEY=$(openssl rand -base64 60 | tr -d '\n')" \
+    "AUTHENTIK_POSTGRESQL__PASSWORD=$AK_PG" \
+  | kubectl -n tockmox-authentik create secret generic tockmox-authentik \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/authentik.sealed.yaml
 
-kubectl -n tockmox-authentik create secret generic tockmox-authentik-postgres \
-  --from-literal=password="$AK_PG" \
-  --from-literal=postgres-password="$(openssl rand -base64 24)" \
+printf '%s\n' \
+    "password=$AK_PG" \
+    "postgres-password=$(openssl rand -base64 24)" \
+  | kubectl -n tockmox-authentik create secret generic tockmox-authentik-postgres \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/authentik-postgres.sealed.yaml
 
-kubectl -n tockmox-authentik create secret generic tockmox-authentik-db \
+printf '%s\n' \
+    username=authentik \
+    "password=$AK_PG" \
+  | kubectl -n tockmox-authentik create secret generic tockmox-authentik-db \
   --type=kubernetes.io/basic-auth \
-  --from-literal=username=authentik \
-  --from-literal=password="$AK_PG" \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/authentik-db.sealed.yaml
 
-kubectl -n tockmox-authentik create secret generic tockmox-sso \
-  --from-literal=GRAFANA_CLIENT_SECRET="$SSO_GRAF" \
-  --from-literal=OPENWEBUI_CLIENT_SECRET="$SSO_OWUI" \
-  --from-literal=ARGO_CLIENT_SECRET="$SSO_ARGO" \
+printf '%s\n' \
+    "GRAFANA_CLIENT_SECRET=$SSO_GRAF" \
+    "OPENWEBUI_CLIENT_SECRET=$SSO_OWUI" \
+    "ARGO_CLIENT_SECRET=$SSO_ARGO" \
+  | kubectl -n tockmox-authentik create secret generic tockmox-sso \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/sso.sealed.yaml
 
-kubectl -n tockmox-monitoring create secret generic tockmox-sso-grafana \
-  --from-literal=client-secret="$SSO_GRAF" \
+printf '%s\n' "client-secret=$SSO_GRAF" \
+  | kubectl -n tockmox-monitoring create secret generic tockmox-sso-grafana \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/sso-grafana.sealed.yaml
 
-kubectl -n tockmox-ai create secret generic tockmox-sso-openwebui \
-  --from-literal=client-secret="$SSO_OWUI" \
+printf '%s\n' "client-secret=$SSO_OWUI" \
+  | kubectl -n tockmox-ai create secret generic tockmox-sso-openwebui \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/sso-openwebui.sealed.yaml
 
-kubectl -n tockmox-devops create secret generic tockmox-sso-argo \
-  --from-literal=client-id=tockmox-argo \
-  --from-literal=client-secret="$SSO_ARGO" \
+printf '%s\n' \
+    client-id=tockmox-argo \
+    "client-secret=$SSO_ARGO" \
+  | kubectl -n tockmox-devops create secret generic tockmox-sso-argo \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/sso-argo.sealed.yaml
 ```
 
@@ -348,10 +373,12 @@ on this page.
 ```bash
 AK_PG=$(kubectl -n tockmox-authentik get secret tockmox-authentik \
   -o jsonpath='{.data.AUTHENTIK_POSTGRESQL__PASSWORD}' | base64 -d)
-kubectl -n tockmox-authentik create secret generic tockmox-authentik-db \
+printf '%s\n' \
+    username=authentik \
+    "password=$AK_PG" \
+  | kubectl -n tockmox-authentik create secret generic tockmox-authentik-db \
   --type=kubernetes.io/basic-auth \
-  --from-literal=username=authentik \
-  --from-literal=password="$AK_PG" \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml \
   | kubeseal --format yaml \
       --controller-name sealed-secrets --controller-namespace kube-system \
@@ -422,11 +449,13 @@ YOU_HASH=$(hash "$YOU_PASS")
 BRIDGE_HASH=$(hash "$(openssl rand -base64 18)")
 BRIDGE_TOKEN=$(docker run --rm "$NTFY" token generate)
 
-kubectl -n tockmox-monitoring create secret generic tockmox-ntfy-auth \
-  --from-literal=NTFY_AUTH_USERS="you:${YOU_HASH}:user,alertbridge:${BRIDGE_HASH}:user" \
-  --from-literal=NTFY_AUTH_ACCESS="alertbridge:alerts:wo,you:alerts:rw" \
-  --from-literal=NTFY_AUTH_TOKENS="alertbridge:${BRIDGE_TOKEN}:alert bridge" \
-  --from-literal=NTFY_BRIDGE_TOKEN="${BRIDGE_TOKEN}" \
+printf '%s\n' \
+    "NTFY_AUTH_USERS=you:${YOU_HASH}:user,alertbridge:${BRIDGE_HASH}:user" \
+    "NTFY_AUTH_ACCESS=alertbridge:alerts:wo,you:alerts:rw" \
+    "NTFY_AUTH_TOKENS=alertbridge:${BRIDGE_TOKEN}:alert bridge" \
+    "NTFY_BRIDGE_TOKEN=${BRIDGE_TOKEN}" \
+  | kubectl -n tockmox-monitoring create secret generic tockmox-ntfy-auth \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/ntfy-auth.sealed.yaml
 ```
 
@@ -462,10 +491,11 @@ publishing to any other topic `403`.
 Adding Apprise later:
 
 ```bash
-kubectl -n tockmox-monitoring create secret generic tockmox-apprise-config \
-  --from-literal=tockmox="$(printf '%s\n' \
-      'tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts' \
-      'tockmox=mailto://user:pass@smtp.example.com')" \
+printf '%s\n%s' \
+    'tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts' \
+    'tockmox=mailto://user:pass@smtp.example.com' \
+  | kubectl -n tockmox-monitoring create secret generic tockmox-apprise-config \
+  --from-file=tockmox=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/apprise-config.sealed.yaml
 ```
 
@@ -638,5 +668,5 @@ reporting loudly.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

@@ -17,19 +17,31 @@ tockmox:
 
 New here? Follow the path below, in order. The pages tell you how to check that each step worked, and where to go next.
 
+## Start here if you are
+
+| You are | Read first | Then |
+|---|---|---|
+| **The private AI user:** you care where your words go | [What leaves my network?](usage/what-leaves-my-network.md) | [Connect a model](usage/ai-plane.md) |
+| **The homelabber:** you want a home platform that lasts | [What you need](deployment/prerequisites.md) | [Add your own application](administration/adding-an-application.md) |
+| **The AI tinkerer:** you want to try and compare models | [The AI plane](usage/ai-plane.md) | [Test a new model](administration/model-lifecycle.md), and [trace each request](usage/tracing.md) |
+
+**None of these?** See [who Tockmox is for](who-is-it-for.md). Everyone installs it the same way, with the steps below.
+
 ## Install Tockmox for the first time
 
 | Step | Page | What you do | Time |
 |---|---|---|---|
-| 1 | [Prerequisites](deployment/prerequisites.md) | Collect the hardware, tools and settings you need | Depends on what you have |
-| 2 | [Prepare a fresh cluster](deployment/fresh-install.md) | Build a Kubernetes cluster. Already run one? [Check it instead](deployment/existing-cluster.md) | 30 to 60 minutes for one machine |
-| 3 | [Verify what you downloaded](deployment/verify.md) | Check that your copy of Tockmox is genuine | 5 minutes |
-| 4 | [Install Tockmox](deployment/install.md) | Generate your settings, publish them, start the installation and [create the administrator](deployment/first-administrator.md) | 55 to 85 minutes |
-| 5 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 15 to 35 minutes |
+| 1 | [Prepare one machine](deployment/one-machine.md) | Put a small Kubernetes on it | Not timed yet |
+| 2 | [Install Tockmox from a page in your browser](deployment/install-in-your-browser.md) | Answer four questions, and create the administrator | Not timed yet for a person. A script took about 16 minutes |
+| 3 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 15 to 35 minutes, an estimate |
 
-The times are estimates for a person who reads along.
+**Two things to have ready:** [names that work on your network](deployment/home-dns.md), and [a model for chat](usage/first-model.md).
 
-Do the steps in order, because several depend on the one before. Before you buy or build a machine, look at [deployment shapes](deployment/deployment-shapes.md): one shape is tested for every release.
+**Do you prefer to type each command?** Read [what you need](deployment/prerequisites.md), and use [the terminal guide](deployment/install-one-machine.md) for step 2.
+
+**Do you have three machines, another Linux, your own cluster or your own Git server?** Use the long pages, which have every choice: [prepare a fresh cluster](deployment/fresh-install.md) or [check the one you have](deployment/existing-cluster.md), [verify your copy](deployment/verify.md), and [install Tockmox](deployment/install.md). On those, reading and doing takes about one and a half to two and a half hours for one machine, which is an estimate.
+
+Do the steps in order, because several depend on the one before. Before you buy or build a machine, look at [deployment shapes](deployment/deployment-shapes.md): one shape is tested for every release, and four more systems have passed once.
 
 **Did someone else install it, and give you an account?** You only need [start using Tockmox](usage/getting-started-users.md).
 
@@ -44,6 +56,7 @@ After your first chat, read [Day-2 operations](operations/day-2.md) for the rout
 | See exactly what Tockmox provides | [What you get](usage/what-you-get.md) |
 | Understand how the system works | [Architecture](architecture.md) |
 | Connect a model, or change models | [The AI plane](usage/ai-plane.md) |
+| Record each step of a model request | [Trace requests](usage/tracing.md) |
 | Change a setting, or add my first model later | [Change a setting after the installation](administration/changing-your-site.md) |
 | See everything I can configure | [Administration](administration/README.md) |
 | Add my own application | [Adding an application](administration/adding-an-application.md) |
@@ -98,5 +111,5 @@ If a page describes something that does not exist, or claims evidence you cannot
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

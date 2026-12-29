@@ -19,6 +19,7 @@ from pathlib import Path
 import yaml
 
 from . import actions as act
+from .capabilities import CATALOG as CAPABILITIES
 
 CATALOG_FILE = Path(__file__).with_name("settings_catalog.yaml")
 REQUIRED = ("key", "file", "layers", "page", "section", "label", "says", "effect", "risk", "since")
@@ -132,8 +133,10 @@ def rows(state: dict | None, configured: dict, can_save: bool) -> list[dict]:
         if s is not None:
             value, where, file = s.get("value"), s.get("where", "default"), s.get("file", "")
             managed, proposals, saved = list(s.get("managed") or []), list(s.get("proposals") or []), s.get("saved")
-            if where == "default" and value is None and e.capability:   # no file sets it: what the chart does with it
-                value = configured.get(e.capability)
+            if where == "default" and value is None and e.capability:
+                # No file sets it: the chart's own default. Not configured: this process keeps what it started with, so
+                # after a Revert it would show the value just taken back until its own layer is applied again.
+                value = next(c.default for c in CAPABILITIES if c.key == e.capability)
         else:
             value = configured.get(e.capability) if e.capability else None
             where, file, managed, proposals, saved = "resolved", "", [], [], None

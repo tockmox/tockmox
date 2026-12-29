@@ -154,6 +154,11 @@ printf 'apiVersion: v1\nitems:\n- data:\n    tls.key: AAAA\n' > "$D/inputs/seal-
 rs_run repair-forge --restore-from file:media/site.bundle --kit-out kits/new.kit --passphrase-file inputs/pass --sealing-key-backup inputs/seal-yaml
 assert_artifact "R11c repair-forge refuses a plain YAML key export before touching the cluster" \
   "echo $RS_STATUS; rs_err | grep -c 'is not bootstrap-secrets. encrypted key export'; rs_cluster_calls" "$(printf '1\n1\n0')"
+# R11d. The same check on a passphrase-sealed export, with the tr of macOS (mac_tr, F6c).
+rs_case r11d; mac_tr
+RS_PATH="$D/bin:$RS_PATH" rs_run repair-forge --restore-from file:media/site.bundle --kit-out kits/new.kit --passphrase-file inputs/pass --sealing-key-backup inputs/seal-bytes --dry-run
+assert_artifact "R11d a passphrase-sealed export passes repair-forge's check with the tr of macOS" \
+  "echo $RS_STATUS; rs_err | grep -cE 'Illegal byte|encrypted key export' || true" "$(printf '0\n0')"
 
 # R12. --restore-from offsite with no destination named has nowhere to read from.
 rs_case r12

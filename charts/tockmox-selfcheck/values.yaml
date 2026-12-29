@@ -207,11 +207,12 @@ kubeBench:
   schedule: "23 3 * * 0"
   # Pinned by tag. Upstream publishes the tag as a multi-arch index; the digest
   # is not pinned here (docs/deployment/registry.md is the digest posture).
-  image: docker.io/aquasec/kube-bench:v0.16.0
-  # WHICH BENCHMARK. v0.16.0 ships k3s-cis-1.7, 1.8 and 1.9, and 1.9 is the newest
-  # (its own table says k3s v1.27 to v1.29). The reference platform runs a newer
-  # k3s than any benchmark v0.16.0 knows, so this is the nearest one, not a
-  # match, and the report should be read that way. Set it to a benchmark the
+  image: docker.io/aquasec/kube-bench:v0.17.0
+  # WHICH BENCHMARK. v0.17.0 ships k3s-cis-1.7 to 1.11. Its own table lists 1.9 for
+  # k3s v1.27 and 1.11, the newest, for v1.29 to v1.32. The reference platform runs
+  # a newer k3s than any of them, so none is a match, and the report should be read
+  # that way. 1.9 stays the default because the recorded host runs used it, so
+  # reports stay comparable; 1.11 has not been run here. Set it to a benchmark the
   # image contains; a name it does not contain fails the Job with a message.
   benchmark: k3s-cis-1.9
   # Empty runs every target the benchmark defines (master, etcd, controlplane,

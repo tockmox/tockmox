@@ -88,15 +88,208 @@ costs you, with the reasoning in the documentation rather than here.
   one key and the other two keep their values. Set `parameters: null` to render no
   block at all.
 
+## [0.9.1] ... 2026-12-29
+
+An easier first install, with a page in your browser. Backups of your chats, and a copy of
+them elsewhere that only you can open. Clearer messages, and fixes to 0.9.0.
+
+### What taking this patch costs
+
+- **Hand actions:** none beyond the nine `targetRevision` pins for most sites. A site that repaired
+  or rebuilt its built-in Git server on 0.9.0 runs `bootstrap-forge` once more afterwards. A site
+  that names a version of Authentik in its settings leaves it alone in this step.
+- **What starts by itself:** the nightly backup of the chats, where backups are on. It can use up
+  to 3.5 GiB of the store (docs/deployment/upgrade.md, "From 0.9.0 to 0.9.1, do these").
+- **What stops for a moment:** the object store restarts once, and does not answer while it does.
+- **Rollback:** no application that changes its own database gets a new version. Going back from
+  0.9.1 to 0.9.0 was not run for this release, neither by the revision nor from a full backup.
+  The safe way back is a full backup that you take before the upgrade
+  (docs/deployment/upgrade.md, "Roll back").
+- **Images:** three references in `images.txt` move, listed under Component versions; the count
+  stays at 62, and the SBOM changes in those versions and the Tockmox version it names.
+- **Contract:** no `stable` values key moved, and no immutable field differs between the 0.9.0
+  and 0.9.1 renders.
+- **Air-gap:** a disconnected install was skipped for this release. The last one ran on 2026-11-25.
+
+### Added
+
+- **You can choose which alerts reach your phone.** Each alert is `page`, `digest` or
+  `silent`, from its severity or from a `tier` label on its rule. All three are sent, as
+  before; `notifications.bridge.sendTiers: [page]` sends only what is urgent. An alert
+  that is held back still shows on Status and is counted
+  (docs/operations/monitoring.md, "Choosing which alerts reach you").
+- **Authentik's database is backed up before a new Authentik version starts.** A Job
+  takes the backup, waits for it, and tries again if it fails. If none completes, the
+  sync fails, nothing of the new version is applied, and sign-in keeps running as it is.
+  It applies while that database is on CloudNativePG with its backups on. A first install
+  passes straight through. `identity.database.upgradeBackup.enabled: false` turns it off
+  (docs/deployment/upgrade.md).
+- **Seven installer commands** replace blocks you pasted by hand: `install-argocd`,
+  `add-model`, `write-node-sources`, `apply`, `test-dns`, `share-models`, `test-alert`.
+  Each asks you to confirm the cluster before it writes. The hand steps still work.
+- **A page in your browser for the first install.** `tockmox-kit ui` asks four questions
+  and runs the installer's commands in order. It is new. A script has followed it from
+  start to finish on single-node test clusters, and no person on a machine of their own yet.
+- **A short way to install on one machine.** Two pages take you from a bare machine to
+  a running Tockmox. The long pages stay, with every choice.
+- **A guide to tracing.** Connect a tracing tool of your own to the model gateway.
+  Diagrams are pictures on every page, and most commands in the documentation no longer
+  put a key where other programs can see it.
+- **Your chats are backed up every night.** Accounts, chats and uploaded files go to the same
+  store as the databases, and 7 days stay. Every week the newest copy is restored and a known
+  chat is read back. Alerts fire when a night is missed or a restore fails. It is on when
+  backups are on, so **it starts on upgrade** and can use up to 3.5 GiB of the store;
+  `modelGateway.chatsExport.enabled: false` turns it off. It has run on a
+  single-node test cluster (docs/operations/backup-restore.md, "The nightly backup of the chats").
+- **Your chats can also be copied off the cluster.** Name a bucket on another machine and an
+  `age` public key, and the same job stores an encrypted copy there every night. Only your
+  private key opens it: `install/restore-chats.py` checks a bundle and brings it back
+  (docs/operations/backup-restore.md, "Copy the chats off the cluster").
+- **The model gateway's and Authentik's databases can be copied off the cluster every
+  night,** to the same store and with the same encryption as the chats. A role that can
+  read and not write makes the copy. `install/restore-databases.py` checks a bundle, or
+  loads it into a new database beside the one in use, and the switch is a commit. With the
+  chats, the sealing key and the site repository, that brings a whole site back
+  (docs/operations/backup-restore.md, "Restore a whole site from an export"). It is off by
+  default. Both databases were restored this way on a single-node test cluster, and
+  the applications ran on them.
+
+### Changed
+
+- **Garage is 2.6.0, from 2.5.0.** Its pod restarts once on the upgrade, and the object
+  store does not answer while it does. Garage's admin port now also serves a web page.
+  The page needs the admin token for everything it shows, and the network rules on that
+  port are unchanged.
+- **kube-bench is 0.17.0, from 0.16.0.** The weekly check is still off until you turn it
+  on. Some checks in the default benchmark now ask for a manual look instead of passing
+  or failing, so a report can differ from the last one on the same host
+  (docs/operations/kube-bench.md).
+- **The Tockmox UI, the install kit and the documentation site are built on newer
+  packages.** Nothing to do.
+
 ### Fixed
 
-- **The Organization page says what each role's agent really did.** With a specialist host connected, a role's
-  agent now shows when its specialists last ran, how that ended and whether the schedule or a person started it.
-  Before, a connected agent ledger hid this and nearly every role read "Never run". The host's own schedules count
-  as scheduled work, so a role that has one is no longer under "Not started". The shipped catalog names the
-  specialists that are built now and gains the Data and Privacy Steward. **For the operator:** a role can now read
-  Failing or Needs a look where it said nothing before. It needs no new setting and no new permission
+- **Install guide: a host name of more than 63 characters.** k3s then never reached
+  `Ready`. The preparation page now has a check for it, and gives the commands that install
+  the workstation tools on Rocky Linux and openSUSE Leap, and refreshes the package list
+  first on Debian and Ubuntu.
+- **`mint-secrets.sh` with podman.** It names the registry of the ntfy image, and says why
+  when the image does not run. Before, it could end without a message.
+- **The built-in Git server holds changes your folder does not.** Publishing still refuses
+  and pushes nothing. It now says how to get a current clone and run the command again.
+- **A restore from a bucket with an older curl.** When the copy cannot be read, the message
+  names the curl version you have, and `--restore-from file:PATH` as the way round.
+- **A second repair of the built-in Git server keeps the change history.** A repair brings
+  the older changes back as closed issues, and the nightly dump did not read those, so a
+  second repair would have lost them. The dump now carries them. If you repaired or rebuilt
+  with 0.9.0, run `bootstrap-forge` again before you repair a second time
+  (docs/administration/site-forge-recovery.md, "What a rebuild can lose").
+- **The console says things once, in plain words.** When a source is silent, Home and
+  Status say so in one sentence and link to help. Status has no wave numbers, and a
+  switch you left off reads Off.
+- **Settings shows a reverted switch as it is.** After a revert to the default it could
+  show the old value until the console restarted.
+- **A key backup sealed with a passphrase works on a Mac.** Setting up or repairing the
+  built-in Git server could stop there with `Illegal byte sequence`.
+- **Moving Authentik's database to CloudNativePG could leave the identity layer
+  `Degraded`, and its last sync could run out of tries.** The job that lists open
+  applications ran on the new, still empty database and failed. That job, and the one behind
+  the console's identity actions, no longer exist while Authentik is stopped
+  (`authentik.server.replicas: 0`). The guide for the move has now been run on a test
+  cluster. It also says what a second try needs: a new archive name, or the new
+  database has no backups (docs/deployment/upgrade.md, "Move Authentik's database to
+  CloudNativePG").
+- **The Organization page says what each role's agent really did.** With a specialist
+  host connected, a role's agent now shows when its specialists last ran, how that ended
+  and whether the schedule or a person started it. Before, a connected agent ledger hid
+  this and nearly every role read "Never run". The host's own schedules count as
+  scheduled work, so a role that has one is no longer under "Not started". The shipped
+  catalog names the specialists that are built now and gains the Data and Privacy
+  Steward. **For the operator:** a role can now read Failing or Needs a look where it
+  said nothing before. It needs no new setting and no new permission
   (docs/administration/platform-management.md, "How the page decides").
+- **The first install is clearer about size, and about what to do without a cluster.** The
+  installer page called every machine ready. It now warns when one is below the documented
+  size, says what will go wrong, and lets you go on. Without a cluster it links the page
+  that makes one, and names the file that page saves. The short and the long installation
+  pages now install sealed-secrets chart 2.20.0, the version that the installer uses, and
+  the short preparation page says where to get openSUSE MicroOS.
+- **Sign-in to the console when the DNS server denies the IPv6 name.** Some DNS servers say
+  "no such name" when asked for an IPv6 address of a name that exists, such as dnsmasq with
+  `local=` on the domain above yours. The console then said "Sign-in is unavailable" for good,
+  although every check was green. It now uses the IPv4 answer. `test-dns` names this when it
+  sees it, and says what to change (docs/administration/external-integrations.md, "DNS").
+- **A new install leaves no failed pods from the job that lists open applications.** It ran
+  before sign-in had its database, and failed. It now waits quietly on a new install, for up
+  to an hour (docs/administration/identity.md).
+- **The installer page: four small things.** "Send a test alert" is still there after you close
+  the browser on the way, as the page asks. A step no longer reads Done before it began. The
+  list of models stays hidden when there is nothing to choose. And `tockmox-kit build` works
+  from any folder of a clone.
+
+### Component versions
+
+Against 0.9.0, from the layers' `Chart.lock` files and `images.txt`.
+
+- tockmox-common chart 0.9.0 -> 0.9.1 (Tockmox's shared chart, pinned in every layer)
+- `garage` v2.5.0 -> v2.6.0
+- `kube-bench` v0.16.0 -> v0.17.0
+- Tockmox UI 0.9.0 -> 0.9.1
+- Install kit: Alpine 3.24 -> 3.25 (it runs on your computer, not in the cluster)
+- No other chart or image moved.
+
+### How this release was tested
+
+On single-node test clusters. Each line names the version it ran on.
+
+- **Fresh install**, run by a machine from the install page with the built-in forge, on the
+  last candidate, on 2026-12-28: 200 of 208 checks passed, none failed, and 8 failed as expected.
+  Both databases were backed up and restored, faults that we planted raised their alerts, and
+  the network rules held.
+- **Upgrade from 0.9.0**, with data, on the last candidate, on 2026-12-28, on two machines. Every
+  part was healthy, after 5 minutes on one machine and 6 on the other, 3 of them spent watching.
+  40 checks passed and 1 failed on the first, 48 passed and none failed on the other. The eight
+  checks that compare before and after passed on both: every part started on
+  0.9.0, only the documented edits, every part healthy, the same people, chats, upload, key and
+  5,001 rows in each of two databases, one default StorageClass, a sealed secret that still opens,
+  no volume replaced, unchanged settings. The check that failed
+  asks that no pod is in error: a job of the 0.9.0 installation had run too early and left two
+  failed pods.
+- **Backups**, on the last candidate, on 2026-12-28: a store over https, and a certificate of an
+  unknown authority refused. The chats and both databases left the cluster encrypted and came
+  back beside the live ones. Everything ran on the restored data, and again on the old data
+  after a revert. The alert for a missed night went on and off, with a shorter limit.
+- **The move of Authentik's database to CloudNativePG**, on the first candidate with this
+  release's change to two templates, on 2026-12-28: accounts, passwords and groups were kept,
+  a person signed in, and the way back worked.
+- **The repair history of the built-in forge**, with the scripts on a real Forgejo 15.0.15: the
+  dump after a repair held the three older changes, and a second repair brought them back.
+- **The install page in the browser**, on the last candidate, on 2026-12-29: from opening the page
+  to a console that says "Everything is running" in 11 minutes, with every part healthy and an
+  answer in chat. A script did the clicking and typing in Chrome, on one virtual machine with
+  Ubuntu 22.04, with a stand-in model. It created the administrator, and a script made the everyday
+  account. All 39 checks passed.
+- **Static checks** on the last candidate: 165 passed, 12 were skipped and none failed.
+
+### Known issues
+
+The known issues of 0.9.0 still stand, except the two that this release changes: the chats are
+backed up now, and Settings shows a reverted switch as it is.
+
+- **A site that repaired or rebuilt its built-in forge on 0.9.0** has to run
+  `bootstrap-forge` once more before it repairs again
+  (docs/administration/site-forge-recovery.md).
+- **By default, your backups stay inside the cluster,** the chats included. If you lose the
+  whole cluster, you lose them. Name a store on another machine
+  (docs/operations/backup-restore.md).
+- **Not run for this release:** a whole site brought back on a second cluster, a store with a
+  publicly trusted certificate, `repair-forge` twice in a row as whole commands, more than one
+  page of restored changes, an alert read on a phone, and the console action that moves a site to
+  another Git server.
+- **A disconnected install was skipped for this release.** The last one ran on 2026-11-25, on an
+  earlier commit (docs/deployment/airgap.md).
+- **The release tests run on one node.** They do not show how Tockmox behaves with several nodes
+  or when a node fails.
 
 ## [0.9.0] ... 2026-12-27
 
@@ -3153,7 +3346,8 @@ on what hardware, and what has not: [project-status.md](docs/project-status.md).
   experimental features (the Tockmox UI aside) beyond confirming they stay off
   by default.
 
-[Unreleased]: https://github.com/tockmox/tockmox/compare/v0.9.0...main
+[Unreleased]: https://github.com/tockmox/tockmox/compare/v0.9.1...main
+[0.9.1]: https://github.com/tockmox/tockmox/releases/tag/v0.9.1
 [0.9.0]: https://github.com/tockmox/tockmox/releases/tag/v0.9.0
 [0.8.7]: https://github.com/tockmox/tockmox/releases/tag/v0.8.7
 [0.8.6]: https://github.com/tockmox/tockmox/releases/tag/v0.8.6

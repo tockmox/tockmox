@@ -60,7 +60,7 @@ tag whose signature you checked, so it is the route to use:
 **WORKSTATION**
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/tockmox/tockmox/v0.9.0/install/kit/tockmox-kit
+curl -fsSLO https://raw.githubusercontent.com/tockmox/tockmox/v0.9.1/install/kit/tockmox-kit
 chmod +x tockmox-kit
 ```
 
@@ -73,7 +73,7 @@ is no `tockmox-kit` image yet. In a clone, the launcher is
 This route checks the release's signed tag, then builds from that same source.
 It uses the same tag check as [verify step 1](verify.md#1-verify-the-signed-tag),
 with the same commands. Run 2a, 2b and 2c in one terminal, so that `TAG` is
-still set for each. The commands use `v0.9.0`, this page's release. If you
+still set for each. The commands use `v0.9.1`, this page's release. If you
 install another release, change only the `TAG` line.
 
 ### 2a. Clone and check the signed tag
@@ -83,7 +83,7 @@ install another release, change only the `TAG` line.
 ```bash
 git clone https://github.com/tockmox/tockmox.git
 cd tockmox
-export TAG=v0.9.0
+export TAG=v0.9.1
 git config gpg.ssh.allowedSignersFile .gitsigners
 git verify-tag "$TAG" && echo VERIFIED || echo "NOT VERIFIED"
 ```
@@ -137,7 +137,7 @@ If you skip 2a and 2b, build from GitHub with the tag name instead:
 **WORKSTATION**
 
 ```bash
-./tockmox-kit build --ref v0.9.0
+./tockmox-kit build --ref v0.9.1
 ```
 
 **Passes when:** the build ends with the image named `tockmox-kit`, and the log
@@ -200,6 +200,24 @@ run a page's consecutive blocks in one shell, not one call per block:
 **Passes when:** the prompt that opens runs `kubectl get nodes` against your
 cluster. `exit` leaves it, and nothing it did outside your directory remains.
 
+### Or use the page in your browser
+
+For a first install on one machine with the built-in forge, the kit can also serve
+a page that asks four questions and runs the same commands for you.
+**[Install Tockmox from a page in your browser](install-in-your-browser.md) is the guide.**
+The command is `./tockmox-kit ui`, in an install directory with no earlier `tockmox-site`
+in it. It asks you to confirm the cluster before it writes to it. On Linux it needs
+Docker Engine 28 or newer.
+
+**The page is new, and has installed Tockmox from start to finish twice,** on
+2026-12-27 and, with a release candidate, on 2026-12-28. Each time it was a single-node
+test cluster, and it took 16 and 11 minutes. A script pressed the buttons, and the
+model was a stand-in. The first run created no administrator. The second one did. In
+the first, the DNS step stopped once, because it started a few seconds too early. That
+is changed since, and the second run did not stop there. If the page stops, or does
+something you do not expect, stop it and use
+[the one-machine guide](install-one-machine.md), which has each step by hand.
+
 ## Trusting a private CA
 
 The kit trusts the public CAs in its image. To trust another one as well (the
@@ -248,5 +266,5 @@ gate exercises.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

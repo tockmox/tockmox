@@ -11,8 +11,15 @@
 
 
 [deployment]
-steps: Before installation
+steps: The short path :: One machine, with the Git server that Tockmox runs. Then [sign in for the first time](../usage/getting-started.md).
+one-machine
+home-dns
+install-in-your-browser
+first-administrator
+steps: The short path, in a terminal :: The same installation, with each command by hand. Prepare the machine as above.
 prerequisites
+install-one-machine
+steps: Before a longer installation
 deployment-shapes
 hardware-platforms
 sizing
@@ -20,10 +27,9 @@ fresh-install
 existing-cluster
 profiles
 install-kit
-steps: Install :: Then [sign in for the first time](../usage/getting-started.md).
+steps: Install, with every choice :: Then [sign in for the first time](../usage/getting-started.md).
 verify
 install
-first-administrator
 group: Special environments
 virtual-machines
 registry
@@ -90,10 +96,12 @@ uninstall
 
 [usage]
 group: First-time operator setup
+first-model
 getting-started
 group: Everyday user
 getting-started-users
 ai-plane
+tracing
 group: Know what is included
 what-you-get
 what-leaves-my-network

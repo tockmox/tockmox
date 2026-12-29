@@ -1,0 +1,43 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+
+THE PRE-UPGRADE BACKUP OF AUTHENTIK'S DATABASE. A new Authentik version migrates
+the database forward when it starts and never back, so going back after a bad
+version is a restore, and a restore needs a backup from before. The hook is the
+one the model gateway has (tockmox-common, _upgrade-backup.tpl; the reasons are in
+charts/tockmox-ai/templates/upgrade-backup.yaml): before anything of a sync is
+applied it compares the version of the running server with the one this render
+runs. If they differ it takes a CNPG Backup and waits for it, with a few tries. If
+none completes the sync fails, nothing of the new version is applied, and
+Authentik keeps running as it is.
+
+WHEN IT RENDERS. While Authentik's database is on CloudNativePG and its backups are
+on. A first install has no Cluster yet, so the Job says so and passes. With backups
+off there is nowhere to put one and no hook: TockmoxIdentityDatabaseUnbacked is
+already firing. The bundled PostgreSQL server has no CNPG underneath, so it is not
+covered here; its nightly dump is.
+
+WHICH VERSION. The server Deployment's. The worker runs the same image and starts
+the same migrations; a site that pins the worker's tag on its own is not seen.
+*/ -}}
+{{- $db := .Values.identity.database -}}
+{{- $ub := $db.upgradeBackup | default dict -}}
+{{- $targets := list -}}
+{{- if and (include "tockmox.appEnabled" (dict "ctx" $ "app" "authentik")) (include "tockmox-identity.cnpgOn" .) (include "tockmox-identity.dbBackupEnabled" .) (hasKey .Subcharts "authentik") -}}
+{{- $sub := index .Subcharts "authentik" -}}
+{{- $global := ($sub.Values.global | default dict).image | default dict -}}
+{{- $server := ($sub.Values.server | default dict).image | default dict -}}
+{{- $targets = append $targets (dict
+      "name" "authentik"
+      "cluster" $db.name
+      "kind" "Deployment"
+      "workload" (include "authentik.server.fullname" $sub)
+      "image" (regexReplaceAll "^.*/" ($server.repository | default $global.repository | default "") "")
+      "want" ($server.tag | default (include "authentik.defaultTag" $sub) | toString | trim)) -}}
+{{- end -}}
+{{- if and (kindIs "bool" $ub.enabled) $ub.enabled (not $targets) -}}
+{{- fail "identity.database.upgradeBackup.enabled is true but there is no database to back up: Authentik's database is not on CloudNativePG (identity.database.enabled), its backups are off (capabilities.dataProtection, or identity.database.backup.enabled), or Authentik is not rendered. Turn those on, or leave upgradeBackup.enabled unset." -}}
+{{- end -}}
+{{- if and $targets (not (and (kindIs "bool" $ub.enabled) (not $ub.enabled))) }}
+{{ include "tockmox.upgradeBackup.hook" (dict "ctx" . "namespace" .Values.namespaces.identity "targets" $targets "settings" $ub "switch" "identity.database.upgradeBackup" "priorityClassName" $db.priorityClassName) }}
+{{- end }}

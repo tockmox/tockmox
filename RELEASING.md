@@ -373,7 +373,13 @@ can still be fixed. That order is accepted, and it has a consequence
 that is stated here rather than discovered: from the merge of the re-pin until
 the tag exists, the public `tockmox-site-template` names a `targetRevision` that
 does not resolve, and anyone who clones it in that time gets Applications
-ArgoCD cannot read. The window opens at every rc as well as at every final tag.
+ArgoCD cannot read. The window opens at every final tag.
+
+**A release candidate opens no window on the template's `main`.** Once a final
+release is public, new users copy `main`, so it keeps naming that release. A
+candidate is pinned on the template's branch `pin-vX.Y.Z-rcN`, pushed just before
+the tag, and `tools/site-pin-at-tag.sh` reads that branch. Only the final re-pin is
+merged to `main`.
 
 Its expected length is **hours**: the time from the merged re-pin to the tag push,
 which is the time the last gate takes (the 0.6.1 window was hours). It is not a

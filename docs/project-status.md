@@ -46,9 +46,9 @@ It's built around three properties.
 Losing your uplink degrades capability, not availability: a cloud model route
 you configured stops answering, and so does public certificate issuance if you
 use it. That is about running. Installing disconnected takes preparation (the
-images, charts, git server, internal CA and time source are carried in), and the
-one disconnected install was run on 2026-08-25 against an earlier build, not
-re-run for 0.8.0; [the difference](architecture.md#running-disconnected-and-installing-disconnected-are-different-claims).
+images, charts, git server, internal CA and time source are carried in). A
+disconnected install was run twice, last on 2026-11-25, on an earlier commit. It was
+not run again for 0.9.0 or 0.9.1; [the difference](architecture.md#running-disconnected-and-installing-disconnected-are-different-claims).
 
 **Upgrades can't overwrite your configuration.** Your settings live in a
 separate repository from the platform, so an upgrade physically can't touch
@@ -83,8 +83,10 @@ first three are prerequisites and
 The fourth is deliberate: the gateway's model list ships empty, and you aim it
 at hardware you own, a frontier API, or both.
 
-**You operate it.** Tockmox assumes an operator who is comfortable with
-Kubernetes, Helm and GitOps. That operator can be one person with a mini PC
+**You operate it.** [The guide for one machine](deployment/one-machine.md) is written
+for someone who knows Docker and a terminal, and has not used Kubernetes. Everything
+beyond it, such as several machines or applications of your own, assumes an operator
+who is comfortable with Kubernetes, Helm and GitOps. That operator can be one person with a mini PC
 under a desk, a household or small shop that would rather own its stack than
 rent it, a team whose most valuable data is the data that shouldn't leave the
 building, or a research group that needs the whole thing under its own control.
@@ -99,7 +101,7 @@ The argument in full, made to a skeptic, is
 
 ## For early adopters (pre-1.0)
 
-This is an unreleased project. Here's what that costs you. This section goes
+Tockmox has public releases, the first on 2026-10-12, and is not at 1.0 yet. Here's what that costs you. This section goes
 away at 1.0.
 
 > [!IMPORTANT]
@@ -166,7 +168,7 @@ alive. Default-deny **ingress** covers every namespace the platform creates;
 egress is contained for the whole AI namespace (the chat console included) and
 the diagnostic one, and open elsewhere ([stated in full](usage/what-you-get.md#network-containment)).
 The model-gateway database proves it restores on a schedule, into a scratch
-copy every week; the chat console's data volume has no scheduled drill.
+copy every week; the chat console's chats are backed up nightly and restored weekly from 0.9.1, which has run on a single-node test cluster.
 Longhorn volumes have been restored from backup once, in production;
 Authentik's bundled database has been restored from its nightly dump once, on
 a lab, with a login after ([row by row](operations/backup-restore.md)).
@@ -178,8 +180,8 @@ Read those headlines with their edges. Single sign-on fronts the consoles
 wired to it, with local break-glass logins beside it, and the UIs that ship no
 login of their own (Prometheus, Alertmanager, Longhorn) are off by default.
 Default-deny is complete for ingress, while egress is contained only for the AI
-namespace and the diagnostic one. The scheduled restore drill covers the
-model-gateway database, not your chat history or a whole-cluster rebuild.
+namespace and the diagnostic one. The scheduled restores cover the
+model-gateway database and, from 0.9.1, your chats. They do not cover a whole-cluster rebuild.
 
 **The AI plane needs one decision from you: which models.** The chat console
 (Open WebUI) ships pointed at the bundled model gateway (LiteLLM), on a key the
@@ -331,5 +333,5 @@ last completed run said.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

@@ -23,12 +23,15 @@ You will use a terminal, SSH and `kubectl` throughout.
 
 | Your situation | Go to |
 |---|---|
-| **You have a machine, but no Kubernetes yet** (recommended) | [Prepare a fresh cluster](fresh-install.md) |
+| **You have one machine, and no Kubernetes yet** (recommended) | [Prepare one machine](one-machine.md) with openSUSE MicroOS, Debian 13 or Ubuntu 24.04 |
+| **You want another Linux, or three machines** | [Prepare a fresh cluster](fresh-install.md) |
 | **You already run a Kubernetes cluster** | [Prepare a cluster you already have](existing-cluster.md) |
 
-Both paths lead to the same [installation page](install.md).
+The first path goes on to [the installation from a page in your browser](install-in-your-browser.md), and the others to [the long one](install.md).
 
-**First time?** Start with one machine. The setup tested for every release is one node running openSUSE MicroOS as a virtual machine on SUSE Harvester. Other setups are documented, but no release test covers them. Find yours in [deployment shapes](deployment-shapes.md) before you buy or build anything.
+**Do you take the first path, with the page in your browser?** Then you need only sections 2 and 3 of this page, and the last one, 5. Section 4 is for people who type the commands.
+
+**First time?** Start with one machine. The setup tested for every release is one node running openSUSE MicroOS as a virtual machine on SUSE Harvester. Debian 13 and Ubuntu 24.04 have passed a full installation by a script, [with limits](deployment-shapes.md#systems-that-passed-once). No release test covers them, or the other setups on these pages. Find yours in [deployment shapes](deployment-shapes.md) before you buy or build anything.
 
 ## 2. Get the hardware ready
 
@@ -44,8 +47,8 @@ The smallest size is for the `minimal` [profile](profiles.md). A profile is a re
 
 You also need:
 
-- **An operating system on the machine,** with root or `sudo` access over SSH. [Prepare a fresh cluster](fresh-install.md#1-choose-the-node-os) lists the choices.
-- **A model server, if you want to chat.** Tockmox ships no models. Have the address of a server with an OpenAI-compatible API (such as llama.cpp, LM Studio or vLLM), or an API key for a hosted provider. See [the AI plane](../usage/ai-plane.md).
+- **An operating system on the machine,** with root or `sudo` access over SSH. The recommended one is openSUSE MicroOS. Keep Debian 13 or Ubuntu 24.04 if you have it already. [Prepare a fresh cluster](fresh-install.md#1-choose-the-node-os) lists the others.
+- **A model server, if you want to chat.** Tockmox ships no models. Have the address of a server with an OpenAI-compatible API (such as llama.cpp, LM Studio or vLLM), or an API key for a hosted provider. **None yet?** [Start a small model](../usage/first-model.md) on a computer you have.
 
 **Installing in a virtual machine?** Read [virtual machines](virtual-machines.md) before you create it. Four hypervisor settings can break Tockmox.
 
@@ -64,7 +67,7 @@ Nothing can guess these for you. Write them down.
 
 Two checks save trouble later:
 
-- **You can add a wildcard DNS record**, `*.int.example.com` in this example. You add it during the installation, once you know the address.
+- **You can add a wildcard DNS record**, `*.int.example.com` in this example. It points to the first address of your load-balancer range. [How to add it at home](home-dns.md), and how to try Tockmox without a domain.
 - **Your cluster's machines use the same DNS server.** A name that works only on your own computer is not enough, and sign-in fails without it.
 
 ## 4. Get your workstation ready
@@ -75,7 +78,9 @@ Your workstation is the computer you type on. The commands are written for macOS
 
     **`git` 2.34 or newer, `ssh` and `curl`**
 
-    - Debian or Ubuntu: `sudo apt-get install -y git openssh-client curl`
+    - Debian or Ubuntu: `sudo apt-get update`, then `sudo apt-get install -y git openssh-client curl`
+    - Rocky Linux: `sudo dnf install -y git openssh-clients curl`
+    - openSUSE Leap: `sudo zypper install -y git openssh-clients curl tar`
     - macOS: `xcode-select --install`
     - Check: `git --version && ssh -V && curl --version`
 
@@ -97,7 +102,7 @@ Your workstation is the computer you type on. The commands are written for macOS
     If you already run a cluster, use its number in place of `1.36`. The [official instructions](https://kubernetes.io/docs/tasks/tools/) have more ways, and how to check the download.
 
 2. Choose how to get the other installation tools:
-    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page [installs it](install.md#install-kubeseal) when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
+    - **Install them yourself.** On Debian or Ubuntu, run `sudo apt-get update`, then `sudo apt-get install -y openssl age python3 curl tar dnsutils` (`dig` is in `dnsutils`). On Rocky Linux, `age` comes from the EPEL repository: run `sudo dnf install -y epel-release`, then `sudo dnf install -y age bind-utils openssl tar python3` (`dig` is in `bind-utils`). On openSUSE Leap, run `sudo zypper install -y age bind-utils openssl tar python3`. On macOS, run `brew install age bash`, then open a new terminal; you have the others already. The bash that macOS ships is too old for the installer. One more, `kubeseal`, has to match your cluster, so the installation page installs it when the cluster is ready. Any recent `python3` works. Only one optional step, publishing the documentation, needs 3.11 or newer.
     - **Use the [install kit](install-kit.md):** one container that you build, with the installation tools except `dig`. It needs a container runtime, such as Docker or Podman.
 3. On macOS, let your terminal reach your local network. Select **System Settings > Privacy & Security > Local Network**, and turn on the switch for your terminal application. Then quit the terminal with Cmd-Q and open it again.
 
@@ -125,11 +130,11 @@ A long-term installation also relies on backup storage, a firewall and a UPS. To
 
 **Success condition:** you have written down the four settings, and you can sign in to your machine over SSH.
 
-**Next:** [Prepare a fresh cluster](fresh-install.md), or [prepare a cluster you already have](existing-cluster.md).
+**Next:** [prepare one machine](one-machine.md). For another setup, see [your path](#1-choose-your-path).
 
 <!-- tockmox:footer:begin -->
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

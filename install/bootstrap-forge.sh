@@ -473,7 +473,7 @@ if [[ -n "$SEAL_BACKUP" ]]; then
   # the encryption can: anything else (above all the plain YAML that
   # `kubectl get secret ... -o yaml` writes, fresh-install.md 7) would make a kit that
   # cannot rebuild, and nothing would say so until the day it is needed.
-  SEAL_HEAD="$(head -c 34 "$SEAL_BACKUP" | tr -d '\0')"
+  SEAL_HEAD="$(head -c 34 "$SEAL_BACKUP" | LC_ALL=C tr -d '\0')"
   case "$SEAL_HEAD" in
     age-encryption.org/v1*|"-----BEGIN AGE ENCRYPTED FILE-----"*|Salted__*) : ;;
     *) die "--sealing-key-backup $SEAL_BACKUP is not bootstrap-secrets' encrypted key export
@@ -1181,14 +1181,19 @@ WATCH_MEMBER=""
 if $WATCH; then mkuser "$BOT_WATCH"; WATCH_MEMBER="$BOT_WATCH"; fi
 
 # Teams carry the permissions, so a token is never broader than its team.
+# readers also reads issues: after a rebuild or a repair the older changes are closed issues, and
+# the nightly dump must carry them. A team made before that is given it on the next run.
 mkteam() {  # name permission user...
   local t="$1" perm="$2"; shift 2
-  local id
+  local id units='["repo.code","repo.pulls"]'
+  [[ "$t" != readers ]] || units='["repo.code","repo.pulls","repo.issues"]'
   id="$(api GET "/orgs/$ORG/teams/search?q=$t" | sed -n "s/.*\"id\":\([0-9]*\),\"name\":\"$t\".*/\1/p" | head -1)"
   if [[ -z "$id" ]]; then
-    id="$(api POST "/orgs/$ORG/teams" "{\"name\":\"$t\",\"permission\":\"$perm\",\"includes_all_repositories\":false,\"units\":[\"repo.code\",\"repo.pulls\"]}" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')"
+    id="$(api POST "/orgs/$ORG/teams" "{\"name\":\"$t\",\"permission\":\"$perm\",\"includes_all_repositories\":false,\"units\":$units}" | sed -n 's/^{"id":\([0-9]*\),.*/\1/p')"
     expect "creating team $t" 201
     [[ -n "$id" ]] || die "creating team $t returned no id"
+  elif [[ "$t" == readers ]]; then
+    api PATCH "/teams/$id" "{\"name\":\"$t\",\"permission\":\"$perm\",\"units\":$units}" >/dev/null; expect "letting team $t read issues" 200
   fi
   api PUT "/teams/$id/repos/$ORG/$REPO" >/dev/null; expect "adding $ORG/$REPO to team $t" 204
   local u; for u in "$@"; do api PUT "/teams/$id/members/$u" >/dev/null; expect "adding $u to team $t" 204; done
@@ -1323,7 +1328,11 @@ LOCAL_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 if [[ -n "$REMOTE_HEAD" && "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
   git -C "$SITE" merge-base --is-ancestor "$REMOTE_HEAD" "$LOCAL_HEAD" 2>/dev/null \
     || die "the forge's main ($REMOTE_HEAD) is not an ancestor of $SITE's ($LOCAL_HEAD).
-       The forge holds history this directory does not. Refusing to overwrite it."
+       The forge holds history this directory does not. Refusing to overwrite it.
+       This folder is out of date. Get a current clone of the repository from the forge
+       (docs/administration/site-forge.md, \"Changing your site\"), then run the same command again
+       with --site naming that clone and a new --kit-out file name. A change that exists only in this
+       folder is not in the clone: send it to the forge as a pull request."
 fi
 if [[ "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
   # Protection may already be on from an earlier run; lift it for the installer's own push.
@@ -1426,7 +1435,11 @@ if [[ -n "$CHARTS_DIR" ]]; then
   if [[ -n "$CH_MAIN" && "$CH_MAIN" != "$CHARTS_COMMIT" ]]; then
     git -C "$CHARTS_DIR" merge-base --is-ancestor "$CH_MAIN" "$CHARTS_COMMIT" 2>/dev/null \
       || die "the forge's ${CHARTS_REPO} main (${CH_MAIN}) is not an ancestor of tag ${CHARTS_TAG} (${CHARTS_COMMIT}) in ${CHARTS_DIR}.
-       The forge holds history this checkout does not. Refusing to overwrite it."
+       The forge holds history this checkout does not. Refusing to overwrite it.
+       This checkout is out of date. Get a current clone of the ${CHARTS_REPO} repository from the forge,
+       add the release you are installing on top of its main under a tag the forge does not have, then
+       run the same command again with --charts-repo naming that clone, --charts-tag naming that tag
+       and a new --kit-out file name."
   fi
   if [[ "$CH_MAIN" == "$CHARTS_COMMIT" && "$CH_TAG" == "$CHARTS_COMMIT" && "$CH_VTAG" == "$CHARTS_SERVED_COMMIT" ]]; then
     ok "the forge already holds ${CHARTS_REPO} at tag ${CHARTS_TAG} (${CHARTS_COMMIT:0:12}) and ${CHARTS_SERVED_TAG} (${CHARTS_SERVED_COMMIT:0:12})"

@@ -15,7 +15,7 @@ tockmox:
 
 # Sign in for the first time
 
-This page is for you, the administrator, right after the [installation](../deployment/install.md). At the end you have your own account, a bookmark to the Tockmox console, a first chat message, and your first user.
+This page is for you, the administrator, right after the [installation](../deployment/install-in-your-browser.md). At the end you have your own account, a bookmark to the Tockmox console, a first chat message, and your first user.
 
 **Setting up someone else's access?** Do this page first. Then send them to [start using Tockmox](getting-started-users.md), which is much shorter.
 
@@ -25,8 +25,7 @@ This page is for you, the administrator, right after the [installation](../deplo
 
 | What you need | How to check |
 |---|---|
-| The [installation page](../deployment/install.md), finished. There you trusted the certificate and created the administrator, `akadmin` | [The readiness bar](../deployment/install.md#the-readiness-bar) prints nothing |
-| A terminal with `kubectl` that reaches the cluster | `kubectl get nodes` |
+| The installation, finished. There you trusted the certificate and created the administrator, `akadmin` | The installer said **Tockmox is running**, or you saw that [everything is ready](../deployment/install-one-machine.md#wait-until-everything-is-ready) |
 | A browser on a computer that can open your Tockmox addresses | `dig +short auth.YOUR_INTERNAL_DOMAIN` prints an address |
 | Your internal domain. **Replace `YOUR_INTERNAL_DOMAIN` with it, everywhere on this page** | It is in your settings, as `global.internalDomain` |
 | A password manager, open | You create a password |
@@ -44,8 +43,9 @@ If you want to chat, you also need a model. You [named one](../deployment/instal
 **Not done yet?** [Trust the certificate](../deployment/first-administrator.md#1-trust-the-certificate) and [create the administrator](../deployment/first-administrator.md#2-create-the-administrator) first. Until the administrator exists, anyone who can reach the address can take that place.
 
 <a id="3-make-yourself-a-real-user--required"></a>
+<a id="1-make-yourself-a-real-user--required"></a>
 
-## 1. Make yourself a real user ... Required
+## 1. Create your own account
 
 You are here: Install ✓ → **Create account** → Open console → First chat → Add a user
 
@@ -108,8 +108,9 @@ The group decides what someone can open. A person in neither group cannot open a
 
 <a id="4-open-the-tockmox-console--required"></a>
 <a id="4-open-the-tockmox-console-and-bookmark-it--required"></a>
+<a id="2-open-the-tockmox-console-and-bookmark-it--required"></a>
 
-## 2. Open the Tockmox console, and bookmark it ... Required
+## 2. Open the Tockmox console, and bookmark it
 
 You are here: Install ✓ → Create account ✓ → **Open console** → First chat → Add a user
 
@@ -141,7 +142,7 @@ One thing looks like a fault, and is not:
 
 ### If the console does not open
 
-Run `kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in its name.
+On the machine with Tockmox, run `sudo /usr/local/bin/k3s kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in its name. With `kubectl` on your own computer, `kubectl -n tockmox-ai get pods` does the same.
 
 | What you see | Why | What to do |
 |---|---|---|
@@ -155,8 +156,9 @@ Run `kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in i
 
 <a id="4-sign-in-to-the-chat-console--required"></a>
 <a id="5-send-a-message--required"></a>
+<a id="3-send-a-message--required"></a>
 
-## 3. Send a message ... Required
+## 3. Send your first message
 
 You are here: Install ✓ → Create account ✓ → Open console ✓ → **First chat** → Add a user
 
@@ -191,8 +193,9 @@ Chat works, but it has no model yet. [Name your first model](../deployment/insta
 **If only other people have an empty list,** [let everyone see the models](../deployment/install.md#let-everyone-in-the-console-see-the-models).
 
 <a id="6-prepare-other-peoples-devices--before-your-first-user"></a>
+<a id="4-prepare-other-peoples-devices--before-your-first-user"></a>
 
-## 4. Prepare other people's devices ... Before your first user
+## 4. Prepare other people's devices
 
 Your own computer trusts the certificate. Everyone else's shows a warning until you do the same there. Do this before you invite someone, so that a warning is not the first thing they see.
 
@@ -277,5 +280,5 @@ Corrections to earlier versions of this page are in [why the installation works 
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

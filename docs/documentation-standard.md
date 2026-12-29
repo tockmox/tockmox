@@ -34,6 +34,30 @@ external installer working from the published docs alone. Writing for someone
 who already knows how this works produces pages that only work for people who
 already know how this works.
 
+### The exception: the reader of the first installation
+
+**On the pages below, the reader knows Docker, a terminal and SSH, and has never
+used Kubernetes.** They have one machine, and want to chat with a model.
+
+| Page | |
+|---|---|
+| The front page | [README](../README.md), down to the end of "Get started" |
+| The short path | [Prerequisites](deployment/prerequisites.md), [prepare one machine](deployment/one-machine.md), [install from a page in your browser](deployment/install-in-your-browser.md), [make the names work](deployment/home-dns.md), [install on one machine](deployment/install-one-machine.md), [the certificate and the administrator](deployment/first-administrator.md) |
+| The first hour | [A small model for chat](usage/first-model.md), [sign in for the first time](usage/getting-started.md), [start using Tockmox](usage/getting-started-users.md) |
+
+On those pages, these rules apply as well:
+
+- **Explain a Kubernetes word once, in half a sentence,** where it is first needed. Better: do
+  without it.
+- **One line before each command** says in plain words what it does. The success
+  condition after it says what the reader sees.
+- **One recommended way.** Another way is one sentence and a link.
+- **Do not ask what a tool can work out,** and do not explain why it is built so. Link to that.
+- **Count before and after a change:** pages, commands and decisions, from a bare machine to
+  the first answer in chat. None goes up without a reason in the pull request.
+
+Every other page keeps the reader described above.
+
 ## The four jobs, and the one that goes wrong
 
 Documentation does four jobs, and they do not substitute for each other
@@ -237,10 +261,10 @@ In practice:
 - One action per numbered step.
 - Front-load the sentence: the action first, the qualification after.
 - Define an unavoidable term once, at first use, or link it. Do not define
-  Kubernetes.
+  Kubernetes, except on [the first-installation pages](#the-exception-the-reader-of-the-first-installation).
 
-**Plain language is not simplification of the subject.** This product is
-deployed by people who run clusters. The difficulty belongs in the domain, not
+**Plain language is not simplification of the subject.** Most of these pages are
+for people who run clusters. The difficulty belongs in the domain, not
 in the sentence.
 
 ## `status: stable` describes the document, never the procedure
@@ -299,5 +323,5 @@ Step 5 and step 7 are the ones that find bugs. The rest make the page readable.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

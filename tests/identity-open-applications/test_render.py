@@ -135,6 +135,23 @@ def test_off_means_absent(overlay):
     assert ours(render(overlay)) == []
 
 
+GRANTS = "tockmox-console-identity-grants"
+
+
+def test_no_job_reads_the_database_while_authentik_is_stopped():
+    """docs/deployment/upgrade.md, "Move Authentik's database to CloudNativePG": with the server at 0 the database can
+    be a new, empty one. A run on it fails, and Argo CD then holds the identity layer Degraded."""
+    actions = {"sso": {"consoleActions": {"enabled": True}}}
+    stopped = render(actions, {"authentik": {"server": {"replicas": 0}, "worker": {"replicas": 0}}})
+    assert find(stopped, "CronJob", "tockmox-open-applications") is None
+    assert find(stopped, "CronJob", GRANTS) is None
+    # the list and who may read it stay, so the console goes on showing the last one
+    assert {d["metadata"]["name"] for d in ours(stopped)} == set(NAMES)
+    for replicas in (1, 2):
+        docs = render(actions, {"authentik": {"server": {"replicas": replicas}}})
+        assert scope_errors(docs) == [] and find(docs, "CronJob", GRANTS) is not None
+
+
 @pytest.mark.parametrize("bad", [
     {"sso": {"access": {"report": {"enable": True}}}},
     {"sso": {"access": {"everyone": "handbook"}}},

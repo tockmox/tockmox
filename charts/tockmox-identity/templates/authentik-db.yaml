@@ -130,6 +130,19 @@ spec:
     storageClass: {{ . | quote }}
     {{- end }}
     size: {{ $db.storage }}
+  {{- if ($db.exportRole | default dict).enabled }}
+  managed:
+    roles:
+      # The nightly export's way in: it reads every table and writes none.
+      - name: tockmox_export
+        ensure: present
+        login: true
+        inherit: true
+        connectionLimit: 4
+        inRoles: [pg_read_all_data]
+        passwordSecret:
+          name: {{ $db.exportRole.secretName | quote }}
+  {{- end }}
   bootstrap:
     {{- if $rec.enabled }}
     recovery:
@@ -165,6 +178,31 @@ spec:
         serverName: {{ . | quote }}
         {{- end }}
   {{- end }}
+{{- if ($db.exportRole | default dict).enabled }}
+---
+# The nightly export's job, from the AI namespace, to this database's PostgreSQL port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tockmox-databases-export
+  namespace: {{ .Values.namespaces.identity }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ $db.name }}
+      cnpg.io/podRole: instance
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ $db.exportRole.fromNamespace }} }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: tockmox-databases-export }
+      ports:
+        - { port: 5432, protocol: TCP }
+{{- end }}
 {{- if $backupOn }}
 ---
 # WAL archives continuously from the moment the plugin is enabled; base

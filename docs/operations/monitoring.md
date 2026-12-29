@@ -112,6 +112,33 @@ Each line of the Apprise Secret is `tockmox=<url>`, and the bridge notifies that
 tag. Apprise has been proven on its own as the chart runs it. It has not yet been
 run on a cluster.
 
+### Choosing which alerts reach you
+
+Every alert has a tier. The bridge reads it from the alert's own `tier` label when
+that is one of the three, and otherwise from its severity:
+
+| Tier | Means | Severity it comes from |
+|---|---|---|
+| `page` | act now | `critical` |
+| `digest` | read it today | `warning`, and any severity the bridge does not know |
+| `silent` | a record | `info`, `none` |
+
+All three are sent by default. To be told only about what is urgent, leave the
+others out:
+
+```yaml
+notifications:
+  bridge:
+    sendTiers: [page]
+```
+
+An alert that is held back still fires. Status, Grafana and Alertmanager show it,
+the bridge logs a `held` line, and `tockmox_notify_held_total` counts it. Its
+resolved message is held with it. Nothing collects held alerts into one message, so
+look at Status for them. The chart refuses a list without `page`. The console's
+**Send a test alert to your phone** is always sent. To move one alert to another tier, set the
+`tier` label on its rule.
+
 ### The one thing you must do
 
 ntfy defaults to `deny-all`, so until you create the `tockmox-ntfy-auth` Secret
@@ -198,7 +225,16 @@ drill's Jobs rather than the databases:
 | `TockmoxRestoreDrillNeverRan` | no drill Job has ever completed, and the CronJob has passed a slot: scheduled over 26h ago, or its next scheduled time more than an hour gone | A freshness rule alone cannot see a drill that was never scheduled ... absence and health look identical from the metrics side. Keyed on the CronJob's own schedule, so a fresh install is silent until its first slot has come and gone (until 0.8.0 it fired for up to six days on every new install) |
 | `TockmoxRestoreDrillFailed` | the most recent drill ran and did not PASS, or could not write its row and read it back (a drill that cannot record its verdict exits non-zero, whatever the restore found) | The other two see a drill that stopped or never started; neither sees one that ran and failed, and a failed drill that pages nobody is worse than no drill. Clears on the next PASS rather than when the failed Job is garbage-collected |
 
-All three are stated in `charts/tockmox-ai/values.yaml` beside the
+Three more rules belong to the [nightly backup of the chats](backup-restore.md#the-nightly-backup-of-the-chats).
+
+| Alert | Fires when |
+|---|---|
+| `TockmoxChatsExportOverdue` | no nightly backup has succeeded for 30 hours: it failed, was suspended or never ran |
+| `TockmoxDatabasesExportOverdue` | the same, for the [copy of the databases off the cluster](backup-restore.md#copy-the-databases-off-the-cluster). Only while that is on |
+| `TockmoxChatsRestoreCheckFailed` | the newest weekly restore of that backup failed, or none has passed for 15 days |
+| `TockmoxChatsUnbacked` | backups are on and this one cannot run at all. The alert says why |
+
+All three drill rules are stated in `charts/tockmox-ai/values.yaml` beside the
 `restoreDrill` block; the rules render from
 `charts/tockmox-ai/templates/restore-drill.yaml`. The argument for drilling on
 a schedule at all, and the register's first three rows on the reference
@@ -638,5 +674,5 @@ and `/add` refused 403. Not yet run on a cluster.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

@@ -58,7 +58,10 @@ import yaml
 from . import fit as fitmod
 from . import inbox as inboxmod
 from . import models as ml
+from . import names as names_mod
 from . import prices as pricesmod
+
+names_mod.install()
 
 WATCH_HOSTS = frozenset({"huggingface.co", "registry.ollama.ai", "openrouter.ai", "api.anthropic.com", "api.openai.com",
                          "raw.githubusercontent.com"})

@@ -46,6 +46,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+. tools/lib/kubeconform-retry.sh
+KUBECONFORM_CACHE="$(mktemp -d)"; trap 'rm -rf "$KUBECONFORM_CACHE"' EXIT
+
 ADDON=addons/posture-probe
 CHART=$ADDON/chart
 REL_NS=tockmox-posture
@@ -71,8 +74,8 @@ check() {
     kc_loc=""
     [ -n "${KUBECONFORM_SCHEMA_DIR:-}" ] && kc_loc="-schema-location $KUBECONFORM_SCHEMA_DIR/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json"
     # shellcheck disable=SC2086
-    if kubeconform -strict -summary -ignore-missing-schemas $kc_loc "$tmp/on.yaml" > "$tmp/kc" 2>&1; then echo "  ok kubeconform -strict: $(tail -1 "$tmp/kc")"
-    else echo "  FAIL kubeconform -strict:"; sed 's/^/    /' "$tmp/kc" | head -10; rc=1; fi
+    if kubeconform_retry "$tmp/on.yaml" "$tmp/kc" -strict -summary -ignore-missing-schemas $kc_loc; then echo "  ok kubeconform -strict: $(tail -1 "$tmp/kc")"
+    else echo "  FAIL kubeconform -strict:"; sed 's/^/    /' "$tmp/kc" | head -10; grep '^THE DOWNLOAD FAILED' "$tmp/kc" | sed 's/^/    /'; rc=1; fi
   else
     echo "  NOTE kubeconform not on PATH: the strict schema check of this render did NOT run"
   fi
@@ -147,11 +150,24 @@ if [ "${1:-}" != "--selftest" ]; then
 fi
 
 # --- selftest: every mutation must turn the gate red for its own reason; the untouched copy green ---
-work=$(mktemp -d); trap 'rm -rf "$work"' EXIT; fail=0
+work=$(mktemp -d); trap 'rm -rf "$work" "$KUBECONFORM_CACHE"' EXIT; fail=0
 fresh() { rm -rf "$work/a"; mkdir -p "$work/a"; cp -R "$ADDON/." "$work/a/"; }
 fresh
 if o=$(check "$work/a/chart" 2>&1) && unit "$work/a" >/dev/null 2>&1; then echo "selftest ok    the unmutated add-on is GREEN"
 else echo "selftest FAIL  the unmutated add-on is not green"; printf '%s\n' "$o" | grep FAIL | head -5; fail=1; fi
+
+# A schema that cannot be downloaded, with a stand-in kubeconform. stand_in LABEL LOST THEN green|red CALLS WORDS
+stand_in() {
+  local o got=red calls
+  kubeconform_stand_in "$work/bin" "$2" "$3"
+  o=$(export PATH="$work/bin:$PATH" KUBECONFORM_WAIT=0; check "$work/a/chart" 2>&1) && got=green
+  calls=$(wc -l < "$work/bin/calls" | tr -d ' ')
+  if [ "$got" = "$4" ] && [ "$calls" = "$5" ] && printf '%s' "$o" | grep -F "$6" >/dev/null; then echo "selftest ok    $1: $got after $calls call(s)"
+  else echo "selftest FAIL  $1: $got after $calls call(s), wanted $4 after $5"; printf '%s\n' "$o" | grep -A3 FAIL | head -5; fail=1; fi
+}
+stand_in "a schema download that fails twice" 2 ok green 3 "ok kubeconform -strict"
+stand_in "a schema download that fails three times" 9 ok red 3 "THE DOWNLOAD FAILED"
+stand_in "a finding beside a failed download" 9 invalid red 1 "portz"
 
 # mutate LABEL FILE PYEXPR EXPECTED [unit]
 mutate() {

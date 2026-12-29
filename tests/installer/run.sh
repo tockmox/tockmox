@@ -550,13 +550,18 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 # the per-test kubectl stubs above.
 # shellcheck source=bootstrap-secrets-tests.sh
 . "$HERE/bootstrap-secrets-tests.sh"
+assert_artifact "the ntfy credentials are minted through a local container runtime" "bash '$REPO_ROOT/tests/mint-secrets/ntfy-local-runtime-test.sh' >'$WORK/mint-ntfy.txt' 2>&1 && echo passed || tail -n 20 '$WORK/mint-ntfy.txt'" "passed"
 
 # ----------------------------------------------------------------
 # install/bootstrap-forge.sh: its refusals, hermetically, on the same shims.
 # shellcheck source=bootstrap-forge-tests.sh
 . "$HERE/bootstrap-forge-tests.sh"
+# shellcheck source=bootstrap-forge-stale-tests.sh disable=SC1091
+. "$HERE/bootstrap-forge-stale-tests.sh"
 # shellcheck source=forge-restore-tests.sh
 . "$HERE/forge-restore-tests.sh"
+# shellcheck source=forge-restore-curl-tests.sh disable=SC1091
+. "$HERE/forge-restore-curl-tests.sh"
 # shellcheck source=forge-dump-tests.sh
 . "$HERE/forge-dump-tests.sh"
 # shellcheck source=forge-history-tests.sh
@@ -573,6 +578,23 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 . "$HERE/forge-move-in-tests.sh"
 
 # ----------------------------------------------------------------
+# install/step-*.sh: the install page's later steps, one command each, against a fake cluster.
+# shellcheck source=step-test-dns-tests.sh disable=SC1091
+. "$HERE/step-test-dns-tests.sh"
+# shellcheck source=step-write-node-sources-tests.sh disable=SC1091
+. "$HERE/step-write-node-sources-tests.sh"
+# shellcheck source=step-apply-tests.sh disable=SC1091
+. "$HERE/step-apply-tests.sh"
+# shellcheck source=step-install-argocd-tests.sh disable=SC1091
+. "$HERE/step-install-argocd-tests.sh"
+# shellcheck source=step-add-model-tests.sh disable=SC1091
+. "$HERE/step-add-model-tests.sh"
+# shellcheck source=step-share-models-tests.sh disable=SC1091
+. "$HERE/step-share-models-tests.sh"
+# shellcheck source=step-test-alert-tests.sh disable=SC1091
+. "$HERE/step-test-alert-tests.sh"
+
+# ----------------------------------------------------------------
 # install/kit: the launcher's runtime request and the entrypoint's hand-off.
 # shellcheck source=kit-tests.sh
 . "$HERE/kit-tests.sh"
@@ -583,5 +605,11 @@ printf '#!/bin/sh\nexit 1\n' > "$STUB/git"; chmod +x "$STUB/git"
 # install/prereqs-report.sh: the one list of the workstation's tools.
 # shellcheck disable=SC1091
 . "$HERE/prereqs-report-tests.sh"
+
+# ----------------------------------------------------------------
+# install/ui: the installer page, against a fake installer and a fake kubectl. Python's own test runner.
+path_begin "U1" "the installer page: its safety rules, its steps and its look"
+assert_artifact "every installer page test passes" \
+  "cd '$REPO_ROOT' && python3 -B -m unittest discover -s tests/installer/ui -p 'test_*.py' >'$WORK/ui-tests.txt' 2>&1 && echo passed || tail -n 40 '$WORK/ui-tests.txt'" "passed"
 
 assert_summary

@@ -19,6 +19,19 @@ not-green, the same contract the selfcheck layer states.
 Stdlib only: no pip install on container start, so an airgapped cluster with a
 mirrored python image runs this unchanged.
 */ -}}
+{{- $tiers := list "page" "digest" "silent" -}}
+{{- if not (kindIs "invalid" .Values.notifications.bridge.sendTiers) -}}
+{{- if not (kindIs "slice" .Values.notifications.bridge.sendTiers) -}}
+{{- fail "notifications.bridge.sendTiers must be a list, for example [page, digest]." -}}
+{{- end -}}
+{{- range .Values.notifications.bridge.sendTiers }}{{- if not (has . $tiers) -}}
+{{- fail (printf "notifications.bridge.sendTiers names %q. The tiers are page, digest and silent." (toString .)) -}}
+{{- end }}{{- end -}}
+{{- if not (has "page" .Values.notifications.bridge.sendTiers) -}}
+{{- fail "notifications.bridge.sendTiers leaves out page, so an urgent alert would reach nobody while everything looks healthy. Add page back." -}}
+{{- end -}}
+{{- $tiers = .Values.notifications.bridge.sendTiers -}}
+{{- end -}}
 {{- $ns := .Values.namespaces.monitoring -}}
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v1
@@ -53,12 +66,17 @@ data:
     PROBE_INTERVAL = int(os.environ.get("PROBE_INTERVAL", "60"))
 
     SEVERITY_PRIORITY = {"critical": "5", "warning": "3", "info": "2", "none": "1"}
+    # Which tiers are sent (notifications.bridge.sendTiers). Unset is all of them.
+    TIERS = ("page", "digest", "silent")
+    SEND_TIERS = tuple(t for t in os.environ.get("SEND_TIERS", "").split(",") if t) or TIERS
+    SEVERITY_TIER = {"critical": "page", "info": "silent", "none": "silent"}
+    ALWAYS_SENT = ("TockmoxTestAlert",)
     STATUS_TAG = {"firing": "rotating_light", "resolved": "white_check_mark"}
 
     # Counters are process-local and monotonic; with replicas > 1 Prometheus
     # sees one series per pod, which is what you want -- a single wedged
     # replica is a real fault and must not be averaged away.
-    STATE = {"forwarded": 0, "failed": 0, "sink_up": 0, "last_ok": 0.0}
+    STATE = {"forwarded": 0, "failed": 0, "held": 0, "sink_up": 0, "last_ok": 0.0}
     LOCK = threading.Lock()
 
 
@@ -131,6 +149,22 @@ data:
             with LOCK:
                 STATE["sink_up"] = 1 if ok else 0
             time.sleep(PROBE_INTERVAL)
+
+
+    def tier(labels):
+        """The alert's own tier label when it is one of the three, else what its severity
+        stands for. A severity nobody knows is a digest, never silent."""
+        own = str(labels.get("tier", "")).lower()
+        if own in TIERS:
+            return own
+        return SEVERITY_TIER.get(str(labels.get("severity", "")).lower(), "digest")
+
+
+    def held(alert):
+        """True when this alert's tier is not one the site sends. Its resolution is held the
+        same way, because both carry the same labels."""
+        labels = alert.get("labels") or {}
+        return labels.get("alertname") not in ALWAYS_SENT and tier(labels) not in SEND_TIERS
 
 
     def render(alert, group_status):
@@ -265,6 +299,9 @@ data:
                 "# HELP tockmox_notify_failed_total Alerts the sink refused or did not answer.\n"
                 "# TYPE tockmox_notify_failed_total counter\n"
                 f"tockmox_notify_failed_total {s['failed']}\n"
+                "# HELP tockmox_notify_held_total Alerts not sent, because their tier is not in notifications.bridge.sendTiers.\n"
+                "# TYPE tockmox_notify_held_total counter\n"
+                f"tockmox_notify_held_total {s['held']}\n"
                 # REACHABLE IS NOT AUTHORISED. ntfy answers /v1/health without
                 # credentials, so this gauge reads 1 on a bridge that cannot
                 # publish a single message -- which is exactly what it did for
@@ -292,8 +329,14 @@ data:
                 return
 
             group_status = data.get("status", "firing")
-            ok_count = fail_count = 0
+            ok_count = fail_count = held_count = 0
             for alert in data.get("alerts", []):
+                if held(alert):
+                    held_count += 1
+                    labels = alert.get("labels") or {}
+                    log(f"held alertname={json.dumps(str(labels.get('alertname', 'Unknown')))}"
+                        f" tier={tier(labels)} status={alert.get('status', group_status)}")
+                    continue
                 ok, err, code = forward(alert, group_status)
                 log(delivery_line(alert, group_status, ok, code))
                 if ok:
@@ -305,13 +348,14 @@ data:
             with LOCK:
                 STATE["forwarded"] += ok_count
                 STATE["failed"] += fail_count
+                STATE["held"] += held_count
                 if ok_count:
                     STATE["last_ok"] = time.time()
 
             # 200 even on partial failure: Alertmanager retries the WHOLE group,
             # which would re-deliver the ones that succeeded. The failure is
             # reported through metrics instead, where it can be alerted on.
-            self._text(200, json.dumps({"forwarded": ok_count, "failed": fail_count}) + "\n",
+            self._text(200, json.dumps({"forwarded": ok_count, "failed": fail_count, "held": held_count}) + "\n",
                        "application/json")
 
 
@@ -380,6 +424,8 @@ spec:
           env:
             - name: SINK
               value: {{ .Values.notifications.bridge.sink | quote }}
+            - name: SEND_TIERS
+              value: {{ $tiers | join "," | quote }}
             - name: NTFY_URL
               value: "http://tockmox-ntfy.{{ $ns }}.svc"
             - name: NTFY_TOPIC

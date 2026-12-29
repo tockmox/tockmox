@@ -27,18 +27,18 @@ Single sign-on across the shipped consoles, backed by Authentik, with OIDC as
 the protocol. The identity layer ships the wiring as blueprints; you supply the
 client secrets (see [secrets](secrets.md)).
 
-![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI and Argo Workflows; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Those three keep a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
+![Identity and trust. Your browser runs on a machine whose trust store holds the Tockmox private CA, and reaches the consoles over HTTPS through the Traefik ingress. Authentik is the OIDC provider for Grafana, Open WebUI, Argo Workflows and the Tockmox console; the groups tockmox-admins and tockmox-users decide who reaches each console and in which role, and a user in neither group is refused by Authentik. Each console exchanges the token from inside its own container, so it needs the CA in the cluster too. Prometheus, Alertmanager, Longhorn and the Traefik dashboard can be put behind Authentik's forward-auth, off by default. Those three keep a local break-glass login outside the group model. Forgejo, the built-in forge, is opt-in and signs in through Authentik when installed; ntfy is a portal link with no single sign-on.](../diagrams/rendered/identity-flow.svg)
 
 **Text equivalent.** You reach the ingress over HTTPS from a machine that trusts the Tockmox CA ([TLS and trust](tls-and-trust.md)), and the ingress sends you to Authentik.
-Authentik is the OIDC provider for three shipped consoles: Grafana, Open WebUI
-and Argo Workflows. The installer adds a fourth, [the Tockmox console](tockmox-ui.md), which the picture does not show. Forgejo is the built-in forge, drawn dashed because it is
+Authentik is the OIDC provider for four consoles: Grafana, Open WebUI,
+Argo Workflows and [the Tockmox console](tockmox-ui.md), which the installer connects. Forgejo is the built-in forge, drawn dashed because it is
 opt-in (`site.forge: built-in`): when the installer's `bootstrap-forge` step runs,
 it signs in through Authentik too, with the admin group as its approvers. ntfy has a tile on the portal too, but only as a link: it
 has no OIDC, so Authentik signs nobody in to it
 ([below](#tiles-for-consoles-that-have-no-sso)). The two groups decide who reaches each
 console ([below](#two-groups-drive-every-role-mapping)), consoles with no sign-in of
 their own can sit behind [forward-auth](#consoles-behind-forward-auth), and each of
-those three consoles keeps a [break-glass](#break-glass-deliberately) login.
+the first three consoles keeps a [break-glass](#break-glass-deliberately) login.
 
 ## Two groups drive every role mapping
 
@@ -229,8 +229,10 @@ with no enabled group or user binding to the ConfigMap
 `tockmox-identity-open-applications` in the identity namespace. The console
 reads it and shows it on **Status**, as the **Open applications** part of the
 Identity band: one warning per application, named, and the part reads Unknown
-when the list is missing or more than an hour old. It does not depend on the
-console's identity actions (`sso.consoleActions`).
+when the list is missing or more than an hour old. On a new install the job
+waits quietly for sign-in, for up to an hour. It does not depend on the
+console's identity actions (`sso.consoleActions`). While Authentik is stopped
+(`authentik.server.replicas: 0`) the job does not exist, and the last list stays.
 
 To clear a warning, bind the application to a group: the blueprint entries
 are in [adding an application](adding-an-application.md#5-single-sign-on).
@@ -679,8 +681,10 @@ link for a test user opens Authentik's "Choose a new password"; and, with the
 service account's token, Authentik refuses the admin group:
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X POST \
-  -H "Authorization: Bearer $(kubectl --context <your-cluster> -n tockmox-ai get secret tockmox-console-actions-token -o jsonpath='{.data.token}' | base64 -d)" \
+printf 'Authorization: Bearer %s\n' \
+  "$(kubectl --context <your-cluster> -n tockmox-ai get secret tockmox-console-actions-token -o jsonpath='{.data.token}' | base64 -d)" \
+| curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+  -H @- \
   -H 'Content-Type: application/json' -d '{"pk": 0}' \
   "https://auth.<internalDomain>/api/v3/core/groups/<admin-group-uuid>/add_user/"
 ```
@@ -1111,13 +1115,17 @@ Authentik on a fresh install, proves they bind. The
 The dates in the greenfield section come from the commit history of this
 repository and are checkable there.
 
-**Authentik on CloudNativePG (0.9.0) is a render, not yet a running install.**
+**Authentik on CloudNativePG (0.9.0): what has been run.**
 The cluster, its backups, its drill, the render guards and the upgrade guard
 are proved by `tools/check-identity-seams.sh`, and the drill's and the guard's
-scripts are run against a stub `kubectl`; no fresh install has yet signed a
-user in through Authentik on this database, no drill of it has passed, and the
-move from the bundled server has not been run on a populated install (planned
-for 0.9.1). The bundled server's last measurements (its memory limit, the
+scripts are run against a stub `kubectl`. On single-node test machines, a user signed
+in on this database on a fresh 0.9.0 install (2026-12-28), and its drill passed on a
+fresh 0.9.1-rc1 install (2026-12-27).
+
+**The move from the bundled server was run on 2026-12-28,** on a single-node test
+cluster with six users, and a user from before could sign in on the new database
+([upgrade § move Authentik's database](../deployment/upgrade.md#move-authentiks-database-to-cloudnativepg)).
+The bundled server's last measurements (its memory limit, the
 `pg_dump` restore) do not transfer to it.
 
 **Forward-auth (added for 0.9.0) is a render, not a login.** The proxy
@@ -1143,5 +1151,5 @@ not warn, and that Argo CD leaves the Job's `data` alone on a sync.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

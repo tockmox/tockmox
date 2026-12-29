@@ -1,0 +1,405 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+
+THE NIGHTLY BACKUP OF THE CHATS: Open WebUI's accounts, chats and uploaded files. On when
+backups are on (capabilities.dataProtection), to the store the databases back up to. A site
+that names a store on another machine gets a second, encrypted copy there from the same run.
+
+ONE JOB, THREE STEPS, each in an image that is already in use.
+  collect  kubectl runs a program inside the console's pod. It copies the SQLite file with
+           SQLite's online backup and checks the copy (files/console-db/console_db.py, the
+           code the pre-upgrade copy uses), then sends it and uploads/ back as one archive
+           with a manifest at its end. The volume is ReadWriteOnce, so the pod that has it
+           is asked for the data; this one does not mount it.
+  seal     The Tockmox UI's image: checks every file against that manifest, compresses, and
+           for the off-site copy runs age (_chats-export.tpl decides).
+  send     curl, signing S3 requests itself: stores each bundle, reads it back, compares it,
+           and only then stores the manifest beside it.
+The console keeps running. A Longhorn backup of the volume would hold the database in
+whatever state its write-ahead log was in, needs Longhorn, and cannot be read by a check
+without a second volume.
+
+HOW LONG COPIES STAY. In the shipped store, shippedStore.keepDays: the names are fixed, one
+for each day, and a night replaces the bundle that is keepDays old. That bounds the space,
+and no key needs a right to delete. Off-site, nothing is ever replaced or deleted: how long
+bundles stay there is a lifecycle rule on the bucket (docs/operations/backup-restore.md).
+
+THE WEEKLY RESTORE CHECK fetches the newest bundle from the shipped store, restores it into an
+empty directory with the script a person's restore uses, and reads back one chat that the
+bundle names. It cannot open an off-site bundle: the private key is not in the cluster.
+
+NOT IN A BUNDLE: vector_db/ (the index of uploaded documents, which has to be built again
+after a restore), cache/, and anything a site keeps in another database or store. The job
+stops when the console keeps its database or its files somewhere else.
+*/ -}}
+{{- $x := (.Values.modelGateway | default dict).chatsExport | default dict -}}
+{{- $asked := or (eq (toString $x.enabled) "true") (and (ne (toString $x.enabled) "false") (($x.destination | default dict).endpoint | default "" | ne "")) -}}
+{{- $wanted := or $asked (eq (include "tockmox.capabilityEnabled" (dict "ctx" $ "capability" "dataProtection" "override" $x.enabled)) "true") -}}
+{{- if and $wanted (include "tockmox.appEnabled" (dict "ctx" $ "app" "openWebui")) (hasKey .Subcharts "open-webui") }}
+{{- $ns := .Values.namespaces.ai -}}
+{{- $name := "tockmox-chats-export" -}}
+{{- $check := "tockmox-chats-restore-check" -}}
+{{- $sub := index .Subcharts "open-webui" -}}
+{{- $persist := $sub.Values.persistence | default dict -}}
+{{- $kind := ($sub.Values.workload | default dict).kind | default (ternary "StatefulSet" "Deployment" (and $persist.enabled (eq ($persist.provider | default "local") "local"))) -}}
+{{- $elsewhere := (.Values.modelGateway.upgradeBackup | default dict).openWebuiClusterName -}}
+{{- $in := include "tockmox-ai.export.shipped" $ | fromJson -}}
+{{- $off := include "tockmox-ai.export.offsite" $ | fromJson -}}
+{{- $why := "" -}}
+{{- if $elsewhere -}}
+{{- $why = "it copies the console's default database, a file on its volume, and modelGateway.upgradeBackup.openWebuiClusterName says that yours is on CloudNativePG. Back that Cluster up instead" -}}
+{{- else if or (not $persist.enabled) (ne $kind "StatefulSet") -}}
+{{- $why = "it finds the console's pod by its StatefulSet name, and these values run the console as a Deployment or without a volume" -}}
+{{- else if not (include "tockmox-ai.uiImage" $) -}}
+{{- $why = "it runs its second step in the Tockmox UI's image, and there is none: leave tockmoxUi.imageRepository at its default, or name your build in tockmoxUi.image" -}}
+{{- else if not (or $in.on $off.on) -}}
+{{- $why = printf "it has no destination: %s. Name a store in modelGateway.chatsExport.destination" $in.why -}}
+{{- end -}}
+{{- if and $why $asked -}}
+{{- fail (printf "modelGateway.chatsExport is turned on and cannot run: %s." $why) -}}
+{{- end -}}
+{{- if and $why (not $elsewhere) .Values.capabilities.observability.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: tockmox.ai.chats-export
+      interval: 5m
+      rules:
+        - alert: TockmoxChatsUnbacked
+          expr: vector(1)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The chats have no backup"
+            description: >-
+              Backups are on, and the nightly backup of the chats cannot run here:
+              {{ $why }}. To say that you back the chats up another way, set
+              modelGateway.chatsExport.enabled to false.
+              See docs/operations/backup-restore.md, "The nightly backup of the chats".
+{{- end }}
+{{- if not $why }}
+{{- $pod := printf "%s-0" (include "open-webui.fullname" $sub) -}}
+{{- $rc := $x.restoreCheck | default dict -}}
+{{- $checkOn := and $in.on (ne (toString $rc.enabled) "false") }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+rules:
+  # The console's one pod, by name: read its version, and run the copy inside it.
+  - apiGroups: [""]
+    resources: ["pods"]
+    resourceNames: [{{ $pod | quote }}]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    resourceNames: [{{ $pod | quote }}]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $ns }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+data:
+  {{- include "tockmox-ai.export.scripts" . | nindent 2 }}
+  console_db.py: |
+    {{- .Files.Get "files/console-db/console_db.py" | nindent 4 }}
+  {{- range $file := list "collect.sh" "collect.py" "fetch.sh" }}
+  {{ $file }}: |
+    {{- $.Files.Get (printf "files/chats-export/%s" $file) | nindent 4 }}
+  {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- include "tockmox-ai.export.egress" (dict "ctx" $ "shipped" true) | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $x.schedule | default "15 2 * * *" | quote }}
+  timeZone: {{ .Values.global.timezone | quote }}
+  suspend: {{ $x.suspend | default false }}
+  concurrencyPolicy: Forbid
+  # Skip a slot the controller missed; do not run it at boot (restore-drill.yaml says why).
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 14400
+      template:
+        metadata:
+          labels:
+            {{- include "tockmox.labels" . | nindent 12 }}
+            app.kubernetes.io/name: {{ $name }}
+            tockmox.com/isolated: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ $name }}
+          # Needs the API: one exec into the console's pod (the Role above). Token kept on purpose;
+          # allowlisted in tools/check-sa-tokens.sh.
+          automountServiceAccountToken: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            - name: collect
+              image: {{ include "tockmox-ai.export.tools" . }}
+              securityContext:
+                {{- include "tockmox-ai.export.securityContext" . | nindent 16 }}
+              terminationMessagePolicy: FallbackToLogsOnError
+              resources:
+                requests: { cpu: 20m, memory: 64Mi }
+                limits:   { memory: 128Mi }
+              env:
+                - { name: HOME, value: /tmp }
+                - { name: SCRIPTS, value: /scripts }
+                - { name: WORK, value: /work }
+                - { name: NS, value: {{ $ns | quote }} }
+                - { name: POD, value: {{ $pod | quote }} }
+                - { name: CONTAINER, value: {{ $sub.Chart.Name | quote }} }
+                # 4900 MiB: one S3 upload holds at most 5 GiB, and what does not compress grows a little.
+                - { name: LIMIT_BYTES, value: "5138022400" }
+              command: ["sh", "/scripts/collect.sh"]
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: work, mountPath: /work }
+                - { name: tmp, mountPath: /tmp }
+            {{- include "tockmox-ai.export.sealContainer" (dict "ctx" $ "shipped" true) | nindent 12 }}
+          containers:
+            {{- include "tockmox-ai.export.sendContainer" (dict "ctx" $ "shipped" true) | nindent 12 }}
+          volumes:
+            {{- include "tockmox-ai.export.volumes" (dict "ctx" $ "scripts" $name) | nindent 12 }}
+{{- if $checkOn }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $check }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $check }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $check }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- include "tockmox-ai.export.dnsEgress" . | nindent 4 }}
+    {{- include "tockmox-ai.export.shippedEgress" $in | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $check }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $rc.schedule | default "40 5 * * 1" | quote }}
+  timeZone: {{ .Values.global.timezone | quote }}
+  suspend: {{ $rc.suspend | default false }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            {{- include "tockmox.labels" . | nindent 12 }}
+            app.kubernetes.io/name: {{ $check }}
+            tockmox.com/isolated: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ $check }}
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            - name: fetch
+              image: {{ include "tockmox-ai.export.tools" . }}
+              securityContext:
+                {{- include "tockmox-ai.export.securityContext" . | nindent 16 }}
+              terminationMessagePolicy: FallbackToLogsOnError
+              resources:
+                requests: { cpu: 20m, memory: 32Mi }
+                limits:   { memory: 128Mi }
+              env:
+                - { name: HOME, value: /tmp }
+                - { name: WORK, value: /work }
+                {{- include "tockmox-ai.export.shippedEnv" $in | nindent 16 }}
+              command: ["sh", "/scripts/fetch.sh"]
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: work, mountPath: /work }
+                - { name: tmp, mountPath: /tmp }
+          containers:
+            - name: check
+              image: {{ include "tockmox-ai.uiImage" . }}
+              securityContext:
+                {{- include "tockmox-ai.export.securityContext" . | nindent 16 }}
+              terminationMessagePolicy: FallbackToLogsOnError
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits:   { memory: 256Mi }
+              command: ["python3", "/scripts/bundle.py", "check", "/work/chats.tar.gz", "/work/chats.manifest.json", "/work"]
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: work, mountPath: /work }
+                - { name: tmp, mountPath: /tmp }
+          volumes:
+            - name: scripts
+              configMap: { name: {{ $name }} }
+            # The bundle, its files, and the restored database beside its copy.
+            - name: work
+              emptyDir: { sizeLimit: 16Gi }
+            - name: tmp
+              emptyDir: { sizeLimit: 64Mi }
+{{- end }}
+{{- if .Values.capabilities.observability.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $name }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: tockmox.ai.chats-export
+      interval: 5m
+      rules:
+        {{- include "tockmox-ai.export.overdueRule" (dict "ctx" $ "alert" "TockmoxChatsExportOverdue" "cronjob" $name "hours" (int ($x.maxAgeHours | default 30)) "what" "chats") | nindent 8 }}
+{{- if $checkOn }}
+---
+# An object of its own: it exists only where the check does.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $check }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: tockmox.ai.chats-restore-check
+      interval: 5m
+      rules:
+        - alert: TockmoxChatsRestoreCheckFailed
+          # Two arms. The newest finished check failed: its start is later than the last pass
+          # (TockmoxRestoreDrillFailed's shape, so a later pass clears it). Or none has passed
+          # for 15 days, or ever, on a CronJob that old: suspended, skipped twice, never run.
+          expr: >-
+            (
+              max(
+                kube_job_status_start_time{namespace={{ $ns | quote }}, job_name=~"{{ $check }}-.*"}
+                and on (namespace, job_name)
+                kube_job_status_failed{namespace={{ $ns | quote }}, job_name=~"{{ $check }}-.*"} > 0
+              )
+              >
+              (
+                max(
+                  kube_job_status_completion_time{namespace={{ $ns | quote }}, job_name=~"{{ $check }}-.*"}
+                  and on (namespace, job_name)
+                  kube_job_status_succeeded{namespace={{ $ns | quote }}, job_name=~"{{ $check }}-.*"} > 0
+                )
+                or on () vector(0)
+              )
+            )
+            or on ()
+            (
+              time() - (
+                max(kube_cronjob_status_last_successful_time{namespace={{ $ns | quote }}, cronjob={{ $check | quote }}})
+                or on ()
+                max(kube_cronjob_created{namespace={{ $ns | quote }}, cronjob={{ $check | quote }}})
+              ) > 1296000
+            )
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The backup of the chats has not been shown to restore"
+            description: >-
+              The newest weekly check failed, or none has passed for 15 days. The check restores
+              the newest bundle into an empty directory and reads a known chat. The live chats
+              are not touched; what is in question is whether the backup can bring them back.
+              Read why with
+              `kubectl -n {{ $ns }} logs -l app.kubernetes.io/name={{ $check }} --all-containers --tail=20`,
+              then docs/operations/backup-restore.md, "The nightly backup of the chats".
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

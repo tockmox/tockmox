@@ -827,17 +827,11 @@ restarts, is a different matter: see the hooks caveat above.
 is an enterprise feature, and a scrape target that answers 404 reads as coverage
 on a dashboard without being any.
 
+**To see each step of a request, its time and its cost,** [connect a tracing tool](tracing.md).
+
 ## Intended components
 
-```mermaid
-flowchart LR
-    U["you"] --> W["Open WebUI<br/><i>chat</i>"]
-    W --> L["LiteLLM<br/><i>routing + policy</i>"]
-    L --> LOC["local models"]
-    L -.->|"only if you allow it"| EXT["external APIs"]
-    W -.->|"not shipped"| S["SearXNG<br/><i>private search, not shipped</i>"]
-    W -.->|"planned"| R[("RAG index<br/><i>your documents, planned</i>")]
-```
+![The parts of the AI plane. You reach Open WebUI, which calls LiteLLM. LiteLLM calls local models, and external APIs only if you allow it. A RAG index is planned, and SearXNG is not shipped.](../diagrams/rendered/ai-plane-components.svg)
 
 **Text equivalent.** You reach Open WebUI, the chat console. Open WebUI calls
 LiteLLM, which does routing and policy. LiteLLM calls local model hosts, and
@@ -948,5 +942,5 @@ which are not yet.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

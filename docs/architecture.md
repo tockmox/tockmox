@@ -137,7 +137,7 @@ switch, because an escape hatch is not the same as declining the layer.
 
 <!-- tockmox:layers:end -->
 
-**643 resources** render with the CI values. Every UI hostname derives from one
+**658 resources** render with the CI values. Every UI hostname derives from one
 `internalDomain` value, and TLS follows a single `certIssuer` value.
 
 ### Sync waves
@@ -219,21 +219,7 @@ The commands that use these labels are in
 
 ### Trust boundaries
 
-```mermaid
-flowchart TB
-    subgraph cluster["your cluster"]
-        subgraph diag["diagnostic identity"]
-            D["read-only everywhere<br/>no write verbs at all<br/>egress: DNS, API, telemetry only"]
-        end
-        subgraph plane["the platform"]
-            P["workloads"]
-        end
-        VAP["admission guardrails<br/><i>deny cluster-admin bindings</i>"]
-    end
-    EXT(["internet"])
-    D -.->|"BLOCKED"| EXT
-    VAP --> plane
-```
+![Trust boundaries. Inside your cluster, the read-only diagnostic identity may reach DNS, the Kubernetes API and local telemetry, and its direct path to the internet is blocked. The admission guardrails stand in front of the platform and refuse a cluster-admin binding that is not on the list.](diagrams/rendered/trust-boundaries.svg)
 
 The diagnostic identity is read-only by construction: its ClusterRole grants
 `get`, `list`, and `watch` and nothing else, so an attempted write fails at
@@ -332,23 +318,9 @@ rather than accessories to it, and each
 has a documented integration in
 [external-integrations](administration/external-integrations.md):
 
-```mermaid
-flowchart TB
-  DNS["🧭 LAN DNS<br/><i>the internalDomain zone ... resolvable from<br/>workstations AND inside the cluster</i>"]
-  FW["🛡️ Firewall / router<br/><i>port-forwards, syslog source, often DNS host</i>"]
-  SW["🔀 Managed switch<br/><i>SNMP-monitored via the exporters layer</i>"]
-  K["🧱 Kubernetes cluster<br/><i>the nine Tockmox layers</i>"]
-  AI["🧠 Inference host(s)<br/><i>Apple-silicon or GPU box, OpenAI-compatible endpoint</i>"]
-  ST["💾 NAS / object store<br/><i>Longhorn backup target · S3 for database backups</i>"]
-  PWR["⚡ UPS<br/><i>battery-backed power for cluster, switch, storage</i>"]
-  DNS --- FW --> SW --> K
-  K --> AI
-  K --> ST
-  SW --> ST
-  PWR --- K
-  PWR --- SW
-  PWR --- ST
-```
+![The equipment around the cluster. The firewall or router feeds the managed switch, and often serves LAN DNS. The switch feeds the Kubernetes cluster and the NAS or object store. The cluster calls the inference hosts for models and writes backups to the storage. A UPS powers the cluster, the switch and the storage.](diagrams/rendered/deployment-equipment.svg)
+
+**Text equivalent.** The firewall or router feeds the managed switch, and often serves LAN DNS too. The switch feeds the cluster and the storage. The cluster calls the inference hosts for models, and writes its backups to the NAS or object store. A UPS powers the cluster, the switch and the storage.
 
 None of these need to be the reference site's exact hardware ... any capable
 firewall, any managed switch, any NAS or S3 endpoint, any
@@ -426,15 +398,9 @@ the ladder of *how much* you are allowed to change is
 
 ### Revision channels
 
-```mermaid
-flowchart TD
-    B["feature branch"] -->|"tested on devtest"| MAIN["main"]
-    MAIN -->|"release gate:<br/>clean-cluster deploy proof"| TAG["vX.Y.Z tag"]
-    TAG --> U["every user"]
-    TAG --> MAINT["the maintainer's lab cluster"]
-    TAG --> PROD["the maintainer's production homelab"]
-    B -.->|"devtest cluster only"| DEV[("devtest")]
-```
+![How a change becomes a release. A feature branch runs only on the development cluster. After its tests it joins main. A clean-cluster deploy is the gate before a version tag. Every user, the lab cluster and the maintainer's production cluster run tags.](diagrams/rendered/revision-channels.svg)
+
+**Text equivalent.** A change starts on a feature branch, which runs only on the development cluster. After its tests it joins `main`. A deploy to a clean cluster is the gate before the version tag, and everyone runs a tag.
 
 Every user runs a tag, and so do both of the maintainer's clusters. The lab
 cluster tracks releases exactly as yours does, which means the artifact being
@@ -630,16 +596,9 @@ That single check is what distinguishes the two.
 
 ### The customisation ladder
 
-```mermaid
-flowchart TD
-    Q{"What do you<br/>need to change?"}
-    Q -->|"something a chart exposes"| V["1 · Values<br/><i>free upgrades</i>"]
-    Q -->|"add a dashboard,<br/>alert, or policy"| E["2 · Extension points<br/><i>drop a file in your repo</i>"]
-    Q -->|"modify a shipped resource"| K["3 · Kustomize patch<br/><i>fails loudly on conflict</i>"]
-    Q -->|"replace it entirely"| D["4 · Disable and ship your own"]
-    K -.->|"if you do this often"| BUG["that is a values gap ...<br/>please report it"]
-    D -.-> BUG
-```
+![The customisation ladder, from the bottom: values, extension points, a Kustomize patch, and disable and replace. The first two cost nothing at upgrade. The patch fails loudly when the base moves. The replacement is yours to keep.](diagrams/rendered/customisation-ladder.svg)
+
+**Text equivalent.** Use the lowest rung that works: values, then extension points, then a Kustomize patch, then turning the part off and shipping your own. If you need rung 3 or 4 often, that is a missing setting: please report it.
 
 Rung 3 is deliberately designed to break noisily. A patch that silently stops
 applying because the base moved underneath it is worse than one that fails the
@@ -668,5 +627,5 @@ absence and staleness both render not-green, never green.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->
