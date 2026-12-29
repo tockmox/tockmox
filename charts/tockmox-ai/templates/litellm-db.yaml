@@ -309,6 +309,9 @@ metadata:
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
 spec:
+  {{- with $os.retentionPolicy }}
+  retentionPolicy: {{ . | quote }}
+  {{- end }}
   configuration:
     destinationPath: {{ $os.destinationPath | quote }}
     endpointURL: {{ $os.endpoint | quote }}
