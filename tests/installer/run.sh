@@ -558,6 +558,8 @@ assert_artifact "the ntfy credentials are minted through a local container runti
 . "$HERE/bootstrap-forge-tests.sh"
 # shellcheck source=bootstrap-forge-stale-tests.sh disable=SC1091
 . "$HERE/bootstrap-forge-stale-tests.sh"
+# shellcheck source=port-forward-log-tests.sh disable=SC1091
+. "$HERE/port-forward-log-tests.sh"
 # shellcheck source=forge-restore-tests.sh
 . "$HERE/forge-restore-tests.sh"
 # shellcheck source=forge-restore-curl-tests.sh disable=SC1091

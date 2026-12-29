@@ -88,6 +88,13 @@ costs you, with the reasoning in the documentation rather than here.
   one key and the other two keep their values. Set `parameters: null` to render no
   block at all.
 
+### Fixed
+
+- **The Git server commands no longer stop at the start of their connection on a busy machine.**
+  `bootstrap-forge`, `move-forge` and `move-in-forge` could end with only
+  `sed: can't read ... pf.log`, because they read a file a moment before it existed. If you saw
+  that message, run the same command again: it goes on.
+
 ## [0.9.1] ... 2026-12-29
 
 An easier first install, with a page in your browser. Backups of your chats, and a copy of
