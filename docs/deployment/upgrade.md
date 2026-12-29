@@ -26,10 +26,11 @@ tockmox:
 1. **Set the values once,** with [the first block](#before-you-begin): `CURRENT_REVISION` is `v0.9.0`, and `TARGET_REVISION` is `v0.9.1`.
 2. **Check that all is well now:** [step 0](#0-write-down-what-you-are-on-now). Every part is `Synced` and `Healthy`.
 3. **Check the release's signature:** [verify what you downloaded](verify.md).
-4. **Write down your volumes,** with the command block in [step 2](#2-back-up-what-a-rollback-will-not-bring-back). Step 7 compares them. You can skip the rest of step 2: 0.9.1 brings no newer version of an application that changes its own database.
-5. **Look at the table below.** Does a line fit your site? Do what it says.
-6. **Move the revision:** [step 5](#5-move-the-revision). It changes one line in several files.
-7. **Check it:** [step 6](#6-confirm-every-layer-landed-on-the-new-revision), and then [step 7](#7-confirm-the-workloads-actually-came-up).
+4. **Take a [full backup](#before-you-upgrade-take-a-full-backup) if you want a way back.** Going back from 0.9.1 to 0.9.0 has not been tested. A copy of the whole disk, made while the machine is off, is the safest way back we know. If you go on without one, you may have to build the cluster again from your own backups.
+5. **Write down your volumes,** with the command block in [step 2](#2-back-up-what-a-rollback-will-not-bring-back). Step 7 compares them. You can skip the rest of step 2.
+6. **Look at the table below.** Does a line fit your site? Do what it says.
+7. **Move the revision:** [step 5](#5-move-the-revision). It changes one line in several files.
+8. **Check it:** [step 6](#6-confirm-every-layer-landed-on-the-new-revision), and then [step 7](#7-confirm-the-workloads-actually-came-up).
 
 | If | Then |
 |---|---|
@@ -1610,7 +1611,8 @@ the console:
 
 **The safe way back from an upgrade is to restore a full backup you took before
 it.** Take one before every minor or major upgrade. A patch's release notes say
-when changing the revision back is enough.
+when changing the revision back is enough. For 0.9.1 they do not say so: going back
+to 0.9.0 has not been tested, neither by changing the revision nor from a full backup.
 
 **Going back from 0.9.0 to 0.8 by changing the revision was not tested, so do not
 do it.** Three things are known to go wrong:
@@ -1636,7 +1638,7 @@ do it.** Three things are known to go wrong:
 back the old state whole, instead of running old software on newer data.
 
 **If you cannot copy the disks,** you can still upgrade, but the way back is a new
-0.8 cluster restored from your own backups
+cluster on the old version, restored from your own backups
 ([the whole-cluster story](../operations/backup-restore.md#7-the-whole-cluster-story-in-one-place)).
 
 ### To go back: restore it
