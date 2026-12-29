@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Everything about Actual Budget sits under `actual`. The web domain, the certificate issuer and the time
+# zone come from your site's site/values/global.yaml, which the Argo CD Application reads first.
+actual:
+  # THE SWITCH. false renders nothing at all.
+  enabled: false
+
+  # The web address. Empty means actual.<global.internalDomain>.
+  host: ""
+
+  images:
+    app: actualbudget/actual-server:26.12.0@sha256:8d54b6672b0f006b24280899baa16feb84f68b4e79b14040aaaed4227ebe3316
+    # Makes and checks the database copies.
+    python: python:3.14.11-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
+    # curl and sha256sum, to reach the backup store. The platform runs the same image.
+    tools: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+
+  # The Secret you make: key `client-secret`.
+  secretName: actual-app
+
+  signIn:
+    # Who may open it. Each is a group in the identity provider. The first person to sign in owns the
+    # server, so only administrators get in until you add more.
+    groups: [tockmox-admins]
+
+  # Where the identity provider runs, and its address. Empty means auth.<global.internalDomain>.
+  identity:
+    namespace: tockmox-authentik
+    host: ""
+
+  # Your sign-in address has a certificate from a private CA, so Actual must be given that CA.
+  # Empty follows global.certIssuer (set means true). Set false for a public issuer such as ACME.
+  privateCA: ""
+
+  # Everything Actual keeps: the accounts and the budgets. One volume, one copy.
+  data:
+    size: 2Gi
+    storageClass: ""       # empty: the cluster's default class
+
+  backup:
+    # The shipped store. It is in the same cluster: name a store elsewhere for data you care about.
+    endpoint: http://tockmox-garage.tockmox-platform.svc.cluster.local:3900
+    bucket: tockmox-backups
+    # A folder inside the bucket. Empty: the top. Give a name here if you removed Actual for good and start again.
+    folder: ""
+    # Keys ACCESS_KEY_ID, ACCESS_SECRET_KEY and REGION, in Actual's own namespace.
+    credentialsSecret: tockmox-garage-credentials
+    # Older backups are deleted.
+    keepDays: 14
+    # Extra egress rules for a store of your own (NetworkPolicy egress entries).
+    extraEgress: []
+
+  # The alerts and the probe. Set false if your site declines observability.
+  monitoring:
+    enabled: true
+    namespace: tockmox-monitoring
+    prober: tockmox-exporters-prometheus-blackbox-exporter.tockmox-monitoring.svc:9115
+    module: http_console
+
+  # Starts from a backup instead of empty. Only into an empty volume.
+  restore:
+    enabled: false
+    backup: ""               # empty: the newest one. Else its time, such as 20270131T065000Z
+    # A rehearsal beside the live app: no web address, no sign-in entry, no alerts, no backups.
+    rehearsal: false
+
+  resources:
+    requests: { cpu: 50m, memory: 192Mi }
+    limits: { cpu: "1", memory: 1Gi }

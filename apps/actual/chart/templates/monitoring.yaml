@@ -1,0 +1,59 @@
+{{- if and .Values.actual.enabled (include "actual.monitoring" .) }}
+{{- $ns := .Release.Namespace }}
+{{- $m := .Values.actual.monitoring }}
+# SPDX-License-Identifier: Apache-2.0
+# Asks Actual itself, inside the cluster, every 30 seconds.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: actual
+  namespace: {{ $ns }}
+  labels:
+    {{- include "actual.labels" . | nindent 4 }}
+spec:
+  jobName: actual-probe
+  interval: 30s
+  scrapeTimeout: 10s
+  module: {{ $m.module }}
+  prober:
+    url: {{ $m.prober }}     # no scheme: the operator adds it
+    path: /probe
+  targets:
+    staticConfig:
+      static:
+        - http://actual.{{ $ns }}.svc:5006/health
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: actual
+  namespace: {{ $ns }}
+  labels:
+    {{- include "actual.labels" . | nindent 4 }}
+    prometheus: kube-prometheus-stack
+    role: alert-rules
+spec:
+  groups:
+    - name: actual
+      interval: 1m
+      rules:
+        - alert: ActualDown
+          expr: probe_success{job="actual-probe"} == 0 or absent(probe_success{job="actual-probe"})
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: "Actual does not answer"
+            description: "Actual has not answered for five minutes. Look at its pods first: kubectl -n {{ $ns }} get pods."
+        # The backup runs every six hours. Thirteen hours without a good one is two missed or failed in a row.
+        # The second line is a backup that has never worked, the third a backup job that is gone.
+        - alert: ActualBackupOld
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="actual-backup"} > 46800)
+            or ((time() - kube_cronjob_created{namespace="{{ $ns }}", cronjob="actual-backup"} > 46800) unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="{{ $ns }}", cronjob="actual-backup"})
+            or absent(kube_cronjob_created{namespace="{{ $ns }}", cronjob="actual-backup"})
+          for: 15m
+          labels: { severity: warning }
+          annotations:
+            summary: "Actual has no recent backup"
+            description: "No backup of Actual has worked for thirteen hours. The last one says why: kubectl -n {{ $ns }} logs -l app.kubernetes.io/name=actual-backup --tail=5."
+{{- end }}

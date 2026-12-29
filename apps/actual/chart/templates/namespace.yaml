@@ -1,0 +1,20 @@
+{{- if .Values.actual.enabled }}
+{{- if or (hasPrefix "tockmox-" .Release.Namespace) (hasPrefix "kube-" .Release.Namespace) (eq .Release.Namespace "default") }}
+{{- fail (printf "Actual Budget needs a namespace of its own, and %q is not one. Set destination.namespace in the Application." .Release.Namespace) }}
+{{- end }}
+{{- if not (.Values.global | default dict).certIssuer }}
+{{- fail "Actual Budget needs https: set global.certIssuer in site/values/global.yaml." }}
+{{- end }}
+{{- if and .Values.actual.restore.rehearsal (not .Values.actual.restore.enabled) }}
+{{- fail "actual.restore.rehearsal needs actual.restore.enabled" }}
+{{- end }}
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    {{- include "actual.labels" . | nindent 4 }}
+  annotations:
+    {{- include "actual.keep" . | nindent 4 }}
+{{- end }}
