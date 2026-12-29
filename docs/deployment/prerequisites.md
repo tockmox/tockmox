@@ -67,6 +67,57 @@ Two checks save trouble later:
 - **You can add a wildcard DNS record**, `*.int.example.com` in this example. You add it during the installation, once you know the address.
 - **Your cluster's machines use the same DNS server.** A name that works only on your own computer is not enough, and sign-in fails without it.
 
+### Add the wildcard record with dnsmasq or Pi-hole
+
+Use this part if your home DNS server runs dnsmasq, or Pi-hole, which runs dnsmasq. Add the record during the installation, once you know the load-balancer address. Each command block that needs an address starts with a line that sets it. Replace `YOUR_LOAD_BALANCER_ADDRESS` with that address, and `YOUR_DNS_SERVER_ADDRESS` with the address of your DNS server, on that first line. Run the commands on the DNS server, unless a step says otherwise.
+
+1. Check that dnsmasq reads files in `/etc/dnsmasq.d/`.
+
+    ```bash
+    grep '^conf-dir' /etc/dnsmasq.conf
+    ```
+
+    **Success condition:** the output includes `/etc/dnsmasq.d/`. If it prints nothing, do step 2 with `/etc/dnsmasq.conf` in place of `/etc/dnsmasq.d/tockmox.conf`, and add the line at the end of that file.
+
+2. Add the wildcard line. It answers for `int.example.com` and every name under it, such as `auth.int.example.com`.
+
+    ```bash
+    LOAD_BALANCER_ADDRESS=YOUR_LOAD_BALANCER_ADDRESS
+    echo "address=/int.example.com/$LOAD_BALANCER_ADDRESS" | sudo tee /etc/dnsmasq.d/tockmox.conf > /dev/null
+    ```
+
+    **Success condition:** `grep address= /etc/dnsmasq.d/tockmox.conf` prints `address=/int.example.com/` followed by your load-balancer address.
+
+3. Restart dnsmasq. A reload does not re-read the configuration file, so a new line needs a restart.
+
+    ```bash
+    sudo systemctl restart dnsmasq
+    ```
+
+    **Success condition:** `systemctl is-active dnsmasq` prints `active`.
+
+4. Ask the DNS server for a name under the domain. You can run this from any computer on your network that uses this DNS server.
+
+    ```bash
+    DNS_SERVER_ADDRESS=YOUR_DNS_SERVER_ADDRESS
+    dig +short anything.int.example.com @"$DNS_SERVER_ADDRESS"
+    ```
+
+    **Success condition:** the output is your load-balancer address. `dig` is in the `dnsutils` package on Debian and Ubuntu.
+
+5. **The way back:** remove the line, then restart dnsmasq. If you added the line to `/etc/dnsmasq.conf` instead, delete that line from the file.
+
+    ```bash
+    sudo rm /etc/dnsmasq.d/tockmox.conf
+    sudo systemctl restart dnsmasq
+    ```
+
+    **Success condition:** the command from step 4 prints nothing.
+
+**Pi-hole:** Pi-hole runs dnsmasq, but where its custom dnsmasq settings go, and how its DNS service restarts, depend on the Pi-hole version. This page has not checked either against any Pi-hole version. Use the same `address=` line, put it where your Pi-hole version documents custom dnsmasq settings, restart the DNS service the way that version documents, and then run the step 4 test.
+
+**Limit:** this recipe is written from dnsmasq's documented `address=` syntax. This project has not tested it on dnsmasq or on any Pi-hole version. If a step does not match what you see, check your DNS server's own documentation before you go on.
+
 ## 4. Get your workstation ready
 
 Your workstation is the computer you type on. The commands are written for macOS and Linux. These pages do not cover Windows as a workstation.
