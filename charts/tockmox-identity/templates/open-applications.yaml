@@ -17,6 +17,10 @@ derivation as templates/console-identity-grants.yaml). In Kubernetes: its own Se
 The chart renders the ConfigMap with no `data`; the Job owns `data`, which Argo CD does not compare because the
 chart never sets it.
 
+ON A NEW INSTALL it runs before Authentik is up. files/open-applications-start.py starts the script and ends a run cleanly
+for two reasons only: nothing answers at the database's address, or Authentik has not made its tables yet. That holds for
+the first hour and until a first list is written. Every other failure fails the Job.
+
 NO CRONJOB WHILE AUTHENTIK IS STOPPED (authentik.server.replicas: 0). The Job asks Authentik's database, not its
 server, so it goes on running with the server off, and docs/deployment/upgrade.md stops Authentik to point it at a new
 and still EMPTY database. A run then fails, Argo CD calls the CronJob Degraded, and a sync can use up its retries on
@@ -166,6 +170,14 @@ spec:
               resources:
                 requests: { cpu: 100m, memory: 256Mi }
                 limits: { memory: 512Mi }
+              # the image's own entrypoint is `dumb-init -- ak`; the start script calls `ak` with these args
+              command:
+                - dumb-init
+                - --
+                - python
+                - -c
+                - |
+                  {{- .Files.Get "files/open-applications-start.py" | nindent 18 }}
               args:
                 - shell
                 - -c

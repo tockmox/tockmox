@@ -229,7 +229,8 @@ with no enabled group or user binding to the ConfigMap
 `tockmox-identity-open-applications` in the identity namespace. The console
 reads it and shows it on **Status**, as the **Open applications** part of the
 Identity band: one warning per application, named, and the part reads Unknown
-when the list is missing or more than an hour old. It does not depend on the
+when the list is missing or more than an hour old. On a new install the job
+waits quietly for sign-in, for up to an hour. It does not depend on the
 console's identity actions (`sso.consoleActions`). While Authentik is stopped
 (`authentik.server.replicas: 0`) the job does not exist, and the last list stays.
 
