@@ -98,7 +98,8 @@ class Pipeline:
             if ident == "admin":
                 done = self.admin
             else:
-                done = all(s in self.done for s in steps if self.applies(s))
+                known = [s for s in steps if self.applies(s)]   # none yet: that is not done
+                done = bool(known) and all(s in self.done for s in known)
             state = "done" if done else "next"
             if ident == self.current and not done:
                 state = {"failed": "stopped", "stopped": "stopped", "you-dns": "you",

@@ -16,6 +16,7 @@ main { max-width: 54rem; margin: 0 auto; padding: 1.5rem 1rem; }
 .panel h2, .warnbox h1, .warnbox h2 { margin-top: 0; }
 .field { margin: 0 0 1.25rem; }
 .field input, .field select { display: block; width: min(100%, 30rem); margin: .3rem 0; }
+.field [hidden] { display: none; }
 .field .muted { margin: 0; max-width: 62ch; }
 input[type=text], input[type=password], select { min-height: 36px; padding: 0 .7rem; border: 1px solid var(--field-border); border-radius: var(--tx-radius-sm); background: var(--tx-surface); color: var(--tx-text); font: inherit; }
 .field input.code { font-family: var(--tx-font-mono); font-size: var(--fs-5); letter-spacing: .12em; width: 14rem; text-transform: uppercase; }
