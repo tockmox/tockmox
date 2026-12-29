@@ -478,8 +478,23 @@ spec:
             # metrics (section 6)
             - { name: METRICS_COLLECTOR, value: "1" }
             - { name: METRICS_ALLOWED_NETWORKS, value: "10.42.0.0/16" }
+            # the site CA, from the ingress certificate Secret (see below)
+            - { name: SSL_CERT_FILE, value: /etc/tockmox/ca/ca.crt }
           readinessProbe:
             httpGet: { path: /healthcheck, port: http }
+          volumeMounts:
+            - name: tockmox-ca
+              mountPath: /etc/tockmox/ca
+              readOnly: true
+      volumes:
+        # the ingress certificate Secret from section 4; cert-manager writes ca.crt into it
+        - name: tockmox-ca
+          secret:
+            secretName: miniflux-tls
+            optional: true
+            items:
+              - key: ca.crt
+                path: ca.crt
 ---
 apiVersion: v1
 kind: Service
@@ -492,14 +507,7 @@ spec:
   ports: [{ name: http, port: 80, targetPort: http }]
 ```
 
-**Sign-in is a limit of this example.** The discovery address above is served under
-the shipped private CA. The application's own container must trust that CA for the
-discovery fetch and the token exchange, or sign-in fails with
-`CERTIFICATE_VERIFY_FAILED`. This page does not give that setting for Miniflux:
-nothing on main shows which runtime Miniflux is or which of its settings reads a CA
-file. For the general pattern, see
-[adding your own console](../architecture.md#adding-your-own-console). Nobody has run
-this example after this change, so treat sign-in as untested until you have.
+Miniflux is a Go program, so this is how it trusts the site CA; without it, sign-in fails with `certificate signed by unknown authority`. The application reads the CA once, so after the ingress has created the certificate, restart it with `kubectl -n news rollout restart deployment miniflux`.
 
 **Open the first-run page at once.** As soon as the address works (section 4),
 open it yourself, before anyone else does. Some applications hand the admin
@@ -537,7 +545,8 @@ OIDC discovery fetch is server-side).
 
 **Plain http install.** If your site sets no `global.certIssuer`, remove the
 annotation and the `tls` block, and write `http` instead of `https` in every
-address on this page.
+address on this page. The CA entries in the Deployment can be removed too: the
+`SSL_CERT_FILE` setting, its volume mount and its volume.
 
 ## 5. Single sign-on
 
