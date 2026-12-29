@@ -219,6 +219,16 @@ P92 | BLOCKED | unset:FXVAR_NOT_SET | fixture: a conditional block"; EVT=
   say "P91-fixture" && ok "${tag}... and the path is named" || bad "${tag}push neutral names the path" "$(tail_of)"
   EVT=push; REF=refs/heads/main; STRICT=1; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=; STRICT=
   expect "${tag}push to main with EXECUTED_DOCS_STRICT=1: BLOCKED, exit 4" 4 "BLOCKED: THIS RUN CANNOT REPORT PASS"
+  EVT=push; REF=refs/heads/release-0.9; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to a release branch, only a declared BLOCKED: neutral, exit 0, naming the branch" 0 "NEUTRAL: push to release-0.9. 1 path(s) were not covered"
+  EVT=push; REF=refs/heads/release-0.9; STRICT=1; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=; STRICT=
+  expect "${tag}push to a release branch with EXECUTED_DOCS_STRICT=1: BLOCKED, exit 4" 4 "BLOCKED: THIS RUN CANNOT REPORT PASS"
+  EVT=push; REF=refs/heads/release-0.9; runit -; EVT=; REF=
+  expect "${tag}push to a release branch, BLOCKED declared nowhere: exit 4" 4 "paths blocked, NOT declared: 1"
+  for r in refs/heads/release-notes refs/heads/my/release-0.9 refs/tags/release-0.9; do
+    EVT=push; REF=$r; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+    expect "${tag}push to ${r}, which is no release branch: BLOCKED, exit 4" 4 "as declared"
+  done
   EVT=push; REF=refs/heads/other; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
   expect "${tag}push to another branch: BLOCKED, exit 4" 4 "as declared"
   EVT=workflow_dispatch; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
@@ -231,6 +241,8 @@ P92 | BLOCKED | unset:FXVAR_NOT_SET | fixture: a conditional block"; EVT=
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 'path_outcome PRODUCT_FAIL "claim false"; exit 0'
   EVT=push; REF=refs/heads/main; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
   expect "${tag}push to main, a declared BLOCKED beside one FAIL: red, exit 1" 1 "paths failed   : 1"
+  EVT=push; REF=refs/heads/release-0.9; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=
+  expect "${tag}push to a release branch, a declared BLOCKED beside one FAIL: red, exit 1" 1 "paths failed   : 1"
   EVT=push; REF=refs/heads/main; STRICT=1; runit "P91 | BLOCKED | always | fixture: no inputs on this runner"; EVT=; REF=; STRICT=
   expect "${tag}the same FAIL with EXECUTED_DOCS_STRICT=1: red, exit 1" 1 "paths failed   : 1"
   clearpaths; mkpath P91 'path_outcome BLOCKED "inputs missing"; exit 0'; mkpath P92 'path_outcome INFRA_ERROR "no tool"; exit 0'
@@ -423,7 +435,9 @@ mutcase "a push to main is no longer neutral" \
 mutcase "EXECUTED_DOCS_STRICT=1 no longer forces the strict rule" \
   '[ "${EXECUTED_DOCS_STRICT:-0}" != 1 ] && PUSH_MAIN=1' 'PUSH_MAIN=1'
 mutcase "every push is neutral, whatever the ref" \
-  '[ "${GITHUB_REF:-}" = refs/heads/main ] && [ "$FULL_RUN" = 1 ]' '[ "$FULL_RUN" = 1 ]'
+  '[[ "${GITHUB_REF:-}" =~ ^refs/heads/(main|release-[0-9]+\.[0-9]+)$ ]] && [ "$FULL_RUN" = 1 ]' '[ "$FULL_RUN" = 1 ]'
+mutcase "a push to a release branch is no longer neutral" '(main|release-[0-9]+\.[0-9]+)$' '(main)$'
+mutcase "any branch whose name holds a release name is neutral" '^refs/heads/(main|release-[0-9]+\.[0-9]+)$' '(main|release-)'
 mut "$RUN_SH" "${ED}/run.sh" "" "" 2>/dev/null || cp "$RUN_SH" "${ED}/run.sh"
 
 printf '\n  %s passed, %s failed\n' "$pass" "$fail"
