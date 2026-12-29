@@ -2135,6 +2135,21 @@ fetch_kubeconfig() {
   done
 
   echo "TIMEOUT: no usable kubeconfig after $(( ${TOCKMOX_K3S_TIMEOUT:-1200} / 60 )) minutes." >&2
+  # The guest's serial console is the evidence of why it never answered, and the
+  # caller's teardown deletes the VM and with it this log. So read its tail here,
+  # before anything exits. A failed read changes neither the exit status nor the
+  # timeout message: it says so in place of the tail and the function goes on.
+  echo "  Last lines of the guest console (virt-launcher guest-console-log), the evidence of the cause:" >&2
+  # Masked before it is printed: the beacon lines can hold an encoded address, and the rest are
+  # addresses, URL hosts and resolver or connect targets. Only -E and the POSIX classes, for GNU and BSD sed.
+  { kubectl --context="$TOCKMOX_SUBSTRATE_CONTEXT" -n "$NS" logs -l "vm.kubevirt.io/name=${VM_NAME}" \
+      -c guest-console-log --tail=60 2>/dev/null || echo "(could not read the guest console log)"; } \
+    | sed -E -e '/TOCKMOX-BEACON body:/d' \
+        -e 's#(https?://)[^/[:space:]]+#\1<host>#g' \
+        -e 's#(resolve host: |connect to )[^[:space:]]+#\1<host>#g' \
+        -e 's#[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?#<addr>#g' \
+        -e 's#([[:xdigit:]]*:){2,}[[:xdigit:]]*#<addr>#g' \
+    | sed 's/^/    /' >&2 || true
   if [ "$HANDOFF" = "secret" ]; then
     echo "  The guest never wrote ${NS}/${VM_NAME}-kubeconfig. That means the guest" >&2
     echo "  could not reach the API outbound, or cloud-init did not finish." >&2
