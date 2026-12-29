@@ -182,12 +182,13 @@ FULL_RUN=0
 # keep the block. The workflow needs no change for this.
 NIGHTLY=0
 [ "${GITHUB_EVENT_NAME:-}" = schedule ] && [ "$FULL_RUN" = 1 ] && NIGHTLY=1
-# A PUSH TO MAIN. On that event alone (GITHUB_EVENT_NAME=push and GITHUB_REF=refs/heads/main, a full run) a run whose
+# A PUSH TO MAIN OR TO A RELEASE BRANCH. On that event alone (GITHUB_EVENT_NAME=push and GITHUB_REF=refs/heads/main or
+# refs/heads/release-X.Y, the two kinds the workflow starts on; a full run) a run whose
 # only non-pass results are declared blocks exits 0 (neutral), and its summary names how many paths were not covered
 # and which. Any FAIL, INFRA_ERROR, UNCONVERTED or undeclared block still fails. A schedule, a manual run, a release
 # gate and the lane keep the declared block as status 4. EXECUTED_DOCS_STRICT=1 forces the strict rule on a push too.
 PUSH_MAIN=0
-[ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] && [ "$FULL_RUN" = 1 ] \
+[ "${GITHUB_EVENT_NAME:-}" = push ] && [[ "${GITHUB_REF:-}" =~ ^refs/heads/(main|release-[0-9]+\.[0-9]+)$ ]] && [ "$FULL_RUN" = 1 ] \
   && [ "${EXECUTED_DOCS_STRICT:-0}" != 1 ] && PUSH_MAIN=1
 eo_trim() { # TEXT ... TEXT without leading and trailing blanks
   local t="$1"
@@ -961,7 +962,7 @@ fi
 if [ "$DECLARED_N" -gt 0 ] && [ "$PUSH_MAIN" = 1 ]; then
   {
     echo ""
-    echo "NEUTRAL: push to main. ${DECLARED_N} path(s) were not covered (blocked or skipped, as declared in expected-outcomes.txt): $(printf '%s\n' "$declared_names" | sed -n 's/^  - \([A-Za-z0-9-]*\) .*/\1/p' | tr '\n' ' ')"
+    echo "NEUTRAL: push to ${GITHUB_REF#refs/heads/}. ${DECLARED_N} path(s) were not covered (blocked or skipped, as declared in expected-outcomes.txt): $(printf '%s\n' "$declared_names" | sed -n 's/^  - \([A-Za-z0-9-]*\) .*/\1/p' | tr '\n' ' ')"
     echo "Nothing failed, but these paths examined nothing. Set EXECUTED_DOCS_STRICT=1 to read them as BLOCKED (status 4) on a push."
   } | tee -a "$REPORT"
   exit 0
