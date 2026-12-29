@@ -513,6 +513,7 @@ forge_forward() {
   u="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath='{.data.username}' | base64 -d)"
   p="$(kubectl "${K[@]}" -n "$FORGE_NS" get secret "${RELEASE}-admin" -o jsonpath='{.data.password}' | base64 -d)"
   FORGE_HDR="Authorization: Basic $(printf '%s:%s' "$u" "$p" | base64 | tr -d '\n')"
+  : > "$TMPD/pf.log"  # made here, because the background command makes it too late for a fast first look
   kubectl "${K[@]}" -n "$FORGE_NS" port-forward "svc/${RELEASE}-http" 0:3000 > "$TMPD/pf.log" 2>&1 &
   PF_PID=$!
   for _ in $(seq 1 30); do

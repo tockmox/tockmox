@@ -1080,6 +1080,7 @@ ok "forge fenced: port 3000 admits ArgoCD's repo-server, tockmox-actions, the mo
 # A port-forward this script starts and stops. The address ArgoCD uses is the
 # Service's in-cluster one; this is only how a workstation reaches the same Service.
 PF_LOG="$TMPD/pf.log"
+: > "$PF_LOG"  # made here, because the background command makes it too late for a fast first look
 kubectl "${K[@]}" -n "$FORGE_NS" port-forward "svc/${RELEASE}-http" 0:3000 >"$PF_LOG" 2>&1 &
 PF_PID=$!
 PORT=""
