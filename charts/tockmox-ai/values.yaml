@@ -401,6 +401,11 @@ modelGateway:
         # The database gets its own prefix inside the shared bucket, so a
         # second database backing up here cannot collide with this one.
         destinationPath: s3://tockmox-backups/litellm-db
+        # HOW LONG BACKUPS STAY: base backups, and the log between them, older than this are
+        # removed from the store by the backup plugin. The newest one always stays. A number and
+        # d, w or m. Empty keeps every backup for ever, and the shipped store (garage.dataSize,
+        # 10Gi) then fills by itself. Through 0.9.1 nothing was removed.
+        retentionPolicy: "14d"
       # The name this cluster archives under inside the object store. Empty keeps
       # CNPG's default, the cluster name (modelGateway.database.name), and the
       # restore drill reads the same name. Set it when a cluster is RECOVERED

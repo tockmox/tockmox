@@ -259,6 +259,17 @@
                 "objectStoreName": {
                   "type": "string"
                 },
+                "objectStore": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "retentionPolicy": {
+                      "type": "string",
+                      "pattern": "^([1-9][0-9]*[dwm])?$",
+                      "description": "How long backups stay in the store, such as 14d. Empty keeps every backup for ever."
+                    }
+                  }
+                },
                 "schedule": {
                   "type": "string",
                   "minLength": 1
