@@ -15,6 +15,35 @@ tockmox:
 
 # Upgrade to a new release
 
+<a id="from-090-to-091"></a>
+
+## From 0.9.0 to 0.9.1, do these
+
+**You are on 0.9.0?** This list sends you to the parts of this page that you need. The rest is for older versions, or for when something goes wrong.
+
+**Choose a moment when nobody needs chat.** On one test cluster with one machine, every part was healthy again about 4 minutes after the change, on 2026-12-28.
+
+1. **Set the values once,** with [the first block](#before-you-begin): `CURRENT_REVISION` is `v0.9.0`, and `TARGET_REVISION` is `v0.9.1`.
+2. **Check that all is well now:** [step 0](#0-write-down-what-you-are-on-now). Every part is `Synced` and `Healthy`.
+3. **Check the release's signature:** [verify what you downloaded](verify.md).
+4. **Write down your volumes,** with the command block in [step 2](#2-back-up-what-a-rollback-will-not-bring-back). Step 7 compares them. You can skip the rest of step 2: 0.9.1 brings no newer version of an application that changes its own database.
+5. **Look at the table below.** Does a line fit your site? Do what it says.
+6. **Move the revision:** [step 5](#5-move-the-revision). It changes one line in several files.
+7. **Check it:** [step 6](#6-confirm-every-layer-landed-on-the-new-revision), and then [step 7](#7-confirm-the-workloads-actually-came-up).
+
+| If | Then |
+|---|---|
+| Your backups are on, which is the default | Your chats are backed up every night from now on. That uses up to 3.5 GiB of the store that holds your backups. To say no, set `modelGateway.chatsExport.enabled: false` in the same change |
+| You use the store that comes with Tockmox | It restarts once, and does not answer while it does |
+| You repaired or rebuilt the built-in Git server on 0.9.0 | After the upgrade, run `bootstrap-forge` once more, **before** you ever repair it again. [Why](../administration/site-forge-recovery.md#what-a-rebuild-can-lose) |
+| Your settings name a version of the sign-in service, in `authentik.global.image.tag` | Do not change it in the same step. Move to 0.9.1 first, and change it afterwards |
+
+**You can skip** the upgrade of the built-in Git server: 0.9.1 uses the same version of it as 0.9.0.
+
+**Success condition:** step 6 shows `v0.9.1`, `Synced` and `Healthy` for every part, and chat answers.
+
+## What an upgrade does, and notes for older versions
+
 **The edit is one line. The blast radius is the whole cluster.** Changing
 `targetRevision` hands ArgoCD a different set of manifests for every layer at
 once, and `prune: true` means anything the new release stops declaring is

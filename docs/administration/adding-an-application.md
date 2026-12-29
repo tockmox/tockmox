@@ -245,7 +245,7 @@ spec:
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: miniflux-db-app, key: uri } }
             - { name: RUN_MIGRATIONS, value: "1" }
-            - { name: BASE_URL, value: "http://news.int.example.com/" }
+            - { name: BASE_URL, value: "https://news.int.example.com/" }
             # local break-glass admin, from a secret you sealed
             - { name: CREATE_ADMIN, value: "1" }
             - name: ADMIN_USERNAME
@@ -257,14 +257,23 @@ spec:
             - { name: OAUTH2_CLIENT_ID, value: "tockmox-miniflux" }
             - name: OAUTH2_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: miniflux-oauth, key: client-secret } }
-            - { name: OAUTH2_OIDC_DISCOVERY_ENDPOINT, value: "http://auth.int.example.com/application/o/tockmox-miniflux/" }
-            - { name: OAUTH2_REDIRECT_URL, value: "http://news.int.example.com/oauth2/oidc/callback" }
+            - { name: OAUTH2_OIDC_DISCOVERY_ENDPOINT, value: "https://auth.int.example.com/application/o/tockmox-miniflux/" }
+            - { name: OAUTH2_REDIRECT_URL, value: "https://news.int.example.com/oauth2/oidc/callback" }
             - { name: OAUTH2_USER_CREATION, value: "1" }
+            # trust the certificate of the sign-in address (section 4)
+            - { name: SSL_CERT_FILE, value: /etc/tockmox/ca/ca.crt }
             # metrics (section 6)
             - { name: METRICS_COLLECTOR, value: "1" }
             - { name: METRICS_ALLOWED_NETWORKS, value: "10.42.0.0/16" }
           readinessProbe:
             httpGet: { path: /healthcheck, port: http }
+          volumeMounts:
+            - { name: tockmox-ca, mountPath: /etc/tockmox/ca, readOnly: true }
+      volumes:
+        - name: tockmox-ca          # from the certificate of section 4
+          secret:
+            secretName: miniflux-tls
+            items: [{ key: ca.crt, path: ca.crt }]
 ---
 apiVersion: v1
 kind: Service
@@ -282,8 +291,15 @@ spec:
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: Ingress
-metadata: { name: miniflux, namespace: news }
+metadata:
+  name: miniflux
+  namespace: news
+  annotations:
+    cert-manager.io/cluster-issuer: tockmox-ca   # your global.certIssuer
 spec:
+  tls:
+    - hosts: [news.int.example.com]
+      secretName: miniflux-tls
   rules:
     - host: news.int.example.com
       http:
@@ -296,8 +312,16 @@ spec:
 No `ingressClassName` ... the shipped Traefik is the cluster default. Add
 `news.<internalDomain>` to your LAN DNS (it must resolve from workstations
 AND from inside the cluster; the OIDC discovery fetch is server-side).
-With a certIssuer, add the cert-manager annotation and a `tls` block exactly
-as the shipped ingresses do.
+The annotation and the `tls` block get a certificate from `tockmox-ca`, as the
+shipped addresses do. The application waits until that certificate exists. It
+also has to trust it, because it asks the sign-in service itself: that is what
+`SSL_CERT_FILE` does for a Go program such as Miniflux
+([other languages](tls-and-trust.md#trust-inside-the-cluster)).
+
+**Two sites differ.** With an issuer whose certificates computers trust already, such
+as Let's Encrypt, leave out `SSL_CERT_FILE`, `volumeMounts` and `volumes`. With
+`global.certIssuer` empty, leave those out too, with the annotation and the `tls`
+block, and write `http` in every address on this page.
 
 ## 5. Single sign-on
 
@@ -306,7 +330,7 @@ Two ways to register the app with Authentik. Same result; pick by taste.
 **Quick (admin UI or API):** Authentik admin interface ->
 Applications -> Providers -> create an OAuth2/OpenID provider:
 confidential client, client ID `tockmox-miniflux`, your generated client
-secret, redirect URI `http://news.<internalDomain>/oauth2/oidc/callback`,
+secret, redirect URI `https://news.<internalDomain>/oauth2/oidc/callback`,
 the default authorization + invalidation flows, the self-signed signing key,
 the openid/email/profile scope mappings ... **and explicit grant types
 `authorization_code` + `refresh_token`** (a provider created without them
@@ -347,7 +371,7 @@ data:
             - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-profile]]
           redirect_uris:
             - matching_mode: strict
-              url: "http://news.int.example.com/oauth2/oidc/callback"
+              url: "https://news.int.example.com/oauth2/oidc/callback"
       - model: authentik_core.application
         state: present
         id: app-miniflux
@@ -356,9 +380,9 @@ data:
         attrs:
           name: Miniflux
           provider: !KeyOf provider-miniflux
-          meta_launch_url: "http://news.int.example.com"
+          meta_launch_url: "https://news.int.example.com"
           meta_description: "Feed reader"
-          meta_icon: "http://news.int.example.com/icon/tile/icon-192.png"
+          meta_icon: "https://news.int.example.com/icon/tile/icon-192.png"
           group: "Apps"             # a heading on the dashboard; it grants nothing
           open_in_new_tab: true
       # Who may open it: one group entry and one binding for each group.
@@ -396,8 +420,7 @@ data:
 
 The picture on the tile is the one Miniflux serves itself, so nothing is fetched
 from the internet. For another application, use the address of its own icon, or
-leave `meta_icon` out. If your site has a certIssuer, write `https` in all three
-addresses.
+leave `meta_icon` out.
 
 Add your key (`MINIFLUX_CLIENT_SECRET`) to the `tockmox-sso` Secret so `!Env`
 resolves, and add your ConfigMap to the identity chart's blueprint list in site
