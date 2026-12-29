@@ -296,10 +296,11 @@ expect: 40
 # 2026-12-23: 506 -> 528, the recovery pages: operations/backup-restore.md's restore paths for a deleted volume, the gateway's and Authentik's databases (17 -> 30), operations/second-site-dr.md's read of each database's image (13 -> 14), and administration/site-forge-recovery.md's rebuild from an edited copy and its merge as the forge administrator (5 -> 13).
 # 2026-12-23: 528 -> 530, upgrade.md's "Private AI you turned off earlier": what is left, and whether it is protected.
 # 2026-12-25: 530 stays and 47 -> 48 pages: blocks of install.md and usage/getting-started.md moved, unchanged, to deployment/install-extras.md and deployment/first-administrator.md.
+# 2026-12-28: 530 -> 532: install-kit.md's clone route with the tag check (two blocks).
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 530
+expect: 532
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited

@@ -53,7 +53,9 @@ mounted into the kit as `/work` and is the only part of your machine it can see.
 ## 1. Get the launcher ... Required
 
 `tockmox-kit` is a short script that builds and runs the kit with the right
-mounts. Take it from a clone, or download it on its own:
+mounts. Take it from a clone, or download it on its own. The `curl` command
+does not check a signature. The clone route in step 2 takes the launcher from a
+tag whose signature you checked, so it is the route to use:
 
 **WORKSTATION**
 
@@ -66,11 +68,71 @@ chmod +x tockmox-kit
 is no `tockmox-kit` image yet. In a clone, the launcher is
 `install/kit/tockmox-kit` and every `./tockmox-kit` below is that path.
 
-## 2. Build the kit ... Required
+## 2. Build the kit from a checked clone ... Required
 
-Build it from the release you intend to install. With `--ref`, the runtime
-fetches that tag's source from GitHub itself, so no clone and no local `git`
-are needed. In a clone, leave `--ref` off to build from the clone.
+This route checks the release's signed tag, then builds from that same source.
+It uses the same tag check as [verify step 1](verify.md#1-verify-the-signed-tag),
+with the same commands. Run 2a, 2b and 2c in one terminal, so that `TAG` is
+still set for each. The commands use `v0.9.0`, this page's release. If you
+install another release, change only the `TAG` line.
+
+### 2a. Clone and check the signed tag
+
+**WORKSTATION**
+
+```bash
+git clone https://github.com/tockmox/tockmox.git
+cd tockmox
+export TAG=v0.9.0
+git config gpg.ssh.allowedSignersFile .gitsigners
+git verify-tag "$TAG" && echo VERIFIED || echo "NOT VERIFIED"
+```
+
+**Passes when:** the last line printed is `VERIFIED`. A line that begins with
+`Good` is not enough by itself: a failed check can begin that way too, as
+[verify step 1](verify.md#1-verify-the-signed-tag) shows. If the last line is
+`NOT VERIFIED`, stop. Do not build.
+
+### 2b. Compare the key fingerprint
+
+Open `https://github.com/tockmox/tockmox/blob/main/SECURITY.md` in your browser,
+not the copy in your clone. Find the fingerprint for the maintainer's signing
+key, as [verify step 1, item 3](verify.md#1-verify-the-signed-tag) explains.
+
+**Passes when:** the text after `SHA256:` on that line matches the text after
+`SHA256:` in the `Good` line that step 2a printed. **If they differ, stop.** The
+kit does not make this comparison, and `VERIFIED` alone does not make it.
+
+### 2c. Build from the clone
+
+**WORKSTATION**
+
+```bash
+git checkout "$TAG"
+./install/kit/tockmox-kit build
+```
+
+**Passes when:** git prints a note about a "detached HEAD", which is normal here.
+The build ends with the image named `tockmox-kit`, and the log shows
+`helm.tgz: OK`, `kubectl: OK` and `kubeseal.tgz: OK`. A checksum mismatch stops
+the build with nothing installed; it means the download is not the file this
+release was tested with, and the right response is to stop, not to edit the
+checksum.
+
+The build copies the clone as it is on disk, so build from a clone you have not
+edited. The `git checkout` line matters: without it, the build uses whatever
+branch the clone is on. Then return to the directory that will hold your
+`tockmox.yaml` with `cd ..`. The kit mounts the directory you run it from, so the
+rest of this page runs from there, and `./tockmox-kit` means
+`./tockmox/install/kit/tockmox-kit`.
+
+**Behind a proxy that intercepts TLS**, add `--ca-file proxy-ca.pem` to the
+build command (your proxy's CA, in PEM). It is passed to the build as a secret,
+used for the downloads, and kept out of every layer of the image.
+
+### The shorter route: `--ref`, which skips the signature check
+
+If you skip 2a and 2b, build from GitHub with the tag name instead:
 
 **WORKSTATION**
 
@@ -78,15 +140,24 @@ are needed. In a clone, leave `--ref` off to build from the clone.
 ./tockmox-kit build --ref v0.9.0
 ```
 
-**Behind a proxy that intercepts TLS**, add `--ca-file proxy-ca.pem` (your
-proxy's CA, in PEM). It is passed to the build as a secret, used for the
-downloads, and kept out of every layer of the image.
-
 **Passes when:** the build ends with the image named `tockmox-kit`, and the log
-shows `helm.tgz: OK`, `kubectl: OK` and `kubeseal.tgz: OK`. A checksum mismatch
-stops the build with nothing installed; it means the download is not the file
-this release was tested with, and the right response is to stop, not to edit
-the checksum.
+shows `helm.tgz: OK`, `kubectl: OK` and `kubeseal.tgz: OK`.
+
+**This route does not check the tag's signature, and it does not make the
+fingerprint comparison.** `--ref` makes the launcher hand GitHub's address for
+that tag to the build, and the build does not run `git verify-tag`. Taking this
+route skips 2a and 2b, and no later step checks them: step 3 checks the tools,
+not the source.
+
+What the build still checks is each downloaded tool against a SHA-256 value
+pinned in the Dockerfile of the source it fetched. Those values come from the
+same source, so they confirm that the downloads match that source, not that the
+source is the maintainer's. The build also reads the tag when it runs, so it
+does not notice a tag that was moved after the release.
+
+Nobody ran the commands in step 2 for this page. They were checked by reading
+them against the launcher, the Dockerfile and
+[verify step 1](verify.md#1-verify-the-signed-tag).
 
 ## 3. Check it ... Required
 
