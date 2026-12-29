@@ -558,6 +558,7 @@ A fresh installation has these:
 | An object store to write to | `apps.garage`, **on** by default | keep it, or bring your own S3 |
 | The `ObjectStore` CR for the model gateway | rendered when `modelGateway.database.backup.objectStore.create` is true | which store it points at |
 | **Backups themselves** | `modelGateway.database.backup.enabled` is unset, which **follows `capabilities.dataProtection` (on)** from 0.7.1; it was `false` before | leave it, or set `false` to opt out (an alert then fires until you turn it back on or silence it) |
+| How long the gateway's backups stay | 14 days from 0.9.2, in `modelGateway.database.backup.objectStore.retentionPolicy`. **On 0.9.1 and earlier they stay for ever, and [the store fills](#keep-the-store-from-filling)** | leave it. A longer time takes more of the store |
 | The weekly restore drill | `modelGateway.database.backup.restoreDrill.enabled` is `true`, and takes effect once backups are on | leave it on |
 | **The identity database** (Authentik's), from 0.9.0 | a CNPG cluster, `tockmox-authentik-db` in `tockmox-authentik`, on a fresh install; `identity.database.backup.enabled` is unset and follows `dataProtection`, archiving WAL to `s3://tockmox-backups/cnpg/authentik` with a nightly base backup and 30 days' retention, plus its own weekly drill. An install that keeps the bundled PostgreSQL keeps the nightly `pg_dump` bridge instead ([§ 6](#6-what-else-wants-backing-up)) | leave it; `identity.database.backup.enabled: false` opts out, and `TockmoxIdentityDatabaseUnbacked` then fires until you turn it back on or silence it |
 
@@ -585,6 +586,60 @@ Text equivalent: a backup job running is not evidence; bytes in the bucket are
 weak evidence; a cluster that bootstraps from those bytes is strong evidence;
 and reading your known row out of that cluster **after deleting the source** is
 the only link that cannot pass for the wrong reason.
+
+### Keep the store from filling
+
+**Do this if** you run 0.9.1 or earlier. Those versions never delete the backups of the model
+gateway's database, so the shipped store (10 GiB) fills with time. When it is full, no new
+backup is made, and the databases can run out of disk and stop. From 0.9.2 the backups stay
+14 days, and you do not need this.
+
+**1. See how full the store is.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform exec tockmox-garage-0 -- /garage status
+```
+
+**Success condition:** one line for the store. `DataAvail` is what is still free.
+
+**2. Keep 14 days.** **This deletes every older backup of the gateway's database, and you cannot
+get those back.** Your own data does not change.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai patch objectstores.barmancloud.cnpg.io \
+  tockmox-litellm-db-store --type merge -p '{"spec":{"retentionPolicy":"14d"}}'
+```
+
+**3. Check it, after ten minutes.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai logs tockmox-litellm-db-1 \
+  -c plugin-barman-cloud --since=10m | grep 'retention policy'
+```
+
+**Success condition:** the last line says `Applying backup retention policy`. If it says
+`Skipping`, wait five minutes and look again.
+
+Argo CD leaves this setting alone. It is not in your site repository, so set it again if you
+build the cluster again on one of those versions.
+
+**Tested on a single-node cluster** on 2026-12-29, with its clock moved forward 40 days: the older
+backups were gone in less than two minutes, and Argo CD left the setting alone. After 20 days
+without a new backup, the newest good one was still there, and a restore from it worked.
+
+**The store is already full, and chat or sign-in has stopped?** Room in the store alone does not
+bring them back. On the same cluster both databases stayed stopped, because their own disks were
+full. We have not tested a way out yet. Do not delete anything, and
+[ask for help](https://github.com/tockmox/tockmox/issues).
 
 ## 1. Choose a target: any S3 endpoint ... Required
 
@@ -1191,6 +1246,8 @@ version first: a restore loses everything written since the backup.
 
 From 0.9.0 the AI layer takes a backup before it applies a new gateway version
 ([upgrade](../deployment/upgrade.md#the-litellm-migrations-job-becomes-an-argo-cd-hook-and-a-backup-runs-first-on-upgrade-to-090)).
+From 0.9.2 it is deleted after about 14 days, like every backup of this database
+([how long backups stay](#what-ships-and-what-you-still-decide)).
 That backup finishes before the migrations start, so it is the point to stop at.
 Two fields say so, and it takes both:
 
