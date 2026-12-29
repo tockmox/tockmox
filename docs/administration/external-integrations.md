@@ -68,6 +68,19 @@ On Unbound (OPNsense: Services, Unbound DNS, Host Overrides) a wildcard is a
 host override with `*` as the host. Every console, and every app you add later,
 resolves the day it ships, with no DNS change.
 
+On dnsmasq it is two lines. Give `local=` the **same** domain as `address=`:
+
+```
+address=/int.example.com/192.0.2.200
+local=/int.example.com/
+```
+
+With `local=/example.com/`, the domain above it, dnsmasq 2.91 answers "no such
+name" when a program asks for an IPv6 address of the same name. Some programs
+then ignore the IPv4 address too. Up to 0.9.0 the Tockmox console was one of
+them, and said "Sign-in is unavailable". `test-dns` names this when it sees it.
+(Measured on 2026-12-28.)
+
 **A wildcard makes a whole class of mistake impossible**, and the class is real:
 on the 0.5.0 clean-install test every console record shipped except `llm`, and
 `TockmoxConsoleUnreachable` fired for precisely that hostname within ten

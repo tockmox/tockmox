@@ -56,6 +56,20 @@ dns_case here-differs '{}' ""
 st_run test-dns --site "$D/site" "${ST_YES[@]}" --json
 st_is "only this computer misses it" 75 waiting
 
+path_begin "D2b" "test-dns: a DNS server that denies the name to the IPv6 question is named, and stops nobody"
+dns_case no-ipv6-name '{"no_ipv6_name": true}' $ADDR
+st_run test-dns --site "$D/site" "${ST_YES[@]}" --json
+st_is "IPv4 answers, IPv6 says no such name" 0 ok
+assert_artifact "it says what the DNS server does" "grep -c 'no such name.*IPv6' '$D/stdout'" "1"
+assert_artifact "and what to change, with this site's domain" "grep -cF 'local=/$ST_DOMAIN/' '$D/stdout'" "1"
+dns_case ipv6-fine '{}' $ADDR
+st_run test-dns --site "$D/site" "${ST_YES[@]}" --json
+assert_artifact "a DNS server that answers rightly gets no such line" "grep -c 'IPv6' '$D/stdout' || true" "0"
+dns_case no-name-at-all '{"pod_answer": ""}' $ADDR
+st_run test-dns --site "$D/site" "${ST_YES[@]}" --json
+st_is "no address at all is still the missing record" 75 waiting
+assert_artifact "and not called an IPv6 fault" "grep -c 'IPv6' '$D/stdout' || true" "0"
+
 path_begin "D3" "test-dns: states it refuses or cannot finish"
 dns_case no-traefik '{"traefik": null}' $ADDR
 st_run test-dns --site "$D/site" "${ST_YES[@]}" --json

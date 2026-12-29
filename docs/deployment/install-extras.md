@@ -40,11 +40,11 @@ If it warns that the documentation generator is missing, nothing else is affecte
 
 ## Install a release candidate
 
-**Are you installing a release candidate,** a release whose name ends in `-rc` and a number? Then name the console's image after [step 1c](install.md#1c-generate-the-site-repository), before you publish. Otherwise the Tockmox console does not start, because the candidate asks for the image of the final release, which does not exist yet. In `$SITE_REPO/site/values/ai.yaml`, find the line `tockmoxUi:`. Directly under it, add a line that starts with **two spaces**: `image: ghcr.io/tockmox/tockmox-ui:` followed by the candidate's name **without the `v`**. For a candidate named `v0.9.1-rc2`, it looks like this:
+**Are you installing a release candidate,** a release whose name ends in `-rc` and a number? Then name the console's image after [step 1c](install.md#1c-generate-the-site-repository), before you publish. Otherwise the Tockmox console does not start, because the candidate asks for the image of the final release, which does not exist yet. In `$SITE_REPO/site/values/ai.yaml`, find the line `tockmoxUi:`. Directly under it, add a line that starts with **two spaces**: `image: ghcr.io/tockmox/tockmox-ui:` followed by the candidate's name **without the `v`**. For a candidate named `v0.9.1-rc3`, it looks like this:
 
 ```yaml
 tockmoxUi:
-  image: ghcr.io/tockmox/tockmox-ui:0.9.1-rc2
+  image: ghcr.io/tockmox/tockmox-ui:0.9.1-rc3
   config:
 ```
 

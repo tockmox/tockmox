@@ -115,6 +115,15 @@ first install.
   that makes one, and names the file that page saves. The short and the long installation
   pages now install sealed-secrets chart 2.20.0, the version that the installer uses, and
   the short preparation page says where to get openSUSE MicroOS.
+- **Sign-in to the console when the DNS server denies the IPv6 name.** Some DNS servers say
+  "no such name" when asked for an IPv6 address of a name that exists, such as dnsmasq with
+  `local=` on the domain above yours. The console then said "Sign-in is unavailable" for good,
+  although every check was green. It now uses the IPv4 answer. `test-dns` names this when it
+  sees it, and says what to change (docs/administration/external-integrations.md, "DNS").
+- **The installer page: four small things.** "Send a test alert" is still there after you close
+  the browser on the way, as the page asks. A step no longer reads Done before it began. The
+  list of models stays hidden when there is nothing to choose. And `tockmox-kit build` works
+  from any folder of a clone.
 
 ## [0.9.0] ... 2026-12-27
 

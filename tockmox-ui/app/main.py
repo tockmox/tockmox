@@ -45,6 +45,7 @@ from . import deployments
 from . import docs_site as docs_mod
 from . import feed as feedmod
 from . import models_routes
+from . import names as names_mod
 from . import nav
 from . import nodes_routes
 from . import platform as platform_mod
@@ -67,6 +68,8 @@ from .site_history import NO_COPY
 from .sources import (CRIT, OK, UNKNOWN, WARN, AlertmanagerSource, ApplicationsSource,
                       DemandSource, InferenceNodesSource, KubeClient, ModelReportSource, NodesSource, PostureSource, PrometheusSource, ConsoleReachSource,
                       OpenApplicationsSource, VerdictSource)
+
+names_mod.install()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_VERSION = "0.0.1-proto"
