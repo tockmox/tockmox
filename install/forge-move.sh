@@ -199,6 +199,7 @@ if $IN_POD; then
   if [[ -n "${TOCKMOX_TEST_ALLOW_HTTP:-}" && "$FORGE" =~ ^http://127\.0\.0\.1:[0-9]+$ ]]; then :
   else [[ "$FORGE" =~ ^http://[a-z0-9.-]+\.svc\.cluster\.local:[0-9]+$ ]] || die "--forge-url must be the forge's in-cluster Service address: '$FORGE'"; fi
 else
+  : > "$TMPD/pf.log"  # made here, because the background command makes it too late for a fast first look
   kubectl "${K[@]}" -n "$FORGE_NS" port-forward "svc/${RELEASE}-http" 0:3000 > "$TMPD/pf.log" 2>&1 &
   PF_PID=$!
   PORT=""

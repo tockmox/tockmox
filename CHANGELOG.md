@@ -7,6 +7,15 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
+## [Unreleased]
+
+### Fixed
+
+- **The Git server commands no longer stop at the start of their connection on a busy machine.**
+  `bootstrap-forge`, `move-forge` and `move-in-forge` could end with only
+  `sed: can't read ... pf.log`, because they read a file a moment before it existed. If you saw
+  that message, run the same command again: it goes on.
+
 ## [0.9.1] ... 2026-12-29
 
 An easier first install, with a page in your browser. Backups of your chats, and a copy of
