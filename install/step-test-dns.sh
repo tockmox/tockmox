@@ -121,7 +121,7 @@ step running from-cluster "asking from a short-lived pod in $NS_POD"
 # The sleep lets the network rules reach the new pod, as on the install page.
 OUT="$(kubectl --context "$CONTEXT" -n "$NS_POD" run "$POD" --rm -i --restart=Never \
   --pod-running-timeout=3m --labels=app.kubernetes.io/name=tockmox-dnscheck --image="$IMAGE" -- \
-  sh -c "sleep 12; echo \"pod-answer: \$(nslookup $PROBE | awk '/^Name:/ {n=1} n && /^Address/ {printf \"%s \", \$NF}')\"")" \
+  sh -c "sleep 12; nslookup $PROBE | awk '/^Name:/ {n=1} n && /^Address/ {a=a \$NF \" \"} /NXDOMAIN/ {d=1} END {print \"pod-answer: \" a; if (a && d) print \"pod-ipv6: denied\"}'")" \
   || fail "the test pod did not run" "see: kubectl --context $CONTEXT -n $NS_POD get events"
 LINE="$(printf '%s\n' "$OUT" | grep '^pod-answer:' | head -n 1 || true)"
 [[ -n "$LINE" ]] || fail "the test pod gave no answer line" "run this again"
@@ -129,6 +129,11 @@ POD_ANS="${LINE#pod-answer:}"
 
 if has_addr "$POD_ANS"; then
   step ok from-cluster "the cluster resolves the name to $ADDR"
+  # nslookup asks for both kinds of address. Tockmox copes with this answer; other programs may not.
+  if grep -q '^pod-ipv6: denied' <<<"$OUT"; then
+    step ok ipv6 "your DNS server says 'no such name' to the IPv6 question, for a name that exists. Tockmox works with that, but some of your own programs may not find it" \
+      "to put it right in dnsmasq, write local=/$DOMAIN/ and not the domain above it. See docs/administration/external-integrations.md"
+  fi
   has_addr "$HERE_ANS" && finish ok "the wildcard record works from this computer and from the cluster"
   finish waiting "the cluster finds the record, this computer does not" "point this computer at the same DNS server, or wait for its cache, then run this again"
 fi

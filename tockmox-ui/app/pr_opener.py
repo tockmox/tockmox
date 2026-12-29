@@ -74,8 +74,11 @@ import yaml
 
 from . import inbox as inboxmod
 from . import models as ml
+from . import names as names_mod
 from . import nodes as nm
 from . import results as rs
+
+names_mod.install()
 
 MAX_BYTES = 2 << 20
 EVIDENCE_BRANCH = "tockmox/evidence/"

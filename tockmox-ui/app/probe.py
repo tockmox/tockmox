@@ -84,11 +84,11 @@ def _nets(cidrs) -> list:
 class Prober:
     def __init__(self, allowed_cidrs, denied_cidrs=(), timeout: float = 3.0, max_bytes: int = 1 << 20,
                  transport: httpx.BaseTransport | None = None,
-                 resolver: Callable = socket.getaddrinfo):
+                 resolver: Callable | None = None):
         self.allowed = _nets(allowed_cidrs)
         self.denied = ALWAYS_DENIED + _nets(denied_cidrs)
         self.timeout, self.max_bytes = timeout, max_bytes
-        self.transport, self.resolver = transport, resolver
+        self.transport, self.resolver = transport, resolver or socket.getaddrinfo
 
     @property
     def enabled(self) -> bool:

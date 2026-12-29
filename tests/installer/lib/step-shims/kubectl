@@ -104,6 +104,18 @@ if " run " in line:
         time.sleep(float(w["pod_sleeps"]))
     if w.get("pod_fails"):
         bad("error: timed out waiting for the condition")
+    # The pod's own shell runs, with a stand-in nslookup that says what busybox says.
+    shell = a[a.index("sh") + 2] if "sh" in a else ""
+    if "nslookup" in shell:
+        found = "".join("Name:\tx\nAddress: %s\n\n" % x for x in w.get("pod_answer", "192.0.2.200").split())
+        denied = 2 if not found else 1 if w.get("no_ipv6_name") else 0
+        said = "Server:\t\t192.0.2.53\nAddress:\t192.0.2.53:53\n\n" + found + "** server can't find x: NXDOMAIN\n\n" * denied
+        with open(fake + "/said", "w") as fh:
+            fh.write(said)
+        import subprocess
+        r = subprocess.run(["sh", "-c", "sleep() { :; }; nslookup() { cat '%s/said'; }; %s" % (fake, shell)],
+                           capture_output=True, text=True)
+        out(r.stdout + "pod \"x\" deleted\n")
     out("pod-answer: %s \npod \"x\" deleted\n" % w.get("pod_answer", "192.0.2.200"))
 if " delete pod " in line:
     out()

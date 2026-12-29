@@ -66,11 +66,14 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from . import actions as act
+from . import names as names_mod
 from .auth import OIDC
 from .forge import Forge, Paused
 from . import values_edit as ve
 
 # The kinds that open a change as the change bot; each records the person who asked (Tockmox-Requested-By).
+names_mod.install()
+
 OPENS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "assign-job")
 
 
