@@ -12,10 +12,13 @@
 
 [deployment]
 steps: The short path :: One machine, with the Git server that Tockmox runs. Then [sign in for the first time](../usage/getting-started.md).
-prerequisites
 one-machine
-install-one-machine
+home-dns
+install-in-your-browser
 first-administrator
+steps: The short path, in a terminal :: The same installation, with each command by hand. Prepare the machine as above.
+prerequisites
+install-one-machine
 steps: Before a longer installation
 deployment-shapes
 hardware-platforms
@@ -92,6 +95,7 @@ uninstall
 
 [usage]
 group: First-time operator setup
+first-model
 getting-started
 group: Everyday user
 getting-started-users

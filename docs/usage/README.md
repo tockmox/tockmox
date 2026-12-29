@@ -29,6 +29,7 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 
 | Page | What it covers |
 |---|---|
+| [Start a small model for chat](first-model.md) | Start one small model on a computer you have, and let Tockmox reach it |
 | [Sign in for the first time](getting-started.md) | For the administrator, right after the installation: create your account, open the Tockmox console, send a first chat message, and add your first user |
 
 ### Everyday user

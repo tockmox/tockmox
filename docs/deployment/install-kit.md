@@ -132,16 +132,18 @@ cluster. `exit` leaves it, and nothing it did outside your directory remains.
 ### Or use the page in your browser
 
 For a first install on one machine with the built-in forge, the kit can also serve
-a page that asks four questions and runs the same commands for you. In your install
-directory, with no earlier `tockmox-site` in it, run `./tockmox-kit ui`, then open the address it prints and type the code.
-It asks you to confirm the cluster before it writes to it. On Linux it needs
+a page that asks four questions and runs the same commands for you.
+**[Install Tockmox from a page in your browser](install-in-your-browser.md) is the guide.**
+The command is `./tockmox-kit ui`, in an install directory with no earlier `tockmox-site`
+in it. It asks you to confirm the cluster before it writes to it. On Linux it needs
 Docker Engine 28 or newer.
 
-**The page is new, and has installed Tockmox from start to finish once,** on
-2026-12-27, on a single-node test cluster, in about 16 minutes. A script pressed the
-buttons, the model was a stand-in, and no administrator was created. The DNS step
-stopped once, because it started a few seconds too early, and "Try again" passed. That
-is changed since, and the change has only run in tests. If the page stops, or does
+**The page is new, and has installed Tockmox from start to finish twice,** on
+2026-12-27 and, with a release candidate, on 2026-12-28. Each time it was a single-node
+test cluster, and it took 16 and 11 minutes. A script pressed the buttons, and the
+model was a stand-in. The first run created no administrator. The second one did. In
+the first, the DNS step stopped once, because it started a few seconds too early. That
+is changed since, and the second run did not stop there. If the page stops, or does
 something you do not expect, stop it and use
 [the one-machine guide](install-one-machine.md), which has each step by hand.
 
