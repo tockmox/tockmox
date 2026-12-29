@@ -18,6 +18,8 @@ tockmox:
 This page adds your own application to Tockmox, with a database, a web address, single sign-on, metrics and alerts.
 The worked example is [Miniflux](https://miniflux.app), a small feed reader. Use your own names where it says `news` and `miniflux`.
 
+If the application is already listed in [the applications list](../../apps/README.md), turn it on instead of adding it.
+
 > **Only admins should add applications, and only ones they trust.** Argo CD
 > applies whatever is in `apps/` with full access to the cluster. A manifest
 > there can read any Secret, change Tockmox itself, or run a container with
