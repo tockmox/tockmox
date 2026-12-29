@@ -1,0 +1,193 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "metadata": {"resourceVersion": ""},
+  "items": [
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {
+        "name": "tockmox-platform",
+        "namespace": "argocd",
+        "uid": "6f1c2f0e-0000-4000-8000-000000000001",
+        "resourceVersion": "1001",
+        "creationTimestamp": "2026-12-01T10:00:00Z",
+        "labels": {"owner": "ops@example.com", "team": "platform-crew"},
+        "annotations": {
+          "argocd.argoproj.io/sync-wave": "2",
+          "notes": "token ghp_exampletoken0123456789 for int.example.com"
+        }
+      },
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "tockmox-platform"},
+        "sources": [
+          {
+            "repoURL": "https://git.example.com/tockmox/tockmox.git",
+            "targetRevision": "v0.9.1",
+            "path": "charts/tockmox-platform",
+            "helm": {
+              "valueFiles": ["$site/site/values/global.yaml", "$site/site/values/platform.yaml"],
+              "parameters": [
+                {"name": "admin.password", "value": "hunter2-not-real"},
+                {"name": "global.internalDomain", "value": "int.example.com"}
+              ]
+            }
+          },
+          {"repoURL": "https://git.example.com/site/site.git", "targetRevision": "main", "ref": "site"}
+        ]
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {
+          "status": "Synced",
+          "comparedTo": {"destination": {"server": "https://kubernetes.default.svc"}},
+          "revisions": ["v0.9.1", "0123456789abcdef0123456789abcdef01234567"]
+        },
+        "health": {"status": "Healthy"},
+        "summary": {"images": ["registry.example.com/tockmox/platform:v6.6.6"]},
+        "operationState": {"phase": "Succeeded", "message": "synced from 192.0.2.17 and 2001:db8::17 by ops@example.com"},
+        "conditions": [{"type": "SharedResourceWarning", "message": "password=hunter2-not-real"}]
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "tockmox-policy", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000002"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "tockmox-policy"},
+        "sources": [
+          {
+            "repoURL": "https://git.example.com/tockmox/tockmox.git",
+            "targetRevision": "v0.9.1",
+            "path": "charts/tockmox-policy",
+            "helm": {"valueFiles": ["$site/site/values/policy.yaml"]}
+          },
+          {"repoURL": "https://git.example.com/site/site.git", "targetRevision": "main", "ref": "site"}
+        ]
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced"},
+        "health": {"status": "Healthy"}
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "tockmox-ai", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000003"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "tockmox-ai"},
+        "source": {
+          "repoURL": "https://git.example.com/tockmox/tockmox.git",
+          "targetRevision": "v0.9.1",
+          "path": "charts/tockmox-ai"
+        }
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced"},
+        "health": {"status": "Healthy"}
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "tockmox-root", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000004"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "argocd"},
+        "source": {
+          "repoURL": "https://git.example.com/site/site.git",
+          "targetRevision": "main",
+          "path": "bootstrap/applications"
+        }
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced"},
+        "health": {"status": "Healthy"}
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "site-secrets", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000005"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "default"},
+        "source": {
+          "repoURL": "https://git.example.com/site/site.git",
+          "targetRevision": "main",
+          "path": "secrets",
+          "directory": {"recurse": true}
+        }
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced"},
+        "health": {"status": "Healthy"}
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "site-apps", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000006"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "default"},
+        "source": {
+          "repoURL": "https://git.example.com/site/site.git",
+          "targetRevision": "main",
+          "path": "apps",
+          "directory": {"recurse": true}
+        }
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced"},
+        "health": {"status": "Healthy"}
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "grocy", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000007"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "grocy"},
+        "source": {
+          "repoURL": "https://git.example.com/tockmox/tockmox.git",
+          "targetRevision": "v0.9.1",
+          "path": "apps/grocy/chart"
+        }
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced"},
+        "health": {"status": "Healthy"}
+      }
+    },
+    {
+      "apiVersion": "argoproj.io/v1alpha1",
+      "kind": "Application",
+      "metadata": {"name": "example-blog", "namespace": "argocd", "uid": "6f1c2f0e-0000-4000-8000-000000000008"},
+      "spec": {
+        "project": "default",
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "blog"},
+        "source": {
+          "repoURL": "https://git.example.com/blog/blog.git",
+          "targetRevision": "v7.7.7",
+          "path": "deploy/chart"
+        }
+      },
+      "status": {
+        "reconciledAt": "{{FRESH}}",
+        "sync": {"status": "Synced", "revision": "v7.7.7"},
+        "health": {"status": "Healthy"}
+      }
+    }
+  ]
+}
