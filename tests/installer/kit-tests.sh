@@ -102,7 +102,7 @@ not-run"
 path_begin "K6" "build: from this clone by default, from a tag on request, and the CA as a build secret"
 kit_run RT_DOCKER_UP=1 -- build
 assert_artifact "inside a clone, the context is the repository root and the Dockerfile is the kit's" \
-  "args_of docker | tr '\n' ' '" "build -t tockmox-kit -f install/kit/Dockerfile $REPO_ROOT "
+  "args_of docker | tr '\n' ' '" "build -t tockmox-kit -f $REPO_ROOT/install/kit/Dockerfile $REPO_ROOT "
 kit_run RT_DOCKER_UP=1 -- build --ref v9.9.9 --image my-kit
 assert_artifact "--ref builds the named tag from GitHub, so no clone is needed" \
   "args_of docker | tail -n 1" "https://github.com/tockmox/tockmox.git#v9.9.9"

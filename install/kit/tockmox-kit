@@ -50,7 +50,7 @@ pick_runtime() {
 abs() { (cd "$(dirname "$1")" && printf '%s/%s\n' "$(pwd)" "$(basename "$1")"); }
 
 do_build() {
-  local ref="" ctx
+  local ref="" ctx file="install/kit/Dockerfile"
   while [ $# -gt 0 ]; do
     case "$1" in
       --ref) ref="${2:?--ref needs a tag}"; shift 2 ;;
@@ -63,10 +63,11 @@ do_build() {
     ctx="https://github.com/tockmox/tockmox.git#$ref"
   elif [ -f "$SELF_DIR/../../install/tockmox-install.sh" ]; then
     ctx="$(cd "$SELF_DIR/../.." && pwd)"
+    file="$ctx/$file"   # a runtime reads it from where you stand, not from the clone
   else
     die "build: not inside a clone; give --ref TAG to build from GitHub"
   fi
-  set -- build -t "$IMAGE" -f install/kit/Dockerfile
+  set -- build -t "$IMAGE" -f "$file"
   if [ -n "$CA_FILE" ]; then
     [ -r "$CA_FILE" ] && [ -s "$CA_FILE" ] || die "--ca-file $CA_FILE is missing, empty or unreadable"
     set -- "$@" --secret "id=ca,src=$(abs "$CA_FILE")"

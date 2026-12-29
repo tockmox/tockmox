@@ -410,6 +410,8 @@
   });
 
   // ---- save and done
+  // The browser was closed on the way, as the page asks: the server still knows which cluster was confirmed.
+  function alertCluster() { return confirmed || state.cluster; }
   function showSave() {
     if (view === "save" || view === "done") { return; }
     show("save");
@@ -420,7 +422,7 @@
     var made = state.alert === "new";
     $("show").disabled = !made;
     $("ap").textContent = made ? "" : state.alert === "shown" ? "It was shown already." : "It was made in an earlier run and is not held any more. The guide's page on passwords says how to set a new one.";
-    $("test").hidden = !confirmed;
+    $("test").hidden = !alertCluster();
     saveReady();
   }
   function saveReady() {
@@ -435,8 +437,9 @@
     api("POST", "/api/alert-password").then(function (d) { $("ap").textContent = d.password; }).catch(failedCall);
   });
   $("test").addEventListener("click", function () {
+    var cluster = alertCluster();
     $("testm").textContent = "Sending.";
-    api("POST", "/api/run/test-alert", { context: confirmed.context, server: confirmed.server }).then(function () {
+    api("POST", "/api/run/test-alert", { context: cluster.context, server: cluster.server }).then(function () {
       var poll = window.setInterval(function () {
         api("GET", "/api/state").then(function (s) {
           var r = s.results["test-alert"];

@@ -373,6 +373,9 @@ class App:
                     "running": self.runner.running(), "results": dict(self.results),
                     "steps": list(STEPS), "install": self.pipeline.state(), "alert": self.alert,
                     "outputs": self.outputs(),
+                    # What the person confirmed for this install. A new browser needs it for the test alert.
+                    "cluster": {k: self.pipeline.confirm[k] for k in ("context", "server")}
+                    if self.pipeline.confirm else None,
                     "complete": self.pipeline.complete()}
 
     def finish(self, now):
