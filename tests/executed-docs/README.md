@@ -162,14 +162,15 @@ on that run (`always`, or an `unset:` or `nofile:` condition that is true there)
 as a "known gap", with its reason, under its own heading, and leaves it out of
 the exit status. A row whose condition does not hold is not declared at all, and
 counts as NOT declared (exit 4). A manual run (`workflow_dispatch`), a push to any
-branch other than main, a release gate, and a run that names its paths keep every
+branch other than main or `release-X.Y`, a release gate, and a run that names its paths keep every
 block as exit 4. A known gap is not coverage; `INVENTORY.md` is still the list of
 what is covered.
 
-A push to main (`GITHUB_EVENT_NAME=push`, `GITHUB_REF=refs/heads/main`, a full run)
-is neutral when its only non-pass results are declared blocks: it exits 0, and the
-summary ends with a `NEUTRAL: push to main` line naming how many paths were not
-covered and which. A `PRODUCT_FAIL`, `INFRA_ERROR`, UNCONVERTED path or undeclared
+A push to main or to a release branch (`GITHUB_EVENT_NAME=push`, `GITHUB_REF` is
+`refs/heads/main` or `refs/heads/release-X.Y`, a full run) is neutral when its only
+non-pass results are declared blocks: it exits 0, and the summary ends with a
+`NEUTRAL: push to` line naming the branch, how many paths were not covered and
+which. Before a tag, read that line and not the colour alone. A `PRODUCT_FAIL`, `INFRA_ERROR`, UNCONVERTED path or undeclared
 block still fails it. `EXECUTED_DOCS_STRICT=1` forces the strict rule (exit 4) on a
 push. `expected-outcomes-test.sh` proves both modes.
 
