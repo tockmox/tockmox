@@ -1,8 +1,19 @@
 {
   "schema": 1,
-  "signed": 1798398232,
-  "expires": 1802286232,
+  "signed": 1798555507,
+  "expires": 1802443507,
   "releases": [
+    {
+      "version": "0.9.1",
+      "date": "2026-12-29",
+      "notes": "Install from a page in your browser. Your chats are backed up every night, and you can keep a copy elsewhere that only you can open. Fixes to 0.9.0.",
+      "notesUrl": "https://github.com/tockmox/tockmox/releases/tag/v0.9.1",
+      "minUpgradeFrom": "0.9.0",
+      "breaking": [
+        "The nightly backup of the chats starts when you upgrade, where backups are on. It can use up to 3.5 GiB of the store.",
+        "If you repaired or rebuilt the built-in Git server on 0.9.0, run bootstrap-forge once more after the upgrade."
+      ]
+    },
     {
       "version": "0.9.0",
       "date": "2026-12-27",
