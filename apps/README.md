@@ -14,7 +14,7 @@ To add an application that is not listed here, see [Adding an application](../do
 
 ## Images each one pulls
 
-Each application's `recipe.yaml`, in its folder, lists the images it pulls. Digests are in the file.
+Each application's `recipe.yaml`, in its folder, lists the images it pulls, each with its digest.
 
 - **Tandoor:** `vabene1111/recipes:2.7.12`, `ghcr.io/cloudnative-pg/postgresql:18.7-system-trixie`, `alpine/k8s:1.37.4`, `nginx/nginx-unprivileged:1.31.11-alpine`
 - **Grocy:** `bbx0/grocy:4.8.1`
