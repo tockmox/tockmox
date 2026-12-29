@@ -51,6 +51,7 @@ case "$rc" in
         printf 'This is not a failure and not a pass. Nothing was created.\n\n'
         printf -- '- %s\n' "${full#BLOCKED: }"
         [ -z "$why" ] || printf -- '- %s\n' "${why#BLOCKED: }"
+        printf '\n**The next try:** the nightly run, for main. A release branch has none: start its run again when the lab has room.\n'
       } >>"$GITHUB_STEP_SUMMARY"
     fi
     echo "ROOM-GATE room=no: not run: lab full${why:+ ... ${why#BLOCKED: }}"

@@ -46,8 +46,14 @@ THE CHECKS.
                                           overhead (--launcher-memory-overhead)
               requests.cpu / cpu          --launcher-cpu (KubeVirt requests
                                           100m per vCPU by default)
-              requests.storage            the VM disk (one root PVC)
-              persistentvolumeclaims, count/persistentvolumeclaims    one
+              requests.storage            TWICE the VM disk. While the disk is being
+                                          filled, the importer holds a second claim of
+                                          the same size beside the VM's own, and the
+                                          quota counts both. Afterwards it is one. (Seen
+                                          2026-12-28 and 29: a 250Gi disk refused with
+                                          180Gi free after its own claim was counted, a
+                                          VM that never started, and "no kubeconfig")
+              persistentvolumeclaims, count/persistentvolumeclaims    two, the same two
               count/virtualmachines.kubevirt.io                       one
             Any other key is listed as not sized, never silently passed. A
             BLOCKED quota line names the pods in the namespace holding its
@@ -75,6 +81,7 @@ import re
 import sys
 
 GIB = 1024 ** 3
+DISK_CLAIMS_AT_START = 2   # the VM's own claim and the importer's, both the size of the disk (THE CHECKS, quota)
 
 _QTY = re.compile(r"^([0-9]+(?:\.[0-9]+)?)(Ei|Pi|Ti|Gi|Mi|Ki|E|P|T|G|M|k|K|m)?$")
 _MULT = {"": 1, "m": 0.001, "k": 1000, "K": 1000, "M": 1000 ** 2, "G": 1000 ** 3,
@@ -317,8 +324,10 @@ def main():
         s_ok, s_nums = storage_check(disks, need_disk, pct, replicas)
         m_ok, m_nums = memory_check(nodes, pods, need_mem)
         q_rows = quota_check(quotas, pods, a.namespace,
-                             {"memory": need_mem + overhead, "cpu": need_cpu, "storage": need_disk, "pvc": 1, "vm": 1},
-                             {"memory": " (%s GiB VM + %s GiB launcher overhead)" % (gib(need_mem), gib(overhead))})
+                             {"memory": need_mem + overhead, "cpu": need_cpu, "storage": need_disk * DISK_CLAIMS_AT_START,
+                              "pvc": DISK_CLAIMS_AT_START, "vm": 1},
+                             {"memory": " (%s GiB VM + %s GiB launcher overhead)" % (gib(need_mem), gib(overhead)),
+                              "storage": " (the %s GiB disk, twice while it is filled)" % gib(need_disk)})
     except Infra as e:
         print("INFRA_ERROR: capacity-source: %s" % e)
         return 5
