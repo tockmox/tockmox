@@ -41,6 +41,11 @@ case "$*" in
     echo "TOCKMOX-STUB-CONSOLE network: 192.0.2.10/24 198.51.100.1 2001:db8::1 02:00:00:00:00:01 http://files.example.com/k3s"
     echo "TOCKMOX-BEACON body: ZXhhbXBsZQ=="
     exit 0 ;;
+  *"get events"*)
+    if [ "${CONSOLE_MODE:-ok}" = fail ]; then echo "Error from server (Forbidden): stub refused the events" >&2; exit 1; fi
+    echo "other-vm-root   ErrCreatingPVCPrime   TOCKMOX-STUB-EVENT of another VM"
+    echo "k3s-test-01-root   ErrCreatingPVCPrime   TOCKMOX-STUB-EVENT exceeded quota: stub-ceiling, from 192.0.2.10"
+    exit 0 ;;
 esac
 exit 0
 STUB
@@ -75,6 +80,11 @@ if [ "$leaks" = 0 ] && grep -F '    TOCKMOX-STUB-CONSOLE cloud-init: stage 3 nev
   ok "timeout: no console address, URL host or beacon line reaches the output, and stage 3 still does"
 else bad "timeout: console masking" "${leaks} leaked line(s); $(tail -5 "$OUT" | tr '\n' ';')"; fi
 
+if grep -F '    k3s-test-01-root   ErrCreatingPVCPrime   TOCKMOX-STUB-EVENT exceeded quota: stub-ceiling, from <addr>' "$OUT" >/dev/null \
+   && ! grep -F 'of another VM' "$OUT" >/dev/null; then
+  ok "timeout: the output names the warning event that stopped this VM, masked, and no other VM's"
+else bad "timeout: warning events" "$(grep -A3 'Warning events' "$OUT" | tr '\n' ';')"; fi
+
 # ------------------------------------------------------------ 2. the timeout with an unreadable console
 run_await fail
 if [ "$RC" = 1 ] && grep -F 'TIMEOUT: no usable kubeconfig after 0 minutes.' "$OUT" >/dev/null; then
@@ -83,6 +93,10 @@ else bad "failed read: exit status and message" "rc=${RC}; $(tail -3 "$OUT" | tr
 if grep -F '(could not read the guest console log)' "$OUT" >/dev/null && ! grep -F 'stub refused the console' "$OUT" >/dev/null; then
   ok "failed read: the output says the console could not be read, and keeps kubectl's own words back"
 else bad "failed read: message" "$(tail -4 "$OUT" | tr '\n' ';')"; fi
+
+if grep -F '    k3s-test-01 (could not read the events)' "$OUT" >/dev/null && ! grep -F 'stub refused the events' "$OUT" >/dev/null; then
+  ok "failed read: the output says the events could not be read"
+else bad "failed read: events" "$(grep -A3 'Warning events' "$OUT" | tr '\n' ';')"; fi
 
 echo
 echo "console-tail-test: ${pass} passed, ${fail} failed"

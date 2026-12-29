@@ -2150,6 +2150,17 @@ fetch_kubeconfig() {
         -e 's#[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?#<addr>#g' \
         -e 's#([[:xdigit:]]*:){2,}[[:xdigit:]]*#<addr>#g' \
     | sed 's/^/    /' >&2 || true
+  # A guest that never started has no console. What stopped it is an event on its disk or its pod, such as
+  # a namespace quota that refused the disk, and that goes with the teardown too.
+  echo "  Warning events about this VM, the last 5 (nothing below: none is recorded):" >&2
+  { kubectl --context="$TOCKMOX_SUBSTRATE_CONTEXT" -n "$NS" get events --field-selector type=Warning \
+      --sort-by=.lastTimestamp --no-headers \
+      -o custom-columns=OBJECT:.involvedObject.name,REASON:.reason,MESSAGE:.message 2>/dev/null \
+      || echo "${VM_NAME} (could not read the events)"; } \
+    | grep -F -- "$VM_NAME" | tail -5 \
+    | sed -E -e 's#(https?://)[^/[:space:]]+#\1<host>#g' \
+        -e 's#[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?#<addr>#g' \
+    | cut -c1-400 | sed 's/^/    /' >&2 || true
   if [ "$HANDOFF" = "secret" ]; then
     echo "  The guest never wrote ${NS}/${VM_NAME}-kubeconfig. That means the guest" >&2
     echo "  could not reach the API outbound, or cloud-init did not finish." >&2
