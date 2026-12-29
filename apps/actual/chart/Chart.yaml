@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: v2
+name: actual
+description: Actual Budget, a household budget, on Tockmox. Off by default.
+type: application
+version: 0.1.0
+appVersion: "26.12.0"

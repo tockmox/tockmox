@@ -1,0 +1,202 @@
+{{- if .Values.actual.enabled }}
+{{- $a := .Values.actual }}
+{{- $g := .Values.global | default dict }}
+{{- $image := include "actual.image" (dict "ctx" . "image" $a.images.app) }}
+{{- $signIn := not $a.restore.rehearsal }}
+{{- $ca := and $signIn (include "actual.privateCA" .) }}
+# SPDX-License-Identifier: Apache-2.0
+# Everything Actual keeps, under /data. Kept when the switch goes off.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: actual-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "actual.labels" . | nindent 4 }}
+  annotations:
+    {{- include "actual.keep" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $a.data.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ $a.data.size }} }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: actual
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: actual
+    {{- include "actual.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: { type: Recreate }        # one pod at a time can mount the data
+  selector:
+    matchLabels: { app.kubernetes.io/name: actual }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: actual
+        {{- include "actual.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # Service variables start with ACTUAL_, the same as the app's own settings.
+      enableServiceLinks: false
+      securityContext:
+        {{- include "actual.podSecurity" . | nindent 8 }}
+      {{- if or $signIn $a.restore.enabled }}
+      initContainers:
+        {{- if $a.restore.enabled }}
+        - name: restore-fetch
+          image: {{ include "actual.image" (dict "ctx" . "image" $a.images.tools) }}
+          command: ["/bin/sh", "/scripts/restore.sh"]
+          env:
+            {{- include "actual.storeEnv" . | nindent 12 }}
+            - { name: BACKUP, value: {{ $a.restore.backup | quote }} }
+          securityContext:
+            {{- include "actual.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data, readOnly: true }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: store-keys, mountPath: /store-keys, readOnly: true }
+            - { name: work, mountPath: /tmp }
+        - name: restore-unpack
+          image: {{ include "actual.image" (dict "ctx" . "image" $a.images.python) }}
+          command: ["python3", "/scripts/unpack.py"]
+          securityContext:
+            {{- include "actual.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: work, mountPath: /tmp }
+        {{- end }}
+        {{- if $signIn }}
+        # Actual does not start before the sign-in answers: without it, the server has no owner and no lock.
+        - name: wait-for-sign-in
+          image: {{ $image }}
+          command: ["node", "-e"]
+          args:
+            - |-
+              const fs = require("fs"), { spawnSync } = require("child_process");
+              const ca = process.env.NODE_EXTRA_CA_CERTS;
+              // A new process each time: Node reads the extra CA only when it starts.
+              const ask = 'fetch(process.env.ACTUAL_OPENID_DISCOVERY_URL, { signal: AbortSignal.timeout(5000) })' +
+                '.then(async r => process.exit(r.ok && (await r.json()).issuer ? 0 : 1)).catch(() => process.exit(1))';
+              (async () => {
+                for (;;) {
+                  if ((!ca || fs.existsSync(ca)) && spawnSync(process.execPath, ["-e", ask]).status === 0) process.exit(0);
+                  console.log("waiting for the sign-in, and for its certificate authority if it has one");
+                  await new Promise(r => setTimeout(r, 5000));
+                }
+              })();
+          env:
+            - { name: ACTUAL_OPENID_DISCOVERY_URL, value: "https://{{ include "actual.identityHost" . }}/application/o/tockmox-actual/.well-known/openid-configuration" }
+            {{- if $ca }}
+            - { name: NODE_EXTRA_CA_CERTS, value: /site-ca/ca.crt }
+            {{- end }}
+          securityContext:
+            {{- include "actual.locked" . | nindent 12 }}
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+          {{- if $ca }}
+          volumeMounts:
+            - { name: site-ca, mountPath: /site-ca, readOnly: true }
+          {{- end }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: actual
+          image: {{ $image }}
+          ports:
+            - { name: http, containerPort: 5006 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          env:
+            - { name: TZ, value: {{ $g.timezone | default "UTC" | quote }} }
+            - { name: ACTUAL_DATA_DIR, value: /data }
+            - { name: ACTUAL_PORT, value: "5006" }
+            {{- if $signIn }}
+            # Sign-in is the identity provider only. There is no server password.
+            - { name: ACTUAL_OPENID_DISCOVERY_URL, value: "https://{{ include "actual.identityHost" . }}/application/o/tockmox-actual/.well-known/openid-configuration" }
+            - { name: ACTUAL_OPENID_CLIENT_ID, value: tockmox-actual }
+            - name: ACTUAL_OPENID_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ $a.secretName }}, key: client-secret } }
+            - { name: ACTUAL_OPENID_SERVER_HOSTNAME, value: "https://{{ include "actual.host" . }}" }
+            - { name: ACTUAL_OPENID_ENFORCE, value: "true" }
+            - { name: ACTUAL_ALLOWED_LOGIN_METHODS, value: openid }
+            {{- if $ca }}
+            - { name: NODE_EXTRA_CA_CERTS, value: /site-ca/ca.crt }
+            {{- end }}
+            {{- end }}
+          startupProbe:
+            {{- if $signIn }}
+            # Nobody reaches Actual before it says that its sign-in is set. Without one, any visitor could set a password.
+            exec:
+              command:
+                - node
+                - -e
+                - 'fetch("http://127.0.0.1:5006/account/needs-bootstrap").then(r => r.json()).then(a => process.exit(a.data.bootstrapped === true && a.data.loginMethod === "openid" ? 0 : 1)).catch(() => process.exit(1))'
+            timeoutSeconds: 5
+            {{- else }}
+            httpGet: { path: /health, port: http }
+            {{- end }}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            {{- toYaml $a.resources | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+            {{- if $ca }}
+            - { name: site-ca, mountPath: /site-ca, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim: { claimName: actual-data }
+        - name: tmp
+          emptyDir: { sizeLimit: 1Gi }
+        {{- if $ca }}
+        - name: site-ca
+          secret:
+            secretName: actual-tls
+            optional: true
+            items: [{ key: ca.crt, path: ca.crt }]
+        {{- end }}
+        {{- if $a.restore.enabled }}
+        {{- include "actual.scriptVolumes" . | nindent 8 }}
+        - name: work
+          emptyDir: { sizeLimit: 2Gi }
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: actual
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: actual
+    {{- include "actual.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: actual }
+  ports:
+    - { name: http, port: 5006, targetPort: http }
+{{- end }}
