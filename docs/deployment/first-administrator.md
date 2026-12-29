@@ -23,7 +23,7 @@ You come here from the installation, when `tockmox-identity` is `Healthy`. Then 
 
 | What you need | How to check |
 |---|---|
-| A terminal with `kubectl` that uses the cluster you installed on | `kubectl config current-context` names it, and `kubectl get nodes` lists its machines |
+| `kubectl`, **only if you installed in the terminal.** The page in your browser gives you the certificate itself | `kubectl config current-context` names your cluster, and `kubectl get nodes` lists its machines |
 | A browser on a computer that can open your Tockmox addresses | `dig +short auth.YOUR_INTERNAL_DOMAIN` prints an address |
 | Your internal domain. **Replace `YOUR_INTERNAL_DOMAIN` with it, everywhere on this page** | It is in your settings, as `global.internalDomain` |
 | A password manager, open | You create one password |
@@ -39,6 +39,8 @@ Tockmox makes its own certificates. Your computer does not know them yet, so you
 **Do you use your own certificate issuer,** and not `tockmox-ca`? Then Tockmox's certificate is not the one to install. Skip numbers 2 to 6 below. If your browser still warns in step 2, install the certificate of **your** issuer instead: see [TLS and trust](../administration/tls-and-trust.md).
 
 **Do not click past a browser warning instead.** Pages would open, but chat replies would never arrive, with no error to explain it.
+
+**Do you come from the page in your browser?** You have the file `tockmox-ca.crt` already: the installer took it from the same place as number 2 does. Start at number 4.
 
 1. Check that every address uses a certificate.
 
@@ -129,7 +131,7 @@ The page also says **No Applications available**, with a button **Create a new a
 
 **If you see a normal sign-in page and not "Welcome to authentik!", and you did not set the password yourself, stop.** Someone else may have done it first and may control your sign-in service. Find out who before you add any user.
 
-Tockmox never sets this password. To check, list what its Secret holds. The command prints names, not values:
+Tockmox never sets this password. To check, list what its Secret holds. The command prints names, not values. **No `kubectl` on your computer?** Run it on the machine with Tockmox, and write `sudo /usr/local/bin/k3s kubectl` in place of `kubectl`:
 
 **WORKSTATION**
 
@@ -147,7 +149,7 @@ kubectl -n tockmox-authentik get secret tockmox-authentik \
 
 ## Next
 
-**Go back to the installation,** and continue where you left it: [step 9 of the short path](install-one-machine.md#wait-until-everything-is-ready), or [the readiness bar](install.md#the-readiness-bar) on the long page. When it is finished, [sign in for the first time](../usage/getting-started.md).
+**Go back to the installation,** and continue where you left it: the page in your browser, [step 9 of the short path](install-one-machine.md#wait-until-everything-is-ready), or [the readiness bar](install.md#the-readiness-bar) on the long page. When it is finished, [sign in for the first time](../usage/getting-started.md).
 
 <!-- tockmox:footer:begin -->
 

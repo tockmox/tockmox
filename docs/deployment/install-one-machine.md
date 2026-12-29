@@ -21,7 +21,7 @@ This is the short path. You check your copy of Tockmox, enter your settings, cre
 
 **This path is new.** Its commands have run from start to finish once, on 2026-12-27, on a single-node test cluster. [What that run left out](#what-is-not-certified-here) is at the end. If a step does something else than the page says, stop there. The long page has the same step by hand.
 
-**There is also a page in your browser** that asks four questions and runs most of these steps for you, from [the install kit](install-kit.md#or-use-the-page-in-your-browser). It has run from start to finish once too. The steps below are the route you can read and check.
+**This is the guide for people who like to type and check each command.** [The page in your browser](install-in-your-browser.md) asks four questions and runs most of these steps for you.
 
 ## Before you begin
 
@@ -285,7 +285,9 @@ export MODEL_NAME=YOUR_NAME_FOR_CHAT
 "$TOCKMOX/install/tockmox-install.sh" test-dns --site "$SITE_REPO" --context "$KUBE_CONTEXT"
 ```
 
-The first time, it says that a record is missing, and shows it: `*.` and your domain, pointing to an address. Add **that one record** on your DNS server ([an example](../administration/external-integrations.md#dns-reference-unbound-on-the-firewall)). Then run the command again.
+The first time, it says that a record is missing, and shows it: `*.` and your domain, pointing to an address. Add **that one record** on your DNS server ([short recipes](home-dns.md)). Then run the command again. If the record is there already, it passes at once.
+
+**Did you add one record for each name instead?** Then this command cannot pass. Skip it, and [test the names by hand](home-dns.md#test-it).
 
 **Success condition:** `the wildcard record works from this computer and from the cluster`. If only one of the two finds it, the command says which, and what to do.
 

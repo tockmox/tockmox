@@ -23,13 +23,15 @@ You will use a terminal, SSH and `kubectl` throughout.
 
 | Your situation | Go to |
 |---|---|
-| **You have one machine, and no Kubernetes yet** (recommended) | [Prepare one machine](one-machine.md) with openSUSE MicroOS |
+| **You have one machine, and no Kubernetes yet** (recommended) | [Prepare one machine](one-machine.md) with openSUSE MicroOS, Debian 13 or Ubuntu 24.04 |
 | **You want another Linux, or three machines** | [Prepare a fresh cluster](fresh-install.md) |
 | **You already run a Kubernetes cluster** | [Prepare a cluster you already have](existing-cluster.md) |
 
-The first path goes on to [the short installation](install-one-machine.md), and the others to [the long one](install.md).
+The first path goes on to [the installation from a page in your browser](install-in-your-browser.md), and the others to [the long one](install.md).
 
-**First time?** Start with one machine. The setup tested for every release is one node running openSUSE MicroOS as a virtual machine on SUSE Harvester. Other setups are documented, but no release test covers them. Find yours in [deployment shapes](deployment-shapes.md) before you buy or build anything.
+**Do you take the first path, with the page in your browser?** Then you need only sections 2 and 3 of this page, and the last one, 5. Section 4 is for people who type the commands.
+
+**First time?** Start with one machine. The setup tested for every release is one node running openSUSE MicroOS as a virtual machine on SUSE Harvester. Debian 13 and Ubuntu 24.04 have passed a full installation by a script, [with limits](deployment-shapes.md#systems-that-passed-once). No release test covers them, or the other setups on these pages. Find yours in [deployment shapes](deployment-shapes.md) before you buy or build anything.
 
 ## 2. Get the hardware ready
 
@@ -45,8 +47,8 @@ The smallest size is for the `minimal` [profile](profiles.md). A profile is a re
 
 You also need:
 
-- **An operating system on the machine,** with root or `sudo` access over SSH. The recommended one is openSUSE MicroOS. [Prepare a fresh cluster](fresh-install.md#1-choose-the-node-os) lists the others.
-- **A model server, if you want to chat.** Tockmox ships no models. Have the address of a server with an OpenAI-compatible API (such as llama.cpp, LM Studio or vLLM), or an API key for a hosted provider. See [the AI plane](../usage/ai-plane.md).
+- **An operating system on the machine,** with root or `sudo` access over SSH. The recommended one is openSUSE MicroOS. Keep Debian 13 or Ubuntu 24.04 if you have it already. [Prepare a fresh cluster](fresh-install.md#1-choose-the-node-os) lists the others.
+- **A model server, if you want to chat.** Tockmox ships no models. Have the address of a server with an OpenAI-compatible API (such as llama.cpp, LM Studio or vLLM), or an API key for a hosted provider. **None yet?** [Start a small model](../usage/first-model.md) on a computer you have.
 
 **Installing in a virtual machine?** Read [virtual machines](virtual-machines.md) before you create it. Four hypervisor settings can break Tockmox.
 
@@ -65,7 +67,7 @@ Nothing can guess these for you. Write them down.
 
 Two checks save trouble later:
 
-- **You can add a wildcard DNS record**, `*.int.example.com` in this example. You add it during the installation, once you know the address.
+- **You can add a wildcard DNS record**, `*.int.example.com` in this example. It points to the first address of your load-balancer range. [How to add it at home](home-dns.md), and how to try Tockmox without a domain.
 - **Your cluster's machines use the same DNS server.** A name that works only on your own computer is not enough, and sign-in fails without it.
 
 ## 4. Get your workstation ready

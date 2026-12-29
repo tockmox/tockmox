@@ -24,15 +24,69 @@
 
 **Your own AI platform, on hardware you control.**
 
-Tockmox gives you private AI chat and one place to manage the models behind it. You can use models on your own hardware, hosted models, or both. A request goes to a hosted model only if you set that up. Private does not mean cut off from the internet: parts of Tockmox can still connect out, and [network containment](docs/usage/what-you-get.md#network-containment) says which.
+Tockmox turns one spare machine into a private AI chat for you, your family or your team. Run local models, hosted models, or both. Requests go to hosted models only when you choose, never by default.
 
-Around the chat, Tockmox installs what a small team needs to run it properly: single sign-on, storage, certificates, monitoring, alerts, backups and network rules. Git records every change to the platform's configuration.
+The parts around the chat come with it, already connected: one sign-in for everyone, a page that tells you whether all is well, alerts that can reach your phone, and nightly backups. Git records every change to the platform's configuration.
 
-A default installation keeps its backups, your chats included, inside the cluster. **If you lose the whole cluster, you lose your chats and databases with it.** [What comes back, and what you can do about it](docs/operations/backup-restore.md#if-the-whole-cluster-is-gone).
+[![Private chat in Open WebUI, signed in through Tockmox. An empty conversation is open, with a model selected](docs/assets/getting-started/chat-home.jpg)](docs/assets/getting-started/chat-home.jpg)
 
-**Start here:** [Get started](#get-started) · [What you need](docs/deployment/prerequisites.md) · [All documentation](docs/README.md)
+**Were you given an account?** [Start using Tockmox](docs/usage/getting-started-users.md). You need nothing else on this page.
 
-**Were you given an account?** [Start using Tockmox](docs/usage/getting-started-users.md).
+## Is it for you?
+
+Tockmox is for people and small teams who want to keep their AI, and what they tell it, under their own roof.
+
+| It fits if you | It may not fit if you |
+|---|---|
+| have a spare machine that can stay on | want an app that you install with one click |
+| know your way around a terminal and SSH | want a model or a graphics card included |
+| want to look after it yourself | need commercial support around the clock |
+
+**You do not have to know Kubernetes to install it.** Tockmox runs on Kubernetes, and the guide for one machine sets that up. You meet it later, if you add applications of your own or something breaks.
+
+Private does not mean cut off from the internet: [what leaves your network](docs/usage/what-leaves-my-network.md). Tockmox is pre-1.0, with one maintainer and limited [support](SUPPORT.md): [what is proven today](docs/project-status.md).
+
+<a id="get-started"></a>
+<a id="quickstart"></a>
+
+## Get started
+
+**Have these ready:**
+
+| What | Details |
+|---|---|
+| **A machine** | 8 cores, 24 GB of memory and a 250 GB SSD, with an Intel or AMD processor. Install openSUSE MicroOS, Debian 13 or Ubuntu 24.04 on it |
+| **Your own computer** | A Mac or Linux, with Docker |
+| **Ten free addresses** | On your network, outside the range that your router gives out |
+| **A name** | A domain, or a part of one. It can be private to your network. [No domain?](docs/deployment/home-dns.md#to-try-tockmox-without-a-domain) You can try Tockmox without one |
+| **A model, for chat** | Tockmox includes none. [Start a small one](docs/usage/first-model.md) on a computer you have |
+
+**Then take three steps:**
+
+| Step | What you do |
+|---|---|
+| 1 | [Prepare the machine](docs/deployment/one-machine.md) |
+| 2 | [Install Tockmox from a page in your browser](docs/deployment/install-in-your-browser.md). It asks four questions |
+| 3 | [Make your account, and ask your first question](docs/usage/getting-started.md) |
+
+**Do you prefer to type each command?** Use [the terminal guide](docs/deployment/install-one-machine.md) for step 2. **Three machines, or a cluster you have already?** Use [the long pages](docs/README.md#install-tockmox-for-the-first-time).
+
+**How far this is tested:**
+
+- **The machine.** The release tests run on one machine with openSUSE MicroOS, as a virtual machine. Debian 13 and Ubuntu 24.04 have passed a full installation by a script, on 2026-12-27, with a stand-in model and without creating the administrator. No release test repeats that. [All systems, and how far each is tested](docs/deployment/deployment-shapes.md).
+- **The page in your browser is new.** It has completed two full installations, on 2026-12-27 and on 2026-12-28, both driven by a script and with a stand-in model. The first left out the administrator. The second, on a release candidate, created one. No person has used it yet.
+
+**Before you rely on it:** backups stay inside the cluster until you set up a copy elsewhere. **If you lose the machine, you lose your chats with it.** [What you can do about that](docs/operations/backup-restore.md#if-the-whole-cluster-is-gone).
+
+<details>
+<summary><b>What the installer does</b></summary>
+
+1. It writes your answers into a **site repository**: your configuration, separate from Tockmox itself.
+2. It creates your credentials and encrypts them, so that they are safe to keep in Git.
+3. It publishes your repository to a Git server that Tockmox runs for you.
+4. It starts Argo CD, which installs the rest and keeps it matching your repository.
+
+</details>
 
 ## Who is it for?
 
@@ -90,16 +144,11 @@ The gateway speaks the OpenAI API format, for local and hosted models. Each key 
 
 </details>
 
-**It may not fit** if you want AI without running a server, need a model or a graphics card included, or need 24-hour commercial support.
-
-Tockmox is for people and small teams. It is pre-1.0, with one maintainer and limited [support](SUPPORT.md). [Project status](docs/project-status.md) says what is proven today, and [Why Tockmox?](docs/why-tockmox.md) explains the tradeoffs.
+[Why Tockmox?](docs/why-tockmox.md) explains the tradeoffs.
 
 ## The console
 
-The Tockmox console shows how the platform is doing, your models and what they cost, the machines that run them, and what is turned on. It is on by default since 0.9.0. You can still open [the applications behind it](docs/administration/tockmox-ui.md#the-applications-behind-the-console), such as private chat in Open WebUI:
-
-[![Open WebUI signed in through Tockmox SSO](docs/assets/getting-started/chat-home.jpg)](docs/assets/getting-started/chat-home.jpg)
-<!-- SCREENSHOT: refresh private chat -->
+The Tockmox console shows how the platform is doing, your models and what they cost, the machines that run them, and what is turned on. It is on by default since 0.9.0. You can still open [the applications behind it](docs/administration/tockmox-ui.md#the-applications-behind-the-console).
 
 ## What you get
 
@@ -111,38 +160,9 @@ The Tockmox console shows how the platform is doing, your models and what they c
 | DevOps | Optional workflows behind single sign-on |
 | Self-check | A heartbeat that checks the monitoring and alert path |
 
-**Experimental in 0.9.0:** console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on. **Platform > Settings** in the console has the current list.
+**Experimental in 0.9.1:** console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on. **Platform > Settings** in the console has the current list.
 
 [What you get](docs/usage/what-you-get.md) lists every capability, what tests cover and what is still unproven.
-
-<a id="get-started"></a>
-<a id="quickstart"></a>
-
-## Get started
-
-You need one x86_64 machine (8 cores, 24 GB of memory and a 250 GB SSD for a default installation), a domain name on your own network that you can add records to, and about ten free network addresses. To chat, you also need a model, because Tockmox ships none. That is a program such as LM Studio or llama.cpp on a computer of yours (a "model server"), or an API key from a company that hosts models. [What you need](docs/deployment/prerequisites.md) explains each one.
-
-| Step | What you do | Estimated time |
-|---|---|---|
-| 1 | [Collect what you need](docs/deployment/prerequisites.md) | Depends on what you have |
-| 2 | [Prepare one machine](docs/deployment/one-machine.md) | Not timed yet |
-| 3 | [Install Tockmox on it](docs/deployment/install-one-machine.md) | Not timed yet |
-| 4 | [Sign in and send your first message](docs/usage/getting-started.md) | 15 to 35 minutes |
-
-**Prefer a page in your browser?** After step 2, [the installer page](docs/deployment/install-kit.md#or-use-the-page-in-your-browser) asks four questions and runs most of step 3 for you. It is new.
-
-Three machines, another Linux, your own cluster or your own Git server? [The long pages](docs/README.md#install-tockmox-for-the-first-time) have every choice.
-
-The times are estimates for a person who reads along. The release gate tests one setup: a machine with openSUSE MicroOS (a small Linux that updates itself), running as a virtual machine on SUSE Harvester. You do not need Harvester. Other [deployment shapes](docs/deployment/deployment-shapes.md) are documented, but no release gate covers them.
-
-**What happens in step 3:**
-
-1. The installer asks for a few settings and writes your **site repository**: your configuration, separate from Tockmox itself. It changes nothing on your cluster.
-2. A script creates your credentials and encrypts them, so they are safe to keep in Git.
-3. Another command publishes your repository to a Git server that Tockmox runs for you. You can use your own Git server instead.
-4. One command starts it. Argo CD installs the rest, in order, and keeps it matching your repository.
-
-To avoid installing tools on your workstation, use the [install kit](docs/deployment/install-kit.md). It needs only a container runtime.
 
 ## How it works
 

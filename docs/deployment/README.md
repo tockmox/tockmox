@@ -19,7 +19,7 @@ These pages take you from "what do I need" to a running install, and then to the
 
 ![The installation journey in six stages. Prepare: Kubernetes, Argo CD 2.6 or newer and sealed-secrets with your own key, on a fresh cluster or one you already have. Generate: the installer writes your site repository from your answers and applies nothing. Bootstrap: push it to git, mint your credentials, apply the root Application. Reconcile: Argo CD syncs the nine layers in six waves until each is healthy, then you settle the install. Configure: trust the CA, bootstrap Authentik, make your own user, name a model route. Use: sign in and send a first message. Virtual machines, a registry of your own, and no internet access are side branches only some sites need. This is a navigation overview, not the installation procedure.](../diagrams/rendered/install-journey.svg)
 
-**The short path.** One machine: [prerequisites](prerequisites.md), [prepare one machine](one-machine.md), [install Tockmox on it](install-one-machine.md). The other pages here are for every other choice.
+**The short path.** One machine: [prepare it](one-machine.md), then [install Tockmox from a page in your browser](install-in-your-browser.md). The other pages here are for every other choice.
 
 **Which preparation path is yours.** Start at [prerequisites](prerequisites.md). It sends you to [a fresh cluster](fresh-install.md) if you are building one for Tockmox, or to [a cluster you already have](existing-cluster.md) if not. Both paths converge on [install](install.md), and the page after that is [sign in for the first time](../usage/getting-started.md).
 
@@ -38,10 +38,19 @@ One machine, with the Git server that Tockmox runs. Then [sign in for the first 
 
 | Step | Page | What it covers |
 |---|---|---|
-| 1 | [Prerequisites](prerequisites.md) | Signpost: what Tockmox needs before installing, and which of the two preparation paths applies to you |
-| 2 | [Prepare one machine](one-machine.md) | From a bare machine with openSUSE MicroOS to a small Kubernetes cluster that is ready for Tockmox |
-| 3 | [Install Tockmox on one machine](install-one-machine.md) | The short path: check your copy, enter your settings, create the credentials, and let Tockmox install itself on one machine, with its own Git server |
+| 1 | [Prepare one machine](one-machine.md) | Make one Linux machine ready for Tockmox |
+| 2 | [Make the names work at home](home-dns.md) | The one DNS record that Tockmox needs, and a way to try it without a domain |
+| 3 | [Install Tockmox from a page in your browser](install-in-your-browser.md) | Answer four questions, and Tockmox installs itself on one machine |
 | 4 | [Trust the certificate and create the administrator](first-administrator.md) | One stop during the installation: make your computer trust the certificate Tockmox made, and create the first administrator before anyone else can |
+
+### The short path, in a terminal
+
+The same installation, with each command by hand. Prepare the machine as above.
+
+| Step | Page | What it covers |
+|---|---|---|
+| 1 | [Prerequisites](prerequisites.md) | Signpost: what Tockmox needs before installing, and which of the two preparation paths applies to you |
+| 2 | [Install Tockmox on one machine](install-one-machine.md) | The short path: check your copy, enter your settings, create the credentials, and let Tockmox install itself on one machine, with its own Git server |
 
 ### Before a longer installation
 

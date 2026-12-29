@@ -299,10 +299,11 @@ expect: 40
 # 2026-12-25: 530 -> 555 and 48 -> 50 pages: the short installation path, deployment/one-machine.md (7) and deployment/install-one-machine.md (18).
 # 2026-12-27: 555 -> 562, operations/backup-restore.md's nightly backup of the chats: run it and its check, fetch a bundle, make a key pair, seal the bucket's key, run the job, open a bundle, and put one back (30 -> 37). OPEN: the jobs and the check of a bundle have run on a cluster, not these blocks as written.
 # 2026-12-27: 562 -> 567 (568 with fresh-install.md's block of the same day), operations/backup-restore.md's "Copy the databases off the cluster" and "Restore a whole site from an export": mint the passwords, run the job, open a bundle, restore the three, and remake the console's key. OPEN: the job and the databases' restore have run on a cluster, not these blocks as written.
+# 2026-12-28: 568 -> 571 and 50 -> 51 pages, the first installation: deployment/one-machine.md 7 -> 8 (Debian and Ubuntu), and the new deployment/install-in-your-browser.md (2).
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 568
+expect: 571
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
@@ -340,9 +341,9 @@ states: [0-9]+ bash blocks
 # sufficient protection when the collision is on the VALUE rather than on a
 # substring. Edit entries one at a time, or match on the `test:` line.
 page:   tests/executed-docs/INVENTORY.md
-claim:  fenced bash blocks across 50 pages
+claim:  fenced bash blocks across 51 pages
 test:   grep -rlE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 50
+expect: 51
 states: [0-9]+ pages
 
 # THE COVERAGE FIGURES THE INVENTORY RESTATES THE CARD'S "7 OF N PATHS" AS
@@ -352,9 +353,9 @@ states: [0-9]+ pages
 # status, to the six pages of the per-commit job, or to the written exceptions
 # moves this file in the same commit or goes red.
 page:   tests/executed-docs/INVENTORY.md
-claim:  4 EXECUTED, 12 PARTIAL, 2 EXCEPTION, 32 OPEN of 50 pages
+claim:  4 EXECUTED, 12 PARTIAL, 2 EXCEPTION, 33 OPEN of 51 pages
 test:   awk -F'|' '/^## E\. /{s=1;next} /^---$/{if(s)exit} s && $2 ~ /^ `/ && match($4,/\*\*[A-Z]+\*\*/){k=substr($4,RSTART+2,RLENGTH-4);c[k]++} END{print c["EXECUTED"]+0 ", " c["PARTIAL"]+0 ", " c["EXCEPTION"]+0 ", " c["OPEN"]+0}' tests/executed-docs/INVENTORY.md
-expect: 4, 12, 2, 32
+expect: 4, 12, 2, 33
 
 page:   tests/executed-docs/INVENTORY.md
 claim:  24 blocks (about 5 percent of the denominator)

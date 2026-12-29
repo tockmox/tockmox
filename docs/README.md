@@ -31,14 +31,17 @@ New here? Follow the path below, in order. The pages tell you how to check that 
 
 | Step | Page | What you do | Time |
 |---|---|---|---|
-| 1 | [Prerequisites](deployment/prerequisites.md) | Collect the hardware, tools and settings you need | Depends on what you have |
-| 2 | [Prepare one machine](deployment/one-machine.md) | Put a small Kubernetes on it | Not timed yet |
-| 3 | [Install Tockmox on one machine](deployment/install-one-machine.md) | Check your copy, enter your settings, start the installation and [create the administrator](deployment/first-administrator.md) | Not timed yet |
-| 4 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 15 to 35 minutes, an estimate |
+| 1 | [Prepare one machine](deployment/one-machine.md) | Put a small Kubernetes on it | Not timed yet |
+| 2 | [Install Tockmox from a page in your browser](deployment/install-in-your-browser.md) | Answer four questions, and create the administrator | Not timed yet for a person. A script took about 16 minutes |
+| 3 | [Sign in for the first time](usage/getting-started.md) | Create your account, open the console and send your first chat message | 15 to 35 minutes, an estimate |
+
+**Two things to have ready:** [names that work on your network](deployment/home-dns.md), and [a model for chat](usage/first-model.md).
+
+**Do you prefer to type each command?** Read [what you need](deployment/prerequisites.md), and use [the terminal guide](deployment/install-one-machine.md) for step 2.
 
 **Do you have three machines, another Linux, your own cluster or your own Git server?** Use the long pages, which have every choice: [prepare a fresh cluster](deployment/fresh-install.md) or [check the one you have](deployment/existing-cluster.md), [verify your copy](deployment/verify.md), and [install Tockmox](deployment/install.md). On those, reading and doing takes about one and a half to two and a half hours for one machine, which is an estimate.
 
-Do the steps in order, because several depend on the one before. Before you buy or build a machine, look at [deployment shapes](deployment/deployment-shapes.md): one shape is tested for every release.
+Do the steps in order, because several depend on the one before. Before you buy or build a machine, look at [deployment shapes](deployment/deployment-shapes.md): one shape is tested for every release, and four more systems have passed once.
 
 **Did someone else install it, and give you an account?** You only need [start using Tockmox](usage/getting-started-users.md).
 

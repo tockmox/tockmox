@@ -15,7 +15,7 @@ tockmox:
 
 # Sign in for the first time
 
-This page is for you, the administrator, right after the [installation](../deployment/install-one-machine.md). At the end you have your own account, a bookmark to the Tockmox console, a first chat message, and your first user.
+This page is for you, the administrator, right after the [installation](../deployment/install-in-your-browser.md). At the end you have your own account, a bookmark to the Tockmox console, a first chat message, and your first user.
 
 **Setting up someone else's access?** Do this page first. Then send them to [start using Tockmox](getting-started-users.md), which is much shorter.
 
@@ -25,8 +25,7 @@ This page is for you, the administrator, right after the [installation](../deplo
 
 | What you need | How to check |
 |---|---|
-| The [installation](../deployment/install-one-machine.md), finished. There you trusted the certificate and created the administrator, `akadmin` | You saw that [everything is ready](../deployment/install-one-machine.md#wait-until-everything-is-ready) |
-| A terminal with `kubectl` that reaches the cluster | `kubectl get nodes` |
+| The installation, finished. There you trusted the certificate and created the administrator, `akadmin` | The installer said **Tockmox is running**, or you saw that [everything is ready](../deployment/install-one-machine.md#wait-until-everything-is-ready) |
 | A browser on a computer that can open your Tockmox addresses | `dig +short auth.YOUR_INTERNAL_DOMAIN` prints an address |
 | Your internal domain. **Replace `YOUR_INTERNAL_DOMAIN` with it, everywhere on this page** | It is in your settings, as `global.internalDomain` |
 | A password manager, open | You create a password |
@@ -143,7 +142,7 @@ One thing looks like a fault, and is not:
 
 ### If the console does not open
 
-Run `kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in its name.
+On the machine with Tockmox, run `sudo /usr/local/bin/k3s kubectl -n tockmox-ai get pods`, and look at the pod with `tockmox-ui` in its name. With `kubectl` on your own computer, `kubectl -n tockmox-ai get pods` does the same.
 
 | What you see | Why | What to do |
 |---|---|---|
