@@ -26,7 +26,7 @@ tockmox:
 1. **Set the values once,** with [the first block](#before-you-begin): `CURRENT_REVISION` is `v0.9.0`, and `TARGET_REVISION` is `v0.9.1`.
 2. **Check that all is well now:** [step 0](#0-write-down-what-you-are-on-now). Every part is `Synced` and `Healthy`.
 3. **Check the release's signature:** [verify what you downloaded](verify.md).
-4. **Take a [full backup](#before-you-upgrade-take-a-full-backup) if you want a way back.** Going back from 0.9.1 to 0.9.0 has not been tested. A copy of the whole disk, made while the machine is off, is the safest way back we know. If you go on without one, you may have to build the cluster again from your own backups.
+4. **Take a [full backup](#before-you-upgrade-take-a-full-backup) if you want a way back.** Going back from 0.9.1 to 0.9.0 by changing the revision was [tested on one node](#roll-back), and it kept all data. A copy of the whole disk, made while the machine is off, is still the safest way back we know: it also helps when the cluster itself is broken.
 5. **Write down your volumes,** with the command block in [step 2](#2-back-up-what-a-rollback-will-not-bring-back). Step 7 compares them. You can skip the rest of step 2.
 6. **Look at the table below.** Does a line fit your site? Do what it says.
 7. **Move the revision:** [step 5](#5-move-the-revision). It changes one line in several files.
@@ -364,9 +364,9 @@ as well.** It is the only way back this page gives.
 Rollback is symmetrical where it can be, not absolutely, and this page does not
 claim otherwise. Tockmox itself ships declarative manifests and no schema
 migrations of its own (the bundled applications run theirs; LiteLLM's runs in a
-Job the chart renders), so for a change that touches none of the rows below you
-change the revision back and sync. **Four things break that symmetry**, and they
-are why this step exists:
+Job the chart renders), so for a change that touches none of the rows below, and
+if the release notes say that going back was tested, you change the revision back
+and sync. **Four things break that symmetry**, and they are why this step exists:
 
 | What | Why a rollback does not undo it | What to do first |
 |---|---|---|
@@ -1611,8 +1611,16 @@ the console:
 
 **The safe way back from an upgrade is to restore a full backup you took before
 it.** Take one before every minor or major upgrade. A patch's release notes say
-when changing the revision back is enough. For 0.9.1 they do not say so: going back
-to 0.9.0 has not been tested, neither by changing the revision nor from a full backup.
+when changing the revision back is enough.
+
+**Going back from 0.9.1 to 0.9.0 by changing the revision was tested on one node,**
+on 2026-12-29. To do it, follow [step 5](#5-move-the-revision) with the two versions
+the other way round. Everything from before the upgrade was still there, and so was
+what was written on 0.9.1: chats, a file, keys and rows in both databases. A new
+database backup, and a restore from it, worked afterwards.
+
+**Not tested:** several nodes, a busy cluster, going back after many days, and the
+restore of a full backup. Take the full backup if you cannot do without the cluster.
 
 **Going back from 0.9.0 to 0.8 by changing the revision was not tested, so do not
 do it.** Three things are known to go wrong:
@@ -1786,9 +1794,9 @@ verified is narrower and worth stating exactly:
   [architecture § revision channels](../architecture.md#revision-channels).
 - **The StatefulSet block was observed on a live cluster on 2026-08-18**, and
   that date and scope are stated where the claim appears.
-- **Going back was not tested**, neither by changing the revision nor by the full
-  backup [roll back](#roll-back) describes. No run on this release has taken a
-  cluster from the previous one to it and back. The exceptions in [step 2](#2-back-up-what-a-rollback-will-not-bring-back)
+- **Going back by changing the revision was tested once:** from 0.9.1 to 0.9.0, on
+  one node, on 2026-12-29. No other pair of versions was, and neither was the restore
+  of the full backup that [roll back](#roll-back) describes. The exceptions in [step 2](#2-back-up-what-a-rollback-will-not-bring-back)
   are named from two sources: the LiteLLM migrations Job is rendered by the
   chart in this tree, and the Authentik, Open WebUI and Grafana cases are those
   applications' own behaviour as upstream documents it, not tested here.
