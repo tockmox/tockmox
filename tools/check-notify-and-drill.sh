@@ -55,6 +55,10 @@
 #     thirty objects (no row-count cap). No ConfigMap is written or granted. The two drills carry ONE copy of
 #     the writer, and the bucket and Secret names they default to are the ones the platform layer's bootstrap
 #     creates. The same writer was also run against a real Garage v2.4.1, outside this gate (the PR body).
+# D6  Every store a layer renders for a database's backups says how long they stay. Without
+#     retentionPolicy the plugin deletes nothing: the shipped store fills, archiving stops, and each
+#     database then keeps its own log until its disk is full. Rendered with the shipped defaults, for
+#     the model gateway and the identity layer.
 #
 # LIMIT: no cluster, and the S3 here is a stand-in; the real-Garage run is the PR's, not this gate's. Whether
 # CNPG accepts recoveryTarget.backupID from the
@@ -547,6 +551,17 @@ PY
 # scope `create` by name, but it can scope `delete`/`patch` on the Cluster and `create` on pods/exec. Before
 # 0.8.6 both were unnamed, so the drill identity could delete the LIVE database's Cluster and exec into any
 # pod in its namespace (the gateway's and the console's, which hold the provider and OIDC secrets).
+d6_retention() { # gateway render, identity render
+  python3 - "$1" "$2" <<'PY'
+import re, sys, yaml
+for path, name in zip(sys.argv[1:], ("tockmox-litellm-db-store", "tockmox-authentik-db-store")):
+    stores = [d for d in yaml.safe_load_all(open(path)) if d and d["kind"] == "ObjectStore"]
+    assert name in [d["metadata"]["name"] for d in stores], (path, "no store", name)
+    for d in stores:
+        keep = d["spec"].get("retentionPolicy")
+        assert keep and re.fullmatch(r"[1-9][0-9]*[dwm]", keep), (d["metadata"]["name"], "keeps every backup for ever", keep)
+PY
+}
 d5_roles() { # facts json
   python3 - "$1" 2>/dev/null <<'PY'
 import sys, json
@@ -662,6 +677,10 @@ if [ "${1:-}" = "--selftest" ]; then
   if d4_static "$T/m25.yaml"; then no "D4 with the register in the backup bucket"; else ok "D4 with the register in the backup bucket"; fi
   sed 's/^      - tockmox-authentik$//' charts/tockmox-platform/values.yaml > "$T/m26.yaml"
   if d4_static "$T/m26.yaml"; then no "D4 with the identity namespace left out of the register Secret's copy targets"; else ok "D4 with the identity namespace left out of the register Secret's copy targets"; fi
+  grep -v '^  retentionPolicy:' "$T/ai.yaml" > "$T/m27.yaml"
+  if d6_retention "$T/m27.yaml" "$T/id.yaml" 2>/dev/null; then no "D6 with no retention on the gateway's store"; else ok "D6 with no retention on the gateway's store"; fi
+  grep -v '^  retentionPolicy:' "$T/id.yaml" > "$T/m28.yaml"
+  if d6_retention "$T/ai.yaml" "$T/m28.yaml" 2>/dev/null; then no "D6 with no retention on the identity store"; else ok "D6 with no retention on the identity store"; fi
   exit $fail
 fi
 
@@ -678,6 +697,7 @@ d4 "$T/drill.sh" gateway && echo "ok: D4 the model gateway drill records an obje
 d4 "$T/id-drill.sh" identity && echo "ok: D4 the identity drill records an object, and FAILS when it cannot write it, read it back or match it (identity)" || { echo "FAIL: D4 (identity)"; rc=1; }
 d4_static charts/tockmox-platform/values.yaml && echo "ok: D4 the drills' bucket, Secret and namespaces are the ones the platform bootstrap creates; no ConfigMap in either Role" || { echo "FAIL: D4 static wiring"; rc=1; }
 d5_roles "$T/drill.facts.json" && echo "ok: D5 each drill's Role deletes and execs into only its own recovery cluster" || { echo "FAIL: D5 a drill's Role reaches beyond its own recovery cluster"; rc=1; }
+d6_retention "$T/ai.yaml" "$T/id.yaml" && echo "ok: D6 each database's backup store says how long backups stay" || { echo "FAIL: D6 a backup store that only grows"; rc=1; }
 d4_one_copy "$T/drill.sh" "$T/id-drill.sh" && echo "ok: D4 both drills carry the same register writer" || { echo "FAIL: D4 one writer"; rc=1; }
 n1 "$T/ntfy.live" && echo "ok: N1 ntfy restarts onto its auth Secret when it appears or rotates" || { echo "FAIL: N1"; rc=1; }
 exit $rc
