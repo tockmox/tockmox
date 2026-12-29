@@ -17,6 +17,8 @@ tockmox:
 
 This page takes you from a bare Linux machine to a cluster that is ready for Tockmox. You install k3s (a small Kubernetes), then ArgoCD and sealed-secrets.
 
+**One machine with openSUSE MicroOS?** Use [the short page](one-machine.md). This is the long page, with every choice.
+
 **One machine or three?** Both are here. If this is your first time, use one: it is quicker, and it is the setup every release is tested on.
 
 **Already have a Kubernetes cluster?** Go to [prepare a cluster you already have](existing-cluster.md) instead.
@@ -48,7 +50,7 @@ The line above each command names the machine to run it on:
 | **NODE** | On a cluster machine, over SSH or at its console |
 | **WORKSTATION** | On your own computer |
 
-- 33 blocks run on a node.
+- 34 blocks run on a node.
 - 13 blocks run on your workstation.
 
 You will not run them all. Many are for one operating system, or only for three machines.
@@ -189,6 +191,21 @@ timedatectl status
 - `System clock synchronized` reads `yes`. Clusters and certificates fail when clocks disagree.
 
 **With three machines,** they must also reach each other on 6443/TCP, 2379-2380/TCP (servers only), 8472/UDP and 10250/TCP.
+
+### A host name of more than 63 characters
+
+Kubernetes cannot register a machine under a name longer than 63 characters: k3s installs, and the node never becomes `Ready`. Some cloud images use the full domain name as the host name, which can be longer than that. Run this on every machine, before you install. When the name is short enough, it changes nothing.
+
+**NODE** ... every node
+
+```bash
+if [ "$(hostname | awk '{ print length($0) }')" -gt 63 ] && ! sudo grep -qs '^node-name:' /etc/rancher/k3s/config.yaml; then
+  sudo mkdir -p /etc/rancher/k3s
+  echo "node-name: $(hostname -s)" | sudo tee -a /etc/rancher/k3s/config.yaml
+fi
+```
+
+**Success condition:** it prints nothing, or one line that starts with `node-name:`. k3s then uses that shorter name for the machine. With three machines, the shorter names must differ.
 
 ## 4. Install k3s
 
@@ -825,6 +842,7 @@ You will add one wildcard DNS record, `*.` and your internal domain, [during the
 | `The connection to the server localhost:8080 was refused`, on a new server | k3s is not running on it | On MicroOS, run the `restorecon` block. If you used the other join block by mistake, k3s is waiting for a reboot |
 | The same message, on a worker | Workers have no kubeconfig. This is normal | Run `kubectl` commands on a server |
 | A worker never appears | Its service is not running | Run the `k3s-agent` block in [step 4d](#4d-optional-add-a-worker-node) |
+| k3s installs, and the node never becomes `Ready` | The host name can be longer than 63 characters | Run `k3s-uninstall.sh`, the [host name block](#a-host-name-of-more-than-63-characters), and step 4a again |
 | A command stops with `export ... first` | A value is not set in this terminal | Run the block that sets it again |
 
 ## What is not certified here
@@ -845,5 +863,5 @@ Your cluster is ready. Check that your copy of Tockmox is genuine: [verify what 
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

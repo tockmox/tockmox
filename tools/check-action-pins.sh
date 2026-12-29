@@ -19,6 +19,8 @@
 #     the same file, by a `sha256sum -c` / `shasum -a 256 -c` check. A download
 #     that runs before it is verified is the failure this exists for. tools/
 #     check-*.sh are not scanned: they hold curl strings as test fixtures.
+#     A URL whose host is exactly 127.0.0.1, localhost or [::1] is this machine
+#     and not a download. Any other URL in the same command still counts.
 # LIMIT: this proves a check is WRITTEN after each download, not that it compares
 #     the right hash, and it does not see downloads made by an action's own code
 #     (azure/setup-helm fetches helm itself) or by a package manager. The live
@@ -54,6 +56,7 @@ for f in sorted(glob.glob(root + "/.github/workflows/*.y*ml")):
 files = sorted(glob.glob(root + "/.github/workflows/*.y*ml")) + \
         [f for f in sorted(glob.glob(root + "/tools/*.sh")) if not os.path.basename(f).startswith("check-")] + \
         sorted(p for p in glob.glob(root + "/install/*") if os.path.isfile(p))
+URL = re.compile(r"https?://(?!(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:[/\s\"')]|$))")   # not this machine itself
 CHK = re.compile(r"sha256sum\s+(-c|--check)\b|shasum\s+-a\s+256\s+(-c|--check)\b")
 ndl = 0
 for f in files:
@@ -66,7 +69,7 @@ for f in files:
         j = i; stmt = raw
         while stmt.rstrip().endswith("\\") and j + 1 < len(lines):
             j += 1; stmt += "\n" + lines[j]
-        if re.search(r"https?://", stmt):
+        if URL.search(stmt):
             ndl += 1
             where = "%s:%d" % (os.path.relpath(f, root), i + 1)
             if re.search(r"\|\s*(sudo\s+)?(tar|sh|bash|zsh|unzip)\b", stmt):
@@ -136,6 +139,14 @@ if [ "${1:-}" = "--selftest" ]; then
   mk; wf "$GOOD"; printf 'wget https://example.com/x\n' > "$tmp/t/tools/get.sh"; expect "an unverified download in tools/ is refused" "FAIL P2: tools/get.sh"
   mk; wf "$GOOD"; printf '# curl -fsSL https://example.com/x | sh\n' > "$tmp/t/tools/get.sh"; expect "a commented-out curl is ignored" ""
   mk; wf "$GOOD"; printf 'curl -fsS "$WEB/marker"\n' > "$tmp/t/tools/probe.sh"; expect "a curl of a variable URL (not a download) is ignored" ""
+  for u in http://127.0.0.1:9090/metrics http://127.0.0.1/a http://localhost:8080/a 'http://[::1]:8080/a' http://127.0.0.1; do
+    mk; wf "$GOOD"; printf 'wget -qO- %s\n' "$u" > "$tmp/t/install/probe.sh"; expect "$u is this machine, not a download" ""
+  done
+  for u in https://example.com/x https://example.com/127.0.0.1/x 'https://example.com/?u=http://127.0.0.1/x' https://127.0.0.1.example.com/x \
+           https://localhost.example.com/x https://127.0.0.1@example.com/x https://127.0.0.1:80@example.com/x https://127.0.0.10/x \
+           'http://127.0.0.1/a https://example.com/x'; do
+    mk; wf "$GOOD"; printf 'wget -qO- %s\n' "$u" > "$tmp/t/install/probe.sh"; expect "$u is still refused" "FAIL P2: install/probe.sh"
+  done
   mk; wf "  - uses: ./local-action";                                       expect "a local action is exempt" ""
   HASHED='  - run: pip install --require-hashes -r tools/requirements-policy-gate.txt'
   UNHASHED='  - run: pip install litellm==1.0.0'

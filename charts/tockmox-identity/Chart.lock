@@ -1,9 +1,9 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.9.0
+  version: 0.9.1
 - name: authentik
   repository: https://charts.goauthentik.io
   version: 2026.8.7
-digest: sha256:0759016ae418f75aac5a7ccd0c2bc71780ca7d7fc8cbd6673dcc7b6122a54cbe
-generated: "2026-12-21T17:21:58.495111599-06:00"
+digest: sha256:dd43848701ef05f8b6d4fe756523e8b213449604ec012f70ab4ed9233d3d798c
+generated: "2026-12-27T23:38:36.000000Z"

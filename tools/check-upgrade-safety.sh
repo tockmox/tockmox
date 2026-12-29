@@ -51,6 +51,10 @@
 #     completes, a create that keeps being refused, an API that cannot be asked and a running image that cannot be
 #     read each exit 1; with Open WebUI's Cluster named, only the application
 #     whose version changed is backed up. `--selftest` proves each leg goes red.
+#     The identity layer's hook is the same one (tockmox-common, _upgrade-backup.tpl):
+#     the same render assertions, the same script but for its last lines, and the
+#     legs above again with Authentik's Cluster and server Deployment. With backups
+#     off, the bundled server kept, or the switch off, there is no hook.
 #     Open WebUI's DEFAULT database is a SQLite file on its volume, so on the
 #     default render the same Job copies that file inside the console's pod
 #     instead. Asserted: the Role may exec into that ONE pod and nothing wider,
@@ -154,6 +158,7 @@ python3 -c 'import yaml' 2>/dev/null || { echo "check-upgrade-safety: python3 Py
 
 UPGRADE=docs/deployment/upgrade.md
 AI_CHART=charts/tockmox-ai
+ID_CHART=charts/tockmox-identity
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 # F1/F1b mutations. The render ones edit the RENDERED text (BSD sed has no
@@ -224,7 +229,7 @@ if [ "${1:-}" = "--selftest" ]; then
     bash tools/check-upgrade-safety.sh "$1" 2>&1
   }
   if [ "$sjobs" -gt 1 ]; then
-    for m in presync hashname nohook wave guard seam ub-hooksync ub-rolesecrets ub-nowait ub-failok ub-alwaysbackup ub-failopen-cluster ub-failopen-workload ub-unknownimage ub-wrongcluster ub-createfail ub-noretry ub-samename ub-oneclock sync cron default placeholder rulewave webhookphase failpolicy patchphase ingresswave ns-missing ns-twice; do
+    for m in presync hashname nohook wave guard seam ub-hooksync ub-rolesecrets ub-nowait ub-failok ub-alwaysbackup ub-failopen-cluster ub-failopen-workload ub-unknownimage ub-wrongcluster ub-createfail ub-noretry ub-samename ub-oneclock ub-idnone ub-idgrace ub-idwrong sync cron default placeholder rulewave webhookphase failpolicy patchphase ingresswave ns-missing ns-twice; do
       while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$sjobs" ]; do sleep 0.2; done
       ( set +e; bash tools/check-upgrade-safety.sh "--mutate-$m" > "$sdir/--mutate-$m.out" 2>&1
         echo "$?" > "$sdir/--mutate-$m.rc.tmp"; mv "$sdir/--mutate-$m.rc.tmp" "$sdir/--mutate-$m.rc" ) &
@@ -254,6 +259,7 @@ if [ "${1:-}" = "--selftest" ]; then
             "ub-unknownimage:F7: .*cannot be read" "ub-wrongcluster:F7: .*wrong Cluster" "ub-createfail:F7: .*refused" \
             "ub-noretry:F7: .*restarts while" "ub-samename:F7: .*restarts while" \
             "ub-oneclock:F7: .*slow failures" \
+            "ub-idnone:F7: identity: .*is not rendered" "ub-idgrace:F7: identity: .*failed Backup" "ub-idwrong:F7: identity: .*its own Cluster" \
             "ub-copyanypod:F7: .*wider than the console" "ub-copysilent:F7: .*says nothing" "ub-copyfailok:F7: .*cannot be entered" \
             "ub-copyunchecked:F7: .*damaged database" "ub-copynolog:F7: .*changed console version" "ub-restorelog:F7: .*restoring the console" \
             "ub-restoreblind:F7: .*restoring the console"; do
@@ -421,8 +427,13 @@ case "$MUT" in
   ub-hooksync)   sed 's#argocd.argoproj.io/hook: PreSync#argocd.argoproj.io/hook: Sync#' "$tmp/ub.yaml" > "$tmp/ub.mut" && mv "$tmp/ub.mut" "$tmp/ub.yaml" ;;
   ub-rolesecrets) sed 's#resources: \["backups"\]#resources: ["backups", "secrets"]#' "$tmp/ub.yaml" > "$tmp/ub.mut" && mv "$tmp/ub.mut" "$tmp/ub.yaml" ;;
 esac
-python3 - "$tmp/ub.yaml" "$tmp/ub.sh" <<'PY' || rc=1
+helm template t "$ID_CHART" -f ci/values.yaml > "$tmp/ui.yaml"
+[ "$MUT" != ub-idnone ] || { helm template t "$ID_CHART" -f ci/values.yaml --set identity.database.upgradeBackup.enabled=false > "$tmp/ui.yaml"; }
+cat > "$tmp/ubrender.py" <<'PY'
 import sys, yaml
+who = sys.argv[3]                                   # "" for the ai layer, "identity: " for the identity layer
+print_ = print
+def print(*a): print_(*[s.replace("FAIL F7: ", "FAIL F7: " + who).replace("ok F7: ", "ok F7: " + who) for s in a])
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
 by = {(d["kind"], d["metadata"]["name"]): d for d in docs}
 names = "tockmox-pre-upgrade-backup"
@@ -457,7 +468,7 @@ if role:
     for k, v in rules.items():
         if k not in allowed or not v <= allowed[k]:
             fail("Role %s grants %s on %s/%s; it may only read the named Clusters and workloads and create and read Backups" % (names, sorted(v), k[0], k[1]))
-    for k in (("postgresql.cnpg.io", "clusters"), ("postgresql.cnpg.io", "backups"), ("apps", "deployments"), ("apps", "statefulsets")):
+    for k in (("postgresql.cnpg.io", "clusters"), ("postgresql.cnpg.io", "backups"), ("apps", "deployments"), ("apps", "statefulsets"))[:3 if who else 4]:
         if k not in rules:
             fail("Role %s grants nothing on %s/%s" % (names, k[0], k[1]))
     for r in role["rules"]:
@@ -473,12 +484,25 @@ if job:
     if (c.get("resources") or {}).get("limits", {}).get("memory") is None:
         fail("the container has no memory limit")
 mig = by.get(("Job", "t-litellm-migrations"))
-if mig is None or (mig["metadata"].get("annotations") or {}).get("argocd.argoproj.io/hook") != "Sync":
+if not who and (mig is None or (mig["metadata"].get("annotations") or {}).get("argocd.argoproj.io/hook") != "Sync"):
     fail("the LiteLLM migrations Job is not a Sync hook, so Argo does not order it after the PreSync backup")
 if not bad:
-    print("  ok F7: the backup Job, its ServiceAccount, Role (read the named Clusters and workloads, create and read Backups, nothing else) and RoleBinding are PreSync hooks, ahead of the migrations Job, which is a Sync hook")
+    print("  ok F7: the backup Job, its ServiceAccount, Role (read the named Clusters and workloads, create and read Backups, nothing else) and RoleBinding are PreSync hooks" + ("" if who else ", ahead of the migrations Job, which is a Sync hook"))
 sys.exit(1 if bad else 0)
 PY
+python3 "$tmp/ubrender.py" "$tmp/ub.yaml" "$tmp/ub.sh" "" || rc=1
+python3 "$tmp/ubrender.py" "$tmp/ui.yaml" "$tmp/ui.sh" "identity: " || rc=1
+# Off means off: no backups, the bundled server kept, or the switch. And nothing is promised that cannot be done.
+ui_none() {  # <words> <helm arguments>
+  local w="$1"; shift
+  if helm template t "$ID_CHART" -f ci/values.yaml "$@" | grep 'tockmox-pre-upgrade-backup' >/dev/null; then bad "F7: identity: with $w the hook still renders"; else good "F7: identity: with $w there is no hook"; fi
+}
+ui_none "its switch off" --set identity.database.upgradeBackup.enabled=false
+ui_none "data protection declined" --set capabilities.dataProtection.enabled=false
+ui_none "the bundled server kept" --set identity.database.enabled=false --set authentik.postgresql.enabled=true
+if helm template t "$ID_CHART" -f ci/values.yaml --set identity.database.upgradeBackup.enabled=true --set capabilities.dataProtection.enabled=false > /dev/null 2> "$tmp/ui.err"; then bad "F7: identity: upgradeBackup.enabled=true with nothing to back up renders, so the site believes it has a step it does not have"
+elif grep -F 'there is no database to back up' "$tmp/ui.err" >/dev/null; then good "F7: identity: upgradeBackup.enabled=true with nothing to back up refuses to render"
+else bad "F7: identity: upgradeBackup.enabled=true with nothing to back up failed, but not with the guard's message: $(head -3 "$tmp/ui.err")"; fi
 # Off, and refusing, in the places it must be.
 if helm template t "$AI_CHART" -f ci/values.yaml --set modelGateway.upgradeBackup.enabled=false | grep 'tockmox-pre-upgrade-backup' >/dev/null; then bad "F7: modelGateway.upgradeBackup.enabled=false still renders the hook"; else good "F7: modelGateway.upgradeBackup.enabled=false removes the hook"; fi
 if helm template t "$AI_CHART" -f ci/values.yaml --set capabilities.dataProtection.enabled=false --set modelGateway.upgradeBackup.openWebuiFile.enabled=false | grep 'tockmox-pre-upgrade-backup' >/dev/null; then bad "F7: with data protection declined and the console's copy off (nothing to take) the hook still renders"; else good "F7: with data protection declined and the console's copy off there is no hook"; fi
@@ -545,20 +569,23 @@ PY
 # The script, run. Each scenario gets its own directory, a kubectl stub, and a clock that jumps.
 if [ -s "$tmp/ub.sh" ]; then
   # Ablate the script for the mutants that test it. Written without sed -i (BSD).
-  case "$MUT" in
-    ub-nowait)             sed 's#case "\$PHASE" in#case "completed" in#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-failok)             sed 's#^ *failed)#failedX)#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-alwaysbackup)       sed 's#if \[ "\$HAVE" = "\$WANT" \]; then#if false; then#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-failopen-cluster)   sed 's#|| fail_blind "\$LABEL: cannot read Cluster#|| echo "$LABEL: cannot read Cluster#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-failopen-workload)  sed 's#|| fail_blind "\$LABEL: cannot read \$KIND#|| echo "$LABEL: cannot read $KIND#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-unknownimage)       grep -v 'none of its containers runs an image named' "$tmp/ub.sh" > "$tmp/ub.mut" || true ;;
-    ub-wrongcluster)       sed 's#name: \$cluster#name: "tockmox-authentik-db"#; s#cluster: {name: \$cluster}#cluster: {name: "tockmox-authentik-db"}#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-createfail)         sed '/the Backup was refused/s#return 1; }$#return 0; }#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-noretry)            sed 's#\[ "\$TRY" -ge 6 \]#[ "$TRY" -ge 1 ]#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-samename)           sed 's#date -u +%Y%m%d%H%M%S#echo 20261027000000#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    ub-oneclock)           sed 's#^\( *\)echo "\$CREATED"$#\1echo "$CREATED"; END=$(( $(date +%s) + TIMEOUT ))#' "$tmp/ub.sh" > "$tmp/ub.mut" ;;
-    *) cp "$tmp/ub.sh" "$tmp/ub.mut" ;;
-  esac
+  ub_ablate() {   # <script> <where the ablated copy goes>
+    case "$MUT" in
+      ub-nowait)             sed 's#case "\$PHASE" in#case "completed" in#' "$1" > "$2" ;;
+      ub-failok)             sed 's#^ *failed)#failedX)#' "$1" > "$2" ;;
+      ub-alwaysbackup)       sed 's#if \[ "\$HAVE" = "\$WANT" \]; then#if false; then#' "$1" > "$2" ;;
+      ub-failopen-cluster)   sed 's#|| fail_blind "\$LABEL: cannot read Cluster#|| echo "$LABEL: cannot read Cluster#' "$1" > "$2" ;;
+      ub-failopen-workload)  sed 's#|| fail_blind "\$LABEL: cannot read \$KIND#|| echo "$LABEL: cannot read $KIND#' "$1" > "$2" ;;
+      ub-unknownimage)       grep -v 'none of its containers runs an image named' "$1" > "$2" || true ;;
+      ub-wrongcluster)       sed 's#name: \$cluster#name: "tockmox-authentik-db"#; s#cluster: {name: \$cluster}#cluster: {name: "tockmox-authentik-db"}#' "$1" > "$2" ;;
+      ub-createfail)         sed '/the Backup was refused/s#return 1; }$#return 0; }#' "$1" > "$2" ;;
+      ub-noretry)            sed 's#\[ "\$TRY" -ge 6 \]#[ "$TRY" -ge 1 ]#' "$1" > "$2" ;;
+      ub-samename)           sed 's#date -u +%Y%m%d%H%M%S#echo 20261027000000#' "$1" > "$2" ;;
+      ub-oneclock)           sed 's#^\( *\)echo "\$CREATED"$#\1echo "$CREATED"; END=$(( $(date +%s) + TIMEOUT ))#' "$1" > "$2" ;;
+      *) cp "$1" "$2" ;;
+    esac
+  }
+  ub_ablate "$tmp/ub.sh" "$tmp/ub.mut"
   mkdir -p "$tmp/ubbin"
   cat > "$tmp/ubbin/kubectl" <<'SH'
 #!/bin/sh
@@ -791,8 +818,37 @@ PY
 else
   bad "F7: the backup Job's script could not be extracted from the render"
 fi
+
+# The identity layer's script, through the same stub. It must be the shared one, not a copy that can drift.
+if [ -s "$tmp/ub.sh" ] && [ -s "$tmp/ui.sh" ]; then
+  shared() { sed -n '/^fail_blind() {/,/^# end of the shared part/p' "$1" | sed "s/modelGateway\.upgradeBackup/SWITCH/g; s/identity\.database\.upgradeBackup/SWITCH/g"; }
+  if [ -n "$(shared "$tmp/ub.sh")" ] && [ "$(shared "$tmp/ub.sh")" = "$(shared "$tmp/ui.sh")" ]; then good "F7: identity: the backup script is the ai layer's, word for word"
+  else bad "F7: identity: the backup script differs from the ai layer's"; fi
+  ub_ablate "$tmp/ui.sh" "$tmp/ub.mut"
+  case "$MUT" in
+    ub-idgrace) awk '/^    failed\)|^ *failed\)/{f=1} f && /return 1 ;;/{sub(/return 1/,"return 0"); f=0} {print}' "$tmp/ui.sh" > "$tmp/ub.mut" ;;
+    ub-idwrong) sed "s/'tockmox-authentik-db'/'tockmox-litellm-db'/" "$tmp/ui.sh" > "$tmp/ub.mut" ;;
+  esac
+  C=tockmox-authentik-db; WL=t-authentik-server
+  NEW=$(grep "^backup_if_changing 'authentik'" "$tmp/ui.sh" | sed "s/.* '\([^']*\)'\$/\1/")
+  RUNS=$(python3 -c 'import sys, yaml; print(*sorted({c["image"].split("@")[0].rsplit(":", 1)[1] for d in yaml.safe_load_all(open(sys.argv[1])) if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "t-authentik-server" for c in d["spec"]["template"]["spec"]["containers"] if "/server:" in c["image"]}))' "$tmp/ui.yaml")
+  [ -n "$NEW" ] && [ "$NEW" = "$RUNS" ] || bad "F7: identity: the script compares with version '$NEW' but the server this render runs is '$RUNS'"
+  IMG="ghcr.io/goauthentik/server:$NEW"; OLD="ghcr.io/goauthentik/server:0.0.1"
+  ubrun i1 "completed" ;                                             ubcheck i1 0 "no Cluster $C yet" none "identity: a first install (its own Cluster is not there)" || true
+  ubrun i2 "completed" "cluster.$C" ;                                ubcheck i2 0 "no Deployment $WL yet" none "identity: a Cluster but no server yet" || true
+  ubrun i3 "completed" "cluster.$C" "workload=$WL=$IMG" ;            ubcheck i3 0 "no version change, no backup" none "identity: the same version" || true
+  ubrun i4 "running failed completed" "cluster.$C" "workload=$WL=$OLD" ; ubcheck i4 0 "completed (backupId 20261027T000000)" created "identity: a changed Authentik version whose first Backup fails (its own Cluster)" || true
+  if [ "$(jq -r '.spec.cluster.name' "$tmp/ub.i4/created.json" 2>/dev/null)" != "$C" ]; then bad "F7: identity: a changed Authentik version did not back up its own Cluster ($C)"; fi
+  ubrun i5 "failed" "cluster.$C" "workload=$WL=$OLD" ;               ubcheck i5 1 "set identity.database.upgradeBackup.enabled: false" created "identity: a failed Backup, six times" || true
+  [ "$(wc -l < "$tmp/ub.i5/names" 2>/dev/null | tr -d ' ')" = 6 ] || bad "F7: identity: a failed Backup was not tried six times"
+  ubrun i6 "running" "cluster.$C" "workload=$WL=$OLD" ;              ubcheck i6 1 "or raise identity.database.upgradeBackup.timeoutSeconds" created "identity: a Backup that never completes" || true
+  ubrun i7 "completed" "cluster.$C" "workload=$WL=$OLD" "fail.cluster" ; ubcheck i7 1 "cannot read Cluster" none "identity: an API that cannot be asked" || true
+else
+  bad "F7: identity: there is no backup script to run"
+fi
 case "$MUT" in ub-*) exit "$rc" ;; esac
 [ "$rc" != 0 ] || good "F7: the backup script, run against a stub kubectl, backs up only on a version change, waits for completed, and refuses on a failed Backup, a timeout, a refused create and an API it cannot read"
+[ "$rc" != 0 ] || good "F7: identity: Authentik's database is backed up before its version changes, with the same retry and the same refusals"
 [ "$rc" != 0 ] || good "F7: the console's SQLite database is copied with what is only in its log, a copy that cannot be made or read refuses the upgrade, and restoring it brings the old contents back"
 
 # ---------------------------------------------------------------- F2

@@ -58,6 +58,7 @@ Then find your case and follow only that part:
 | Authentik's database, on CloudNativePG (a fresh installation from 0.9.0) | [Authentik's database](#authentiks-database-is-lost-or-damaged) | The same |
 | Authentik's database, on the bundled PostgreSQL | Restore the nightly dump ([the table in § 6](#6-what-else-wants-backing-up)) | Everything since that night |
 | You rolled the gateway back and the older version will not run | [Restore to before an upgrade](#restore-to-before-an-upgrade). Try the older version first | Everything written since that backup |
+| The chats are lost, and you have an exported bundle | [Restore the chats from a bundle](#restore-the-chats-from-a-bundle) | Everything written since the bundle |
 | The console will not start on an older version | [Restore the console's database](#restore-the-consoles-database) | Chats, accounts and settings since the copy |
 | The built-in forge (your site repository) is lost, and the cluster runs | [Repair only the forge](../administration/site-forge-recovery.md#repair-only-the-forge) | See that page |
 | The whole cluster is gone | [If the whole cluster is gone](#if-the-whole-cluster-is-gone) | See the table there |
@@ -467,8 +468,13 @@ outside the cluster before it was lost:
 | Your settings, on the built-in forge | You hold the [off-site copy](../administration/site-forge-recovery.md#what-is-kept-off-the-cluster) and the recovery kit, or a clone of the site and the sealing-key backup | Only if you gave the installer an off-site destination, or kept a clone |
 | Your settings, on your own forge | Its server was not in the lost cluster, and you hold the sealing-key backup | Yes, with that backup |
 | The gateway's and Authentik's databases | They archived to a store **outside** the cluster | **No.** The default store is inside the cluster and is lost with it |
-| Volumes: chats, accounts and files in chat | A Longhorn backup exists on a target **outside** the cluster | **No.** Nothing takes one for you, and the default target is inside the cluster |
+| The same two, from last night | You turned on the [copy off the cluster](#copy-the-databases-off-the-cluster), and you hold its private key | **No.** It is off until you name a store |
+| Volumes: chats, accounts and files in chat | A Longhorn backup exists on a target **outside** the cluster | **No.** Nothing takes a volume backup for you, and the default target is inside the cluster |
+| Chats, accounts and files in chat, without a volume backup | You named a store for the [copy off the cluster](#copy-the-chats-off-the-cluster), and you hold its private key | **No.** The nightly backup is in the store inside the cluster until you name another |
 | Metrics, logs, alert silences | Never | No |
+
+**If you hold exported bundles,** follow
+[restore a whole site from an export](#restore-a-whole-site-from-an-export).
 
 If a database's only archive was in the lost cluster, **leave recovery off for it**. It
 starts empty, and turning recovery on would leave it waiting for a store that is empty.
@@ -573,12 +579,7 @@ help, is
 Each link asserts on an artifact rather than on the step before it, which is
 why there are four of them and not one:
 
-```mermaid
-flowchart LR
-  A["WAL + base backup<br/><i>the job ran</i>"] --> B["bytes in the bucket<br/><i>real size, real object count</i>"]
-  B --> C["a NEW cluster<br/><i>bootstrapped from the store</i>"]
-  C --> D["your row, read back<br/><i>source cluster deleted first</i>"]
-```
+![The proof chain of a backup, in four links: the job ran; there are bytes in the bucket; a new cluster started from the store; your own row was read back after the source was deleted.](../diagrams/rendered/backup-proof-chain.svg)
 
 Text equivalent: a backup job running is not evidence; bytes in the bucket are
 weak evidence; a cluster that bootstraps from those bytes is strong evidence;
@@ -681,9 +682,9 @@ printf 'ACCESS_SECRET_KEY from the command above: '; read -rs GARAGE_SECRET; ech
 printf 'bytes read: %s\n' "$(printf '%s' "$GARAGE_SECRET" | wc -c | tr -d ' ')"
 [ -n "$GARAGE_KEY_ID" ] && [ -n "$GARAGE_SECRET" ] || echo "STOP: a key was empty, nothing will be sealed"
 [ -n "$GARAGE_KEY_ID" ] && [ -n "$GARAGE_SECRET" ] \
-&& kubectl --context "$KUBE_CONTEXT" -n "$DB_NAMESPACE" create secret generic "$DB_NAME-garage-backup" \
-  --from-literal=ACCESS_KEY_ID="$GARAGE_KEY_ID" \
-  --from-literal=ACCESS_SECRET_KEY="$GARAGE_SECRET" \
+&& printf '%s\n' "ACCESS_KEY_ID=$GARAGE_KEY_ID" "ACCESS_SECRET_KEY=$GARAGE_SECRET" \
+| kubectl --context "$KUBE_CONTEXT" -n "$DB_NAMESPACE" create secret generic "$DB_NAME-garage-backup" \
+  --from-env-file=/dev/stdin \
   --dry-run=client -o yaml \
 | kubeseal --context "$KUBE_CONTEXT" --format yaml \
     --controller-name sealed-secrets \
@@ -1273,7 +1274,8 @@ read its notes on what you must keep and on the old database, which keeps runnin
 
 If the older revision is 0.9.0 or later, expect its pre-upgrade hook to refuse the sync:
 it asks the restored cluster for a backup, and that cluster has no archive until the sync
-has run. Add `modelGateway.upgradeBackup.enabled: false` to the same commit, and take it
+has run. Add `modelGateway.upgradeBackup.enabled: false` to the same commit (for Authentik's
+database, `identity.database.upgradeBackup.enabled: false`), and take it
 out in the next one. **That also skips the copy of the console's database for this one
 sync,** so take a `VolumeSnapshot` of the console's volume first
 ([below](#every-volume-the-database-backups-do-not-cover)). This is read from the hook's
@@ -1407,10 +1409,10 @@ AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-drill-re
 SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
 kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
 sleep 3
-LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" \
+LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") \
   "http://127.0.0.1:3900/tockmox-drill-register?list-type=2&prefix=tockmox-litellm-db/" \
   | grep -o '<Key>[^<]*' | sed 's/<Key>//' | sort | tail -1)
-curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
+curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
 kill "$PF"
 ```
 
@@ -1492,10 +1494,10 @@ AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get secret tockmox-d
 SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get secret tockmox-drill-register-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
 kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
 sleep 3
-LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" \
+LATEST=$(curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") \
   "http://127.0.0.1:3900/tockmox-drill-register?list-type=2&prefix=tockmox-authentik-db/" \
   | grep -o '<Key>[^<]*' | sed 's/<Key>//' | sort | tail -1)
-curl -s --aws-sigv4 "aws:amz:garage:s3" --user "$AK:$SK" "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
+curl -s --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") "http://127.0.0.1:3900/tockmox-drill-register/$LATEST"; echo
 kill "$PF"
 ```
 
@@ -1504,12 +1506,13 @@ once anyway**, because the day you need it is not the day to learn it.
 
 ## 6. What else wants backing up
 
-Everything above covers CNPG databases. Four other things hold state, and they
-are covered by four different mechanisms:
+Everything above covers CNPG databases. Five other things hold state, and they
+are covered by five different mechanisms:
 
 | Data | Mechanism | Status |
 |---|---|---|
 | CNPG databases, including Authentik's from 0.9.0 | this page | **drilled** 2026-08-15, source cluster destroyed and restored from the store. The identity database's own drill is new in 0.9.0 and **has not yet passed on a cluster** ([below](#what-is-not-certified-here)) |
+| The chat console's chats, accounts and uploaded files, from 0.9.1 | [nightly bundle](#the-nightly-backup-of-the-chats) to the shipped store, 7 days, and an encrypted copy off the cluster if you name a store | **ships**, on by default; restored and read back weekly by its own check. Both have run on a single-node test cluster, 2026-12-27 |
 | Volume snapshots (CSI) | `VolumeSnapshot` with class `longhorn-snapshot` (in-cluster) or `longhorn-backup` (off-volume) | **ships.** The snapshot-controller and its CRDs arrive with `dataProtection`, and the platform layer provides two classes, neither marked default. `longhorn-snapshot` (type `snap`) is seconds, local to the volume's replicas, and gone with the volume: not a backup. `longhorn-backup` (type `bak`, deletion policy `Retain`) is minutes, is uploaded to Longhorn's BackupTarget, and survives losing the volume. For a volume with no application-level backup it is the only protection the chart offers; databases keep using this page's barman path. Longhorn's own `snapshots.longhorn.io` remains a different, storage-internal interface |
 | Longhorn volumes | Longhorn's default BackupTarget: the shipped store (`s3://tockmox-backups@garage/longhorn`) unless the site names another | **ships** (0.5.0, 2026-08-19); **restored once in production** (2026-10-01, every volume of one cluster through the shipped `longhorn-backup` class from an off-cluster target) and **drilled** 2026-10-10 (one volume backed up through `longhorn-backup` to the shipped store, its claim, PV and Longhorn volume deleted, a new claim restored from the VolumeSnapshot and read back byte for byte; see [what is not certified here](#what-is-not-certified-here)): the Garage bootstrap Job mints a Longhorn-format credential and wires the default BackupTarget to the shipped store, unless the site set `longhorn.defaultBackupStore.backupTarget` or an operator already pointed it somewhere, both of which are respected. The shipped store is circular, see [the warning below](#longhorn-backups-into-the-shipped-garage-are-circular) |
 | Authentik's bundled (Bitnami) Postgres, on an install that keeps it | nightly `pg_dump` CronJob to the shipped store, seven-weekday rotation (`authentik-db/authentik-<dow>.sql.gz`), upload byte-verified, freshness-alerted. Rendered only while `authentik.postgresql.enabled` is true: from 0.9.0 a fresh install runs Authentik on CNPG (row above) and has no bridge | **ships** (0.5.0, 2026-08-19) as the bridge for the bundled server; **drilled** 2026-10-10 (that night's dump restored with the command below into a fresh database, a second Authentik started on it, and a user created before the dump signed in; see [what is not certified here](#what-is-not-certified-here)). Restore: `gunzip < dump \| psql -U authentik -d authentik` against a fresh database, then start Authentik. Seven-day window, stated plainly |
@@ -1545,7 +1548,7 @@ Longhorn's.
 
 | Claim | When it exists | What it holds | Backup path | Proved by, or lost without it |
 |---|---|---|---|---|
-| Open WebUI's data volume (upstream chart) | `aiPlane` on | The console's own database (the chart sets no `DATABASE_URL`, so the upstream default holds it on this volume): accounts, chats, uploads | `VolumeSnapshot` through `longhorn-backup`, taken by you. The copy an upgrade takes is on this same volume and [only undoes the upgrade](#restore-the-consoles-database) | **Restored** 2026-10-01 in the production migration, with its restore drill passing afterwards ([below](#what-is-not-certified-here)). No scheduled backup or drill |
+| Open WebUI's data volume (upstream chart) | `aiPlane` on | The console's own database (the chart sets no `DATABASE_URL`, so the upstream default holds it on this volume): accounts, chats, uploads | From 0.9.1, the [nightly backup of the chats](#the-nightly-backup-of-the-chats) to the shipped store, on by default, 7 days kept, restored and read back every week. For the whole volume, a `VolumeSnapshot` through `longhorn-backup`, taken by you. The copy an upgrade takes is on this same volume and [only undoes the upgrade](#restore-the-consoles-database) | **Restored** 2026-10-01 in the production migration, with its restore drill passing afterwards ([below](#what-is-not-certified-here)): the volume. The nightly backup and its weekly check have run on a single-node test cluster, 2026-12-27; a bundle has **not yet been put back into a console on a cluster** |
 | Garage `meta` and `data` (`tockmox-platform`) | `dataProtection` on | Every object in the shipped store: database archives sent to it, Longhorn backups sent to it, the drill register | `VolumeSnapshot` through `longhorn-backup` to an off-cluster BackupTarget, never into Garage itself ([circular](#longhorn-backups-into-the-shipped-garage-are-circular)) | **Restored**, the metadata volume, 2026-10-01, with its restore drill passing afterwards. Without a copy off the cluster, losing the cluster loses every backup held only here and the register's history |
 | Grafana's volume (upstream chart) | observability on, `grafanaDatabase.enabled` off (the default) | Grafana's own database: preferences, annotations, local accounts, anything built in the UI | `VolumeSnapshot` through `longhorn-backup`, or move Grafana onto its CNPG database ([monitoring](monitoring.md)) | **Lost without it:** everything not in git. Dashboards come back from their ConfigMaps, SSO users on their next sign-in, the admin from its Secret |
 | Alertmanager's volume (upstream chart) | observability on | Silences and the notification log | `VolumeSnapshot` through `longhorn-backup` | **Lost without it:** every silence, so each deliberately quieted alert fires again; the notification log rebuilds within one repeat interval |
@@ -1562,6 +1565,404 @@ Longhorn's.
 To see which of these a site actually has, `kubectl get pvc -A` lists every
 claim with its class. A claim that is neither a row above nor a database this
 page backs up is one you added; give it a row of your own.
+
+### The nightly backup of the chats
+
+**On by default from 0.9.1, whenever backups are on.** Every night at 02:15 a job copies the
+chat console's accounts, chats and uploaded files into one bundle and stores it in the
+[object store that ships](../administration/storage.md#the-shipped-object-store-and-what-one-copy-covers),
+the one the databases back up to. The console keeps running. The job reads the bundle back
+before it stores the manifest beside it.
+
+| | |
+|---|---|
+| **How long copies stay** | 7 days, one bundle for each (`modelGateway.chatsExport.shippedStore.keepDays`). A new night replaces the oldest |
+| **If a night is missed** | `TockmoxChatsExportOverdue` fires when no backup has succeeded for 30 hours |
+| **Whether it restores** | Every Monday at 05:40 a second job restores the newest bundle into an empty directory and reads a known chat. `TockmoxChatsRestoreCheckFailed` fires when that fails |
+| **How large** | A bundle holds at most 4900 MiB before compression. The shipped store takes at most 500 MiB a night after it (`shippedStore.maxBundleMiB`), so that a week of bundles does not fill it. Above either limit the job fails and the alert fires |
+| **Encryption** | None in the shipped store, as for the databases there. Whoever can read that store can read the chats |
+| **What it does not survive** | **Losing the cluster.** The store is inside it. For that, [copy the chats off the cluster](#copy-the-chats-off-the-cluster) too |
+
+**A bundle does not hold** the model gateway's or Authentik's database, which have
+[a copy of their own](#copy-the-databases-off-the-cluster), your site repository,
+or the search index of your documents. After a restore the console has to index them again,
+which has not been tried here.
+
+**If the databases back up to a store of your own,** this job does not use it, because chats
+leave the cluster only when you say how they are protected. `TockmoxChatsUnbacked` then fires
+until you name a destination in the next section, or set `modelGateway.chatsExport.enabled:
+false`. It fires too when the console runs without its own volume.
+
+**Run it once now, and then the check.** You do not have to wait for the night.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+for CRON in tockmox-chats-export tockmox-chats-restore-check; do
+  JOB="$CRON-$(date +%s)"
+  kubectl --context "$KUBE_CONTEXT" -n tockmox-ai create job "$JOB" --from="cronjob/$CRON"
+  kubectl --context "$KUBE_CONTEXT" -n tockmox-ai wait "job/$JOB" --for=condition=Complete --timeout=30m || break
+  kubectl --context "$KUBE_CONTEXT" -n tockmox-ai logs "job/$JOB" --all-containers
+done
+```
+
+**Success condition:** the last line reads `restore check: PASS`, with a number of chats you
+believe. If it stops at `timed out`, read why with the command that the alert prints.
+
+**Fetch the newest bundle** from the shipped store, to restore it or to keep it somewhere
+else. **It is not encrypted.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+AK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-garage-credentials -o jsonpath='{.data.ACCESS_KEY_ID}' | base64 -d)
+SK=$(kubectl --context "$KUBE_CONTEXT" -n tockmox-ai get secret tockmox-garage-credentials -o jsonpath='{.data.ACCESS_SECRET_KEY}' | base64 -d)
+kubectl --context "$KUBE_CONTEXT" -n tockmox-platform port-forward svc/tockmox-garage 3900:3900 >/dev/null 2>&1 & PF=$!
+sleep 3
+get() { curl -sf --aws-sigv4 "aws:amz:garage:s3" -K <(printf 'user = "%s:%s"\n' "$AK" "$SK") -o "$1" "http://127.0.0.1:3900/tockmox-backups/chats/$1"; }
+for DAY in 00 01 02 03 04 05 06; do get "chats-day-$DAY.manifest.json"; done
+NAME=$(grep -H '"created"' chats-day-*.manifest.json | sort -t'"' -k4 | tail -n 1 | cut -d. -f1)
+( umask 077; get "$NAME.tar.gz" ) && ls -l "$NAME.tar.gz" "$NAME.manifest.json"
+kill "$PF"; unset AK SK
+```
+
+**Success condition:** it lists two files, `chats-day-<n>.tar.gz` and its manifest. Go on with
+[restore the chats from a bundle](#restore-the-chats-from-a-bundle).
+
+### Copy the chats off the cluster
+
+**Optional, and the only copy that outlives the cluster.** The same nightly job then also
+encrypts the bundle with [age](https://age-encryption.org) and stores it in a bucket you name
+on another machine. From 0.9.1.
+
+**Before you begin,** have in hand: an S3-compatible bucket on a machine outside this
+cluster, a key for it that can read and write objects, `age`, `kubeseal`, and your site
+repository.
+
+**1. Make a key pair.** Only the private half opens a bundle.
+
+**WORKSTATION**
+
+```bash
+mkdir -p "$HOME/keys"
+( umask 077; age-keygen -o "$HOME/keys/chats-export.agekey" )
+age-keygen -y "$HOME/keys/chats-export.agekey"
+```
+
+**Success condition:** the last line starts with `age1`. That is the public key, for step 3.
+
+**Keep the file `chats-export.agekey` in two places outside this cluster,** such as a
+password manager and a drive. Never put it in the cluster or in the site repository. If you
+lose it, nobody can open the bundles.
+
+**2. Seal the bucket's key.** **YOU SUPPLY:** the path of your site repository on the first
+line, and the two halves of the key when asked.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+export SITE_REPO=YOUR_SITE_REPO_PATH
+printf 'Access key ID: '; read -r S3_ID
+printf 'Secret key (not shown): '; stty -echo; read -r S3_SECRET; stty echo; echo
+printf '%s\n' "ACCESS_KEY_ID=$S3_ID" "ACCESS_SECRET_KEY=$S3_SECRET" \
+  | kubectl --context "$KUBE_CONTEXT" -n tockmox-ai create secret generic tockmox-chats-export-s3 \
+      --from-env-file=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --context "$KUBE_CONTEXT" --format yaml \
+      --controller-name sealed-secrets --controller-namespace kube-system \
+  > "$SITE_REPO/secrets/chats-export-s3.sealed.yaml"
+unset S3_ID S3_SECRET
+grep -c '^kind: SealedSecret' "$SITE_REPO/secrets/chats-export-s3.sealed.yaml"
+```
+
+**Success condition:** it prints `1`.
+
+**3. Turn it on.** Commit this together with the sealed file. **YOU SUPPLY:** the public
+key, the address and the bucket.
+
+```yaml
+# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
+modelGateway:
+  chatsExport:
+    encryption:
+      agePublicKey: YOUR_AGE_PUBLIC_KEY
+    destination:
+      endpoint: https://s3.example.com
+      bucket: YOUR_BUCKET
+      credentialsSecret: tockmox-chats-export-s3
+```
+
+| If | Also set, under `modelGateway.chatsExport` |
+|---|---|
+| The store is on your own network | `destination.cidrs`, with its address, such as `["192.0.2.10/32"]`. Without it the job may reach the internet only |
+| Its certificate comes from a private CA | `destination.caSecret`, a Secret in `tockmox-ai` with `ca.crt` |
+| The store has its own region name | `destination.region` |
+| You cannot use an age key, and the store encrypts what it holds | `encryption.destinationIsEncrypted: true` in place of the key. **Nothing checks that this is true.** Whoever can read the bucket can then read the chats |
+
+With neither a key nor that statement, the AI layer does not render.
+
+**The job needs the Tockmox UI image of 0.9.1 or later,** which has the `age` program. If
+`tockmoxUi.image` names your own build, build it again first. With an older image the copy in
+the cluster is still made, and the job fails and says that there is no `age`.
+
+**4. Run it once now.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+JOB="tockmox-chats-export-$(date +%s)"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai create job "$JOB" --from=cronjob/tockmox-chats-export
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai wait "job/$JOB" --for=condition=Complete --timeout=30m
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai logs "job/$JOB" --all-containers
+```
+
+**Success condition:** the last line starts with `export: offsite:` and ends with `are stored
+and read back the same`. The bucket has two new objects under `chats/`: `chats-<time>.tar.gz.age` and
+`chats-<time>.manifest.json`.
+
+**5. Decide how long bundles stay.** The job never deletes or replaces anything there, so that
+a stolen key cannot delete your copies either. Set a lifecycle rule on the bucket that removes objects under
+`chats/` after, for example, 30 days, and do not give the job's key the right to delete.
+
+**6. Open one, and do it again every few months.** Download the newest pair with the tool
+you use for that store. **YOU SUPPLY:** the time in the two file names. Run this from a
+checkout of Tockmox at your version.
+
+**WORKSTATION**
+
+```bash
+export STAMP=YOUR_BUNDLE_TIME
+python3 install/restore-chats.py --check --identity "$HOME/keys/chats-export.agekey" \
+  --bundle "chats-$STAMP.tar.gz.age" --manifest "chats-$STAMP.manifest.json"
+```
+
+**Success condition:** `the bundle is whole`, with a number of chats you believe. It
+changes nothing. The weekly check in the cluster cannot do this for you, because your private
+key is not there.
+
+**The alerts are the same two.** The nightly job succeeds only when both copies are stored, so
+`TockmoxChatsExportOverdue` also fires when only this one fails.
+
+#### Restore the chats from a bundle
+
+**Use this when** the console's volume is lost, or on a new cluster. For a bundle of the
+shipped store, leave out `--identity` and give the two file names you fetched. The console must be
+running, at the version the bundle names or a later one. **Its present chats are replaced**
+in step 2, and kept beside the restored ones until you delete them.
+
+**1. Put the files on the console's volume.** It asks for the context's name first, and
+replaces no file.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+export STAMP=YOUR_BUNDLE_TIME
+python3 install/restore-chats.py --context "$KUBE_CONTEXT" --identity "$HOME/keys/chats-export.agekey" \
+  --bundle "chats-$STAMP.tar.gz.age" --manifest "chats-$STAMP.manifest.json"
+```
+
+**Success condition:** it says how many files it placed, and prints a `copyAppData` block.
+
+**2. Commit that block,** and go on with step 3 of
+[restore the console's database](#restore-the-consoles-database).
+
+**Success condition:** a person who had an account signs in and opens a chat you know.
+
+**What you lose:** everything written since the bundle was made.
+
+**Run on a single-node test cluster, 2026-12-27:** the backup, the weekly check with a good and a
+damaged bundle, its alert, and the copy off the cluster with a stand-in store over `http`. The
+`age` program was added by hand, because the image of that day had none. **Not yet run on a
+cluster:** putting a bundle back into a console, and a store over `https`. On every change, all
+of it runs against a real SQLite file, the real `age` and a stand-in store.
+
+### Copy the databases off the cluster
+
+**Optional.** You get last night's copy of the gateway's keys, teams and spend, and of
+Authentik's people, groups and sign-in settings, outside the cluster. From 0.9.1. It uses
+the store and the encryption of the [copy of the chats](#copy-the-chats-off-the-cluster),
+so do steps 1 and 2 there first, and set `destination` and `encryption` from its step 3.
+
+**Why a second copy, when section 3 already backs both up.** Those backups go to the store
+inside this cluster unless you moved it. They bring back a whole database server, on the
+same major version of PostgreSQL, to any minute. This one is a dump: one encrypted file for
+each database, which goes into a new database beside the one in use. You lose up to a day.
+If you have an S3 store outside the cluster and want the minutes too, point section 3 at it.
+
+**The job can read and not write.** CloudNativePG keeps a role `tockmox_export` for it,
+which reads every table. It cannot change a row, and cannot run anything in a database's pod.
+
+**1. Make its passwords.** **YOU SUPPLY:** the path of your site repository.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+export SITE_REPO=YOUR_SITE_REPO_PATH
+tools/mint-secrets.sh --context "$KUBE_CONTEXT" --only dbexport --out "$SITE_REPO/secrets"
+```
+
+**Success condition:** `MINTED (3)`.
+
+**2. Turn it on.** Commit both files together with the three sealed files.
+
+```yaml
+# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
+modelGateway:
+  databasesExport:
+    enabled: true
+```
+
+```yaml
+# SITE REPO: site/values/identity.yaml ... merge into the blocks you have
+identity:
+  database:
+    exportRole:
+      enabled: true
+```
+
+| If | Set in `site/values/ai.yaml`, under `modelGateway.databasesExport` |
+|---|---|
+| Authentik is off, or its database is not on CloudNativePG | `signIn.enabled: false`, and leave `identity.yaml` alone |
+| You renamed Authentik's database or its Cluster | `signIn.database`, `signIn.cluster` |
+| A server runs a newer major version than PostgreSQL 18 | `imageName`, an image at least as new |
+
+**3. Run it once now.**
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+JOB="databases-export-$(date +%s)"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai create job "$JOB" --from=cronjob/tockmox-databases-export
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai wait "job/$JOB" --for=condition=Complete --timeout=30m
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai logs "job/$JOB" --all-containers
+```
+
+**Success condition:** the log says `gateway: copied` and `signin: copied`. The bucket has
+two new pairs under `databases/`: `gateway-<time>` and `signin-<time>`, each a bundle and
+its manifest.
+
+**4. Open one.** Download a pair. **YOU SUPPLY:** the time in its file names. Do the same
+for `signin`, and again every few months.
+
+**WORKSTATION**
+
+```bash
+export STAMP=YOUR_BUNDLE_TIME
+python3 install/restore-databases.py --check --identity "$HOME/keys/chats-export.agekey" \
+  --bundle "gateway-$STAMP.tar.gz.age" --manifest "gateway-$STAMP.manifest.json"
+```
+
+**Success condition:** `the bundle is whole`, with a number of keys or accounts you believe.
+
+**When one database cannot be copied,** the other still is, and the job counts as failed.
+`TockmoxDatabasesExportOverdue` fires once no run has succeeded for 30 hours. Each bundle
+holds at most 4900 MiB. Above that the job stops for that database.
+
+**Turning it off** stops the job and closes its way in. The role stays in the database,
+unable to write, until you drop it: `DROP ROLE tockmox_export;`.
+
+### Restore a whole site from an export
+
+**Use this when** the cluster is gone and you hold four things: the sealing-key backup or
+the recovery kit, your site repository or its off-site copy, the newest bundles of
+`gateway`, `signin` and `chats`, and the private age key that opens them. **What you lose:**
+everything written since the bundles were made.
+
+**The order matters, and each step needs the one before it:**
+
+| Step | Why it is here |
+|---|---|
+| 1. The sealing key | Without it no sealed Secret opens. The databases need those Secrets too: the gateway encrypts the credentials it stores with its master key, and Authentik signs with its secret key |
+| 2. The site repository | It brings every setting back, **and the gateway's model list**, which is `litellm.proxy_config.model_list` in `site/values/ai.yaml`. The models themselves are on your model hosts |
+| 3. The applications, started once and empty | They create the database servers and the roles that own the data |
+| 4. The databases, then the chats | Each goes beside what is in use |
+| 5. One commit | It switches all three over |
+| 6. The console's own key | The one made in step 3 is not in the restored database |
+
+**1 and 2. Bring the site up without its data.** Follow
+[rebuild a lost cluster](../administration/site-forge-recovery.md#rebuild-a-lost-cluster)
+if your site was on the built-in forge, or [restore a site at a second
+location](second-site-dr.md) if it was on your own. Leave database recovery **off** for a
+database whose archive was in the lost cluster. **Before the first sync, pause both
+exports** in the copy of the site, so that tonight's run does not store an empty site as
+your newest bundle:
+
+```yaml
+# SITE REPO: site/values/ai.yaml ... merge into the blocks you have
+modelGateway:
+  chatsExport:
+    suspend: true
+  databasesExport:
+    suspend: true
+```
+
+`TockmoxChatsExportOverdue` and `TockmoxDatabasesExportOverdue` fire after 30 hours of that.
+They are right to: step 5 turns the exports on again.
+
+**3. Wait until `tockmox-ai` and `tockmox-identity` are `Healthy`.** Do not hand the site to
+people yet: what they write now is left behind in step 5.
+
+**4. Restore beside what is in use.** **YOU SUPPLY:** the time in each pair of file names.
+Each command asks for the context's name first.
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+export GATEWAY_STAMP=YOUR_GATEWAY_BUNDLE_TIME
+export SIGNIN_STAMP=YOUR_SIGNIN_BUNDLE_TIME
+export CHATS_STAMP=YOUR_CHATS_BUNDLE_TIME
+export AGE_KEY="$HOME/keys/chats-export.agekey"
+python3 install/restore-databases.py --context "$KUBE_CONTEXT" --identity "$AGE_KEY" \
+  --bundle "gateway-$GATEWAY_STAMP.tar.gz.age" --manifest "gateway-$GATEWAY_STAMP.manifest.json"
+python3 install/restore-databases.py --context "$KUBE_CONTEXT" --identity "$AGE_KEY" \
+  --bundle "signin-$SIGNIN_STAMP.tar.gz.age" --manifest "signin-$SIGNIN_STAMP.manifest.json"
+python3 install/restore-chats.py --context "$KUBE_CONTEXT" --identity "$AGE_KEY" \
+  --bundle "chats-$CHATS_STAMP.tar.gz.age" --manifest "chats-$CHATS_STAMP.manifest.json"
+```
+
+**Success condition:** the first two say `every row count equal`, the third how many files
+it placed, and each prints a block of values. **If one stops,** it says why and removes what
+it made. Nothing in use has changed.
+
+**5. Commit the three blocks together,** and take the two `suspend: true` lines out in the
+same commit. When it is applied, each application starts on its restored data.
+
+**Success condition:** a person of the old site signs in, and opens a chat you know.
+
+**6. Give the console a key again.** Its key was made before the restore. Delete the Job
+that makes it, and let ArgoCD make the Job again:
+
+**WORKSTATION**
+
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you begin}"
+kubectl --context "$KUBE_CONTEXT" -n tockmox-ai delete job -l app.kubernetes.io/name=tockmox-gateway-key
+```
+
+**Success condition:** after `tockmox-ai` has synced, the console lists its models and
+answers. A gateway key from the old site is accepted too.
+
+**7. Finish.** Take the `copyAppData` block out again, as in
+[restore the console's database](#restore-the-consoles-database). Run both exports once by
+hand, and open the new bundles. Keep the empty databases, `litellm` and `authentik`, until
+you are sure.
+
+**To go back,** revert the commit of step 5. The applications return to the databases they
+had. **For Authentik's database, keep the name you committed** in both files: the export
+stops when Authentik is on another database than the one it is told to copy.
+
+**Run on a single-node test cluster, 2026-12-27:** the export of both databases and the restore of
+each into a new database, with every table's row count equal. **Not yet run on a cluster:** the
+gateway and Authentik starting on a restored database, and the order above from one site to
+another. On every change, the export and the restore run between two real PostgreSQL servers. `tests/site-restore/prove.sh` is the proof between two real
+clusters: it compares the accounts, the chats and the keys of both.
 
 ## 7. The whole-cluster story, in one place
 
@@ -1871,5 +2272,5 @@ about your database. Run it yourself once.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

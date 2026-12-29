@@ -98,6 +98,29 @@ for magic in 'age-encryption.org/v1' '-----BEGIN AGE ENCRYPTED FILE-----' 'Salte
     "fs_err | grep -c 'is not bootstrap-secrets. encrypted key export' || true" "0"
 done
 
+# F6c. The first bytes of openssl's output are random after its marker. The tr of macOS stops on them
+# ("Illegal byte sequence") unless it is told that the input is bytes. This stand-in does the same.
+mac_tr() {  # -> $D/bin/tr, and a passphrase-sealed export in $D/inputs/seal-bytes
+  mkdir -p "$D/bin"
+  { printf '#!%s\n' "$(command -v python3)"; cat <<'PY'
+import os, subprocess, sys
+data = sys.stdin.buffer.read()
+if os.environ.get("LC_ALL") != "C":
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        sys.exit("tr: Illegal byte sequence")
+path = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if p != os.path.dirname(os.path.abspath(__file__)))
+sys.exit(subprocess.run(["tr"] + sys.argv[1:], input=data, env=dict(os.environ, PATH=path)).returncode)
+PY
+  } > "$D/bin/tr"; chmod +x "$D/bin/tr"
+  printf 'Salted__\377\234\000\201\376\303\050\200rest of the sealed export, which nothing here opens\n' > "$D/inputs/seal-bytes"
+}
+fs_case f6c; mac_tr
+PATH="$D/bin:$PATH" fs_run --site "$D/site" --kit-out "$D/kits/k" --passphrase-file "$D/inputs/pass" --sealing-key-backup "$D/inputs/seal-bytes" --dry-run "${FS_OK[@]}"
+assert_artifact "F6c a passphrase-sealed export passes the check with the tr of macOS" \
+  "echo $FS_STATUS; fs_err | grep -cE 'Illegal byte|encrypted key export' || true" "$(printf '0\n0')"
+
 # F7. An empty --context is what an unset shell variable produces; never fall back.
 fs_case f7
 fs_run --site "$D/site" --context "" --kit-out "$D/kits/k" --passphrase-file "$D/inputs/pass" --sealing-key-backup "$D/inputs/seal.enc" "${FS_OK[@]}"
@@ -446,6 +469,8 @@ assert_artifact "F37 it is in Owners only (ruled 2026-11-11): not approvers, not
   "fk_forge \"sorted(t['name'] for t in st['teams'].values() if '$WATCHER' in t['members'])\"" "['Owners']"
 assert_artifact "F37 Owners holds the admin and the watcher, and nobody else" \
   "fk_forge \"[sorted(t['members']) for t in st['teams'].values() if t['name'] == 'Owners']\"" "[['tockmox-admin', '$WATCHER']]"
+assert_artifact "F37 the readers team may read issues, where a repair puts the old changes, and no other team is given them" \
+  "fk_forge \"sorted((t['name'], 'repo.issues' in (t.get('units') or [])) for t in st['teams'].values() if t['name'] != 'Owners')\"" "[('approvers', False), ('changes', False), ('readers', True)]"
 assert_artifact "F37 the forge Secret holds the token the forge issued, and an Authentik token of 48 characters" \
   "t=\$(fk_get $FKNS Secret $WNAME data/forge-token); a=\$(fk_get $FKNS Secret $WNAME data/authentik-token); [ \"\$t\" = \"\$(fk_forge \"list(st['tokens']['$WATCHER'].values())[0]['sha1']\")\" ] && echo token-matches; echo \${#a}" "$(printf 'token-matches\n48')"
 assert_artifact "F37 the identity Secret holds the SAME Authentik token under the name the blueprint reads" \
@@ -481,8 +506,12 @@ assert_artifact "F37 ... and the chart's PodMonitor selects that label (the rele
 
 # F38. A re-run on the finished install changes nothing the watcher is made of, keeps its token and mints none.
 fk_watch_sum > "$D/sum1"
+# a readers team as an earlier version made it: without the right to read issues
+python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); [t.update(units=["repo.code","repo.pulls"]) for t in st["teams"].values() if t["name"]=="readers"]; json.dump(st,open(p,"w"))' "$D/state/forge/forge.json"
 fk_run
 fk_watch_sum > "$D/sum2"
+assert_artifact "F38 a re-run lets a readers team made by an earlier version read issues, and stays read-only" \
+  "fk_forge \"[(t['permission'], t['units']) for t in st['teams'].values() if t['name'] == 'readers']\"" "[('read', ['repo.code', 'repo.pulls', 'repo.issues'])]"
 assert_artifact "F38 a re-run succeeds and says the watcher's token still works" \
   "echo $FS_STATUS; grep -c \"the approvers watcher's forge token still works; kept\" '$D/out/stdout'" "$(printf '0\n1')"
 assert_artifact "F38 ... and changes nothing: the Secrets, ConfigMap, Deployment, policies, token and the site's values are byte-identical" \

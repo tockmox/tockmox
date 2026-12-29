@@ -24,7 +24,7 @@ answer and it is not high availability. Tockmox will not tell you otherwise.
 
 **One thing that scales with people rather than hardware, and this is the page
 where you are counting people.** Open WebUI's branding licence stops being
-permissive above **50 users** — above that, its terms restrict changing or
+permissive above **50 users**: above that, its terms restrict changing or
 removing its branding. Nothing on this page changes because of it and Tockmox
 does not enforce it; it is simply the threshold most likely to catch a reader
 sizing for a department rather than a household. The full disclosure, with the
@@ -46,13 +46,18 @@ the same software on other hardware, and the HA tier is three nodes that no
 release gate installs: both are **documented, not gated**, per
 [deployment shapes](deployment-shapes.md).
 
-CPU is rarely the constraint. The reference deployment idles at **1.07 of 8
-cores, about 13%**, observed. Memory and disk are what run out.
+CPU is rarely the constraint. An idle reference install used **about 2.3 of 8
+cores**, observed on 0.9.0-rc5 on 2026-12-25
+([how it was measured](#the-2026-12-25-measurement)). Memory and disk are what run
+out.
 
 ## Minimal
 
 Runs `profiles/minimal.yaml`: no log aggregation, no replicated storage, no
 identity provider, seven days of metrics. See [profiles](profiles.md).
+
+**These figures are projected, not measured.** No `minimal` or `household-sso`
+install has been measured for memory or disk yet.
 
 | | |
 |---|---|
@@ -76,12 +81,32 @@ project are measured against.
 
 | | |
 |---|---|
-| **CPU** | 8 cores. Observed: 1.07 cores at idle |
-| **RAM** | **24 GB.** Observed: Tockmox itself ~7.8 GB across ~60 containers; the reference node sits at 16 GB of 23.5 GB used, 67%, with Argo CD, Garage and other non-Tockmox workloads alongside |
-| **Disk** | **250 GB SSD.** ~6.4 GB of images observed on the node; 30 days of Prometheus and Loki is the term that grows |
+| **CPU** | 8 cores. Observed on 0.9.0-rc5: about 2.3 cores in use at idle |
+| **RAM** | **24 GB.** Observed on 0.9.0-rc5: the whole machine used **9.3 GiB** at idle, with about 14 GiB still available |
+| **Disk** | **250 GB SSD.** Observed on 0.9.0-rc5: about 38 GB written after the install and its tests. 30 days of Prometheus and Loki is the term that grows |
 | **Storage class** | Longhorn, named on every claim Tockmox creates. Not marked default: `local-path` stays the cluster default on k3s, and [install § then un-default k3s's StorageClass](install.md#then-un-default-k3ss-storageclass) says when that changes |
 
-**The single largest consumers, observed:** Prometheus 1.5 GB, LiteLLM 1.1 GB,
+### The 2026-12-25 measurement
+
+Observed on 2026-12-25, read from outside the machine by the hypervisor:
+
+- **The machine:** one virtual machine on SUSE Harvester with 8 virtual CPUs,
+  24 GB of RAM and a 250 GB disk. It ran Ubuntu and k3s 1.36. The release gate
+  uses openSUSE MicroOS, so this is not the gated shape.
+- **The install:** the default settings, which are what `reference.yaml` writes
+  down, with the built-in Git server. Argo CD, sealed-secrets and MetalLB run
+  beside Tockmox. Every layer was Synced and Healthy when the install finished.
+- **The moment:** one hour of averages, starting an hour after the release tests
+  ended. No test was running, and the machine ran no model.
+- **Memory:** 9.3 GiB used on average, between 9.0 and 9.5. This counts the
+  operating system and everything on it, not Tockmox alone.
+- **Disk:** about 38 GB written on top of the operating system image. It includes
+  what the tests left behind, and it is not a reading of free space.
+
+Not measured this time: each pod's memory and CPU, free disk space inside the
+machine, and the size of the container images.
+
+**The single largest consumers, observed 2026-08-15:** Prometheus 1.5 GB, LiteLLM 1.1 GB,
 Open WebUI 0.7 GB, Authentik 1.0 GB across three pods, Longhorn 0.7 GB across
 roughly fifteen containers.
 
@@ -256,9 +281,12 @@ on top of every figure on this page, and put it on a node with the accelerator.
 
 ## How these numbers were produced
 
-- **Observed**: `kubectl top` across all namespaces and the node, on the
-  reference deployment, 2026-08-15. A single-node lab under no load.
-- **Projected**: the observed reference figure minus the observed usage of
+- **Observed, 0.9.0-rc5**: memory, CPU and disk of one whole idle machine,
+  2026-12-25, as [described above](#the-2026-12-25-measurement).
+- **Observed, 2026-08-15**: the per-component figures and image sizes, with
+  `kubectl top` across all namespaces and the node, on a single-node lab under
+  no load.
+- **Projected**: the 2026-08-15 reference figure minus the observed usage of
   components a profile removes. Arithmetic on real numbers, not a measurement
   of that configuration.
 - **Not a production capacity model.** Prometheus grows with your series count,
@@ -269,5 +297,5 @@ on top of every figure on this page, and put it on a node with the accelerator.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

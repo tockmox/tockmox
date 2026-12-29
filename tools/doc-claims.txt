@@ -127,7 +127,7 @@ expect: 0
 # Only assignment positions count -- `revision:` and `targetRevision:` -- which
 # is exactly where a copied-and-pasted number does damage.
 page:   install/tockmox.yaml.example
-claim:  revision: v0.9.0
+claim:  revision: v0.9.1
 test:   grep -rhoE '^\s*(target)?[Rr]evision:\s*v0\.1\.0' install/ docs/ | wc -l
 expect: 0
 
@@ -296,11 +296,15 @@ expect: 40
 # 2026-12-23: 506 -> 528, the recovery pages: operations/backup-restore.md's restore paths for a deleted volume, the gateway's and Authentik's databases (17 -> 30), operations/second-site-dr.md's read of each database's image (13 -> 14), and administration/site-forge-recovery.md's rebuild from an edited copy and its merge as the forge administrator (5 -> 13).
 # 2026-12-23: 528 -> 530, upgrade.md's "Private AI you turned off earlier": what is left, and whether it is protected.
 # 2026-12-25: 530 stays and 47 -> 48 pages: blocks of install.md and usage/getting-started.md moved, unchanged, to deployment/install-extras.md and deployment/first-administrator.md.
-# 2026-12-28: 530 -> 532: install-kit.md's clone route with the tag check (two blocks).
+# 2026-12-25: 530 -> 555 and 48 -> 50 pages: the short installation path, deployment/one-machine.md (7) and deployment/install-one-machine.md (18).
+# 2026-12-27: 555 -> 562, operations/backup-restore.md's nightly backup of the chats: run it and its check, fetch a bundle, make a key pair, seal the bucket's key, run the job, open a bundle, and put one back (30 -> 37). OPEN: the jobs and the check of a bundle have run on a cluster, not these blocks as written.
+# 2026-12-27: 562 -> 567 (568 with fresh-install.md's block of the same day), operations/backup-restore.md's "Copy the databases off the cluster" and "Restore a whole site from an export": mint the passwords, run the job, open a bundle, restore the three, and remake the console's key. OPEN: the job and the databases' restore have run on a cluster, not these blocks as written.
+# 2026-12-28: 568 -> 571 and 50 -> 51 pages, the first installation: deployment/one-machine.md 7 -> 8 (Debian and Ubuntu), and the new deployment/install-in-your-browser.md (2).
+# 2026-12-28: 571 -> 573: install-kit.md's clone route with the tag check (two blocks).
 page:   tests/executed-docs/INVENTORY.md
 claim:  fenced bash blocks across
 test:   grep -rhE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 532
+expect: 573
 states: [0-9]+ fenced bash blocks
 
 # (2026-10-27): two sentences pinned so they cannot be edited
@@ -328,7 +332,7 @@ expect: 1
 page:   tests/executed-docs/INVENTORY.md
 claim:  the procedures live on `fresh-install.md`
 test:   grep -cE '^[ \t]*```bash$' docs/deployment/fresh-install.md | tr -d ' '
-expect: 46
+expect: 47
 states: [0-9]+ bash blocks
 
 # 31 is the PAGE count and it is unchanged. It briefly read 35 on 2026-09-11
@@ -338,9 +342,9 @@ states: [0-9]+ bash blocks
 # sufficient protection when the collision is on the VALUE rather than on a
 # substring. Edit entries one at a time, or match on the `test:` line.
 page:   tests/executed-docs/INVENTORY.md
-claim:  fenced bash blocks across 48 pages
+claim:  fenced bash blocks across 51 pages
 test:   grep -rlE '^[ \t]*```bash$' docs/ | wc -l | tr -d ' '
-expect: 48
+expect: 51
 states: [0-9]+ pages
 
 # THE COVERAGE FIGURES THE INVENTORY RESTATES THE CARD'S "7 OF N PATHS" AS
@@ -350,9 +354,9 @@ states: [0-9]+ pages
 # status, to the six pages of the per-commit job, or to the written exceptions
 # moves this file in the same commit or goes red.
 page:   tests/executed-docs/INVENTORY.md
-claim:  4 EXECUTED, 12 PARTIAL, 2 EXCEPTION, 30 OPEN of 48 pages
+claim:  4 EXECUTED, 12 PARTIAL, 2 EXCEPTION, 33 OPEN of 51 pages
 test:   awk -F'|' '/^## E\. /{s=1;next} /^---$/{if(s)exit} s && $2 ~ /^ `/ && match($4,/\*\*[A-Z]+\*\*/){k=substr($4,RSTART+2,RLENGTH-4);c[k]++} END{print c["EXECUTED"]+0 ", " c["PARTIAL"]+0 ", " c["EXCEPTION"]+0 ", " c["OPEN"]+0}' tests/executed-docs/INVENTORY.md
-expect: 4, 12, 2, 30
+expect: 4, 12, 2, 33
 
 page:   tests/executed-docs/INVENTORY.md
 claim:  24 blocks (about 5 percent of the denominator)
@@ -705,7 +709,7 @@ expect: 40
 page:   docs/deployment/fresh-install.md
 claim:  blocks run on a node
 test:   awk '{L=$0; sub(/^[ \t]+/,"",L)} L~/^\*\*NODE\*\*/{c="N"} L~/^\*\*WORKSTATION\*\*/{c="W"} L=="```bash"{n[c]++} END{print n["N"]}' docs/deployment/fresh-install.md | tr -d ' '
-expect: 33
+expect: 34
 states: [0-9]+ blocks run on a node
 
 page:   docs/deployment/fresh-install.md
@@ -841,17 +845,19 @@ states: [0-9]+ exemptions
 # 2026-12-23: 638 -> 639 (ai 49 -> 50), the ConfigMap that keeps other people's chats closed to the console's administrators.
 # 2026-12-23: 639 -> 640 (devops 35 -> 36), the ConfigMap that keeps the devops layer from ever being empty.
 # 2026-12-25: 640 -> 642 (identity 41 -> 43), the Job that sets profile pictures to initials, and its ServiceAccount.
-# 2026-12-27: 642 -> 643 (observability 175 -> 176), the AI Gateway and Spend board.
+# 2026-12-25: 642 -> 646 (identity 43 -> 47), the backup Authentik's database gets before a new version: a Job, its ServiceAccount, Role and RoleBinding.
+# 2026-12-27: 646 -> 657 (ai 50 -> 61), the nightly backup of the chats and its weekly check: two CronJobs, two ServiceAccounts, two NetworkPolicies, a Role, a RoleBinding, a ConfigMap and two PrometheusRules.
+# 2026-12-27: 657 -> 658 (observability 175 -> 176), the AI Gateway and Spend board.
 page:   docs/usage/what-you-get.md
 claim:  rendered resources
 test:   tools/render-counts.sh --read total
-expect: 643
+expect: 658
 states: [0-9]+ rendered resources
 
 page:   docs/architecture.md
 claim:  resources** render with the CI values
 test:   tools/render-counts.sh --read total
-expect: 643
+expect: 658
 states: [0-9]+ resources\*\* render
 
 page:   docs/usage/what-you-get.md
@@ -885,9 +891,9 @@ expect: 7
 states: [0-9]+ \| blackbox / SNMP
 
 page:   docs/usage/what-you-get.md
-claim:  | identity | 43 | Authentik. Its
+claim:  | identity | 47 | Authentik. Its
 test:   tools/render-counts.sh --read identity
-expect: 43
+expect: 47
 states: [0-9]+ \| Authentik. Its
 
 page:   docs/usage/what-you-get.md
@@ -897,9 +903,9 @@ expect: 36
 states: [0-9]+ \| Argo Workflows \(client
 
 page:   docs/usage/what-you-get.md
-claim:  | ai | 50 | Open WebUI with
+claim:  | ai | 61 | Open WebUI with
 test:   tools/render-counts.sh --read ai
-expect: 50
+expect: 61
 states: [0-9]+ \| Open WebUI with
 
 page:   docs/usage/what-you-get.md

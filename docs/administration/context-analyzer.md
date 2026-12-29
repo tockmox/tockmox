@@ -85,9 +85,11 @@ missing.
    listed in the gateway's environment:
 
    ```bash
-   kubectl -n tockmox-ai create secret generic tockmox-ctxa \
-     --from-literal=CTXA_TOKEN="$(openssl rand -hex 32)" \
-     --from-literal=CTXA_HASH_SALT="$(openssl rand -hex 32)"
+   printf '%s\n' \
+       "CTXA_TOKEN=$(openssl rand -hex 32)" \
+       "CTXA_HASH_SALT=$(openssl rand -hex 32)" \
+     | kubectl -n tockmox-ai create secret generic tockmox-ctxa \
+         --from-env-file=/dev/stdin
    ```
 
    ```yaml
@@ -128,5 +130,5 @@ has not yet been proved on a cluster; until it has, treat it as a preview.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

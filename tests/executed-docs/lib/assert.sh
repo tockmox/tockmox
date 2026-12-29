@@ -29,6 +29,8 @@ ASSERT_PASS=0
 ASSERT_FAIL=0
 ASSERT_TOTAL=0
 ASSERT_XFAIL=0
+# What failed, kept for the summary: in a long run the one failure is far above the end of the log.
+ASSERT_FAILED=""
 ASSERT_REPORT="${ASSERT_REPORT:-}"
 
 _emit() {
@@ -146,6 +148,10 @@ _assert_impl() {
       _emit "RESULT:   XFAIL (expected ... this is the defect under card)"
     else
       ASSERT_FAIL=$((ASSERT_FAIL + 1))
+      ASSERT_FAILED="${ASSERT_FAILED}FAILED:   ${artefact}
+  expected: ${expected}
+  actual:   ${actual}
+"
       _emit "RESULT:   FAIL"
     fi
   fi
@@ -212,6 +218,7 @@ parity_caveat() {
 }
 
 assert_summary() {
+  if [ -n "$ASSERT_FAILED" ]; then _emit "$ASSERT_FAILED"; fi
   _emit "----------------------------------------------------------------"
   _emit "ASSERTIONS: ${ASSERT_TOTAL} total, ${ASSERT_PASS} pass, ${ASSERT_FAIL} fail, ${ASSERT_XFAIL} xfail"
   _emit "----------------------------------------------------------------"

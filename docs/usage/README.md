@@ -29,6 +29,7 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 
 | Page | What it covers |
 |---|---|
+| [Start a small model for chat](first-model.md) | Start one small model on a computer you have, and let Tockmox reach it |
 | [Sign in for the first time](getting-started.md) | For the administrator, right after the installation: create your account, open the Tockmox console, send a first chat message, and add your first user |
 
 ### Everyday user
@@ -37,6 +38,7 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 |---|---|
 | [Start using Tockmox](getting-started-users.md) | For people who were given an account: choose your password, sign in, open chat and ask your first question |
 | [The AI plane](ai-plane.md) | What the chat console and the model gateway are, what ships on by default (the gateway, since 0.8.0, with the console routed through it), how to run without it and what that costs, and what has actually been verified |
+| [Trace each model request](tracing.md) | Connect a tracing tool of your own to the model gateway, to see each step of a request, its time, its tokens and its cost, without the text of your chats |
 
 ### Know what is included
 
@@ -57,5 +59,5 @@ Later, [the AI plane](ai-plane.md) explains chat, the model gateway and how to c
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

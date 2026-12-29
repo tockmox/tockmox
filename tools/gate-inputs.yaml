@@ -179,12 +179,16 @@ gates:
   # 34 s
   tests/installer/run.sh:
     - '@render'
+    - docs/deployment/fresh-install.md
+    - docs/deployment/install.md
     - tests/installer/
     - tests/installer/fixtures/interactive-answers.txt
     - tests/installer/fixtures/parity.yaml
     - tests/installer/lib/shims/kubectl
     - tests/installer/run.sh
+    - tockmox-ui/app/static/brand/
     - tools/publish-docs.sh
+    - ui-kit/
   # 33 s
   tools/check-forward-auth.sh:
     - '@render'

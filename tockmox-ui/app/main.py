@@ -45,6 +45,7 @@ from . import deployments
 from . import docs_site as docs_mod
 from . import feed as feedmod
 from . import models_routes
+from . import names as names_mod
 from . import nav
 from . import nodes_routes
 from . import platform as platform_mod
@@ -67,6 +68,8 @@ from .site_history import NO_COPY
 from .sources import (CRIT, OK, UNKNOWN, WARN, AlertmanagerSource, ApplicationsSource,
                       DemandSource, InferenceNodesSource, KubeClient, ModelReportSource, NodesSource, PostureSource, PrometheusSource, ConsoleReachSource,
                       OpenApplicationsSource, VerdictSource)
+
+names_mod.install()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_VERSION = "0.0.1-proto"
@@ -800,7 +803,7 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
                       now=time.time(), heartbeat=s.alertmanager_heartbeat or "Watchdog",
                       pipeline=list(sources_mod.pipeline_alerts(s.alertmanager_heartbeat)),
                       hb_purpose=sources_mod.HEARTBEAT_PURPOSE, placed=pl, sel=sel, view=view, only=only,
-                      goto=goto_for(u, sel) if sel else [], next_step=lambda pv: next_step(u, pv), stack_summary=stack_mod.summary(pl),
+                      goto=goto_for(u, sel) if sel else [], next_step=lambda pv: next_step(u, pv), stack_summary=stack_mod.summary(pl), unseen=stack_mod.unseen(pl),
                       actions=actions_routes.part_actions(s.actions, sel, cron_known()) if sel else [],
                       silences=actions_routes.silences_on(sel) if sel else [],
                       expire_on=bool(s.actions and s.actions.on("expire")),

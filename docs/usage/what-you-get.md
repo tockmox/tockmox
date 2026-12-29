@@ -42,38 +42,7 @@ A console is missing if you declined its [capability](../administration/capabili
 
 **Next:** [the Tockmox console](../administration/tockmox-ui.md).
 
-## Today ... nine layers, 643 rendered resources
-
-Counts are from `helm template` with the CI values, and are re-checked whenever this page changes.
-They describe the revision you are reading, not the last tag. The release
-this page ships with is stamped in the footer.
-
-| Layer | Resources | The headline |
-|---|---|---|
-| crds | 10 | Cross-layer CRDs (prometheus-operator), wave 0 so nothing races its definitions |
-| policy | 82 | Namespaces, 48 NetworkPolicies (default-deny in every namespace this layer creates), RBAC admission guardrails, PriorityClasses, the diagnostic identity |
-| platform | 234 | Traefik, MetalLB, cert-manager, Longhorn, CloudNativePG, kured, snapshot-controller |
-| observability | 176 | kube-prometheus-stack, Loki, Alloy ... persisted, bounded retention, resource requests |
-| exporters | 7 | blackbox / SNMP / smartctl, separate so wrong-for-your-hardware is one flag |
-| identity | 43 | Authentik. Its credentials come from operator-created Secrets, so the pods wait with a config error until you supply them |
-| devops | 36 | Argo Workflows (client auth, not authenticate-nobody). No registry: see [registry](../deployment/registry.md) |
-| ai | 50 | Open WebUI with **no cloud backend**, enforced by a CI check, routed through the LiteLLM model gateway on a key the chart mints and a CronJob checks (since 0.8.0). The gateway's model list ships empty: see "the one decision" below |
-| selfcheck | 5 | Alert rules for silent failures, plus a heartbeat that proves alerting works |
-
-Deployed end to end on a wiped single-node k3s cluster. The nine layers above
-are nine ArgoCD Applications; `kubectl -n argocd get applications` shows
-**twelve**, because the root Application that creates them, your own
-`site-apps`, and `site-secrets` (which applies the SealedSecrets in your site
-repository) are Applications too. Pod count, measured 2026-08-18: 47 healthy.
-That figure is a live-cluster measurement rather than a render, so it carries
-its date. The resource counts above are a render, and they are checked rather
-than re-typed: CI writes every layer's count to `build/render-counts.tsv` and
-`tools/doc-claims.txt` fails the build when a row here disagrees.
-
-**The way in:** Grafana at `grafana.<internalDomain>`, Open WebUI at
-`chat.<internalDomain>`, Authentik at `auth.<internalDomain>`, Argo Workflows
-at `workflows.<internalDomain>`. TLS when `global.certIssuer` is set. Full
-table in [configuration](../administration/configuration.md).
+## Two things to know first
 
 <a id="the-one-decision-a-default-install-leaves-you"></a>
 
@@ -93,6 +62,41 @@ built-in forge too if you use it ... two groups (`tockmox-admins`,
 `tockmox-users`) decide who may reach each app and which role they land in, a
 user in neither group is refused before any console sees the login, and local
 logins remain as break-glass. See [identity](../administration/identity.md).
+
+<a id="today--nine-layers-642-rendered-resources"></a>
+
+## What is installed ... nine layers, 658 rendered resources
+
+Counts are from `helm template` with the CI values, and are re-checked whenever this page changes.
+They describe the revision you are reading, not the last tag. The release
+this page ships with is stamped in the footer.
+
+| Layer | Resources | The headline |
+|---|---|---|
+| crds | 10 | Cross-layer CRDs (prometheus-operator), wave 0 so nothing races its definitions |
+| policy | 82 | Namespaces, 48 NetworkPolicies (default-deny in every namespace this layer creates), RBAC admission guardrails, PriorityClasses, the diagnostic identity |
+| platform | 234 | Traefik, MetalLB, cert-manager, Longhorn, CloudNativePG, kured, snapshot-controller |
+| observability | 176 | kube-prometheus-stack, Loki, Alloy ... persisted, bounded retention, resource requests |
+| exporters | 7 | blackbox / SNMP / smartctl, separate so wrong-for-your-hardware is one flag |
+| identity | 47 | Authentik. Its credentials come from operator-created Secrets, so the pods wait with a config error until you supply them |
+| devops | 36 | Argo Workflows (client auth, not authenticate-nobody). No registry: see [registry](../deployment/registry.md) |
+| ai | 61 | Open WebUI with **no cloud backend**, enforced by a CI check, routed through the LiteLLM model gateway on a key the chart mints and a CronJob checks (since 0.8.0). The gateway's model list ships empty: see "the one decision" below |
+| selfcheck | 5 | Alert rules for silent failures, plus a heartbeat that proves alerting works |
+
+Deployed end to end on a wiped single-node k3s cluster. The nine layers above
+are nine ArgoCD Applications; `kubectl -n argocd get applications` shows
+**twelve**, because the root Application that creates them, your own
+`site-apps`, and `site-secrets` (which applies the SealedSecrets in your site
+repository) are Applications too. Pod count, measured 2026-08-18: 47 healthy.
+That figure is a live-cluster measurement rather than a render, so it carries
+its date. The resource counts above are a render, and they are checked rather
+than re-typed: CI writes every layer's count to `build/render-counts.tsv` and
+`tools/doc-claims.txt` fails the build when a row here disagrees.
+
+**The way in:** Grafana at `grafana.<internalDomain>`, Open WebUI at
+`chat.<internalDomain>`, Authentik at `auth.<internalDomain>`, Argo Workflows
+at `workflows.<internalDomain>`. TLS when `global.certIssuer` is set. Full
+table in [configuration](../administration/configuration.md).
 
 ## Not yet built
 
@@ -278,5 +282,5 @@ What this page used to say. Nothing here is needed to follow the page.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

@@ -34,7 +34,7 @@ version: 1
 side:
   - id: argocd
     name: Argo CD
-    about: GitOps. Reconciles every band.
+    about: Keeps the platform the way your site's files say.
     source: apps
     apps: [site-apps, site-secrets, argocd*]
     namespaces: [argocd]
@@ -123,7 +123,6 @@ bands:
 
   - id: observability
     name: Observability
-    sub: with exporters
     wave: 3
     layers: [observability, exporters]
     namespaces: [tockmox-monitoring, tockmox-node-agents]
@@ -206,7 +205,8 @@ bands:
     layers: [crds, policy]
     parts:
       - id: crds
-        name: CRDs
+        name: Kubernetes extensions
+        about: The resource types (CRDs) the other parts are built on.
         layer: crds
       - id: network-policy
         name: Network policy

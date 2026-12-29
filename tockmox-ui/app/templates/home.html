@@ -30,6 +30,7 @@
     <h1 id="verdict-h"><a href="/status/{{ lead.id }}">{{ lead.part.name }}</a>{{ home.sentence[lead.part.name | length:] }}</h1>
     {% else %}
     <h1 id="verdict-h">{{ home.sentence }}</h1>
+    {% if home.note %}<p class="home-todo">{{ home.note }} <a href="/recovery">If something is down</a></p>{% endif %}
     {% endif %}
   </div>
 </section>

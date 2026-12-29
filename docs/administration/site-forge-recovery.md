@@ -103,7 +103,13 @@ dump (up to a day of it).** The review history in the dump comes back in a
 different shape: each pull request returns as one closed issue labelled
 `restored-from-dump`, holding its description, its reviews and its comments in
 order, with who wrote each and when. They are a record to read, not pull requests
-to reopen, and a rerun skips an issue already there. The dump itself stays
+to reopen, and a rerun skips an issue already there. From 0.9.1 the next dump
+carries these issues too, so a second rebuild or repair brings the same history
+back. If the dump job cannot read them it fails, and the dump before it stays the
+latest. **If you repaired or rebuilt the forge with 0.9.0,** the dumps made since then
+lack the changes from before the repair, but the forge still has them. Run
+`bootstrap-forge` again from 0.9.1, and let one dump finish, before you repair a
+second time. In a bucket the older dumps also stay, under `dumps/`. The dump itself stays
 readable in the destination, as the JSON the forge returned. Running workloads and
 their data volumes are the business of
 [backup and restore](../operations/backup-restore.md), as before.
@@ -422,6 +428,12 @@ and refused if it does not match. Bring the forge dump on the same media and nam
 it with `--dump FILE`; it is checked the same way, against `FILE.sha256` or
 `--dump-sha256 HEX`.
 
+**An older curl.** A restore from a bucket signs its requests with `curl`. An
+older `curl`, such as 7.81, passes the first check and can still fail to sign
+requests to some S3 compatible stores: reading the copy then fails, for example
+with HTTP 400. In that case fetch the copy yourself and use
+`--restore-from file:PATH`.
+
 **The forge dump is checked before anything touches the cluster**, beside the copy:
 its checksum, its own counts, and that it is the dump of this site's repository.
 A dump that fails a check stops the rebuild with nothing installed. With no dump
@@ -615,5 +627,5 @@ moment between two syncs does not count.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

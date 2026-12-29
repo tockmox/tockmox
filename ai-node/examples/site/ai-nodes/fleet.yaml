@@ -8,7 +8,7 @@ toolkit:
   # A 40-hex commit is immutable; a release tag can be moved by whoever can push tags; a branch name
   # follows pushes, so use neither a branch nor a moving tag in production. The node takes this
   # value only from a head whose signatures verified.
-  ref: v0.9.0
+  ref: v0.9.1
 defaults:
   convergeIntervalSeconds: 900
   siteRef: main

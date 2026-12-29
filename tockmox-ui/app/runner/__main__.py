@@ -23,11 +23,14 @@ import time
 
 import httpx
 
+from .. import names as names_mod
 from . import evalset
 from . import legs
 from . import status as st
 from . import window as wn
 from .run import RunError, load_request, measure_baseline, run
+
+names_mod.install()
 
 LABEL_OF = {"better": "better", "same": "same", "worse": "worse", "inconclusive": "inconclusive", "tradeoff": "tradeoff"}
 

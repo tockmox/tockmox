@@ -377,6 +377,21 @@ if [ "$TASK" = dump ]; then
 	fetch_pages "/repos/$REPO/pulls?state=all&" pulls
 	fetch_pages "/repos/$REPO/issues/comments?" issue-comments
 
+	# After a rebuild or a repair the older changes are closed issues with this label
+	# (forge-history.py), not pull requests. They go into the dump as they are, or the
+	# next repair would lose them. The label is looked for first: a forge asked for the
+	# issues of a label it does not have answers with all its issues.
+	NRI=0
+	fetch_pages "/repos/$REPO/labels?" labels
+	if [ "$(count_in '"name": *"restored-from-dump"' "$DUMP"/labels-*.json)" != 0 ]; then
+		forge_api "/repos/$REPO/issues?type=issues&limit=1" "$WORK/issues.json" || die "$FORGE_API_ERR. An earlier repair put the older changes in this forge's issues: run bootstrap-forge again, which lets the dump job read them"
+		fetch_pages "/repos/$REPO/issues?state=all&type=issues&labels=restored-from-dump&" restored-issues
+		NRI=$(count_in '"html_url": *"[^"]*/issues/[0-9]*"' "$DUMP"/restored-issues-*.json)
+		# Fail, so that latest-dump keeps naming the last dump that holds them.
+		[ "$NRI" != 0 ] || die "the forge has the label restored-from-dump, and no issue with it can be read. An earlier repair put the older changes there. Let the forge's team readers read issues (running bootstrap-forge again does that), or delete the label if the issues were deleted on purpose. latest-dump still names the dump before this one"
+	fi
+	rm -f "$DUMP"/labels-*.json
+
 	NPRS=0
 	NREV=0
 	if ls "$DUMP"/pulls-*.json >/dev/null 2>&1; then
@@ -410,6 +425,7 @@ if [ "$TASK" = dump ]; then
 		echo "reviews $NREV"
 		echo "review-comments $NRC"
 		echo "issue-comments $NIC"
+		echo "restored-issues $NRI"
 		echo "settings repository.json (the repository as the forge reports it); branch rules, teams and sign-in are recreated by bootstrap-forge, not dumped"
 	} >"$DUMP/MANIFEST"
 
@@ -418,6 +434,7 @@ if [ "$TASK" = dump ]; then
 	DSUM=$(sha_of "$WORK/dump.tar.gz")
 	DBYTES=$(wc -c <"$WORK/dump.tar.gz" | tr -d ' ')
 	SUMMARY="$NPRS pull requests, $NREV reviews, $NRC review comments, $NIC issue comments"
+	[ "$NRI" = 0 ] || SUMMARY="$SUMMARY, $NRI restored changes"
 
 	if [ "$MODE" = git ]; then
 		GD=$WORK/dumprepo

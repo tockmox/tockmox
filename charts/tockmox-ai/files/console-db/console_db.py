@@ -10,6 +10,8 @@ restore  The console's copy-app-data init container runs this, before the consol
          copy first, sets the current database aside instead of deleting it, and does nothing
          on a later start of the pod.
 
+templates/chats-export.yaml uses the same checked copy for the nightly bundle.
+
 Standard library only: it runs on the console image of the version being replaced.
 It never prints DATABASE_URL, which can hold a password.
 """
@@ -72,6 +74,14 @@ def inspect(path):
         connection.close()
 
 
+def known_chat(connection):
+    """One chat, the oldest row, and a hash of everything in it; None while there is no chat."""
+    row = connection.execute("SELECT * FROM chat ORDER BY rowid LIMIT 1").fetchone()
+    if row is None:
+        return None
+    return {"id": str(row[0]), "sha256": hashlib.sha256(json.dumps([str(v) for v in row]).encode()).hexdigest()}
+
+
 def database_path(data):
     """The file the console uses, resolved as open_webui/env.py resolves it."""
     url = os.environ.get("DATABASE_URL", "")
@@ -103,6 +113,28 @@ def prune(folder, keep):
         print("console database: removed the older copy " + m.string)
 
 
+def checked_copy(path, partial):
+    """Copy the live database to `partial` as one consistent state, then open the copy and check it."""
+    source = sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=30)
+    try:
+        revision, tables = describe(source)
+        copy = sqlite3.connect(partial)
+        try:
+            source.backup(copy)
+            # One file, no write-ahead log beside it: what is checked is all there is to restore.
+            copy.execute("PRAGMA journal_mode=DELETE")
+        finally:
+            copy.close()
+    finally:
+        source.close()
+
+    got_revision, got_tables, accounts = inspect(partial)
+    if (got_revision, got_tables) != (revision, tables):
+        stop("the copy does not match the database it was taken from (schema %s, want %s)." % (got_revision, revision))
+    sync(partial)
+    return revision, accounts
+
+
 def backup(running, wanted, keep, source_text):
     os.umask(0o077)
     data = os.path.realpath(os.environ.get("DATA_DIR") or "/app/backend/data")
@@ -120,26 +152,10 @@ def backup(running, wanted, keep, source_text):
     if free < need:
         stop("the copy needs %d MiB free on the console's volume and there are %d MiB. Grow the volume, or remove old copies from %s." % (need >> 20, free >> 20, folder))
 
-    source = sqlite3.connect("file:%s?mode=ro" % path, uri=True, timeout=30)
-    try:
-        revision, tables = describe(source)
-        safe = re.sub(r"[^a-z0-9._-]", "-", running.lower())
-        name = "console-%s-%s-%s.db" % (safe, revision, time.strftime("%Y%m%d%H%M%S", time.gmtime()))
-        partial = os.path.join(folder, name + ".partial")
-        copy = sqlite3.connect(partial)
-        try:
-            source.backup(copy)
-            # One file, no write-ahead log beside it: what is checked is all there is to restore.
-            copy.execute("PRAGMA journal_mode=DELETE")
-        finally:
-            copy.close()
-    finally:
-        source.close()
-
-    got_revision, got_tables, accounts = inspect(partial)
-    if (got_revision, got_tables) != (revision, tables):
-        stop("the copy does not match the database it was taken from (schema %s, want %s)." % (got_revision, revision))
-    sync(partial)
+    partial = os.path.join(folder, "console-copy.partial")
+    revision, accounts = checked_copy(path, partial)
+    safe = re.sub(r"[^a-z0-9._-]", "-", running.lower())
+    name = "console-%s-%s-%s.db" % (safe, revision, time.strftime("%Y%m%d%H%M%S", time.gmtime()))
     record = {"database": os.path.relpath(path, data), "from": running, "to": wanted, "revision": revision,
               "accounts": accounts, "sha256": digest(partial)}
     with open(os.path.join(folder, name + ".json"), "w") as f:

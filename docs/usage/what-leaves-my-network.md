@@ -50,6 +50,8 @@ None of these sends a chat. As with any connection, the other side sees your int
 | You add a hosted model | **The whole conversation you send to that model** | Remove the model, or [allow only local models](#allow-only-local-models) |
 | You keep a copy of your settings elsewhere | Your settings, with names and addresses, and the discussion of each change. Passwords in the settings are encrypted. The rest is not | Choose a place on your own network |
 | You send database backups outside the cluster | Accounts, password hashes and keys. **Tockmox does not encrypt these backups** | Choose a place on your own network, or one that encrypts them |
+| You turn on the [copy of the chats off the cluster](../operations/backup-restore.md#copy-the-chats-off-the-cluster) | Every chat, account and uploaded file, once a night. Encrypted to your key, unless you say that the store encrypts them | Name no destination, or choose a place on your own network |
+| You turn on the [copy of the databases off the cluster](../operations/backup-restore.md#copy-the-databases-off-the-cluster) | The gateway's keys, teams and spend, and every account of the sign-in service, once a night. Protected the same way | Leave it off, or choose a place on your own network |
 | You use certificates from a public issuer | The names of your Tockmox addresses. **They go on a public list, and stay there** | Keep `tockmox-ca`, the default |
 | You turn on the relay for alerts on an iPhone | A signal that a message is waiting, not its text | Leave [the relay](../operations/monitoring.md#how-an-alert-reaches-you) off |
 | You send alerts to email or a chat service | The text of the alerts | Leave Apprise off |
@@ -57,6 +59,7 @@ None of these sends a chat. As with any connection, the other side sees your int
 | You let Tockmox manage a Mac that runs models | Requests for models and software updates | Do not set up [AI nodes](../administration/ai-nodes.md) |
 | You turn on the console's update check | A request for the list of releases | Leave it off |
 | You turn on Gravatar, or a person presses the Gravatar button in their own chat profile | **A code made from the email address,** sent to `gravatar.com` | Leave [profile pictures](../administration/identity.md#profile-pictures) on `initials`, and do not press the button |
+| You connect a tracing tool outside your network | Who asked, when, which model, and what it cost. **Not the text,** unless you allow it. An error message can repeat a part of a question | Run [the tool](tracing.md) on your own cluster |
 | You let a coding agent with a hosted model help you | [Everything the agent reads](working-with-an-agent.md#what-leaves-your-network) | Use a local model |
 
 ## Stop what leaves your network
@@ -146,5 +149,5 @@ By default, Tockmox limits outgoing connections in two places only: the AI part,
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

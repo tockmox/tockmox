@@ -16,10 +16,13 @@ import datetime
 import json
 import os
 import ssl
+import sys
 import urllib.request
 
 REPORT_KEY = "report.json"
 SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
+NOT_READY = 75                          # open-applications-start.py decides whether this is a failure
+NO_TABLE, NO_COLUMN = "42P01", "42703"  # PostgreSQL's codes
 
 
 def restricting_targets(bindings):
@@ -82,14 +85,25 @@ def publish(report, namespace, name):
         r.read()
 
 
+def rows(model, *fields):
+    """The model's rows. Before Authentik's first start has made its tables, ends with NOT_READY."""
+    try:
+        return list(model.objects.values(*fields))
+    except Exception as e:  # noqa: BLE001  Django wraps the driver's error, which carries the code
+        if getattr(e.__cause__, "sqlstate", None) not in (NO_TABLE, NO_COLUMN):
+            raise
+        print("Authentik has not made its database tables yet")
+        sys.exit(NOT_READY)
+
+
 def main():
     from authentik.core.models import Application
     from authentik.policies.models import PolicyBinding
 
     everyone = json.loads(os.environ.get("TOCKMOX_OPEN_TO_EVERYONE") or "[]")
-    apps = list(Application.objects.values("pk", "slug", "name", "group"))
+    apps = rows(Application, "pk", "slug", "name", "group")
     # The default manager leaves expired bindings out (authentik.lib.models.ExpiringModel), as the engine does.
-    bindings = list(PolicyBinding.objects.values("target_id", "group_id", "user_id", "enabled", "negate"))
+    bindings = rows(PolicyBinding, "target_id", "group_id", "user_id", "enabled", "negate")
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     report = listing(apps, bindings, everyone, now)
     publish(report, os.environ["TOCKMOX_REPORT_NAMESPACE"], os.environ["TOCKMOX_REPORT_CONFIGMAP"])

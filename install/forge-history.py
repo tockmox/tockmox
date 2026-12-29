@@ -24,10 +24,16 @@
 # one and closes it. It prints one summary line and exits 1 if any issue failed, which a
 # caller treats as a warning: the restore is best effort, the dump stays in the copy.
 #
+# A dump of a forge that was itself rebuilt also holds the issues an earlier restore made
+# (restored-issues-*.json, counted in the MANIFEST; a dump made before that has neither).
+# They are posted again word for word, with the comments made on them since, before the
+# pull requests, so the history survives every rebuild and not only the first.
+#
 # Bodies of user text pass through verbatim, with no escaping, and are cut at 60000
 # characters because a forge refuses very long issue bodies. A field a forge object
 # lacks is shown as "?" so an odd object never stops a restore.
 import base64
+import collections
 import glob
 import json
 import os
@@ -143,12 +149,23 @@ def load(d):
         for i, o in enumerate(load_list(p)):
             ics[o.get("id", ("noid", p, i))] = o
 
+    old = {}
+    for p in files(d, "restored-issues-*.json"):
+        for o in load_list(p):
+            n = o.get("number")
+            if not isinstance(n, int) or isinstance(n, bool):
+                raise Bad("%s holds an issue with no number" % os.path.basename(p))
+            old[n] = o
+    if not old:
+        man.setdefault("restored-issues", "0")
+
     for key, got in (("pull-requests", len(pulls)), ("reviews", nrev),
-                     ("review-comments", nrc), ("issue-comments", len(ics))):
+                     ("review-comments", nrc), ("issue-comments", len(ics)),
+                     ("restored-issues", len(old))):
         want = man.get(key, "")
         if not want.isdigit() or int(want) != got:
             raise Bad("MANIFEST says %s %s, but %d were read" % (key, want or "(nothing)", got))
-    return man, pulls, reviews, rcs, ics
+    return man, pulls, reviews, rcs, ics, old
 
 
 def when(created):
@@ -156,6 +173,22 @@ def when(created):
     if not m:
         return created
     return "%s-%s-%s %s:%s UTC" % m.groups()
+
+
+def comments_on(n, ics):
+    mine = []
+    for c in ics.values():
+        m = re.search(r"/(?:issues|pulls)/(\d+)/?$", str(c.get("issue_url", "")))
+        if m and int(m.group(1)) == n:
+            mine.append(c)
+    mine.sort(key=lambda c: (str(c.get("created_at", "")), str(c.get("id", ""))))
+    out = []
+    if mine:
+        out += ["", "### Comments", ""]
+        for c in mine:
+            out.append("- **%s** at %s:" % (login(c), s(c.get("created_at"))))
+            out.append(quote(c.get("body")))
+    return out
 
 
 def body_for(man, n, o, reviews, rcs, ics):
@@ -188,18 +221,20 @@ def body_for(man, n, o, reviews, rcs, ics):
                     break
             out.append("- `%s:%s` **%s** at %s:" % (s(c.get("path")), line, login(c), s(c.get("created_at"))))
             out.append(quote(c.get("body")))
-    mine = []
-    for c in ics.values():
-        m = re.search(r"/(?:issues|pulls)/(\d+)/?$", str(c.get("issue_url", "")))
-        if m and int(m.group(1)) == n:
-            mine.append(c)
-    mine.sort(key=lambda c: (str(c.get("created_at", "")), str(c.get("id", ""))))
-    if mine:
-        out += ["", "### Comments", ""]
-        for c in mine:
-            out.append("- **%s** at %s:" % (login(c), s(c.get("created_at"))))
-            out.append(quote(c.get("body")))
-    return "\n".join(out) + "\n"
+    return "\n".join(out + comments_on(n, ics)) + "\n"
+
+
+def entries(d):
+    """-> (manifest, [(number, title, body)]): what goes back, the changes restored before first."""
+    man, pulls, reviews, rcs, ics, old = load(d)
+    out = []
+    for n in sorted(old):
+        body, more = str(old[n].get("body") or ""), comments_on(n, ics)
+        out.append((n, s(old[n].get("title")), body + "\n".join(more) + "\n" if more else body))
+    for n in sorted(pulls):
+        out.append((n, "Restored: #%d %s" % (n, s(pulls[n].get("title"))),
+                    body_for(man, n, pulls[n], reviews, rcs, ics)))
+    return man, out
 
 
 LABEL = "restored-from-dump"
@@ -227,7 +262,7 @@ def call(api, auth, method, path, payload=None):
 
 
 def restore(d, api, repo, auth):
-    man, pulls, reviews, rcs, ics = load(d)
+    man, changes = entries(d)
     base = "/repos/%s" % repo
     code, labels = call(api, auth, "GET", base + "/labels?limit=50")
     lid = None
@@ -240,7 +275,8 @@ def restore(d, api, repo, auth):
         if code != 201 or not isinstance(lab, dict) or "id" not in lab:
             raise Bad("cannot create the label %s (HTTP %s)" % (LABEL, code))
         lid = lab["id"]
-    have, page = set(), 1
+    # Counted, not only named: a change from before a repair and one from after it can have the same title.
+    have, page = collections.Counter(), 1
     while page <= 400:
         code, items = call(api, auth, "GET", base + "/issues?state=all&type=issues&labels=%s&limit=50&page=%d"
                            % (LABEL, page))
@@ -251,14 +287,13 @@ def restore(d, api, repo, auth):
         have.update(str(i.get("title", "")) for i in items if isinstance(i, dict))
         page += 1
     made = had = failed = 0
-    for n in sorted(pulls):
-        o = pulls[n]
-        title = "Restored: #%d %s" % (n, s(o.get("title")))
-        if title in have:
+    for n, title, body in changes:
+        if have[title] > 0:
+            have[title] -= 1
             had += 1
             continue
         code, issue = call(api, auth, "POST", base + "/issues", {
-            "title": title, "body": body_for(man, n, o, reviews, rcs, ics), "labels": [lid]})
+            "title": title, "body": body, "labels": [lid]})
         if code != 201 or not isinstance(issue, dict) or "number" not in issue:
             failed += 1
             print("forge-history: pull request #%d was not restored (HTTP %s)" % (n, code), file=sys.stderr)
@@ -291,19 +326,18 @@ def main(argv):
               file=sys.stderr)
         return 2
     try:
-        man, pulls, reviews, rcs, ics = load(argv[2])
+        man, pulls, reviews, rcs, ics, old = load(argv[2])
     except Bad as e:
         print("forge-history: %s" % e, file=sys.stderr)
         return 1
     if argv[1] == "check":
-        print("dump %s of %s: %d pull requests, %d reviews, %d review comments, %d issue comments" % (
+        print("dump %s of %s: %d pull requests, %d reviews, %d review comments, %d issue comments%s" % (
             man.get("created", "?"), man.get("repository", "?"), len(pulls),
-            sum(len(v) for v in reviews.values()), sum(len(v) for v in rcs.values()), len(ics)))
+            sum(len(v) for v in reviews.values()), sum(len(v) for v in rcs.values()), len(ics),
+            ", %d restored changes" % len(old) if old else ""))
         return 0
-    for n in sorted(pulls):
-        o = pulls[n]
-        print(json.dumps({"number": n, "title": "Restored: #%d %s" % (n, s(o.get("title"))),
-                          "body": body_for(man, n, o, reviews, rcs, ics)}))
+    for n, title, body in entries(argv[2])[1]:
+        print(json.dumps({"number": n, "title": title, "body": body}))
     return 0
 
 

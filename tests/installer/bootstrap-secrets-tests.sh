@@ -60,7 +60,9 @@ bs_sealed_sum() { ( cd "$D/site/secrets" && cat ./*.sealed.yaml 2>/dev/null | ck
 bs_hash() {  # file key -> the hash the fake kubeseal recorded for that value
   awk -v k="$2:" '$1==k {n=split($2,a,"."); print a[n]}' "$D/site/secrets/$1"
 }
-bs_expected() { grep -oE '[a-z0-9-]+\.sealed\.yaml' "$REPO_ROOT/tools/mint-secrets.sh" | sort -u; }
+# Without the three files of `--only dbexport`: they are made only when asked for by name, so a run that
+# makes one of them unasked is a difference here (tests/mint-secrets/dbexport-test.sh covers the group).
+bs_expected() { grep -oE '[a-z0-9-]+\.sealed\.yaml' "$REPO_ROOT/tools/mint-secrets.sh" | grep -vxE 'litellm-db-export\.sealed\.yaml|authentik-db-export(-ai)?\.sealed\.yaml' | sort -u; }
 bs_actual()   { ls "$D/site/secrets" | grep '\.sealed\.yaml$' | sort -u; }
 # A cluster WRITE or read of cluster state. `kubectl config ...` is a local
 # kubeconfig read and is deliberately not counted.

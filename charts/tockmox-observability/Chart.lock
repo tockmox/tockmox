@@ -1,7 +1,7 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.9.0
+  version: 0.9.1
 - name: kube-prometheus-stack
   repository: https://prometheus-community.github.io/helm-charts
   version: 92.22.0
@@ -11,5 +11,5 @@ dependencies:
 - name: alloy
   repository: https://grafana.github.io/helm-charts
   version: 1.17.0
-digest: sha256:d7b53f8cf82d6b4a0354dac34de364ac63da75595ce9b1ef8b8a47bac99f5d64
-generated: "2026-12-24T15:43:00.731689792-06:00"
+digest: sha256:d1f2e9b71795b1f1eada9e82eca95cfdf0bad0feb4f9fbe0fec073cbedbbb19c
+generated: "2026-12-27T23:38:36.000000Z"

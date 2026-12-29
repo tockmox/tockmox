@@ -251,6 +251,7 @@ class PartView:
     count: str = ""                                # "6/6", or the number of things wrong when more than one
     deps: tuple = ()                               # reading keys this part depends on
     band_name: str = ""
+    silent: tuple = ()                             # the sources this part depends on that gave no usable answer
 
     @property
     def wrong(self):
@@ -525,8 +526,10 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         if x.get("state") == "ok":
             continue
         st = x.get("state") if x.get("state") in RANK else UNKNOWN      # an unknown word never crashes the page
-        put(inode_part, _sig("inference_nodes", st, x.get("name") or x.get("id", "?"),
-                             x.get("why", ""), href=f"/nodes/{x.get('id', '')}"))
+        name, why = x.get("name") or x.get("id", "?"), x.get("why", "")
+        put(inode_part, _sig("inference_nodes", st, name, why, href=f"/nodes/{x.get('id', '')}",
+                             say=f"The console cannot tell whether {name} is healthy." if st == UNKNOWN else
+                             f"{name}: {why.rstrip('.')}." if why else f"{name} is not healthy." if st == CRIT else f"{name} needs a look."))
 
     # Applications open to every signed-in user (the identity layer's list): one warning per application the site
     # did not declare open. The declared ones are the reading's, and say nothing.
@@ -558,19 +561,20 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         # silent, never a pass. Only the ones it reads are listed in the drawer.
         v.deps = tuple(sorted(d for d in deps if readings.get(d) is not None))
         bad = v.wrong
-        silent_why = []
+        silent_why, silent = [], []
         for d in sorted(deps):
             r = readings.get(d)
             if r is None:
                 silent_why.append(f"{d}: not read by this UI")
             elif r.state == UNKNOWN:
                 silent_why.append(f"{r.source}: {r.reason or 'did not answer'}")
+                silent.append(r.source)
             elif p.source and _SOURCE_KEYS[p.source] == d and not r.data:
                 silent_why.append(f"{r.source}: the reading is empty")
         states = {x["state"] for x in bad}
         if silent_why:
             states.add(UNKNOWN)
-            v.reason = "; ".join(silent_why)
+            v.reason, v.silent = "; ".join(silent_why), tuple(silent)
         if not deps:
             v.state, v.reason = UNKNOWN, "Nothing reports on this part."
         elif states:
@@ -599,7 +603,7 @@ def place(stack: Stack, readings: dict, pipeline=(), stale_apps=(), since=lambda
         if len(unplaced.signals) > 1:
             unplaced.count = str(len(unplaced.signals))
     for p in side:
-        views[p.id].band_name = "Beside every band"
+        views[p.id].band_name = "Whole platform"
     unplaced.band_name = "Unplaced"
     out_bands = []
     if unplaced.signals:
@@ -627,8 +631,28 @@ def _n(k: int, one: str, many: str) -> str:
     return f"{k} {one if k == 1 else many}"
 
 
+def _and(names) -> str:
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def unseen(placed: Placed) -> dict | None:
+    """What the console cannot check because a source is silent, said once and not once per part; None when that is not
+    the news: a part has a problem somebody can see (it leads), or one part alone cannot be checked (it says so itself)."""
+    parts = [p for p in placed.all() if p.state == UNKNOWN and p.silent and not p.wrong]
+    if len(parts) < 2 or any(p.state == CRIT for p in placed.all()):
+        return None
+    whole = all(p.state == UNKNOWN for p in placed.all())
+    return {"parts": parts, "whole": whole, "why": f"No usable answer from {_and(dict.fromkeys(x for p in parts for x in p.silent))}",
+            "sentence": "The console cannot check the platform right now." if whole
+                        else f"The console cannot check {len(parts)} parts right now."}
+
+
 def summary(placed: Placed) -> str:
     """'3 parts need a look: 1 problem, 2 warnings. 34 parts are OK.'"""
+    blind = unseen(placed)
+    if blind and blind["whole"]:
+        return blind["sentence"]
     c = placed.counts()
     bits = []
     if c[CRIT]:
@@ -660,6 +684,9 @@ def pill(placed: Placed, more=()) -> dict:
         parts = ["Running", f"{len(todo)} to set up"]
         return {"state": OK, "parts": parts, "label": ", ".join(parts) + (". Open Home." if more else ". Open Status."),
                 **({"href": "/"} if more else {})}
+    blind = unseen(placed)
+    if blind and blind["whole"]:
+        return {"state": UNKNOWN, "parts": ["Cannot check"], "label": "Cannot check the platform. Open Status."}
     c = placed.counts()
     parts = []
     if c[CRIT]:
@@ -685,7 +712,7 @@ def problem_parts(placed: Placed) -> list:
 def _lead(pv: PartView) -> str:
     """One clause naming what is wrong with a part, from its worst signal."""
     if pv.state == UNKNOWN and not pv.wrong:
-        return f"{pv.part.name} cannot be checked ({pv.reason.rstrip('.')})" if pv.reason else f"{pv.part.name} cannot be checked"
+        return f"{pv.part.name} cannot be checked"          # why is on the part, one link away: it is in the source's own words
     w = pv.wrong[0]
     if w.get("say") and w["say"] != w["what"]:
         what, detail = w["say"].rstrip("."), ""         # the same sentence Status leads with
@@ -708,8 +735,9 @@ def home(placed: Placed, more=()) -> dict:
     with its state and how many of its parts are OK; each links to the band on Status.
 
     When all that is left is what was never set up, the good news leads and `todo` names what is left.
-    `more`: left_to_set_up."""
+    `more`: left_to_set_up. When a silent source hides several parts, that is said once, and `note` says which source."""
     probs = problem_parts(placed)
+    blind, note = unseen(placed), ""
     left = left_to_set_up(placed, more)
     todo = {}
     if left:
@@ -719,9 +747,12 @@ def home(placed: Placed, more=()) -> dict:
     elif not probs:
         sentence = "Everything is running."
     else:
-        rest = len(probs) - 1
+        rest = len(probs) - (len(blind["parts"]) if blind else 1)
         tail = "Everything else is running." if rest == 0 else _n(rest, "other part needs a look.", "other parts need a look.")
-        sentence = _lead(probs[0]) + ". " + tail
+        if blind:
+            sentence, note = blind["sentence"] + ("" if blind["whole"] else " " + tail), blind["why"] + ". Your apps may still work."
+        else:
+            sentence = _lead(probs[0]) + ". " + tail
     strip = []
     for bv in reversed(placed.bands):     # Unplaced, when it holds anything, ends up last: the top, as on Status
         ok = sum(1 for p in bv.parts if p.state == OK)
@@ -729,5 +760,5 @@ def home(placed: Placed, more=()) -> dict:
                       "href": f"/status#band-{bv.band.id}"})
     side = [{"id": p.id, "name": p.part.name, "state": p.state, "count": p.count, "href": f"/status/{p.id}"}
             for p in placed.side]
-    return {"state": placed.state(), "sentence": sentence, "todo": todo, "chips": probs[:2], "strip": strip, "side": side,
+    return {"state": placed.state(), "sentence": sentence, "note": note, "todo": todo, "chips": probs[:2], "strip": strip, "side": side,
             "unplaced": placed.by_id.get("unplaced")}

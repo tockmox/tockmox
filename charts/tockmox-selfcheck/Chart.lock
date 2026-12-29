@@ -1,6 +1,6 @@
 dependencies:
 - name: tockmox-common
   repository: file://../tockmox-common
-  version: 0.9.0
-digest: sha256:8a686043c9aace59771da0608e9563c1361fb1986b6d9e580605e391bf1abbb6
-generated: "2026-11-26T17:58:37.585408458Z"
+  version: 0.9.1
+digest: sha256:413568647fab61530fe951a4527f0abe703e5be700e43a2aa0228d8157afdcc6
+generated: "2026-12-27T23:38:36.000000Z"

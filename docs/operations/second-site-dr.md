@@ -297,6 +297,8 @@ addressPool:
 **Turn recovery on only for a database that archived outside the lost site.** One that
 archived to the shipped Garage has nothing left to recover from: leave its block out, and
 it starts empty.
+If you have an exported bundle of it, load that afterwards:
+[restore a whole site from an export](backup-restore.md#restore-a-whole-site-from-an-export).
 
 The model gateway's database and Authentik's both recover from the store they
 archived to, under the name they archived as, and write their own archive under
@@ -544,5 +546,5 @@ Documented procedures are verified by running them, not by reviewing them. The
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

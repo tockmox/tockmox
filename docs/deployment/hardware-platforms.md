@@ -32,6 +32,17 @@ inference ... see [the AI plane](../usage/ai-plane.md) and
 [sizing](sizing.md#sizing-the-ai-plane-separately). Every machine on this
 page is sized for the platform, not for models.
 
+## A reference build
+
+To buy one machine, look for this: an x86_64 mini PC or used one-litre office PC
+with 8 CPU cores, 32 GB of RAM, a 500 GB NVMe SSD and wired Ethernet, plus a
+second device to hold your backups. The [reference tier](sizing.md#reference)
+asks for 24 GB and 250 GB, so this leaves room to grow. An idle default install
+of 0.9.0-rc5 used 9.3 GiB of memory, observed on 2026-12-25 on a virtual machine
+with 8 virtual CPUs and 24 GB
+([the measurement](sizing.md#the-2026-12-25-measurement)). No physical machine of
+this exact shape has been tested, and models need hardware of their own.
+
 ## CPU architecture
 
 Tockmox is developed and tested on **x86_64**. Every observed number in these
@@ -143,5 +154,5 @@ transfer and nothing says they do.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

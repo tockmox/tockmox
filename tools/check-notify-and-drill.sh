@@ -11,6 +11,12 @@
 #     alertname, severity, status, fingerprint, sink and the sink's HTTP code,
 #     and never the token or the sink URL. The bridge is extracted
 #     from its ConfigMap and run against a stub sink that answers 200, then 403.
+# B3  Which alerts are sent (notifications.bridge.sendTiers). As shipped every tier is
+#     sent, so an upgrade changes nothing that reaches a phone. With `page` alone, a
+#     critical alert and the console's test alert are sent; a warning, an info and a
+#     critical alert whose own tier label says digest are not, and each is logged and
+#     counted. A severity nobody knows is a digest, never silent. The render refuses a
+#     list without `page`, and a tier that does not exist.
 # B2  The ntfy Deployment still renders replicas 1, and the reason is written
 #     where a reader will find it: in the template and in monitoring.md, with
 #     TockmoxNtfyDown named.
@@ -84,6 +90,9 @@ for d in yaml.safe_load_all(open(f"{t}/obs.yaml")):
         ok = (len(mnt) == 1 and "subPath" not in mnt[0] and len(vol) == 1 and vol[0]["secret"].get("optional") is True
               and len(env) == 1 and env[0]["name"] == vol[0]["secret"]["secretName"])
         open(f"{t}/ntfy.wiring", "w").write(("ok " + mnt[0]["mountPath"]) if ok else "bad")
+    if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "tockmox-alert-bridge":
+        env = {e["name"]: e.get("value") for e in d["spec"]["template"]["spec"]["containers"][0]["env"]}
+        open(f"{t}/bridge.tiers", "w").write(env.get("SEND_TIERS") or "")
 import json
 facts = {}
 for src, out, tag in (("ai.yaml", "drill.sh", "gateway"), ("id.yaml", "id-drill.sh", "identity")):
@@ -132,17 +141,18 @@ JSON
 free_port() {
   python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
 }
-bridge_log() { # bridge.py path, sink code, log out
+bridge_log() { # bridge.py path, sink code, log out, [tiers to send], [payload]
   local py="$1" code="$2" out="$3" sp bp
   sp=$(free_port); bp=$(free_port)
   python3 "$T/stub.py" "$sp" "$code" & local s=$!
   # The sink must be listening before the bridge forwards to it, or a slow
   # start reads as http=0 on the real bridge and the gate goes red at random.
   for _ in $(seq 50); do curl -fs "http://127.0.0.1:$sp/" >/dev/null 2>&1 && break; sleep 0.1; done
-  SINK=ntfy NTFY_URL="http://127.0.0.1:$sp" NTFY_TOKEN="$SECRET" PORT=$bp PROBE_INTERVAL=3600 \
+  SINK=ntfy SEND_TIERS="${4:-}" NTFY_URL="http://127.0.0.1:$sp" NTFY_TOKEN="$SECRET" PORT=$bp PROBE_INTERVAL=3600 \
     python3 "$py" > "$out" 2>&1 & local b=$!
   for _ in $(seq 50); do curl -fs "http://127.0.0.1:$bp/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
-  curl -s -X POST --data @"$T/payload.json" "http://127.0.0.1:$bp/" >/dev/null || true
+  curl -s -X POST --data @"${5:-$T/payload.json}" "http://127.0.0.1:$bp/" >/dev/null || true
+  curl -s "http://127.0.0.1:$bp/metrics" > "$out.metrics" || true
   sleep 0.3; kill "$b" "$s" 2>/dev/null || true; wait "$b" "$s" 2>/dev/null || true
 }
 b1() { # py
@@ -155,6 +165,40 @@ b1() { # py
   # No secret and no sink URL on any delivery line.
   if grep -h '^delivery ' "$T/log200" "$T/log403" | grep -e "$SECRET" -e '127.0.0.1' >/dev/null; then return 1; fi
   return 0
+}
+
+# ---- B3 ---------------------------------------------------------------------
+cat > "$T/tiers.json" <<'JSON'
+{"status":"firing","alerts":[
+ {"status":"firing","labels":{"alertname":"Urgent","severity":"critical"},"annotations":{},"fingerprint":"1"},
+ {"status":"firing","labels":{"alertname":"Later","severity":"warning"},"annotations":{},"fingerprint":"2"},
+ {"status":"resolved","labels":{"alertname":"Later","severity":"warning"},"annotations":{},"fingerprint":"2"},
+ {"status":"firing","labels":{"alertname":"Record","severity":"info"},"annotations":{},"fingerprint":"3"},
+ {"status":"firing","labels":{"alertname":"Relabelled","severity":"critical","tier":"digest"},"annotations":{},"fingerprint":"4"},
+ {"status":"firing","labels":{"alertname":"Promoted","severity":"warning","tier":"page"},"annotations":{},"fingerprint":"5"},
+ {"status":"firing","labels":{"alertname":"OtherTier","severity":"critical","tier":"control-plane"},"annotations":{},"fingerprint":"6"},
+ {"status":"firing","labels":{"alertname":"Strange","severity":"sev9"},"annotations":{},"fingerprint":"7"},
+ {"status":"firing","labels":{"alertname":"TockmoxTestAlert","severity":"warning"},"annotations":{},"fingerprint":"8"}]}
+JSON
+sent() { sed -n 's/^delivery alertname="\([^"]*\)".*/\1/p' "$1" | sort | paste -sd, -; }
+b3() { # py, shipped SEND_TIERS value
+  bridge_log "$1" 200 "$T/t.all" "$2" "$T/tiers.json"
+  [ "$(grep -c '^delivery ' "$T/t.all")" = 9 ] && grep -q '^tockmox_notify_held_total 0$' "$T/t.all.metrics" || return 1
+  bridge_log "$1" 200 "$T/t.page" page "$T/tiers.json"
+  [ "$(sent "$T/t.page")" = OtherTier,Promoted,TockmoxTestAlert,Urgent ] || return 1
+  grep -q '^held alertname="Later" tier=digest status=resolved$' "$T/t.page" || return 1
+  grep -q '^held alertname="Record" tier=silent status=firing$' "$T/t.page" || return 1
+  grep -q '^tockmox_notify_held_total 5$' "$T/t.page.metrics" && grep -q '^tockmox_notify_forwarded_total 4$' "$T/t.page.metrics" || return 1
+  bridge_log "$1" 200 "$T/t.dig" page,digest "$T/tiers.json"
+  [ "$(sent "$T/t.dig")" = Later,Later,OtherTier,Promoted,Relabelled,Strange,TockmoxTestAlert,Urgent ]
+}
+b3_render() { # chart dir
+  local v
+  for v in '{digest,silent}' '{page,loud}'; do
+    if helm template t "$1" -f ci/values.yaml --set "notifications.bridge.sendTiers=$v" >/dev/null 2>"$T/t.err"; then return 1; fi
+    grep -q 'notifications.bridge.sendTiers' "$T/t.err" || return 1
+  done
+  helm template t "$1" -f ci/values.yaml --set 'notifications.bridge.sendTiers={page,digest}' | grep -A1 'name: SEND_TIERS' | grep '"page,digest"' >/dev/null
 }
 
 # ---- B2 ---------------------------------------------------------------------
@@ -542,6 +586,8 @@ if [ "${1:-}" = "--selftest" ]; then
   ok() { echo "selftest ok: $1 goes red"; }
   no() { echo "selftest FAIL: $1 passed on a mutant it must refuse"; fail=1; }
   b1 "$T/bridge.py" || { echo "selftest FAIL: B1 red on the real bridge"; fail=1; }
+  b3 "$T/bridge.py" "$(cat "$T/bridge.tiers")" || { echo "selftest FAIL: B3 red on the real bridge"; fail=1; }
+  b3_render charts/tockmox-observability || { echo "selftest FAIL: B3 red on the real render"; fail=1; }
   b2 || { echo "selftest FAIL: B2 red on the real tree"; fail=1; }
   d1 "$T/drill.sh" || { echo "selftest FAIL: D1 red on the real drill"; fail=1; }
   d2 "$T/id-drill.sh" || { echo "selftest FAIL: D2 red on the real identity drill"; fail=1; }
@@ -565,6 +611,13 @@ if [ "${1:-}" = "--selftest" ]; then
   if b1 "$T/m2.py"; then no "B1 with the sink code dropped"; else ok "B1 with the sink code dropped"; fi
   sed 's/log(delivery_line(alert, group_status, ok, code))/log(f"delivery token={NTFY_TOKEN}")/' "$T/bridge.py" > "$T/m3.py"
   if b1 "$T/m3.py"; then no "B1 with a secret in the line"; else ok "B1 with a secret in the line"; fi
+  sed 's/if held(alert):/if False:/' "$T/bridge.py" > "$T/m9.py"
+  if b3 "$T/m9.py" page,digest,silent; then no "B3 with nothing held"; else ok "B3 with nothing held"; fi
+  sed 's/labels.get("alertname") not in ALWAYS_SENT and //' "$T/bridge.py" > "$T/m10.py"
+  if b3 "$T/m10.py" page,digest,silent; then no "B3 with the test alert held"; else ok "B3 with the test alert held"; fi
+  sed 's/.lower(), "digest")/.lower(), "silent")/' "$T/bridge.py" > "$T/m11.py"
+  if b3 "$T/m11.py" page,digest,silent; then no "B3 with an unknown severity silent"; else ok "B3 with an unknown severity silent"; fi
+  if b3 "$T/bridge.py" page,digest; then no "B3 with a tier dropped from the default"; else ok "B3 with a tier dropped from the default"; fi
   cp "$T/ntfy.replicas" "$T/ntfy.replicas.bak"; echo 2 > "$T/ntfy.replicas"
   if b2; then no "B2 with replicas 2"; else ok "B2 with replicas 2"; fi
   cp "$T/ntfy.replicas.bak" "$T/ntfy.replicas"
@@ -622,6 +675,8 @@ if [ "${1:-}" = "--selftest" ]; then
 fi
 
 rc=0
+b3 "$T/bridge.py" "$(cat "$T/bridge.tiers")" && b3_render charts/tockmox-observability \
+  && echo "ok: B3 every tier is sent as shipped, and a held one is logged and counted" || { echo "FAIL: B3"; rc=1; }
 b1 "$T/bridge.py" && echo "ok: B1 one delivery line per alert, no secrets" || { echo "FAIL: B1"; rc=1; }
 b2 && echo "ok: B2 ntfy replicas 1, reason and TockmoxNtfyDown written" || { echo "FAIL: B2"; rc=1; }
 d1 "$T/drill.sh" && echo "ok: D1 drill pins and records backup=, on the source's PostgreSQL image" || { echo "FAIL: D1"; rc=1; }

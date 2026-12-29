@@ -475,26 +475,22 @@ spec:
             - { name: OAUTH2_OIDC_DISCOVERY_ENDPOINT, value: "https://auth.int.example.com/application/o/tockmox-miniflux/" }
             - { name: OAUTH2_REDIRECT_URL, value: "https://news.int.example.com/oauth2/oidc/callback" }
             - { name: OAUTH2_USER_CREATION, value: "1" }
+            # trust the certificate of the sign-in address (section 4)
+            - { name: SSL_CERT_FILE, value: /etc/tockmox/ca/ca.crt }
             # metrics (section 6)
             - { name: METRICS_COLLECTOR, value: "1" }
             - { name: METRICS_ALLOWED_NETWORKS, value: "10.42.0.0/16" }
-            # the site CA, from the ingress certificate Secret (see below)
+            # the site CA, from the certificate of section 4
             - { name: SSL_CERT_FILE, value: /etc/tockmox/ca/ca.crt }
           readinessProbe:
             httpGet: { path: /healthcheck, port: http }
           volumeMounts:
-            - name: tockmox-ca
-              mountPath: /etc/tockmox/ca
-              readOnly: true
+            - { name: tockmox-ca, mountPath: /etc/tockmox/ca, readOnly: true }
       volumes:
-        # the ingress certificate Secret from section 4; cert-manager writes ca.crt into it
-        - name: tockmox-ca
+        - name: tockmox-ca          # from the certificate of section 4
           secret:
             secretName: miniflux-tls
-            optional: true
-            items:
-              - key: ca.crt
-                path: ca.crt
+            items: [{ key: ca.crt, path: ca.crt }]
 ---
 apiVersion: v1
 kind: Service
@@ -506,8 +502,6 @@ spec:
   selector: { app.kubernetes.io/name: miniflux }
   ports: [{ name: http, port: 80, targetPort: http }]
 ```
-
-Miniflux is a Go program, so this is how it trusts the site CA; without it, sign-in fails with `certificate signed by unknown authority`. The application reads the CA once, so after the ingress has created the certificate, restart it with `kubectl -n news rollout restart deployment miniflux`.
 
 **Open the first-run page at once.** As soon as the address works (section 4),
 open it yourself, before anyone else does. Some applications hand the admin
@@ -523,7 +517,8 @@ kind: Ingress
 metadata:
   name: miniflux
   namespace: news
-  annotations: { cert-manager.io/cluster-issuer: tockmox-ca }
+  annotations:
+    cert-manager.io/cluster-issuer: tockmox-ca   # your global.certIssuer
 spec:
   tls:
     - hosts: [news.int.example.com]
@@ -537,16 +532,19 @@ spec:
             backend: { service: { name: miniflux, port: { number: 80 } } }
 ```
 
-No `ingressClassName` ... the shipped Traefik is the cluster default. The
-annotation and the `tls` block are the ones the shipped ingresses use, and
-`tockmox-ca` is the default `global.certIssuer`. Add `news.<internalDomain>` to
-your LAN DNS (it must resolve from workstations AND from inside the cluster; the
-OIDC discovery fetch is server-side).
+No `ingressClassName` ... the shipped Traefik is the cluster default. Add
+`news.<internalDomain>` to your LAN DNS (it must resolve from workstations
+AND from inside the cluster; the OIDC discovery fetch is server-side).
+The annotation and the `tls` block get a certificate from `tockmox-ca`, as the
+shipped addresses do. The application waits until that certificate exists. It
+also has to trust it, because it asks the sign-in service itself: that is what
+`SSL_CERT_FILE` does for a Go program such as Miniflux
+([other languages](tls-and-trust.md#trust-inside-the-cluster)).
 
-**Plain http install.** If your site sets no `global.certIssuer`, remove the
-annotation and the `tls` block, and write `http` instead of `https` in every
-address on this page. The CA entries in the Deployment can be removed too: the
-`SSL_CERT_FILE` setting, its volume mount and its volume.
+**Two sites differ.** With an issuer whose certificates computers trust already, such
+as Let's Encrypt, leave out `SSL_CERT_FILE`, `volumeMounts` and `volumes`. With
+`global.certIssuer` empty, leave those out too, with the annotation and the `tls`
+block, and write `http` in every address on this page.
 
 ## 5. Single sign-on
 
@@ -645,8 +643,7 @@ data:
 
 The picture on the tile is the one Miniflux serves itself, so nothing is fetched
 from the internet. For another application, use the address of its own icon, or
-leave `meta_icon` out. On a plain http install, write `http` in the three
-addresses instead.
+leave `meta_icon` out.
 
 Add your key (`MINIFLUX_CLIENT_SECRET`) to the `tockmox-sso` Secret so `!Env`
 resolves, and add your ConfigMap to the identity chart's blueprint list in site
@@ -862,5 +859,5 @@ need one documented step to move.
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

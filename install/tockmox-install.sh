@@ -46,7 +46,7 @@ fi
 # version that had never existed, and the revision prompt below offered
 # "v0.1.0" as its default, which no remote could resolve. CI now
 # compares the two, because a checklist is not a mechanism.
-VERSION="0.9.0"
+VERSION="0.9.1"
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SELF/.." && pwd)"
 # The name the next steps print. A launcher that runs this script on your behalf (install/kit/tockmox-kit)
@@ -108,6 +108,24 @@ One subcommand DOES write to a cluster, and only when you name it:
                      rebuild's refusals, run the real rebuild from the latest
                      off-site copy and kit, and write the result where the
                      site's drill-check reads it. Same options as --restore-from.
+  write-node-sources write each node's addresses into the site's policy values
+                     (safe to run again). Run '$ME write-node-sources --help'.
+  install-argocd     install Argo CD with helm, or leave a working one as it is.
+                     Run '$ME install-argocd --help'.
+  add-model          write a model from a server on your network into the site.
+                     Run '$ME add-model --help'.
+  apply              apply bootstrap/root.yaml and wait for the platform. There
+                     is no undo. Run '$ME apply --help'.
+  test-dns           check the wildcard DNS record from this computer and from
+                     inside the cluster. Run '$ME test-dns --help'.
+  share-models       let every user see the models nobody has set anything on.
+                     Run '$ME share-models --help'.
+  test-alert         send a test alert from inside the alert server.
+                     Run '$ME test-alert --help'.
+  ui                 a page in your browser that runs the first install for you,
+                     on one machine with the built-in forge. It asks before it
+                     writes to a cluster. Run it from the install kit:
+                     tockmox-kit ui [--port N]
   publish-docs       AFTER the platform layer is Healthy: build the product docs
                      from this checkout and upload them to the docs bucket
                      (tools/publish-docs.sh, which takes the same arguments:
@@ -374,6 +392,12 @@ else:
 
 # Subcommands, before the generator's own flags. exec, so the cluster-writing code
 # is a different program with its own flags rather than a mode of this one.
+# The page in a browser. It runs the subcommands below, one at a time, and adds no way of its own.
+if [[ "${1:-}" == "ui" ]]; then
+  shift
+  command -v python3 >/dev/null 2>&1 || die "the installer page needs python3. The install kit has it: tockmox-kit ui"
+  exec python3 "$SELF/ui/server.py" "$@"
+fi
 if [[ "${1:-}" == "bootstrap-secrets" ]]; then
   shift
   exec bash "$SELF/bootstrap-secrets.sh" "$@"
@@ -385,6 +409,37 @@ fi
 if [[ "${1:-}" == "bootstrap-forge" ]]; then
   shift
   exec bash "$SELF/bootstrap-forge.sh" "$@"
+fi
+# The install page's later steps, one command each. Each is its own program
+# (step-*.sh) for the same reason, and they share step-lib.sh: they name the
+# cluster, ask before the first write, and can report one JSON line a step.
+if [[ "${1:-}" == "test-dns" ]]; then
+  shift
+  exec bash "$SELF/step-test-dns.sh" "$@"
+fi
+if [[ "${1:-}" == "write-node-sources" ]]; then
+  shift
+  exec bash "$SELF/step-write-node-sources.sh" "$@"
+fi
+if [[ "${1:-}" == "install-argocd" ]]; then
+  shift
+  exec bash "$SELF/step-install-argocd.sh" "$@"
+fi
+if [[ "${1:-}" == "add-model" ]]; then
+  shift
+  exec bash "$SELF/step-add-model.sh" "$@"
+fi
+if [[ "${1:-}" == "share-models" ]]; then
+  shift
+  exec bash "$SELF/step-share-models.sh" "$@"
+fi
+if [[ "${1:-}" == "test-alert" ]]; then
+  shift
+  exec bash "$SELF/step-test-alert.sh" "$@"
+fi
+if [[ "${1:-}" == "apply" ]]; then
+  shift
+  exec bash "$SELF/step-apply.sh" "$@"
 fi
 # Rebuild and forge repair, from the off-site copy and the recovery kit.
 # Cluster-writing like the two above, so their own program. --restore-from may sit

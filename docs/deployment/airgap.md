@@ -782,7 +782,7 @@ sealed-secrets by hand, it takes the archive and a mirror for the image:
 `--chart ./sealed-secrets-2.20.0.tgz --image-registry YOUR_REGISTRY`. Pull chart
 2.20.0 from `https://bitnami.github.io/sealed-secrets` (controller 0.40.0, image
 `docker.io/bitnami/sealed-secrets-controller`), and mirror that one image the way
-you mirrored the rest. It is not in `images.txt`, but the script above
+you mirrored the rest. It is not in `images.txt`. The script above
 prints it if you name chart 2.20.0 for sealed-secrets, the version fresh-install
 installs. This path has not been run in an air-gapped environment.
 
@@ -1324,5 +1324,5 @@ Documented procedures are verified by running them, not by reviewing them. The
 
 ---
 
-<sub>Tockmox v0.9.0 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

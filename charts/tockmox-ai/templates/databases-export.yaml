@@ -1,0 +1,191 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+
+THE DATABASES EXPORT: the model gateway's database (keys, teams, spend) and Authentik's
+(people, groups, sign-in), copied to a store outside the cluster on a schedule. Off by
+default. It is the chats export's twin: the same store, seal, send, manifest and kind of
+alert (_chats-export.tpl). It is a job of its own, so that a console whose chats
+cannot be copied does not stop the copy of the keys.
+
+A DUMP, NOT A COPY OF THE BACKUPS. CloudNativePG already backs both up, into a store that is
+inside this cluster unless the site changed it. Those backups are a whole server's files and
+its write-ahead log: many objects, read only by the same PostgreSQL major version, which the
+restore tool must find unencrypted in a store of its own, and which come back only as a whole
+new cluster. A dump is one file. It is encrypted like the chats, and it goes into a database
+with a new name, beside the one in use. What it gives up is time: it is last night's data, not
+the last five minutes'. For that, point the backups at a store outside the cluster.
+
+LEAST PRIVILEGE. CloudNativePG keeps a login role `tockmox_export`, a member of
+pg_read_all_data and nothing else (litellm-db.yaml here, authentik-db.yaml in the identity
+layer). The job has that role's password. It has no Role, no API token, and no way to run a
+command in a database pod.
+*/ -}}
+{{- $x := (.Values.modelGateway | default dict).databasesExport | default dict -}}
+{{- if $x.enabled }}
+{{- if not (include "tockmox-ai.export.offsite" $ | fromJson).on -}}
+{{- fail "modelGateway.databasesExport.enabled is true and modelGateway.chatsExport.destination names no store. This copy is only for a store outside the cluster: CloudNativePG already backs the databases up to the one inside it." -}}
+{{- end -}}
+{{- $ns := .Values.namespaces.ai -}}
+{{- $list := list -}}
+{{- if ($x.gateway | default dict).enabled -}}
+{{- if not (include "tockmox.appEnabled" (dict "ctx" $ "app" "litellm")) -}}
+{{- fail "modelGateway.databasesExport.gateway.enabled is true and the model gateway is off, so there is no database to copy. Set it to false." -}}
+{{- end -}}
+{{- $db := .Values.modelGateway.database -}}
+{{- $list = append $list (dict "kind" "gateway" "cluster" $db.name "namespace" $ns "database" .Values.litellm.db.database "owner" $db.owner "secretName" $x.gateway.secretName) -}}
+{{- end -}}
+{{- if ($x.signIn | default dict).enabled -}}
+{{- $list = append $list (merge (dict "kind" "signin") $x.signIn) -}}
+{{- end -}}
+{{- if not $list -}}
+{{- fail "modelGateway.databasesExport.enabled is true and both databases are off, so nothing would be copied." -}}
+{{- end -}}
+{{- $kinds := list -}}
+{{- range $one := $list -}}
+{{- $kinds = append $kinds $one.kind -}}
+{{- range $k := list "cluster" "namespace" "database" "owner" "secretName" -}}
+{{- if not (index $one $k) -}}
+{{- fail (printf "modelGateway.databasesExport: the %s database has no %s." $one.kind $k) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $shared := dict "ctx" $ "shipped" false -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tockmox-databases-export
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tockmox-databases-export
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+data:
+  {{- range $file := list "collect.sh" "counts.sql" }}
+  {{ $file }}: |
+    {{- $.Files.Get (printf "files/databases-export/%s" $file) | nindent 4 }}
+  {{- end }}
+  {{- include "tockmox-ai.export.scripts" $ | nindent 2 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tockmox-databases-export
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: tockmox-databases-export
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    {{- range $list }}
+    # The {{ .kind }} database, and only its PostgreSQL port.
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .namespace }} }
+          podSelector:
+            matchLabels: { cnpg.io/cluster: {{ .cluster }}, cnpg.io/podRole: instance }
+      ports:
+        - { port: 5432, protocol: TCP }
+    {{- end }}
+    {{- include "tockmox-ai.export.egress" (merge (dict "api" false) $shared) | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: tockmox-databases-export
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $x.schedule | default "45 2 * * *" | quote }}
+  timeZone: {{ .Values.global.timezone | quote }}
+  suspend: {{ $x.suspend | default false }}
+  concurrencyPolicy: Forbid
+  # Skip a slot the controller missed; do not run it at boot (restore-drill.yaml says why).
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 14400
+      template:
+        metadata:
+          labels:
+            {{- include "tockmox.labels" . | nindent 12 }}
+            app.kubernetes.io/name: tockmox-databases-export
+            tockmox.com/isolated: "true"
+        spec:
+          restartPolicy: Never
+          serviceAccountName: tockmox-databases-export
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: { type: RuntimeDefault }
+          initContainers:
+            - name: collect
+              image: {{ $x.imageName | quote }}
+              securityContext:
+                {{- include "tockmox-ai.export.securityContext" $ | nindent 16 }}
+              terminationMessagePolicy: FallbackToLogsOnError
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits:   { memory: 256Mi }
+              env:
+                - { name: HOME, value: /tmp }
+                - { name: SCRIPTS, value: /scripts }
+                - { name: WORK, value: /work }
+                - { name: DATABASES, value: {{ join " " $kinds | quote }} }
+                # 4900 MiB for each dump: one S3 upload holds at most 5 GiB.
+                - { name: LIMIT_BYTES, value: "5138022400" }
+                # Encrypted, and bound to the server that knows the password: with SCRAM channel
+                # binding a server in the middle is refused, with no CA to hand across namespaces.
+                - { name: PGSSLMODE, value: require }
+                - { name: PGCHANNELBINDING, value: require }
+                {{- range $list }}
+                - { name: {{ upper .kind }}_HOST, value: {{ printf "%s-rw.%s.svc" .cluster .namespace | quote }} }
+                - { name: {{ upper .kind }}_DATABASE, value: {{ .database | quote }} }
+                - { name: {{ upper .kind }}_OWNER, value: {{ .owner | quote }} }
+                - name: {{ upper .kind }}_USER
+                  valueFrom: { secretKeyRef: { name: {{ .secretName | quote }}, key: username } }
+                - name: {{ upper .kind }}_PASSWORD
+                  valueFrom: { secretKeyRef: { name: {{ .secretName | quote }}, key: password } }
+                {{- end }}
+              command: ["sh", "/scripts/collect.sh"]
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+                - { name: work, mountPath: /work }
+                - { name: tmp, mountPath: /tmp }
+            {{- include "tockmox-ai.export.sealContainer" $shared | nindent 12 }}
+          containers:
+            {{- include "tockmox-ai.export.sendContainer" $shared | nindent 12 }}
+          volumes:
+            {{- include "tockmox-ai.export.volumes" (merge (dict "scripts" "tockmox-databases-export" "size" "21Gi") $shared) | nindent 12 }}
+{{- if .Values.capabilities.observability.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tockmox-databases-export
+  namespace: {{ $ns }}
+  labels:
+    {{- include "tockmox.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: tockmox.ai.databases-export
+      interval: 5m
+      rules:
+        {{- include "tockmox-ai.export.overdueRule" (dict "ctx" $ "alert" "TockmoxDatabasesExportOverdue" "cronjob" "tockmox-databases-export" "hours" (int ($x.maxAgeHours | default 30)) "what" "databases" "section" "Copy the databases off the cluster") | nindent 8 }}
+{{- end }}
+{{- end }}
