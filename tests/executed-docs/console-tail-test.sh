@@ -8,7 +8,8 @@
 # virt-launcher guest-console-log container before anything exits. This holds:
 #   1. on the timeout, the output carries the console's last lines, under a label that says what they are;
 #   2. that read goes to the same context and namespace every other call in the script uses;
-#   3. a read that fails changes neither the exit status (1) nor the TIMEOUT line.
+#   3. a read that fails changes neither the exit status (1) nor the TIMEOUT line;
+#   4. no network address, URL host or beacon line from the console reaches the output.
 #
 # Hermetic: throwaway-cluster.sh runs unmodified from a copy, beside a kubectl stub. No cluster.
 #
@@ -26,6 +27,7 @@ bad() { fail=$((fail+1)); printf 'FAIL %s\n     %s\n' "$1" "${2:-}"; }
 T="$TMP/tree/tests/executed-docs"
 mkdir -p "$T" "$TMP/bin"
 cp -R "${HERE}/provision" "$T/provision"
+cp -R "${HERE}/lib" "$T/lib"
 # The stub answers every call as an empty success, except the two that decide the path: no guest
 # configmap (so this is the plain Ubuntu lane), and the console read, which is CONSOLE_MODE's to fail.
 cat > "$TMP/bin/kubectl" <<'STUB'
@@ -36,6 +38,8 @@ case "$*" in
   *guest-console-log*)
     if [ "${CONSOLE_MODE:-ok}" = fail ]; then echo "Error from server (NotFound): stub refused the console" >&2; exit 1; fi
     echo "TOCKMOX-STUB-CONSOLE cloud-init: stage 3 never finished"
+    echo "TOCKMOX-STUB-CONSOLE network: 192.0.2.10/24 198.51.100.1 2001:db8::1 02:00:00:00:00:01 http://files.example.com/k3s"
+    echo "TOCKMOX-BEACON body: ZXhhbXBsZQ=="
     exit 0 ;;
 esac
 exit 0
@@ -65,6 +69,11 @@ else bad "timeout: console tail" "not in the output: $(tail -5 "$OUT" | tr '\n' 
 if grep -- '--context=stub-substrate -n tockmox-test logs -l vm.kubevirt.io/name=k3s-test-01 -c guest-console-log' "$KLOG" >/dev/null; then
   ok "timeout: the console is read with the script's context and namespace"
 else bad "timeout: console read target" "calls: $(tr '\n' ';' < "$KLOG")"; fi
+# The stub's network line and beacon line must not reach the output, and the stage 3 line still must.
+leaks="$(grep -c -F -e '192.0.2.10' -e '198.51.100.1' -e '2001:db8' -e '02:00:00:00:00:01' -e 'files.example.com' -e 'TOCKMOX-BEACON' -e 'ZXhhbXBsZQ' "$OUT" || true)"
+if [ "$leaks" = 0 ] && grep -F '    TOCKMOX-STUB-CONSOLE cloud-init: stage 3 never finished' "$OUT" >/dev/null; then
+  ok "timeout: no console address, URL host or beacon line reaches the output, and stage 3 still does"
+else bad "timeout: console masking" "${leaks} leaked line(s); $(tail -5 "$OUT" | tr '\n' ';')"; fi
 
 # ------------------------------------------------------------ 2. the timeout with an unreadable console
 run_await fail

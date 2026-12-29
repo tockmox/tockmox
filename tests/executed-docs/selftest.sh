@@ -1146,6 +1146,22 @@ if [ "$KK_CASES" -eq 0 ] || { [ "$KK_RC" -ne 0 ] && ! printf '%s\n' "$KK_OUT" | 
   bad "kit-keep-test.sh ran its cases" "rc=${KK_RC}, ${KK_CASES} case(s): $(printf '%s' "$KK_OUT" | tail -3)"
 fi
 
+# The console tail a throwaway guest prints when it never answers, and the masking that keeps its
+# addresses out of the run output. Folded in like the handoff cases above.
+CT_OUT="$(bash "${HERE}/console-tail-test.sh" 2>&1)"; CT_RC=$?
+CT_CASES=0
+while IFS= read -r line; do
+  case "$line" in
+    "ok   "*) CT_CASES=$((CT_CASES+1)); ok "console-tail: ${line#ok   }" ;;
+    "FAIL "*) CT_CASES=$((CT_CASES+1)); bad "console-tail: ${line#FAIL }" "run tests/executed-docs/console-tail-test.sh for detail" ;;
+  esac
+done <<EOF_CT
+$CT_OUT
+EOF_CT
+if [ "$CT_CASES" -eq 0 ] || { [ "$CT_RC" -ne 0 ] && ! printf '%s\n' "$CT_OUT" | grep '^FAIL' >/dev/null; }; then
+  bad "console-tail-test.sh ran its cases" "rc=${CT_RC}, ${CT_CASES} case(s): $(printf '%s' "$CT_OUT" | tail -3)"
+fi
+
 # The off-site copy of a p09 throwaway (TOCKMOX_P09_OFFSITE=git): the settings Secret, the repository
 # and its deletion, P09's block edit and scrub, and the lane's steps. Folded the same way.
 OC_OUT="$(bash "${HERE}/offsite-copy-test.sh" 2>&1)"; OC_RC=$?
