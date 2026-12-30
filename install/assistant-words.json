@@ -1,0 +1,77 @@
+{
+  "marker": "# Tockmox report for an assistant",
+  "text": {
+    "short_ok": "Short answer: the parts and machines checked look healthy.",
+    "short_bad": "Short answer: not healthy. Wrong or not ready: {wrong}. Not known: {unknown}.",
+    "unchecked": "Alerts, backups and free space are not checked yet.",
+    "read_first": "Read this yourself before you give it to an assistant.",
+    "version_head": "## Version",
+    "parts_head": "## Parts",
+    "machines_head": "## Machines",
+    "on_head": "## Turned on",
+    "made": "Made {time} UTC.",
+    "fixed": "Not known is not the same as healthy.",
+    "unknown": "not known",
+    "none_found": "none found",
+    "version": "Version: {value}",
+    "between": "between releases",
+    "branch": "follows a branch",
+    "mixed": "mixed",
+    "mixed_tag": "{n} on release {tag}",
+    "mixed_between": "{n} between releases",
+    "mixed_branch": "{n} follow a branch",
+    "part": "{name}: sync {sync}, health {health}",
+    "app": "APP-{n}: sync {sync}, health {health}",
+    "named_app": "{name}: sync {sync}, health {health}",
+    "machine": "MACHINE-{n}: {ready}, {disk}, {memory}, {work}, {kube}",
+    "ready": "ready",
+    "not_ready": "not ready",
+    "disk_ok": "no disk pressure reported",
+    "disk_warn": "disk pressure reported",
+    "disk_unknown": "disk pressure not known",
+    "memory_ok": "no memory pressure reported",
+    "memory_warn": "memory pressure reported",
+    "memory_unknown": "memory pressure not known",
+    "work_yes": "not closed to new work",
+    "work_no": "closed to new work",
+    "work_unknown": "closed to new work not known",
+    "kube": "Kubernetes {version}",
+    "kube_unknown": "Kubernetes not known",
+    "other_layers": "other layers: {n}"
+  },
+  "layers": {
+    "ai": "ai",
+    "crds": "crds",
+    "devops": "devops",
+    "exporters": "exporters",
+    "identity": "identity",
+    "observability": "observability",
+    "platform": "platform",
+    "policy": "policy",
+    "selfcheck": "selfcheck"
+  },
+  "other_layer": "another layer",
+  "installer": {
+    "tockmox-root": "installer root",
+    "site-secrets": "installer secrets",
+    "site-apps": "installer apps"
+  },
+  "apps": {
+    "actual": "actual",
+    "grocy": "grocy",
+    "searxng": "searxng",
+    "tandoor": "tandoor",
+    "vaultwarden": "vaultwarden"
+  },
+  "sync": {
+    "Synced": "in sync",
+    "OutOfSync": "out of sync"
+  },
+  "health": {
+    "Healthy": "healthy",
+    "Progressing": "progressing",
+    "Degraded": "degraded",
+    "Suspended": "suspended",
+    "Missing": "missing"
+  }
+}

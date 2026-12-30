@@ -126,6 +126,9 @@ One subcommand DOES write to a cluster, and only when you name it:
                      on one machine with the built-in forge. It asks before it
                      writes to a cluster. Run it from the install kit:
                      tockmox-kit ui [--port N]
+  assistant report   write one file with the version, each part's state and the
+                     machines, in fixed words, to read and give to an assistant.
+                     Run '$ME assistant --help'.
   publish-docs       AFTER the platform layer is Healthy: build the product docs
                      from this checkout and upload them to the docs bucket
                      (tools/publish-docs.sh, which takes the same arguments:
@@ -397,6 +400,12 @@ if [[ "${1:-}" == "ui" ]]; then
   shift
   command -v python3 >/dev/null 2>&1 || die "the installer page needs python3. The install kit has it: tockmox-kit ui"
   exec python3 "$SELF/ui/server.py" "$@"
+fi
+# A file with the state of the platform, to give to any assistant. Two kubectl reads, no free text from the cluster.
+if [[ "${1:-}" == "assistant" ]]; then
+  shift
+  command -v python3 >/dev/null 2>&1 || die "the assistant report needs python3. Install it, or run this from the install kit, which has it"
+  exec python3 "$SELF/assistant-report.py" "$@"
 fi
 if [[ "${1:-}" == "bootstrap-secrets" ]]; then
   shift

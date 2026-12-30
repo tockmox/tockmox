@@ -607,6 +607,8 @@ assert_artifact "the ntfy credentials are minted through a local container runti
 # install/prereqs-report.sh: the one list of the workstation's tools.
 # shellcheck disable=SC1091
 . "$HERE/prereqs-report-tests.sh"
+# shellcheck disable=SC1091
+. "$HERE/assistant-report-tests.sh"
 
 # ----------------------------------------------------------------
 # install/ui: the installer page, against a fake installer and a fake kubectl. Python's own test runner.
