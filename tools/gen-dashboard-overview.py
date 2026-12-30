@@ -158,11 +158,6 @@ panels.append(stat("Frontier spend", [t("sum(increase(litellm_spend_metric_total
                    mappings=unknown_map("no gateway spend metric", minus_one=False), text_mode="value_and_name",
                    desc="LiteLLM's computed cost (USD by its price map; not an invoice). Counts what went through the gateway only: a subscription used directly is not here. Local models cost 0 here unless a notional price is set.",
                    link=("AI Gateway and Spend", "tockmox-ai-gateway")))
-panels.append({"id": nid(), "type": "bargauge", "title": "Frontier spend by model, last 7 days", "datasource": DS,
-               "gridPos": {"x": 14, "y": y, "w": 6, "h": 6},
-               "targets": [t('sort_desc(sum by (model) (increase(litellm_spend_metric_total[7d])) > 0)', "{{model}}")],
-               "fieldConfig": {"defaults": {"unit": "currencyUSD", "decimals": 2, "color": {"mode": "fixed", "fixedColor": "orange"}, "min": 0}},
-               "options": {"orientation": "horizontal", "displayMode": "basic", "showUnfilled": True, "reduceOptions": {"calcs": ["lastNotNull"], "values": True}}})
 panels.append(stat("Least budget left on a key", [t("min(litellm_remaining_api_key_budget_metric / litellm_api_key_max_budget_metric)")],
                    20, y, w=4, h=6, unit="percentunit", decimals=0, thr=steps((None, RED), (0.05, AMBER), (0.2, GREEN)), mappings=unknown_map("no key budget reported", minus_one=False),
                    desc="The tightest key's remaining budget, over keys that have a max budget. By default LiteLLM reports a key's budget only after that key's first request "
