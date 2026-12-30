@@ -312,7 +312,7 @@ def build_report(apps_doc, nodes_doc, now, W):
     healthy = not wrong and not unknown and items is not None and nodes is not None
     short = t["short_ok"] if healthy else t["short_bad"].format(wrong=wrong, unknown=unknown)
     when = time.strftime("%Y-%m-%d %H:%M", time.gmtime(now))
-    out = [W.marker, "", short, t["unchecked"], "",
+    out = [W.marker, "", short, t["unchecked"], t["read_first"], "",
            t["version_head"], version, "",
            t["parts_head"]] + parts + ["", t["machines_head"]] + machines + ["", t["on_head"]] + on + \
           ["", t["made"].format(time=when), t["fixed"]]

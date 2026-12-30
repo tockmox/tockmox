@@ -246,7 +246,8 @@ class Healthy(Base):
         self.assertIn("- APP-1: sync in sync, health healthy", parts)
         self.assertEqual(section(r.text, "## Turned on"), ["- ai", "- platform", "- policy"])
         self.assertEqual(section(r.text, "## Machines")[0],
-                         "- MACHINE-1: ready, disk fine, memory fine, taking new work, Kubernetes v1.30.2")
+                         "- MACHINE-1: ready, no disk pressure reported, no memory pressure reported, "
+                         "not closed to new work, Kubernetes v1.30.2")
         self.assertEqual(lines[-1], "Not known is not the same as healthy.")
         self.assertRegex(lines[-2], r"^Made [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC\.$")
 
@@ -261,8 +262,8 @@ class Healthy(Base):
         self.assertTrue(r.text.splitlines()[2].startswith("Short answer: not healthy."))
         self.assertIn("- policy: sync out of sync, health healthy", section(r.text, "## Parts"))
         machines = section(r.text, "## Machines")
-        self.assertIn("disk warning", machines[0])
-        self.assertIn("not taking new work", machines[1])
+        self.assertIn(", disk pressure reported,", machines[0])
+        self.assertIn(", closed to new work,", machines[1])
 
 
 class AR1PlantedWords(Base):
@@ -361,6 +362,86 @@ class AR3NamedLeaks(Base):
         blob = json.dumps(fixture("applications.json")) + json.dumps(fixture("nodes.json"))
         for leak in LEAKS:
             self.assertIn(leak, blob)
+
+
+# Put together here so that no begin or end line stands in this file as one string.
+_KEY = "PRIVATE" + " KEY"
+PEM = "\n".join(["-----BEGIN " + _KEY + "-----",
+                 "MIIBVwIBADANBgkqZmFrZWZha2VmYWtlZmFrZWZha2VmYWtlZmFrZQ0001",
+                 "ZmFrZWZha2VmYWtlZmFrZWZha2VmYWtlZmFrZWZha2VmYWtlZmFrZQ0002",
+                 "-----END " + _KEY + "-----"])
+
+# The free text fields the other planted secrets sit in, in the two fixtures.
+APP_TEXT_FIELDS = [("items", 0, "metadata", "annotations", "notes"),
+                   ("items", 0, "metadata", "labels", "owner"),
+                   ("items", 0, "spec", "sources", 0, "helm", "parameters", 0, "value"),
+                   ("items", 0, "status", "operationState", "message"),
+                   ("items", 0, "status", "conditions", 0, "message")]
+NODE_TEXT_FIELDS = [("items", 0, "metadata", "annotations", "note"),
+                    ("items", 0, "metadata", "labels", "kubernetes.io/hostname")]
+
+
+def key_lines_shown(text):
+    """The lines of the planted key block that appear in text."""
+    return [line for line in PEM.splitlines() if line in text]
+
+
+class AR3bPrivateKeyBlock(Base):
+    """A private key block in each free text field a planted secret uses: no line of it may show."""
+
+    def test_the_check_can_fail(self):
+        self.assertEqual(key_lines_shown("x\n" + PEM + "\ny"), PEM.splitlines())
+        first = PEM.splitlines()[0]
+        self.assertEqual(key_lines_shown("one line\n" + first), [first])
+        self.assertEqual(key_lines_shown("nothing"), [])
+
+    def test_the_fields_exist_in_the_fixtures(self):
+        for path in APP_TEXT_FIELDS:
+            self.assertIsInstance(get_at(fixture("applications.json"), path), str, path)
+        for path in NODE_TEXT_FIELDS:
+            self.assertIsInstance(get_at(fixture("nodes.json"), path), str, path)
+
+    def test_no_line_of_a_key_block_shows(self):
+        apps, nodes = fixture("applications.json"), fixture("nodes.json")
+        for mode in ("replace", "append"):
+            for which, fields in (("apps", APP_TEXT_FIELDS), ("nodes", NODE_TEXT_FIELDS)):
+                for path in fields:
+                    doc = apps if which == "apps" else nodes
+                    planted = plant(doc, path, PEM, mode)
+                    r = self.build(planted, nodes) if which == "apps" else self.build(apps, planted)
+                    with self.subTest(which=which, mode=mode, field="/".join(map(str, path))):
+                        self.assertEqual(key_lines_shown(r.text), [])
+                        self.assertNotIn(_KEY, r.text)
+
+    def test_the_whole_run_with_a_key_block_in_every_field(self):
+        apps, nodes = fixture("applications.json"), fixture("nodes.json")
+        for path in APP_TEXT_FIELDS:
+            apps = plant(apps, path, PEM, "append")
+        for path in NODE_TEXT_FIELDS:
+            nodes = plant(nodes, path, PEM, "append")
+        rig = Rig(self)
+        p = rig.run(apps, nodes)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(key_lines_shown(rig.report()), [])
+        self.assertEqual(key_lines_shown(p.stdout), [])
+
+
+class AR3cWhatIsClaimed(Base):
+    """The words say no more than the code reads: pressure conditions and the cordon flag, not free space."""
+
+    def test_the_first_lines_ask_a_person_to_read_it_first(self):
+        lines = self.healthy().text.splitlines()
+        self.assertEqual(lines[0], self.W.marker)
+        self.assertIn("Read this yourself before you give it to an assistant.", lines[:6])
+        self.assertEqual(lines[2], self.W.text["short_ok"])
+
+    def test_no_word_claims_free_space(self):
+        machine = section(self.healthy().text, "## Machines")[0]
+        self.assertIn("no disk pressure reported", machine)
+        self.assertIn("no memory pressure reported", machine)
+        for word in ("disk fine", "memory fine", "taking new work"):
+            self.assertNotIn(word, machine)
+            self.assertNotIn(word, json.dumps(self.W.text))
 
 
 class AR4AllowedCalls(Base):
@@ -491,7 +572,8 @@ class AR5SilenceIsNotHealth(Base):
         r = self.build(fixture("applications.json"), nodes)
         self.assertFalse(r.healthy)
         self.assertEqual(section(r.text, "## Machines")[1],
-                         "- MACHINE-2: not known, disk not known, memory not known, taking new work, Kubernetes v1.30.2")
+                         "- MACHINE-2: not known, disk pressure not known, memory pressure not known, "
+                         "not closed to new work, Kubernetes v1.30.2")
 
 
 class AR6TrickInAName(Base):
