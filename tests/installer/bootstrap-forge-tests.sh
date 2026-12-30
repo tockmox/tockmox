@@ -773,7 +773,7 @@ assert_artifact "F57 ... it says the folder is out of date, and to get a current
 assert_artifact "F57 ... it gives the exact command to run again, with the clone and a new kit file named" \
   "cat '$D/out/stdout' '$D/out/stderr' | grep -c -E 'bootstrap-forge --site PATH_TO_CLONE --context [^ ]+ --kit-out NEW_FILE\$'" "1"
 assert_artifact "F57 ... and it does not warn that a fresh copy would lose a commit" \
-  "cat '$D/out/stdout' '$D/out/stderr' | grep -c 'would lose' || true" "0"
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c 'would lose'" "0"
 assert_artifact "F57 ... and nothing is pushed" "[ \"\$(fk_git rev-parse main)\" = '$F57_BEFORE' ] && echo unchanged" "unchanged"
 
 # F58. A site folder holding a commit the forge lacks gets different words, because a fresh copy would lose that commit.

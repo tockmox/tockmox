@@ -1327,6 +1327,9 @@ gita() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0
 REMOTE_HEAD="$(gita ls-remote "$PUSH_URL" refs/heads/main 2>/dev/null | cut -f1 || true)"
 LOCAL_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 if [[ -n "$REMOTE_HEAD" && "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
+  # The folder may not hold the forge's newer commits, and then "behind" cannot be told from "has its own commit".
+  # Fetch only brings objects into the folder (no ref changes); a failed fetch leaves the refusal in its own-commit words.
+  gita -C "$SITE" fetch -q "$PUSH_URL" main >/dev/null 2>&1 || true
   if git -C "$SITE" merge-base --is-ancestor "$REMOTE_HEAD" "$LOCAL_HEAD" 2>/dev/null; then
     :
   elif git -C "$SITE" merge-base --is-ancestor "$LOCAL_HEAD" "$REMOTE_HEAD" 2>/dev/null; then
@@ -1443,6 +1446,8 @@ if [[ -n "$CHARTS_DIR" ]]; then
        already serves, or delete that tag in the forge yourself."
   fi
   if [[ -n "$CH_MAIN" && "$CH_MAIN" != "$CHARTS_COMMIT" ]]; then
+    # As for the site: bring the forge's commits into the checkout (objects only) so "behind" is told from "own commit".
+    gita -C "$CHARTS_DIR" fetch -q "$CH_URL" main >/dev/null 2>&1 || true
     if git -C "$CHARTS_DIR" merge-base --is-ancestor "$CHARTS_COMMIT" "$CH_MAIN" 2>/dev/null; then
       die "the forge holds commits of ${CHARTS_REPO} that ${CHARTS_DIR} does not have (the forge's main is ${CH_MAIN}, tag ${CHARTS_TAG} is ${CHARTS_COMMIT}).
        This checkout is out of date. Refusing to overwrite it, and nothing was pushed.
