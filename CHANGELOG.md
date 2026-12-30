@@ -11,6 +11,7 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Added
 
+- The installer writes each application's site file into `apps/`, switched off, so none needs copying by hand. A file the site already has is never changed.
 - **tockmox-ai-node can run oMLX (experimental).** An `omlx` endpoint on an enrolled Mac now
   gets a pinned, hash-locked install of oMLX 0.8.9, one service per instance behind a guard that
   serves only its own model, health checks and the engine watch. It costs a source build on the
