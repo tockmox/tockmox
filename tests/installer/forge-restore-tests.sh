@@ -327,3 +327,36 @@ rs_case r21k; rs_behind tockmox/site; rs_repair --force
 assert_artifact "R21 ... and with --force it is repaired" "rs_done" "$RS_REPAIRED"
 rs_case r21l; rs_behind tockmox/site ana/notes; rs_repair --force
 assert_artifact "R21 ... and --force there still does not take another repository with it" "rs_done" "$RS_KEPT"
+# R22. The signing probe, before the bucket is read. A stand-in curl answers --help as a curl with
+# --aws-sigv4 does, sends the header on the probe or not, and answers 400 to the read. The probe's
+# request reaches a loopback listener of the script's own.
+rs_curl_standin() {  # FILE HEADER-LINE: a curl stand-in; the probe's request carries HEADER-LINE, or none if it is empty
+  mkdir -p "$(dirname "$1")"
+  cat > "$1" <<EOS
+#!/usr/bin/env bash
+[[ "\$1" == --help ]] && { echo "     --aws-sigv4 <provider1[:provider2[:region[:service]]]>"; exit 0; }
+cat >/dev/null
+[[ " \$* " == *" -w "* ]] && { printf 400; exit 0; }
+url="\${*: -1}"; port="\${url#http://127.0.0.1:}"; port="\${port%%/*}"
+printf 'GET /probe HTTP/1.1\r\nHost: 127.0.0.1\r\n$2Connection: close\r\n\r\n' > "/dev/tcp/127.0.0.1/\$port"
+EOS
+  chmod +x "$1"
+}
+RS_BUCKET_ARGS=(--restore-from offsite --offsite-s3-endpoint https://s3.example.invalid \
+  --offsite-s3-bucket copies --offsite-s3-credentials inputs/s3)
+rs_case r22a; rs_curl_standin "$D/nosig/curl" ""
+printf 'ACCESS-ID\nSECRET-KEY\n' > "$D/inputs/s3"
+RS_PATH="$D/nosig:$RS_PATH" rs_run "${RS_BUCKET_ARGS[@]}" "${RS_KIT[@]}" --dry-run
+assert_artifact "R22 a curl that sends no X-Amz-Content-Sha256 header stops before the bucket, and says a newer curl does" \
+  "echo $RS_STATUS; rs_err | grep -ci 'a newer curl does'; rs_err | grep -c -- '--restore-from file:PATH'; rs_err | grep -c 'HTTP 400'; rs_cluster_calls" "$(printf '1\n1\n1\n0\n0')"
+rs_case r22b; rs_curl_standin "$D/sig/curl" 'X-Amz-Content-Sha256: UNSIGNED-PAYLOAD\r\n'
+printf 'ACCESS-ID\nSECRET-KEY\n' > "$D/inputs/s3"
+RS_PATH="$D/sig:$RS_PATH" rs_run "${RS_BUCKET_ARGS[@]}" "${RS_KIT[@]}" --dry-run
+assert_artifact "R22 a curl that sends the header goes on to the bucket, and an HTTP 400 there names an older curl as a cause, with no version" \
+  "echo $RS_STATUS; rs_err | grep -c 'failed: HTTP 400'; rs_err | grep -ci 'an older curl'; rs_err | grep -c -- '--restore-from file:PATH'; rs_err | grep -cE '[0-9][.][0-9]'; rs_cluster_calls" "$(printf '1\n1\n1\n1\n0\n0')"
+rs_case r22c; rs_curl_standin "$D/sig/curl" 'X-Amz-Content-Sha256: UNSIGNED-PAYLOAD\r\n'
+mkdir -p "$D/nopy"; printf '#!/bin/sh\nexit 1\n' > "$D/nopy/python3"; chmod +x "$D/nopy/python3"
+printf 'ACCESS-ID\nSECRET-KEY\n' > "$D/inputs/s3"
+RS_PATH="$D/nopy:$D/sig:$RS_PATH" rs_run "${RS_BUCKET_ARGS[@]}" "${RS_KIT[@]}" --dry-run
+assert_artifact "R22 a listener that cannot start is one line, and the run goes on to the bucket" \
+  "echo $RS_STATUS; rs_err | grep -c 'could not start a local listener'; rs_err | grep -c 'failed: HTTP 400'" "$(printf '1\n1\n1')"

@@ -357,9 +357,53 @@ need openssl "opens an openssl kit"
 need kubectl "talks to the cluster"
 need helm "installs the forge"
 [[ "$SRC/$OFFSITE" != offsite/bucket ]] || curl --help all 2>/dev/null | grep -- '--aws-sigv4' >/dev/null \
-  || die "this curl cannot sign S3 requests (--aws-sigv4, curl 7.75 or newer). Upgrade curl, or fetch the copy
+  || die "this curl cannot sign S3 requests (no --aws-sigv4 in its help). A newer curl can. Otherwise fetch the copy
        yourself and use --restore-from file:PATH."
 TMPD="$(mktemp -d "${TMPDIR:-/tmp}/tockmox-restore.XXXXXX")"
+# The probe signs one request with made-up keys to a listener on this machine, and reads the
+# headers that arrive. 0: the header is sent. 1: it is not. 2: no request arrived. 3: no listener.
+sigv4_probe() {
+  local pf="$TMPD/probe.port" hf="$TMPD/probe.headers" lp port
+  python3 -I - "$pf" "$hf" >/dev/null 2>&1 <<'PY' &
+import socket, sys
+pf, hf = sys.argv[1], sys.argv[2]
+s = socket.socket(); s.settimeout(2)
+s.bind(("127.0.0.1", 0)); s.listen(1)
+open(pf, "w").write(str(s.getsockname()[1]))
+try:
+    c, _ = s.accept(); c.settimeout(2)
+    data = b""
+    while b"\r\n\r\n" not in data:
+        chunk = c.recv(4096)
+        if not chunk: break
+        data += chunk
+    open(hf, "w").write(data.decode("latin-1"))
+    c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    c.close()
+except OSError:
+    pass
+PY
+  lp=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s "$pf" ]] && break; sleep 0.2; done
+  if [[ ! -s "$pf" ]]; then wait "$lp" 2>/dev/null; return 3; fi
+  port="$(<"$pf")"
+  printf 'user = "%s:%s"\n' "probe" "probe" | curl -sS -K - --aws-sigv4 "aws:amz:${OS_S3_REGION}:s3" \
+    --connect-timeout 2 --max-time 2 -o /dev/null "http://127.0.0.1:$port/probe" >/dev/null 2>&1 || true
+  wait "$lp" 2>/dev/null || true
+  [[ -s "$hf" ]] || return 2
+  grep -qi '^x-amz-content-sha256:' "$hf" && return 0
+  return 1
+}
+if [[ "$SRC/$OFFSITE" == offsite/bucket ]]; then
+  PROBE=0; sigv4_probe || PROBE=$?
+  case "$PROBE" in
+    0) ok "this curl sends the header a store needs on a signed request" ;;
+    1) die "this curl does not sign S3 requests the way this store needs: it sends no X-Amz-Content-Sha256 header. A newer curl does.
+       Otherwise fetch the copy yourself and use --restore-from file:PATH. Nothing was installed." ;;
+    2) warn "this curl sent no request to the local listener, so how it signs is not checked; going on." ;;
+    *) warn "could not start a local listener, so how this curl signs is not checked; going on." ;;
+  esac
+fi
 ok "request is consistent"
 
 # ---------------------------------------------------------------- the rebuild drill
@@ -545,9 +589,9 @@ elif [[ "$OFFSITE" == bucket ]]; then
   }
   st="$(s3_get "$(key_of latest)" "$TMPD/latest")"
   [[ "$st" == 200 ]] || die "reading the copy's pointer ($(key_of latest)) from $OS_S3_ENDPOINT/$OS_S3_BUCKET failed: HTTP $st.
-       Is this the bucket the off-site job writes to, with credentials that can read it? An older curl, such as 7.81,
-       passes the first check and can still fail to sign requests to some S3 compatible stores, and this curl is version $(curl --version 2>/dev/null | sed -n '1s/^curl \([^ ]*\).*/\1/p').
-       In that case fetch the copy yourself and use --restore-from file:PATH. Nothing was installed."
+       Is this the bucket the off-site job writes to, with credentials that can read it? An older curl that does not sign
+       requests the way some S3 compatible stores need can cause this too. Otherwise fetch the copy yourself and use
+       --restore-from file:PATH. Nothing was installed."
   [[ "$(head -1 "$TMPD/latest")" == "$COPY_FORMAT" ]] || die "the copy's pointer is not '$COPY_FORMAT': $(head -c 80 "$TMPD/latest")"
   field() { awk -v k="$1" '$1==k{print $2; exit}' "$TMPD/latest"; }
   WANT_COMMIT="$(field commit)"; BKEY="$(field bundle)"; BSUM="$(field sha256)"; COPY_CREATED="$(field created)"
