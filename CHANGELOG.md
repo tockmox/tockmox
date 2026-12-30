@@ -90,6 +90,19 @@ costs you, with the reasoning in the documentation rather than here.
 
 ### Fixed
 
+- **The backup store no longer fills by itself.** In 0.9.1 and earlier, backups of the model
+  gateway's database were never deleted, so the shipped store (10 GiB) filled with time. A full
+  store takes no new backup, and the databases can then run out of disk and stop. These backups
+  now stay 14 days. **The upgrade deletes the older ones for good, also in a store of your own** if
+  you named it in `modelGateway.database.backup.objectStore`. A store that you named in
+  `objectStoreName` is not touched. **Action:** none for most sites. **If you kept long backups on
+  purpose,** set `modelGateway.database.backup.objectStore.retentionPolicy` in the same change as
+  the new version, for example to `365d`. An empty value keeps every backup. On 0.9.1 and earlier,
+  one command sets the limit (docs/operations/backup-restore.md, "Keep the store from filling").
+  This change does not repair a site whose databases have already stopped.
+- **Going back from 0.9.1 to 0.9.0 was tested on one node.** What was there before the upgrade was
+  still there, and so was what was written on 0.9.1. Going back from this release was not part of
+  that test (docs/deployment/upgrade.md, "Roll back").
 - **The Git server commands no longer stop at the start of their connection on a busy machine.**
   `bootstrap-forge`, `move-forge` and `move-in-forge` could end with only
   `sed: can't read ... pf.log`, because they read a file a moment before it existed. If you saw
