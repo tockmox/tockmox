@@ -108,6 +108,7 @@ One subcommand DOES write to a cluster, and only when you name it:
                      rebuild's refusals, run the real rebuild from the latest
                      off-site copy and kit, and write the result where the
                      site's drill-check reads it. Same options as --restore-from.
+  show-recovery     print the administrator's login from a recovery kit (--which admin --kit FILE --passphrase-file FILE). Writes nothing to disk.
   write-node-sources write each node's addresses into the site's policy values
                      (safe to run again). Run '$ME write-node-sources --help'.
   install-argocd     install Argo CD with helm, or leave a working one as it is.
@@ -473,6 +474,59 @@ fi
 if [[ "${1:-}" == "rebuild-drill" ]]; then
   shift
   exec bash "$SELF/forge-restore.sh" drill "$@"
+fi
+# show-recovery prints the administrator's login from a recovery kit, to this terminal and nowhere
+# else. The kit is opened through a pipe, so no temp file is written, and the passphrase or identity
+# is read from a file, never given as an argument. Every refusal prints nothing on stdout.
+if [[ "${1:-}" == "show-recovery" ]]; then
+  shift
+  SR_WHICH=""; SR_KIT=""; SR_PASS=""; SR_AGE=""
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --which) SR_WHICH="${2:?--which needs a value: admin}"; shift 2 ;;
+      --kit) SR_KIT="${2:?--kit needs a file}"; shift 2 ;;
+      --passphrase-file) SR_PASS="${2:?--passphrase-file needs a file}"; shift 2 ;;
+      --age-identity) SR_AGE="${2:?--age-identity needs a file}"; shift 2 ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "show-recovery does not know that argument. Nothing was printed. Run '$ME --help' for the list." ;;
+    esac
+  done
+  case "$SR_WHICH" in
+    admin) ;;
+    *) die "show-recovery does not know that --which. It knows: admin. Nothing was printed." ;;
+  esac
+  [[ -n "$SR_KIT" && -r "$SR_KIT" ]] || die "show-recovery needs --kit FILE, the recovery kit, and cannot read it. Nothing was printed."
+  if [[ -n "$SR_AGE" ]]; then
+    command -v age >/dev/null 2>&1 || die "show-recovery needs age on this computer to open an age kit. Install age and run this again. Nothing was printed."
+    [[ -r "$SR_AGE" ]] || die "show-recovery cannot read the --age-identity file. Nothing was printed."
+  else
+    command -v openssl >/dev/null 2>&1 || die "show-recovery needs openssl on this computer. Install it and run this again. Nothing was printed."
+    [[ -n "$SR_PASS" && -s "$SR_PASS" ]] || die "show-recovery needs --passphrase-file FILE, the passphrase the kit was sealed with (or --age-identity FILE for an age kit). Nothing was printed."
+  fi
+  # The same marker and iteration count as bootstrap-forge.sh and forge-restore.sh.
+  SR_MARKER="# tockmox-recovery-kit v1"; SR_ITER=600000
+  SR_RC=0
+  if [[ -n "$SR_AGE" ]]; then
+    SR_PLAIN="$(age -d -i "$SR_AGE" < "$SR_KIT" 2>/dev/null)" || SR_RC=$?
+  else
+    SR_PLAIN="$(openssl enc -d -aes-256-cbc -pbkdf2 -iter "$SR_ITER" -pass "file:$SR_PASS" < "$SR_KIT" 2>/dev/null)" || SR_RC=$?
+  fi
+  [[ "$SR_RC" -eq 0 ]] || die "show-recovery could not open the kit. The passphrase or identity may be wrong, or this is not a recovery kit. Check both and run this again. Nothing was printed."
+  # The section is checked before anything is printed: marker on line 1, the forge-admin section,
+  # and the end line. Each failure has its own exit code, so the message can say what to do next.
+  SR_RC=0
+  SR_BODY="$(printf '%s\n' "$SR_PLAIN" | awk -v m="$SR_MARKER" '
+    NR==1 { if ($0 != m) bad=1; next }
+    /^=== / { adm = ($0 == "=== forge-admin"); if (adm) found=1; if ($0 == "=== end") ended=1; next }
+    adm { body = body $0 "\n" }
+    END { if (NR == 0 || bad) exit 4; if (!found) exit 5; if (!ended) exit 3; printf "%s", body }')" || SR_RC=$?
+  case "$SR_RC" in
+    0) printf '%s\n' "$SR_BODY"; exit 0 ;;
+    3) die "show-recovery: the kit is cut short, its end line is missing. Get a whole copy of the kit and run this again. Nothing was printed." ;;
+    4) die "show-recovery: this is not a Tockmox recovery kit, or the passphrase is wrong. Nothing was printed." ;;
+    5) die "show-recovery: this kit has no administrator section. Nothing was printed." ;;
+    *) die "show-recovery could not read the kit. Nothing was printed." ;;
+  esac
 fi
 for _a in "$@"; do
   if [[ "$_a" == "--restore-from" || "$_a" == --restore-from=* ]]; then
