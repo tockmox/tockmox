@@ -20,7 +20,11 @@ written into it. `tockmox-litellm-db` is fixed for the same reason.
 apiVersion: v1
 kind: ConfigMap
 metadata:
+  # Wave -1: the migrations Job mounts this volume too, so it is in place
+  # before that Job runs, ahead of the gateway Deployment at wave 0.
   name: tockmox-litellm-hooks
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
   labels:
     {{- include "tockmox.labels" . | nindent 4 }}
 data:

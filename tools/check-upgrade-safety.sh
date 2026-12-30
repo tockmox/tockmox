@@ -19,7 +19,8 @@
 #     own, and neither template file is back in the chart); its OWN metadata
 #     carries argocd.argoproj.io/hook: Sync and hook-delete-policy:
 #     BeforeHookCreation, no Helm hook, and its pod template carries neither;
-#     the CNPG Cluster it waits on is in the same sync wave; a LiteLLM image
+#     the CNPG Cluster it waits on is in the same sync wave and the gateway
+#     Deployment is in a later one; a LiteLLM image
 #     bump keeps the name and the hook and changes the image (the migration
 #     reruns with no operator step); and each setting that would turn this into
 #     a PreSync deadlock, an ordinary Job or no migration at all refuses to
@@ -28,6 +29,12 @@
 #     BeforeHookCreation). `--selftest` proves it goes red on a PreSync hook, a
 #     hash-named Job, a missing hook, split sync waves and a guard that no
 #     longer refuses.
+# F1c What the migrations Job needs is in its wave or an earlier one: the CNPG
+#     Cluster it connects to, and the ConfigMaps and ServiceAccount it mounts or
+#     reads, are each in a sync wave no later than the Job's. A later one is
+#     applied after the Job has run. Asserted on the render, with
+#     tools/test_f1c_prerequisites.sh planting a later wave on the Cluster in a
+#     copy of the chart and seeing this check go red.
 # F1b The seam F1 relies on is still upstream's. The vendored litellm-helm chart
 #     is rendered on its own with the same values: migrationJob.jobAnnotations
 #     must land on the Job's own metadata and not on its pod template. A
@@ -157,7 +164,7 @@ command -v helm >/dev/null 2>&1 || { echo "check-upgrade-safety: helm not on PAT
 python3 -c 'import yaml' 2>/dev/null || { echo "check-upgrade-safety: python3 PyYAML missing" >&2; echo "SKIPPED: python3 has no PyYAML" >&2; exit 2; }
 
 UPGRADE=docs/deployment/upgrade.md
-AI_CHART=charts/tockmox-ai
+AI_CHART=${AI_CHART:-charts/tockmox-ai}
 ID_CHART=charts/tockmox-identity
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
@@ -191,7 +198,7 @@ render_ai() {
     presync)  sed 's#argocd.argoproj.io/hook: Sync#argocd.argoproj.io/hook: PreSync#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
     hashname) sed 's#name: t-litellm-migrations$#name: t-litellm-migrations-0123456789#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
     nohook)   grep -v 'argocd.argoproj.io/hook' "$tmp/ai.yaml" > "$tmp/ai.mut" || true ;;
-    wave)     sed 's#^  name: tockmox-litellm-db$#  name: tockmox-litellm-db\n  annotations: {argocd.argoproj.io/sync-wave: "-1"}#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
+    wave)     sed 's#^  name: tockmox-litellm-db$#  name: tockmox-litellm-db\n  annotations: {argocd.argoproj.io/sync-wave: "-2"}#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
     *) return 0 ;;
   esac
   mv "$tmp/ai.mut" "$tmp/ai.yaml"
@@ -335,19 +342,22 @@ else
   else
     good "F1: one migrations Job, the subchart's own ($name), a Sync hook with BeforeHookCreation on its own metadata"
     # The Job and the Cluster it waits on are one wave, so the Job's retry budget covers the bootstrap.
+    # The gateway it migrates for is in a later wave, so a new gateway pod never starts ahead of the Job.
     python3 - "$tmp/ai.yaml" <<'PY' || rc=1
 import sys, yaml
 w = {}
 for d in yaml.safe_load_all(open(sys.argv[1])):
     if not d: continue
     k = d.get("kind"); n = d["metadata"]["name"]
-    if (k == "Job" and n == "t-litellm-migrations") or (k == "Cluster" and n == "tockmox-litellm-db"):
+    if (k == "Job" and n == "t-litellm-migrations") or (k == "Cluster" and n == "tockmox-litellm-db") or (k == "Deployment" and n == "t-litellm"):
         w[k] = str((d["metadata"].get("annotations") or {}).get("argocd.argoproj.io/sync-wave", "0"))
-if set(w) != {"Job", "Cluster"}:
-    print("FAIL F1: could not find both the migrations Job and the CNPG Cluster (%s)" % sorted(w)); sys.exit(1)
+if set(w) != {"Job", "Cluster", "Deployment"}:
+    print("FAIL F1: could not find the migrations Job, the CNPG Cluster and the gateway Deployment (%s)" % sorted(w)); sys.exit(1)
 if w["Job"] != w["Cluster"]:
     print("FAIL F1: the migrations Job is in sync wave %s and the CNPG Cluster in sync wave %s; the Job's retry budget only covers the database's bootstrap when they are applied together" % (w["Job"], w["Cluster"])); sys.exit(1)
-print("  ok F1: the migrations Job and the CNPG Cluster share sync wave %s" % w["Job"])
+if int(w["Deployment"]) <= int(w["Job"]):
+    print("FAIL F1: the gateway Deployment is in sync wave %s, not after the migrations Job's wave %s; a new gateway pod would start before the schema is migrated" % (w["Deployment"], w["Job"])); sys.exit(1)
+print("  ok F1: the migrations Job and the CNPG Cluster share sync wave %s, and the gateway Deployment is after it in wave %s" % (w["Job"], w["Deployment"]))
 PY
     # A LiteLLM image bump mid-life: same Job name, same hook, the new image. The hook reruns the migration.
     got=$(migration_jobs --set litellm.image.tag=9.9.9)
@@ -357,6 +367,30 @@ PY
     else
       bad "F1: --set litellm.image.tag=9.9.9 gives '$got'; want $name, Sync, BeforeHookCreation and the 9.9.9 image"
     fi
+    # ---------------------------------------------------------------- F1c
+    # What the Job needs (its database, the ConfigMaps and ServiceAccount it mounts or reads) is in the Job's wave or an
+    # earlier one. A later one is applied after the Job has run, so the Job starts before the thing it needs exists.
+    python3 - "$tmp/ai.yaml" <<'PY' || rc=1
+import sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+def wave(d):
+    return int((d["metadata"].get("annotations") or {}).get("argocd.argoproj.io/sync-wave", "0"))
+job = [d for d in docs if d.get("kind") == "Job" and d["metadata"]["name"] == "t-litellm-migrations"][0]
+pod = job["spec"]["template"]["spec"]
+want = {("Cluster", "tockmox-litellm-db"), ("ServiceAccount", pod.get("serviceAccountName") or "default")}
+for v in pod.get("volumes") or []:
+    if "configMap" in v: want.add(("ConfigMap", v["configMap"]["name"]))
+for c in (pod.get("containers") or []) + (pod.get("initContainers") or []):
+    for e in c.get("envFrom") or []:
+        if "configMapRef" in e: want.add(("ConfigMap", e["configMapRef"]["name"]))
+    for e in c.get("env") or []:
+        ref = (e.get("valueFrom") or {}).get("configMapKeyRef")
+        if ref: want.add(("ConfigMap", ref["name"]))
+late = [(k, n, wave(d)) for d in docs for (k, n) in sorted(want) if d.get("kind") == k and d["metadata"]["name"] == n and wave(d) > wave(job)]
+if late:
+    print("FAIL F1c: a prerequisite of the migrations Job is in a later sync wave than the Job (wave %d); Argo applies it after the Job has run: %s" % (wave(job), "; ".join("%s %s in wave %d" % x for x in late))); sys.exit(1)
+print("  ok F1c: every prerequisite of the migrations Job (%s) is in its wave %d or earlier" % (", ".join(sorted(n for _, n in want)), wave(job)))
+PY
   fi
 fi
 # Each setting that would turn the hook into a deadlock, an ordinary Job or no migration refuses to render.
