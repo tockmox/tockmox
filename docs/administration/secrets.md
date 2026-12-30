@@ -491,13 +491,20 @@ publishing to any other topic `403`.
 Adding Apprise later:
 
 ```bash
+BRIDGE_TOKEN=$(kubectl -n tockmox-monitoring get secret tockmox-ntfy-auth \
+  -o jsonpath='{.data.NTFY_BRIDGE_TOKEN}' | base64 -d)
+
 printf '%s\n%s' \
-    'tockmox=ntfy://tockmox-ntfy.tockmox-monitoring.svc/alerts' \
+    "tockmox=ntfy://${BRIDGE_TOKEN}@tockmox-ntfy.tockmox-monitoring.svc/alerts" \
     'tockmox=mailto://user:pass@smtp.example.com' \
   | kubectl -n tockmox-monitoring create secret generic tockmox-apprise-config \
   --from-file=tockmox=/dev/stdin \
   --dry-run=client -o yaml | seal > secrets/apprise-config.sealed.yaml
 ```
+
+The ntfy line carries the bridge token as its credential, the same form
+`tools/mint-secrets.sh --with-apprise` writes; the example reads it from the
+`NTFY_BRIDGE_TOKEN` key of `tockmox-ntfy-auth`, so no token is pasted into the shell.
 
 Keep the `ntfy://` line when you add email or Slack, or turning on fan-out
 quietly costs you the phone path. **Every line starts `tockmox=`** (the tag the
