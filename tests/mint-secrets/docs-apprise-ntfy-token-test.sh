@@ -35,13 +35,13 @@ section=$(sed -n '/^Adding Apprise later:/,/^### Until they exist/p' "$DOCS")
 [ -n "$section" ] || { echo "FAIL the Adding Apprise later section is not in the page"; exit 1; }
 
 # shellcheck disable=SC2016 # literal text in the page, not an expansion
-if printf '%s\n' "$section" | grep -qF 'tockmox=ntfy://${BRIDGE_TOKEN}@tockmox-ntfy.tockmox-monitoring.svc/alerts'; then
+if grep -qF 'tockmox=ntfy://${BRIDGE_TOKEN}@tockmox-ntfy.tockmox-monitoring.svc/alerts' <<<"$section"; then
   check "the example writes the tockmox line with the bridge token as its credential" ok
 else
   check "the example writes the tockmox line with the bridge token as its credential" bad
 fi
 
-if printf '%s\n' "$section" | grep -qF 'ntfy://tockmox-ntfy'; then
+if grep -qF 'ntfy://tockmox-ntfy' <<<"$section"; then
   check "the example carries no bare ntfy:// line" bad
 else
   check "the example carries no bare ntfy:// line" ok
@@ -49,13 +49,14 @@ fi
 
 # One prose sentence names the key. The command lines name it too, but on other
 # lines; the sentence is the one line that names both the key and the Secret.
-if printf '%s\n' "$section" | grep -F 'NTFY_BRIDGE_TOKEN' | grep -qF 'tockmox-ntfy-auth'; then
+key_lines=$(grep -F 'NTFY_BRIDGE_TOKEN' <<<"$section" || true)
+if grep -qF 'tockmox-ntfy-auth' <<<"$key_lines"; then
   check "a sentence says the token is the NTFY_BRIDGE_TOKEN key of tockmox-ntfy-auth" ok
 else
   check "a sentence says the token is the NTFY_BRIDGE_TOKEN key of tockmox-ntfy-auth" bad
 fi
 
-if printf '%s\n' "$section" | grep -qE 'tk_[A-Za-z0-9]'; then
+if grep -qE 'tk_[A-Za-z0-9]' <<<"$section"; then
   check "the example shows no real token" bad
 else
   check "the example shows no real token" ok
