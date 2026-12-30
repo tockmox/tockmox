@@ -56,6 +56,7 @@
     "site-apps": "installer apps"
   },
   "apps": {
+    "actual": "actual",
     "grocy": "grocy",
     "searxng": "searxng",
     "tandoor": "tandoor",
