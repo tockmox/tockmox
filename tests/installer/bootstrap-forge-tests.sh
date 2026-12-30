@@ -754,3 +754,44 @@ set +e
 set -e
 assert_artifact "F56 ... and bootstrap-secrets takes every word of it: it goes on to look for the controller (the shims' cluster has none)" \
   "grep -c 'request is consistent' '$D/out/seal'; grep -c 'Looking for a sealed-secrets controller' '$D/out/seal'" "$(printf '1\n1')"
+
+# F57. A site folder behind the forge's main is refused as out of date, with the one command that goes on from a current copy.
+fk_case f57
+fk_run
+assert_artifact "F57 the first publish finishes" "echo $FS_STATUS" "0"
+( export PATH="$REAL_PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  git clone -q "$D/state/forge/tockmox/site.git" "$D/f57clone"
+  printf 'merged in the forge\n' > "$D/f57clone/merged-in-the-forge"
+  git -C "$D/f57clone" add -A
+  git -C "$D/f57clone" -c user.name=t -c user.email=t@example.invalid commit -q -m "a merged change"
+  git -C "$D/f57clone" push -q origin main )
+F57_BEFORE="$(fk_git rev-parse main)"
+fk_run
+assert_artifact "F57 a folder behind the forge is refused" "echo $FS_STATUS" "1"
+assert_artifact "F57 ... it says the folder is out of date, and to get a current clone from the forge" \
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c -F 'This folder is out of date'; cat '$D/out/stdout' '$D/out/stderr' | grep -c -F 'Get a current clone of the repository from the forge'" "$(printf '1\n1')"
+assert_artifact "F57 ... it gives the exact command to run again, with the clone and a new kit file named" \
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c -E 'bootstrap-forge --site PATH_TO_CLONE --context [^ ]+ --kit-out NEW_FILE\$'" "1"
+assert_artifact "F57 ... and it does not warn that a fresh copy would lose a commit" \
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c 'would lose' || true" "0"
+assert_artifact "F57 ... and nothing is pushed" "[ \"\$(fk_git rev-parse main)\" = '$F57_BEFORE' ] && echo unchanged" "unchanged"
+
+# F58. A site folder holding a commit the forge lacks gets different words, because a fresh copy would lose that commit.
+fk_case f58
+fk_run
+assert_artifact "F58 the first publish finishes" "echo $FS_STATUS" "0"
+( export PATH="$REAL_PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  git clone -q "$D/state/forge/tockmox/site.git" "$D/f58clone"
+  printf 'merged in the forge\n' > "$D/f58clone/merged-in-the-forge"
+  git -C "$D/f58clone" add -A
+  git -C "$D/f58clone" -c user.name=t -c user.email=t@example.invalid commit -q -m "a merged change"
+  git -C "$D/f58clone" push -q origin main )
+printf 'only in this folder\n' > "$D/site/only-here"   # the run commits what the folder holds, so this is a commit the forge lacks
+F58_BEFORE="$(fk_git rev-parse main)"
+fk_run
+assert_artifact "F58 a folder with a commit of its own is refused" "echo $FS_STATUS" "1"
+assert_artifact "F58 ... it says the folder has a commit the forge does not have, and that a fresh clone would lose it" \
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c -F 'has a commit the forge does not have'; cat '$D/out/stdout' '$D/out/stderr' | grep -c -F 'A fresh clone would lose that commit'" "$(printf '1\n1')"
+assert_artifact "F58 ... it gives the exact command to run again, with the clone and a new kit file named" \
+  "cat '$D/out/stdout' '$D/out/stderr' | grep -c -E 'bootstrap-forge --site PATH_TO_CLONE --context [^ ]+ --kit-out NEW_FILE\$'" "1"
+assert_artifact "F58 ... and nothing is pushed" "[ \"\$(fk_git rev-parse main)\" = '$F58_BEFORE' ] && echo unchanged" "unchanged"

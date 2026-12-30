@@ -700,7 +700,13 @@ The cluster makes a new key about every 30 days, and this backup does not have i
 
 Without a copy, losing the cluster loses the history of your settings, and the Tockmox console reminds you. You can add one now or later.
 
-**Have you changed a setting since the installation?** Then the folder on your workstation is out of date, and the command refuses with `The forge holds history this directory does not`. It pushes nothing. [Clone the site from the forge](../administration/site-forge.md#changing-your-site), set `SITE_REPO` to that clone, and run the command again: the clone is what `--site` names. A change that exists only in the old folder is not in the clone. Send it to the forge as a pull request.
+**Have you changed a setting since the installation?** Then the folder on your workstation is out of date, and the command refuses with `the forge holds commits that ... does not have`. It pushes nothing. [Clone the site from the forge](../administration/site-forge.md#changing-your-site) into a new folder, then run the command again with `--site` naming that clone and a new `--kit-out` file name, for example:
+
+```sh
+cd "$TOCKMOX" && ./install/tockmox-install.sh bootstrap-forge --site ~/tockmox-site-forge --context CONTEXT --kit-out NEW_FILE
+```
+
+Add the other options you used the first time. If the old folder holds a change of its own that the forge does not have, the command says so instead: `has a commit the forge does not have`. A fresh clone would lose that change, so send it to the forge as a pull request first, then clone the site and run the command again as above.
 
 Run the command from [publish to the built-in forge](#publish-to-the-built-in-forge) again, with a new `--kit-out` file name and one of these:
 
