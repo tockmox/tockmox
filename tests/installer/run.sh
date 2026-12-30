@@ -604,6 +604,11 @@ assert_artifact "the ntfy credentials are minted through a local container runti
 . "$HERE/recovery-kit-passphrase-tests.sh"
 
 # ----------------------------------------------------------------
+# install/tockmox-install.sh show-recovery: the administrator's login from a recovery kit.
+# shellcheck disable=SC1091
+. "$HERE/show-recovery-tests.sh"
+
+# ----------------------------------------------------------------
 # install/prereqs-report.sh: the one list of the workstation's tools.
 # shellcheck disable=SC1091
 . "$HERE/prereqs-report-tests.sh"
