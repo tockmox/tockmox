@@ -210,6 +210,14 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         si = j.get("sign_in") if code == 200 else None
         return si if isinstance(si, dict) and act.web_origin(si.get("authorize_url", "")) and si.get("client_id") else {}
 
+    def no_sign_in(request, detail: str = "") -> str:
+        """Why a Save cannot be sent without a sign-in: a forge that does not answer is said so; a site with none
+        configured keeps its words (detail is added to those only)."""
+        code, j = changes_of(request)
+        if code != 200 and j.get("paused"):
+            return "the site forge is not answering, so nothing was done"
+        return "the console has no sign-in to the site forge configured" + detail
+
     def change_row(request, number: int, applied: bool = False, fresh: bool = False) -> dict:
         code, j = changes_of(request, fresh)
         if code != 200:
@@ -360,7 +368,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             if kind in act.FORGE_PERSON_KINDS:
                 sign_in = forge_sign_in(request)
             if kind in act.FORGE_PERSON_KINDS and not (sign_in and forge_redirect):
-                raise act.Refused("the console has no sign-in to the site forge configured (actions.changes.oauth)")
+                raise act.Refused(no_sign_in(request, " (actions.changes.oauth)"))
             it = act.check(cfg, act.intent(kind, target, draft, u.sub))
             preview, off = None, []
             # None is "not known": then it may have been, and the page says and shows as much
@@ -445,7 +453,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         except (ValueError, TypeError, act.Refused) as e:
             return nope(request, u, f"Not sent: {e}.", 400)
         if kind in act.FORGE_PERSON_KINDS and not (forge_sign_in(request) and forge_redirect):
-            return nope(request, u, "Not sent: the console has no sign-in to the site forge configured.", 409)
+            return nope(request, u, f"Not sent: {no_sign_in(request)}.", 409)
         return to_idp(request, u, it, _back(back), move=move)
 
     def to_forge(request, u, it, back, claims, again=False):
@@ -453,7 +461,7 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         The step-up's ID token waits here meanwhile: the browser carries only a one-use handle to it."""
         si = forge_sign_in(request)
         if not (si and forge_redirect):
-            return finished(request, u, it, back, code=409, reason="the console has no sign-in to the site forge configured")
+            return finished(request, u, it, back, code=409, reason=no_sign_in(request))
         verifier = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode()
         state, handle = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
         url = si["authorize_url"] + "?" + urlencode(

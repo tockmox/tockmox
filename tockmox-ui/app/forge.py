@@ -37,6 +37,8 @@ from . import values_edit as ve
 log = logging.getLogger("tockmox.actions.forge")
 DIFF_MAX = 400_000                  # a diff larger than this is shown cut, with the forge's link for the rest
 LIST_MAX = 50
+CLOSED_PAGE = 20                     # the closed changes are read this many at a time, declined ones included
+CLOSED_PAGES_MAX = 5                 # ...and no more pages than this, however few are applied
 READ_TOGETHER = 8                    # requests to the forge at once, for the list of changes
 REVERT_FILES_MAX = 200
 ORIGIN = re.compile(r"^Tockmox-Origin:\s*([a-z0-9-]{1,40})\s*$", re.M | re.I)
@@ -218,9 +220,16 @@ class Forge:
             if r.status_code >= 300:
                 raise self._refuse(r, "the list of changes")
             waiting = [pr for pr in (r.json() or []) if (pr.get("base") or {}).get("ref") == self.base]
-            r = self._get(c, f"/repos/{self.repo}/pulls", state="closed", sort="recentupdate", limit=20)
-            merged = [pr for pr in (r.json() or [] if r.status_code < 300 else [])
-                      if pr.get("merged") and (pr.get("base") or {}).get("ref") == self.base]
+            merged = []
+            for page in range(1, CLOSED_PAGES_MAX + 1):
+                r = self._get(c, f"/repos/{self.repo}/pulls", state="closed", sort="recentupdate", limit=CLOSED_PAGE,
+                              page=page)
+                if r.status_code >= 300:
+                    break
+                rows = r.json() or []
+                merged += [pr for pr in rows if pr.get("merged") and (pr.get("base") or {}).get("ref") == self.base]
+                if len(merged) >= 10 or len(rows) < CLOSED_PAGE:
+                    break
             merged.sort(key=lambda pr: str(pr.get("merged_at") or ""), reverse=True)
 
             def applied(pr):
@@ -490,6 +499,9 @@ class Forge:
         line = f"Approved-by: {person['name']} <{person['email']}>" if person.get("email") else f"Approved-by: {person['name']}"
         with self._c(token) as c:
             pr = self._fresh(c, number, head)
+            if pr.get("mergeable") is False:              # said now, before an approval is written or the forge is waited on
+                raise act.Refused(f"#{number} conflicts with {self.base}, so it cannot merge; nothing was approved. "
+                                  "Resolve the conflict, then approve it again")
             if not saving and _login(pr).lower() == str(person.get("login", "")).lower():
                 self._self_approval(c, number, _login(pr), person)         # refused before anything is written
                 return self._approve_own(pr, head, token, person)
@@ -525,10 +537,15 @@ class Forge:
                                      "head_commit_id": head})
                     if not (r.status_code == 405 and left and "try again later" in r.text.lower()):
                         break
+                    if self._pull(c, number).get("mergeable") is False:   # a conflict the forge found now: no more waiting
+                        break
                     time.sleep(1)
             except httpx.HTTPError as e:
                 raise act.Refused("the forge did not answer the merge; the approval stands, and the change is not "
                                   "applied yet: approve it again") from e
+            if r.status_code == 405 and self._pull(c, number).get("mergeable") is False:
+                raise act.Refused(f"#{number} conflicts with {self.base}, so it was not merged; the approval stands. "
+                                  "Resolve the conflict, then approve it again")
             if r.status_code == 405:
                 raise self._refuse(r, "the merge: its branch rule is not met (your approval must count: are you in "
                                       "the approvers team?)")
