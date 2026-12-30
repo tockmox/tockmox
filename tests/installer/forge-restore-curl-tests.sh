@@ -3,7 +3,7 @@
 #
 # Sourced by run.sh after forge-restore-tests.sh, whose site, copy and kit it uses.
 # A restore from a bucket that cannot read the copy, on a curl that lists --aws-sigv4
-# but is old: the message names an older curl as a cause, and the way round it.
+# but is old: the message names the curl version and the way round it.
 
 rs_case rc1
 mkdir -p "$D/bin"
@@ -22,9 +22,9 @@ RS_PATH="$D/bin:$RS_PATH" rs_run --restore-from offsite --offsite-s3-endpoint ht
   --offsite-s3-bucket copies --offsite-s3-credentials inputs/s3 "${RS_KIT[@]}" --dry-run
 assert_artifact "RC1 a copy that cannot be read stops the run" \
   "echo $RS_STATUS; rs_err | grep -c 'failed: HTTP 400'" "$(printf '1\n1')"
-assert_artifact "RC1 the message names an older curl as a cause, and the file route, with no version" \
-  "tr '\n' ' ' < '$D/out/stderr' | tr -s ' ' | grep -o -e 'An older curl' -e '--restore-from file:PATH'; tr '\n' ' ' < '$D/out/stderr' | grep -cE '[0-9][.][0-9]'" \
-  "$(printf 'An older curl\n--restore-from file:PATH\n0')"
+assert_artifact "RC1 the message names this curl's version, the older-curl cause and the file route" \
+  "tr '\n' ' ' < '$D/out/stderr' | tr -s ' ' | grep -o -e 'this curl is version 7.81.0' -e 'older curl, such as 7.81' -e '--restore-from file:PATH'" \
+  "$(printf 'older curl, such as 7.81\nthis curl is version 7.81.0\n--restore-from file:PATH')"
 assert_artifact "RC1 nothing is installed: no kubectl or helm call, no new kit" \
   "rs_cluster_calls; [ -e '$D/kits/new.kit' ] && echo kit || echo no-kit" "$(printf '0\nno-kit')"
 assert_artifact "RC1 the secret key is not printed" "cat '$D/out/stdout' '$D/out/stderr' | grep -c 'SECRET-KEY' || true" "0"

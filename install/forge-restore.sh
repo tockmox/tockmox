@@ -363,7 +363,7 @@ TMPD="$(mktemp -d "${TMPDIR:-/tmp}/tockmox-restore.XXXXXX")"
 # The probe signs one request with made-up keys to a listener on this machine, and reads the
 # headers that arrive. 0: the header is sent. 1: it is not. 2: no request arrived. 3: no listener.
 sigv4_probe() {
-  local pf="$TMPD/probe.port" hf="$TMPD/probe.headers" lp port
+  local pf="$TMPD/probe.port" hf="$TMPD/probe.headers" lp port purl
   python3 -I - "$pf" "$hf" >/dev/null 2>&1 <<'PY' &
 import socket, sys
 pf, hf = sys.argv[1], sys.argv[2]
@@ -387,8 +387,9 @@ PY
   for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s "$pf" ]] && break; sleep 0.2; done
   if [[ ! -s "$pf" ]]; then wait "$lp" 2>/dev/null; return 3; fi
   port="$(<"$pf")"
+  purl="http://127.0.0.1:$port/probe"
   printf 'user = "%s:%s"\n' "probe" "probe" | curl -sS -K - --aws-sigv4 "aws:amz:${OS_S3_REGION}:s3" \
-    --connect-timeout 2 --max-time 2 -o /dev/null "http://127.0.0.1:$port/probe" >/dev/null 2>&1 || true
+    --connect-timeout 2 --max-time 2 -o /dev/null "$purl" >/dev/null 2>&1 || true
   wait "$lp" 2>/dev/null || true
   [[ -s "$hf" ]] || return 2
   grep -qi '^x-amz-content-sha256:' "$hf" && return 0
@@ -589,9 +590,9 @@ elif [[ "$OFFSITE" == bucket ]]; then
   }
   st="$(s3_get "$(key_of latest)" "$TMPD/latest")"
   [[ "$st" == 200 ]] || die "reading the copy's pointer ($(key_of latest)) from $OS_S3_ENDPOINT/$OS_S3_BUCKET failed: HTTP $st.
-       Is this the bucket the off-site job writes to, with credentials that can read it? An older curl that does not sign
-       requests the way some S3 compatible stores need can cause this too. Otherwise fetch the copy yourself and use
-       --restore-from file:PATH. Nothing was installed."
+       Is this the bucket the off-site job writes to, with credentials that can read it? An older curl, such as 7.81,
+       passes the first check and can still fail to sign requests to some S3 compatible stores, and this curl is version $(curl --version 2>/dev/null | sed -n '1s/^curl \([^ ]*\).*/\1/p').
+       In that case fetch the copy yourself and use --restore-from file:PATH. Nothing was installed."
   [[ "$(head -1 "$TMPD/latest")" == "$COPY_FORMAT" ]] || die "the copy's pointer is not '$COPY_FORMAT': $(head -c 80 "$TMPD/latest")"
   field() { awk -v k="$1" '$1==k{print $2; exit}' "$TMPD/latest"; }
   WANT_COMMIT="$(field commit)"; BKEY="$(field bundle)"; BSUM="$(field sha256)"; COPY_CREATED="$(field created)"
