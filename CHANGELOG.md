@@ -17,6 +17,11 @@ costs you, with the reasoning in the documentation rather than here.
   node, disk for a per-instance prompt cache, and no per-request metrics. Nothing has run on a
   Mac yet (docs/administration/ai-nodes.md, "oMLX").
 
+- **Each oMLX instance can have a memory ceiling of its own.** `engines.omlx.worstCaseGiB.<endpoint>` in
+  `ai-node.yaml` is now the ceiling oMLX runs that instance with, in place of the shared `memoryGuardGiB`,
+  so a small model can run beside a large one. **If you already set it for an oMLX endpoint,** that instance
+  restarts once with the stated number (docs/administration/ai-nodes.md, "oMLX").
+
 - **A swap window: a big candidate model runs in the place of a live one for a few hours at
   night, and the live one comes back by itself (experimental).** You book it in git, in
   `ai-nodes/<id>/window.yaml`; the node opens and closes it by its own clock and takes no

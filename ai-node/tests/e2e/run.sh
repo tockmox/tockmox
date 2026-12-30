@@ -252,7 +252,8 @@ src, two, one = sys.argv[1:]
 rev = "cd" * 20
 for out, ports, guard in ((two, (8095, 8096), True), (one, (8095,), True)):
     n = yaml.safe_load(open(src + "/ai-node.yaml"))
-    n.setdefault("engines", {})["omlx"] = {"version": "0.8.9", "memoryGuardGiB": 96, "maxOutputTokens": 4096}
+    n.setdefault("engines", {})["omlx"] = {"version": "0.8.9", "memoryGuardGiB": 96, "maxOutputTokens": 4096,
+                                              "worstCaseGiB": {"omlx-8096": 6}}
     d = yaml.safe_load(open(src + "/desired.yaml"))
     for port in ports:
         d["instances"].append({"id": "omlx-%d" % port, "engine": "omlx", "port": port, "gateway": "production",
@@ -270,6 +271,7 @@ play omlx "$WORK/node-omlx" -e '{"engine_omlx_left_alone": ["omlx-8096"]}'; rc=$
 [ "$rc" = 0 ] && ok "a node with oMLX instances converges" || bad "a node with oMLX instances converges" "rc=$rc; $(tail -15 "$OUT/omlx.log" | tr '\n' '|')"
 check "oMLX runs under the toolkit's guard, on one pinned snapshot, in its own base directory" "plist_get omlx-8095 args | grep -- '/opt/tockmox/engines/omlx/venv-0.8.9/bin/python -I /opt/tockmox/engines/omlx/tockmox_omlx_guard.py --served example-org/Example-Nano-4bit --snapshot /opt/tockmox/models/hf/hub/models--example-org--Example-Nano-4bit/snapshots/cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd --base /opt/tockmox/engines/omlx/instances/omlx-8095 '"
 check "it gets the memory ceiling and keeps its prompt cache under its base, with a limit" "plist_get omlx-8095 args | grep -- '--port 8095 --memory-guard-gb 96 --max-concurrent-requests 4 --paged-ssd-cache-dir /opt/tockmox/engines/omlx/instances/omlx-8095/cache --paged-ssd-cache-max-size 20GB'"
+check "an instance with a worst case of its own gets that as its ceiling, and the other keeps the shared one" "plist_get omlx-8096 args | grep -- '--port 8096 --memory-guard-gb 6 ' && ! plist_get omlx-8095 args | grep -- '--memory-guard-gb 6 '"
 check "it starts through the wrapper, as the service account, on all interfaces once pf is verified" "plist_get omlx-8095 args | grep '^/usr/local/libexec/tockmox-ai-node/start-when-firewalled ' && [ \"\$(plist_get omlx-8095 UserName)\" = inference ] && plist_get omlx-8095 args | grep -- '--host 0.0.0.0 '"
 check "the output ceiling reaches the guard, and the hub is offline" "python3 -c 'import plistlib;e=plistlib.load(open(\"/Library/LaunchDaemons/$(label omlx-8095).plist\",\"rb\"))[\"EnvironmentVariables\"];assert e[\"TOCKMOX_OMLX_MAX_OUTPUT_TOKENS\"]==\"4096\" and e[\"HF_HUB_OFFLINE\"]==\"1\"'"
 check "the instance with no secret gets no key file" "! plist_get omlx-8095 args | grep -- '--api-key-file'"
@@ -286,6 +288,16 @@ mkdir -p /opt/tockmox/engines/omlx/instances/omlx-8096/cache
 play omlxone "$WORK/node-omlx-one"; rc=$?
 [ "$rc" = 0 ] && ok "converging to one oMLX instance succeeds" || bad "converging to one oMLX instance succeeds" "rc=$rc; $(tail -15 "$OUT/omlxone.log" | tr '\n' '|')"
 check "the other one is unloaded, its file and its prompt cache gone" "[ ! -e $S/loaded/$(label omlx-8096) ] && [ ! -e /Library/LaunchDaemons/$(label omlx-8096).plist ] && [ ! -e /opt/tockmox/engines/omlx/instances/omlx-8096/cache ] && [ -e $S/loaded/$(label omlx-8095) ]"
+mkdir -p "$WORK/node-omlx-own"; cp "$WORK/node-omlx/desired.yaml" "$WORK/node-omlx-own/"
+for own in "omlx-8095: 40, omlx-8096: 6" "omlx-8096: 6"; do
+  sed -e '/memoryGuardGiB: 96/d' -e "s|^\( *\)omlx-8096: 6\$|\1${own%%, *}|" "$WORK/node-omlx/ai-node.yaml" > "$WORK/node-omlx-own/ai-node.yaml"
+  case "$own" in *,*) sed -i "s|^\( *\)omlx-8095: 40\$|\1omlx-8095: 40\n\1omlx-8096: 6|" "$WORK/node-omlx-own/ai-node.yaml" ;; esac
+  play omlxown "$WORK/node-omlx-own"; rc=$?
+  case "$own" in
+    *,*) [ "$rc" = 0 ] && plist_get omlx-8095 args | grep -- '--memory-guard-gb 40 ' >/dev/null && ok "a ceiling for each instance needs no shared one" || bad "a ceiling for each instance needs no shared one" "rc=$rc; $(tail -15 "$OUT/omlxown.log" | tr '\n' '|')" ;;
+    *) [ "$rc" != 0 ] && grep -q 'omlx-8095 has none' "$OUT/omlxown.log" && ok "an instance with no ceiling at all, beside another, is refused by name" || bad "an instance with no ceiling at all, beside another, is refused by name" "rc=$rc; $(tail -15 "$OUT/omlxown.log" | tr '\n' '|')" ;;
+  esac
+done
 sed 's|version: 0.8.9|version: 0.9.9|' "$WORK/node-omlx-one/ai-node.yaml" > "$WORK/node-omlx/ai-node.yaml"
 play omlxunvetted "$WORK/node-omlx"; rc=$?
 [ "$rc" != 0 ] && grep -q "engines.omlx.version is '0.9.9'" "$OUT/omlxunvetted.log" && ok "a release with no lock file is refused by name" || bad "a release with no lock file is refused by name" "rc=$rc"
