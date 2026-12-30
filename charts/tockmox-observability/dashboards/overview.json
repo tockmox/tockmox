@@ -1102,56 +1102,6 @@
     },
     {
       "id": 14,
-      "type": "bargauge",
-      "title": "Frontier spend by model, last 7 days",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${datasource}"
-      },
-      "gridPos": {
-        "x": 14,
-        "y": 10,
-        "w": 6,
-        "h": 6
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sort_desc(sum by (model) (increase(litellm_spend_metric_total[7d])) > 0)",
-          "refId": "A",
-          "legendFormat": "{{model}}",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "currencyUSD",
-          "decimals": 2,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "orange"
-          },
-          "min": 0
-        }
-      },
-      "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "showUnfilled": true,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "values": true
-        }
-      }
-    },
-    {
-      "id": 15,
       "type": "stat",
       "title": "Least budget left on a key",
       "description": "The tightest key's remaining budget, over keys that have a max budget. By default LiteLLM reports a key's budget only after that key's first request since the proxy started, so after a restart this reads grey until a budgeted key is used. With litellm_settings.prometheus_initialize_budget_metrics: true LiteLLM reads every key from its database every 5 minutes and reports them all. Grey means no budget was reported, not that none is set.",
@@ -1253,7 +1203,7 @@
       ]
     },
     {
-      "id": 16,
+      "id": 15,
       "type": "row",
       "title": "Capacity",
       "collapsed": false,
@@ -1266,7 +1216,7 @@
       "panels": []
     },
     {
-      "id": 17,
+      "id": 16,
       "type": "stat",
       "title": "Busiest node, memory",
       "description": "",
@@ -1362,7 +1312,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 17,
       "type": "stat",
       "title": "Busiest node, CPU (1h)",
       "description": "",
@@ -1458,7 +1408,7 @@
       }
     },
     {
-      "id": 19,
+      "id": 18,
       "type": "stat",
       "title": "Fullest volume",
       "description": "",
@@ -1560,7 +1510,7 @@
       ]
     },
     {
-      "id": 20,
+      "id": 19,
       "type": "stat",
       "title": "Longhorn storage used",
       "description": "",
@@ -1662,7 +1612,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 20,
       "type": "row",
       "title": "Is it working?",
       "collapsed": false,
@@ -1675,7 +1625,7 @@
       "panels": []
     },
     {
-      "id": 22,
+      "id": 21,
       "type": "stat",
       "title": "Alerts firing",
       "description": "Critical and warning alerts. Zero is shown only while Alertmanager's Watchdog fires; without it the tile is grey, because an empty list proves nothing.",
@@ -1783,7 +1733,7 @@
       ]
     },
     {
-      "id": 23,
+      "id": 22,
       "type": "stat",
       "title": "GitOps not synced",
       "description": "Argo CD applications that are out of sync or not healthy. Grey: Argo CD metrics are not scraped (apps.argocdMonitoring), which is not the same as all synced.",
@@ -1894,7 +1844,7 @@
       ]
     },
     {
-      "id": 24,
+      "id": 23,
       "type": "stat",
       "title": "Targets down",
       "description": "Prometheus targets that stopped answering. A target that was never configured is not counted; this is the 'it was there and went away' signal.",
@@ -1999,7 +1949,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 24,
       "type": "stat",
       "title": "Endpoints up",
       "description": "Blackbox probes of every console: the user's view of 'is it up'. Grey: no probes configured.",
@@ -2111,7 +2061,7 @@
       ]
     },
     {
-      "id": 26,
+      "id": 25,
       "type": "stat",
       "title": "Nodes not Ready",
       "description": "Kubernetes nodes whose Ready condition is false.",
@@ -2216,7 +2166,7 @@
       }
     },
     {
-      "id": 27,
+      "id": 26,
       "type": "stat",
       "title": "Stalest restore drill",
       "description": "Backups are only proven by a restore. Days since the drill that passed LONGEST ago (CronJobs named *-drill). Not seen here: a drill that has never passed, and drills run as Argo CronWorkflows until they emit a success metric.",
@@ -2328,7 +2278,7 @@
       ]
     },
     {
-      "id": 28,
+      "id": 27,
       "type": "stat",
       "title": "Next cert expiry",
       "description": "Days until the soonest cert-manager certificate expires.",
@@ -2430,7 +2380,7 @@
       ]
     },
     {
-      "id": 29,
+      "id": 28,
       "type": "stat",
       "title": "Certs not ready",
       "description": "cert-manager Certificates whose Ready condition is false: the TLS a console is about to serve wrong or not at all.",
@@ -2527,7 +2477,7 @@
       ]
     },
     {
-      "id": 30,
+      "id": 29,
       "type": "table",
       "title": "Active alerts",
       "datasource": {
