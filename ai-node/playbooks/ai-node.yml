@@ -73,6 +73,8 @@
     tn_omlx_memory_guard_set: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).memoryGuardGiB is defined }}"
     tn_omlx_memory_guard_gib: >-
       {{ ((tn_ai_node.engines | default({})).omlx | default({})).memoryGuardGiB | default(tn_wired_limit_mib | int // 1024, true) | int }}
+    # A worst case stated for one instance is that instance's ceiling, in place of the shared one.
+    tn_omlx_worst_case: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).worstCaseGiB | default({}, true) }}"
     tn_omlx_max_concurrent: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).maxConcurrentRequests | default(4, true) | int }}"
     tn_omlx_ssd_cache_max: "{{ ((tn_ai_node.engines | default({})).omlx | default({})).ssdCacheMaxSize | default('20GB', true) }}"
     # Unset is "auto": on for a model whose weights carry draft heads, as oMLX itself would do.

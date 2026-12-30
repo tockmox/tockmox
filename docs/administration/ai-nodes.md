@@ -316,17 +316,24 @@ archives are built on the node. A release with no lock there stops the converge.
 engines:
   omlx:
     version: "0.8.9"
-    memoryGuardGiB: 120          # one instance's ceiling; default: the GPU wired limit
+    memoryGuardGiB: 120          # each instance's ceiling; default: the GPU wired limit
+    worstCaseGiB:                # optional: a ceiling of its own, by endpoint id
+      omlx-8084: 6
     maxConcurrentRequests: 4     # default 4
     ssdCacheMaxSize: 20GB        # prompt cache on disk, per instance; default 20GB
     maxOutputTokens: 8192        # optional ceiling on one answer
     # draftHeads: false          # default: on for a model that carries draft heads
 ```
 
-Each instance is a process with a memory ceiling of its own, and the toolkit
-does not add them up. With more than one oMLX instance `memoryGuardGiB` is
-required: choose it so that all of them, and every other engine, fit the GPU
-limit.
+Each instance is a process with a memory ceiling of its own: its entry in
+`worstCaseGiB`, else `memoryGuardGiB`. A large model and a small one can so run
+side by side without the small one getting room for the large. With more than
+one oMLX instance, each needs one of the two. A misspelt endpoint id in
+`worstCaseGiB` is not reported: that instance gets the shared ceiling. Leave
+`memoryGuardGiB` out and give every instance its own, and the converge refuses
+the one that has none, by name. The toolkit does not add the ceilings up: choose
+them so that all instances, and every other engine, fit the GPU limit. A ceiling
+that changes restarts that instance only.
 
 Left alone, oMLX serves every model in its model directory and in the Hugging
 Face cache, has routes that load and unload models, search the web and fetch
@@ -432,7 +439,8 @@ swap:
 
 Say also what each engine that stays up can take at most, weights and prompts together, as
 `engines.<engine>.worstCaseGiB.<endpoint>`. A window is refused unless the candidate's
-ceiling and those numbers fit the GPU limit together.
+ceiling and those numbers fit the GPU limit together. oMLX is held to its number; for the
+other engines it is what you say.
 
 **One booking** goes in `window.yaml` beside it. There is one file per node, so there can
 be only one booking.

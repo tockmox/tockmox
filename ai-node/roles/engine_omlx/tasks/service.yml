@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 ---
-# One instance's daemon. engine_omlx_instance is an entry of engine_omlx_resolved, and may carry its own
-# memory_guard_gib. A caller that must not start it (or keeps its file outside the system's start-up folder)
+# One instance's daemon. engine_omlx_instance is an entry of engine_omlx_resolved, with its own memory ceiling
+# (memory_guard_gib). A caller that must not start it (or keeps its file outside the system's start-up folder)
 # passes launchd_service_dir and launchd_service_activate; prepare.yml must have run.
 
 - name: "Create the instance's base directory: {{ engine_omlx_instance.id }}"

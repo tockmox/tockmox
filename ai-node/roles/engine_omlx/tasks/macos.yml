@@ -34,7 +34,8 @@
            'snapshot': item.models[0].artifact.ref | tockmox_hf_snapshot(item.models[0].artifact.revision, tn_root),
            'base': engine_omlx_instances_dir ~ '/' ~ (item | tockmox_instance_slug),
            'secret': item.auth.secretRef,
-           'log': tn_root ~ '/log/' ~ (item | tockmox_instance_slug) ~ '.log'
+           'log': tn_root ~ '/log/' ~ (item | tockmox_instance_slug) ~ '.log',
+           'memory_guard_gib': tn_omlx_worst_case[item.id] | default(tn_omlx_memory_guard_gib) | int
          } ] }}
   loop: "{{ engine_omlx_wanted }}"
   loop_control:
@@ -105,13 +106,16 @@
     - name: Each instance has a memory ceiling, stated when there is more than one
       ansible.builtin.assert:
         that:
-          - tn_omlx_memory_guard_gib | int > 0
-          - engine_omlx_wanted | length == 1 or tn_omlx_memory_guard_set | bool
+          - engine_omlx_resolved | map(attribute='memory_guard_gib') | min > 0
+          - engine_omlx_wanted | length == 1 or tn_omlx_memory_guard_set | bool or engine_omlx_unstated | length == 0
         fail_msg: >-
           Each oMLX instance is a process with a memory ceiling of its own, by default the whole GPU wired
-          limit. With {{ engine_omlx_wanted | length }} instances, set engines.omlx.memoryGuardGiB in
-          ai-node.yaml so that together they fit.
+          limit. With {{ engine_omlx_wanted | length }} instances every one needs a stated ceiling, and
+          {{ engine_omlx_unstated | join(', ') }} has none. Set engines.omlx.worstCaseGiB.<endpoint> for each, or
+          engines.omlx.memoryGuardGiB for all, in ai-node.yaml, so that together they fit.
         quiet: true
+      vars:
+        engine_omlx_unstated: "{{ engine_omlx_wanted | map(attribute='id') | reject('in', tn_omlx_worst_case) | list }}"
 
     - name: Look for each instance's model on disk
       ansible.builtin.stat:
