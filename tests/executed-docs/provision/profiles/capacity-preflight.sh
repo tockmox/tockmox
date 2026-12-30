@@ -24,8 +24,9 @@
 #   harness  no other harness-labelled VM in the run's namespace
 #   quota    every ResourceQuota in the run's namespace has room, key by key,
 #            for what this run adds: the VM memory plus the launcher's overhead,
-#            the launcher's cpu request, the VM disk, one PVC and one VM. The
-#            node can have room while the namespace does not.
+#            the launcher's cpu request, twice the VM disk and two PVCs (while the
+#            disk is filled, a second claim of its size stands beside it) and one
+#            VM. The node can have room while the namespace does not.
 #
 # VERDICTS, as exit codes of `create` (everything else this script refuses with 2):
 #   4  BLOCKED       "BLOCKED: <check>: <numbers>". The substrate was read and

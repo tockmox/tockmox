@@ -469,7 +469,7 @@ The check is sized from the run's own declared need, `TOCKMOX_VM_DISK`,
 | `storage` | some one schedulable Longhorn disk has `floor(stop% * storageMaximum) - storageScheduled` at least the VM disk. Longhorn puts a replica on one disk, so a node-level sum never decides: two half-full disks do not make one disk that holds the replica. With `TOCKMOX_CAPACITY_REPLICAS=N`, N distinct disks must each fit |
 | `memory` | some one schedulable node has allocatable memory minus the memory requests of its non-terminated pods at least the VM memory. This is the scheduler's own view and needs no metrics API |
 | `harness` | no other harness-labelled VM stands in the run's namespace. A crashed run's leftover still holds its disk and memory |
-| `quota` | every ResourceQuota in the run's namespace has room, key by key (hard minus used), for what the run adds: the VM memory plus the launcher pod's overhead on `requests.memory`, the launcher's cpu on `requests.cpu`, the VM disk on `requests.storage`, one PVC and one VirtualMachine. The node can have room while the namespace does not; then the quota refuses the VM's pod and the run used to fail as "no kubeconfig". A BLOCKED quota line names the pods holding the namespace's memory. A key the rule does not size is listed as not sized. No quota is a pass that says so |
+| `quota` | every ResourceQuota in the run's namespace has room, key by key (hard minus used), for what the run adds: the VM memory plus the launcher pod's overhead on `requests.memory`, the launcher's cpu on `requests.cpu`, twice the VM disk on `requests.storage`, two PVCs and one VirtualMachine. The disk counts twice because a second claim of its size stands beside it while it is filled; afterwards it counts once. The node can have room while the namespace does not; then the quota refuses the VM's pod and the run used to fail as "no kubeconfig". A BLOCKED quota line names the pods holding the namespace's memory. A key the rule does not size is listed as not sized. No quota is a pass that says so |
 
 A run that does not fit prints `BLOCKED: <check>: <numbers>` and exits **4**.
 Nothing has been created. A capacity source that cannot be read, or reads as
@@ -516,7 +516,7 @@ room or 4 with `BLOCKED: not run: lab full after Ns` and the last reason. An
 unreadable source (5) or a bad setting (2) is returned at once, never waited on.
 `lib/room-gate.sh` puts that answer where a workflow can act on it: `room=yes`, or
 `room=no` with "not run: lab full" and the reason in the step summary and exit 0,
-so a run the rig had no room for ends neutral rather than red; any other answer
+so a run the rig had no room for ends neutral rather than red (the nightly run is the next try for main, and a release branch's run is started again by hand); any other answer
 is its own exit, red as before. It does not hold the rig: a run can still take
 the room between the gate and `create`, which then refuses as `BLOCKED`.
 

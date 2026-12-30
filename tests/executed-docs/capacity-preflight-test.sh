@@ -377,7 +377,14 @@ else bad "the shape that fit on the rig on 2026-11-16 still fits" "rc=${RC}: $(p
 S="${TMP}/quota-overhead"; new_state "$S" q_mem=26:1.43
 blocked_case "the launcher overhead is TOCKMOX_CAPACITY_LAUNCHER_OVERHEAD (600Mi blocks where 512Mi fits)" "$S" "requests.memory need 24.6 GiB (24.0 GiB VM + 0.6 GiB launcher overhead)" TOCKMOX_CAPACITY_LAUNCHER_OVERHEAD=600Mi
 S="${TMP}/quota-disk"; new_state "$S" q_disk=600:400
-blocked_case "a quota without room for the VM disk is BLOCKED on requests.storage" "$S" "refuses requests.storage need 250.0 GiB, free 200.0 GiB"
+blocked_case "a quota without room for the VM disk is BLOCKED on requests.storage" "$S" "refuses requests.storage need 500.0 GiB (the 250.0 GiB disk, twice while it is filled), free 200.0 GiB"
+# 2026-12-29 on the rig: 170 GiB used of 600. One copy of the disk fits and the second does not, so the VM never started.
+S="${TMP}/quota-disk-once"; new_state "$S" q_disk=600:170
+blocked_case "a quota with room for the disk once and not twice is BLOCKED before anything is created" "$S" "refuses requests.storage need 500.0 GiB (the 250.0 GiB disk, twice while it is filled), free 430.0 GiB"
+S="${TMP}/quota-disk-twice"; new_state "$S" q_disk=600:100
+run_tc "$S" create
+if [ "$RC" -ne 4 ] && [ "$RC" -ne 5 ] && [ "$(vm_applied "$S")" -ge 1 ]; then ok "a quota with room for the disk exactly twice fits"
+else bad "a quota with room for the disk exactly twice fits" "rc=${RC}: $(printf '%s' "$OUT" | grep -E 'BLOCKED|quota' | head -2)"; fi
 S="${TMP}/quota-vms"; new_state "$S" q_vms=4:4
 blocked_case "a quota with no VM left is BLOCKED on its VirtualMachine count" "$S" "refuses count/virtualmachines.kubevirt.io need 1, free 0"
 S="${TMP}/quota-cpu"; new_state "$S" q_cpu=10000:9500
@@ -540,6 +547,14 @@ if [ "$RC" -eq 0 ] && [ "$(sleeps "$S")" = "60" ] && [ "$(reads "$S")" -eq 2 ] &
    && printf '%s' "$OUT" | grep -F 'ROOM: room after 60s of waiting' >/dev/null; then
   ok "room: a rig that frees up while waiting answers room on the next read"
 else bad "room: a rig that frees up while waiting answers room on the next read" "rc=${RC}, sleeps='$(sleeps "$S")', reads=$(reads "$S"): $(printf '%s' "$OUT" | tail -3)"; fi
+
+S="${TMP}/gate-disk-once"; new_state "$S" q_disk=600:170
+run_gate "$S" TOCKMOX_CAPACITY_WAIT_S=120 TOCKMOX_CAPACITY_POLL_S=60
+if [ "$RC" -eq 0 ] && [ "$(cat "$S/gh-output")" = "room=no" ] && [ "$(sleeps "$S")" = "60 60" ] && [ "$(mutations "$S")" -eq 0 ] \
+   && grep -F 'not run: lab full' "$S/gh-summary" >/dev/null && grep -F 'twice while it is filled' "$S/gh-summary" >/dev/null \
+   && grep -F 'The next try' "$S/gh-summary" >/dev/null; then
+  ok "room-gate: room for the disk once is waited on, then neutral (room=no), with the reason and the next try in the summary"
+else bad "room-gate: room for the disk once is waited on, then neutral (room=no), with the reason and the next try in the summary" "rc=${RC}, output='$(cat "$S/gh-output")', sleeps='$(sleeps "$S")': $(tail -4 "$S/gh-summary")"; fi
 
 S="${TMP}/room-nowait"; new_state "$S" "vms=ed-20261118160700-1"
 run_tc "$S" room "$ROOMPATH"
