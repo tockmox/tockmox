@@ -2117,9 +2117,9 @@ litellm:
   #                                  nothing (`prisma migrate deploy` is
   #                                  idempotent). This is what is rendered.
   #
-  # A Sync hook is applied in the sync phase beside the CNPG Cluster, in the
-  # same wave (none is set on either), so the retry budget below still covers
-  # the database's bootstrap. Argo does not compare a hook against the live
+  # A Sync hook is applied in the sync phase beside the CNPG Cluster, both in
+  # wave -1 (see jobAnnotations below), ahead of the gateway at wave 0. The retry
+  # budget below still covers the database's bootstrap. Argo does not compare a hook against the live
   # cluster, so it should never show OutOfSync and `selfHeal` should never
   # recreate it (read from Argo's hook documentation, NOT YET MEASURED on a
   # cluster: a lab test is the proof). The last Job stays after a sync
@@ -2167,11 +2167,18 @@ litellm:
     # database. templates/preflight.yaml refuses false.
     enabled: true
     # THE HOOK, on the Job's OWN metadata (not its pod template, which is
-    # `annotations` below). Helm merges maps, so a site may add keys here, for
-    # example a sync wave; it may not change the two below.
+    # `annotations` below). Helm merges maps, so a site may add keys here; it
+    # may not change the three below.
+    #
+    # THE WAVE. -1 puts the Job, the database Cluster and the backup ObjectStore
+    # (templates/litellm-db.yaml) ahead of the gateway Deployment at wave 0. The
+    # hook is still a Sync hook: Argo finishes this Job before it starts wave 0,
+    # so a new gateway pod does not start against a schema that is not yet
+    # migrated. A failed migration holds the sync with the old gateway serving.
     jobAnnotations:
       argocd.argoproj.io/hook: Sync
       argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+      argocd.argoproj.io/sync-wave: "-1"
     # The label `kubectl get jobs -l app.kubernetes.io/component=migrations`
     # (docs/deployment/upgrade.md, docs/usage/ai-plane.md) has always found the
     # Job by. The subchart puts jobLabels on the Job's own metadata only.

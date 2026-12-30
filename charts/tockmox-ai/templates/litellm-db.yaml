@@ -70,7 +70,10 @@ metadata:
   # Turning the capability off must not delete this. Argo CD prunes what a layer
   # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
   # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  # Wave -1, with the migrations Job that waits for this Cluster's Service. The
+  # gateway Deployment is wave 0, so the Job completes before the new pods start.
   annotations:
+    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/sync-options: Prune=false
     argocd.argoproj.io/compare-options: IgnoreExtraneous
   name: {{ $db.name }}
@@ -314,7 +317,9 @@ metadata:
   # stays archives to it, and without it fills its own disk. Argo CD prunes what a layer
   # stops rendering unless Prune=false is on the live object; IgnoreExtraneous
   # keeps the application Synced while it stays (tools/check-capabilities.sh).
+  # Wave -1: the Cluster's plugin archives to this store, so it is created first.
   annotations:
+    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/sync-options: Prune=false
     argocd.argoproj.io/compare-options: IgnoreExtraneous
   labels:

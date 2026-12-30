@@ -442,6 +442,9 @@ Job is what the new one's template is immutable against. */ -}}
 {{- if ne (toString (index $mja "argocd.argoproj.io/hook-delete-policy" | default "")) "BeforeHookCreation" -}}
 {{- fail (printf "litellm.migrationJob.jobAnnotations[argocd.argoproj.io/hook-delete-policy] is %q, not BeforeHookCreation. The previous Job has to go before the next is created, or the new Job's pod template is a patch of an immutable field and the sync fails with `field is immutable`." (index $mja "argocd.argoproj.io/hook-delete-policy" | default "")) -}}
 {{- end -}}
+{{- if ge (atoi (toString (index $mja "argocd.argoproj.io/sync-wave" | default "-1"))) 0 -}}
+{{- fail (printf "litellm.migrationJob.jobAnnotations[argocd.argoproj.io/sync-wave] is %q, which is not below the gateway Deployment's wave 0, so a new gateway pod could start before the migrations Job has run; keep it below 0 (the shipped -1)." (index $mja "argocd.argoproj.io/sync-wave" | default "-1")) -}}
+{{- end -}}
 {{- end -}}
 {{- /* PROMPT CONTENT IN AN OBSERVABILITY CALLBACK (SEC-04 of the 2026-10-29 council).
 LiteLLM's otel, Langfuse and Arize callbacks send each request's messages and response to the collector unless
