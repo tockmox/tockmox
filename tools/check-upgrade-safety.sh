@@ -174,7 +174,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 MUT=""
 SUB_TGZ_OVERRIDE=""
 case "${1:-}" in
-  --mutate-presync|--mutate-hashname|--mutate-nohook|--mutate-wave|--mutate-ub-*)
+  --mutate-presync|--mutate-hashname|--mutate-nohook|--mutate-wave|--mutate-late|--mutate-ub-*)
     MUT="${1#--mutate-}" ;;
   --mutate-guard)
     cp -R "$AI_CHART" "$tmp/ai-chart"; AI_CHART="$tmp/ai-chart"
@@ -199,6 +199,7 @@ render_ai() {
     hashname) sed 's#name: t-litellm-migrations$#name: t-litellm-migrations-0123456789#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
     nohook)   grep -v 'argocd.argoproj.io/hook' "$tmp/ai.yaml" > "$tmp/ai.mut" || true ;;
     wave)     sed 's#^  name: tockmox-litellm-db$#  name: tockmox-litellm-db\n  annotations: {argocd.argoproj.io/sync-wave: "-2"}#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
+    late)     sed 's#^  name: tockmox-litellm-db$#  name: tockmox-litellm-db\n  annotations: {argocd.argoproj.io/sync-wave: "0"}#' "$tmp/ai.yaml" > "$tmp/ai.mut" ;;
     *) return 0 ;;
   esac
   mv "$tmp/ai.mut" "$tmp/ai.yaml"
@@ -236,7 +237,7 @@ if [ "${1:-}" = "--selftest" ]; then
     bash tools/check-upgrade-safety.sh "$1" 2>&1
   }
   if [ "$sjobs" -gt 1 ]; then
-    for m in presync hashname nohook wave guard seam ub-hooksync ub-rolesecrets ub-nowait ub-failok ub-alwaysbackup ub-failopen-cluster ub-failopen-workload ub-unknownimage ub-wrongcluster ub-createfail ub-noretry ub-samename ub-oneclock ub-idnone ub-idgrace ub-idwrong sync cron default placeholder rulewave webhookphase failpolicy patchphase ingresswave ns-missing ns-twice; do
+    for m in presync hashname nohook wave late guard seam ub-hooksync ub-rolesecrets ub-nowait ub-failok ub-alwaysbackup ub-failopen-cluster ub-failopen-workload ub-unknownimage ub-wrongcluster ub-createfail ub-noretry ub-samename ub-oneclock ub-idnone ub-idgrace ub-idwrong sync cron default placeholder rulewave webhookphase failpolicy patchphase ingresswave ns-missing ns-twice; do
       while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$sjobs" ]; do sleep 0.2; done
       ( set +e; bash tools/check-upgrade-safety.sh "--mutate-$m" > "$sdir/--mutate-$m.out" 2>&1
         echo "$?" > "$sdir/--mutate-$m.rc.tmp"; mv "$sdir/--mutate-$m.rc.tmp" "$sdir/--mutate-$m.rc" ) &
@@ -261,6 +262,9 @@ if [ "${1:-}" = "--selftest" ]; then
   out=$(mut --mutate-seam) && { echo "selftest FAIL: F1b passed with a subchart that drops jobAnnotations"; exit 1; }
   printf '%s' "$out" | grep 'FAIL F1b: ' >/dev/null || { echo "selftest FAIL: wrong message: $out"; exit 1; }
   echo "selftest ok: the F1b assertion goes red when the subchart no longer puts jobAnnotations on the Job"
+  out=$(mut --mutate-late) && { echo "selftest FAIL: F1c passed with the CNPG Cluster in a later wave than the migrations Job"; exit 1; }
+  printf '%s' "$out" | grep 'FAIL F1c: .*later sync wave' >/dev/null || { echo "selftest FAIL: wrong message: $out"; exit 1; }
+  echo "selftest ok: the F1c assertion goes red when a prerequisite of the migrations Job is in a later wave than the Job"
   for ub in "ub-hooksync:F7: .*is not a PreSync hook" "ub-rolesecrets:F7: .*Role" "ub-nowait:F7: .*completed" "ub-failok:F7: .*failed Backup" \
             "ub-alwaysbackup:F7: .*no version change" "ub-failopen-cluster:F7: .*cannot be asked" "ub-failopen-workload:F7: .*cannot be asked" \
             "ub-unknownimage:F7: .*cannot be read" "ub-wrongcluster:F7: .*wrong Cluster" "ub-createfail:F7: .*refused" \
@@ -451,7 +455,7 @@ PY
 fi
 
 # The F1/F1b mutants have nothing to say about the rest; stop here instead of rendering every layer again.
-case "$MUT" in presync|hashname|nohook|wave) exit "$rc" ;; esac
+case "$MUT" in presync|hashname|nohook|wave|late) exit "$rc" ;; esac
 [ "${1:-}" != "--mutate-seam" ] && [ "${1:-}" != "--mutate-guard" ] || exit "$rc"
 
 # ---------------------------------------------------------------- F7
