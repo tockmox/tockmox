@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The recipe for SearXNG. tools/check-app-recipe.py reads it; the app test reads its tests block.
 name: SearXNG
+summary: A private web search page that asks several search engines for you, with no account.
 license: "AGPL-3.0"  # the license in its repository
 kind: open-source
 default: off

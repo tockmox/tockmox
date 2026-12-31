@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Tandoor
+summary: Keeps your recipes, plans your meals and writes your shopping list.
 # The project's LICENSE.md puts the Commons Clause in front of the AGPL v3 text: you may run it, but you may not
 # sell it, and paid hosting counts as selling. Tockmox runs the image unmodified and ships none of Tandoor's code:
 # the files in this folder are Tockmox's own.
