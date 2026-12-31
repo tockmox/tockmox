@@ -693,6 +693,12 @@ declare G_INT G_ISSUER G_LAN G_CLUSTER G_SVC G_TZ G_REG G_SC G_LSC
 declare ARGO_NS ARGO_AUTO ARGO_HEAL
 declare -a LAYERS_ON=()
 ALL_LAYERS=(crds policy platform observability exporters identity devops ai selfcheck)
+# The applications are the folders under apps/ that carry a recipe.yaml. The folders are the list, so a new
+# application needs no edit here.
+declare -a APP_NAMES=()
+for recipe in "$REPO_ROOT"/apps/*/recipe.yaml; do
+  if [[ -f "$recipe" ]]; then APP_NAMES+=("$(basename "$(dirname "$recipe")")"); fi
+done
 
 # THE STORAGE CONTRACT NEEDS BOTH CLASSES NAMED, and this file is where a site
 # says so. Leaving either empty falls through to whatever the cluster's default
@@ -1481,6 +1487,20 @@ should carry their own `namespace:`. The full wiring guide for a new app
 docs/administration/adding-an-application.md in the Tockmox repository.
 EOF
 
+  # One switch file per application, switched off, so nobody copies it by hand. A file the site already has is
+  # kept as it is: a --force run never changes what the person may have edited.
+  for app in "${APP_NAMES[@]}"; do
+    src="$REPO_ROOT/apps/$app/site/$app.yaml"
+    dest="$SITE_PATH/apps/$app.yaml"
+    [[ -f "$src" ]] || die "apps/$app has no site/$app.yaml to write"
+    if [[ -e "$dest" ]]; then info "  kept: $dest"; continue; fi
+    switch="$(<"$src")"
+    switch="${switch//FILL_IN_TOCKMOX_REPO/$TM_REPO}"
+    switch="${switch//FILL_IN_TOCKMOX_VERSION/$TM_REV}"
+    switch="${switch//FILL_IN_SITE_REPO/$SITE_REPO_URL_OUT}"
+    wr "$dest" <<<"$switch"
+  done
+
   # The parent. This is the only thing you apply by hand.
   cat > "$SITE_PATH/bootstrap/root.yaml" <<EOF
 # Tockmox root Application ("app of apps") for site "${SITE_NAME}".
@@ -1596,9 +1616,10 @@ fi
 if $DRY_RUN; then
   # Nothing was written to count, so count what a real run writes: README.md,
   # bootstrap/root.yaml, site-secrets.yaml and site-apps.yaml, plus one
-  # Application per layer. It said eleven, which missed README.md and
-  # site-secrets.yaml (L1, 2026-10-09: the real run carried 13).
-  ph=$((4 + ${#LAYERS_ON[@]}))
+  # Application per layer and one switch file per application. It said eleven,
+  # which missed README.md and site-secrets.yaml (L1, 2026-10-09: the real run
+  # carried 13).
+  ph=$((4 + ${#LAYERS_ON[@]} + ${#APP_NAMES[@]}))
 else
   # Scan the WHOLE site, not just bootstrap/. The generated README.md carries
   # the placeholder too, so a count scoped to bootstrap/ was right about

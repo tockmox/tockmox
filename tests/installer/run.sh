@@ -152,14 +152,14 @@ assert_artifact \
 # was added and again when `site-secrets` was, and on the second occasion the
 # page stated the old value in two different sentences for a day.
 # It cannot be pinned in tools/doc-claims.txt: it is a property of a GENERATED
-# site (one per enabled layer, plus root, site-apps, site-secrets and the
-# README) rather than a constant of the tree, and no cheap shell test over this
+# site (one per enabled layer, plus root, site-apps, site-secrets, the README
+# and one switch file per application) rather than a constant of the tree, and no cheap shell test over this
 # repository measures it. Here there IS a generated site, so here is where it
 # belongs. Bump both numbers together when a layer or an Application is added.
 assert_artifact \
-  "every file carrying the placeholder is counted, bootstrap/ and the README alike" \
+  "every file carrying the placeholder is counted, bootstrap/, the README and the switch files alike" \
   "grep -rl PLACEHOLDER_SITE_REPO_URL '$SITE_I/tockmox-site' 2>/dev/null | wc -l | tr -d ' '" \
-  "13"
+  "18"
 
 assert_artifact \
   "twelve of those are under bootstrap/, so a bootstrap-scoped sed leaves one behind" \
@@ -614,6 +614,8 @@ assert_artifact "the ntfy credentials are minted through a local container runti
 . "$HERE/prereqs-report-tests.sh"
 # shellcheck disable=SC1091
 . "$HERE/assistant-report-tests.sh"
+# shellcheck disable=SC1091
+. "$HERE/app-files-tests.sh"
 
 # ----------------------------------------------------------------
 # install/ui: the installer page, against a fake installer and a fake kubectl. Python's own test runner.
