@@ -66,7 +66,21 @@ both lists gets one Role naming both Secrets.
 {{- if not (has . $drNamespaces) }}{{- $drNamespaces = append $drNamespaces . }}{{- end }}
 {{- end }}
 {{- end }}
-{{- $copyTargets := $g.credentialsNamespaces | default list -}}
+{{- /*
+THE APP SWITCHES. An application's namespace gets the backup store's credentials
+from its own switch in platformNetpol.apps, so a site does not list it by hand in
+credentialsNamespaces. The list is added to, never replaced: a namespace the site
+lists stays, once. A switched-off app (the key is present, enabled: false) keeps
+its access, as the policy layer does. The four apps are the ones that keep data,
+the same list the policy layer reads.
+*/ -}}
+{{- $credNamespaces := $g.credentialsNamespaces | default list -}}
+{{- $pn := .Values.platformNetpol | default dict -}}
+{{- $appSwitches := $pn.apps | default dict -}}
+{{- range $app := list "actual" "grocy" "tandoor" "vaultwarden" }}
+{{- if and (hasKey $appSwitches $app) (not (has $app $credNamespaces)) }}{{- $credNamespaces = append $credNamespaces $app }}{{- end }}
+{{- end }}
+{{- $copyTargets := $credNamespaces -}}
 {{- range $drNamespaces }}
 {{- if not (has . $copyTargets) }}{{- $copyTargets = append $copyTargets . }}{{- end }}
 {{- end }}
@@ -274,7 +288,7 @@ automountServiceAccountToken: false
 {{- range $ns := $copyTargets }}
 {{- if ne $ns $.Release.Namespace }}
 {{- $secretNames := list }}
-{{- if has $ns ($g.credentialsNamespaces | default list) }}{{- $secretNames = append $secretNames ($g.credentialsSecretName | quote) }}{{- end }}
+{{- if has $ns $credNamespaces }}{{- $secretNames = append $secretNames ($g.credentialsSecretName | quote) }}{{- end }}
 {{- if has $ns $drNamespaces }}{{- $secretNames = append $secretNames ($drSecret | quote) }}{{- end }}
 ---
 # The copy target needs its own Role: RBAC is namespaced, and a ClusterRole for
@@ -423,7 +437,7 @@ spec:
             # its Secret from its OWN namespace, so the database layer cannot
             # reach a Secret sitting here. One source, copied, beats an operator
             # copying it by hand and beats two Secrets that can drift.
-            - { name: COPY_TO, value: {{ join " " $g.credentialsNamespaces | quote }} }
+            - { name: COPY_TO, value: {{ join " " $credNamespaces | quote }} }
 {{- if $drOn }}
             # Step 5b: the restore-drill register's bucket, Secret and copy targets.
             - { name: DR_BUCKET, value: {{ $drBucket | quote }} }

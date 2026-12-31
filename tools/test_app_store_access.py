@@ -227,10 +227,18 @@ class AppStoreAccess(unittest.TestCase):
         with self.assertRaises(AssertionError):
             self.charts.render(POLICY, switch("tandor"))
 
+    # TEST EDITED for the owner's ruling (2026-12-31 10:38 CT): the platform layer now gives
+    # each switched app's namespace the backup store's credentials, so the render changes
+    # with an app on. It used to be unchanged; now only the bootstrap Job and the
+    # copy-target objects in those namespaces differ (tools/test_platform_app_lists.py).
     def test_the_platform_layer_still_renders_with_an_app_on(self):
         base = self.charts.render(PLATFORM)
         on = self.charts.render(PLATFORM, switch(*self.with_data))
-        self.assertEqual(on, base)
+        removed = [d for d in base if d not in on]
+        added = [d for d in on if d not in base]
+        self.assertTrue(all(d["kind"] == "Job" for d in removed), "only the bootstrap Job may change")
+        self.assertTrue(all(d["kind"] == "Job" or d["metadata"].get("namespace") in self.with_data
+                            for d in added))
 
 
 if __name__ == "__main__":
