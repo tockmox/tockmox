@@ -1,8 +1,18 @@
 {
   "schema": 1,
-  "signed": 1798555507,
-  "expires": 1802443507,
+  "signed": 1798755126,
+  "expires": 1802643126,
   "releases": [
+    {
+      "version": "0.9.2",
+      "date": "2026-12-31",
+      "notes": "Tockmox no longer fills its own backup store. Backups of the model gateway's database now stay 14 days. In 0.9.1 and earlier they were never deleted.",
+      "notesUrl": "https://github.com/tockmox/tockmox/releases/tag/v0.9.2",
+      "minUpgradeFrom": "0.9.1",
+      "breaking": [
+        "The upgrade deletes the model gateway's backups that are older than 14 days, for good. To keep them longer, set modelGateway.database.backup.objectStore.retentionPolicy before you upgrade."
+      ]
+    },
     {
       "version": "0.9.1",
       "date": "2026-12-29",
