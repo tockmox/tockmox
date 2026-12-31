@@ -916,7 +916,7 @@ inferenceNodes:
   # Facts about the enrolled fleet. All optional.
   aiNodes: {}
   #   siteRepo: https://git.example.com/org/site.git      # the bootstrap's --site-repo
-  #   toolkitRef: v0.9.1                                   # the bootstrap's --toolkit-ref
+  #   toolkitRef: v0.9.2                                   # the bootstrap's --toolkit-ref
   #   convergeIntervalSeconds: 900                         # equal to ai-nodes/fleet.yaml; 3 x this is the Stale alert
   probe:
     allowedCidrs: []
@@ -1236,8 +1236,8 @@ contextAnalyzer:
 # ---------------------------------------------------------------------------
 tockmoxUi:
   enabled: true
-  # Empty: the published image, imageRepository at this chart's version (0.9.1 runs
-  # ghcr.io/tockmox/tockmox-ui:0.9.1), mirrored through global.imageRegistry. Set
+  # Empty: the published image, imageRepository at this chart's version (0.9.2 runs
+  # ghcr.io/tockmox/tockmox-ui:0.9.2), mirrored through global.imageRegistry. Set
   # to a full reference to run your own build; it is used exactly as written.
   image: ""
   imageRepository: ghcr.io/tockmox/tockmox-ui

@@ -160,7 +160,7 @@ The Tockmox console shows how the platform is doing, your models and what they c
 | DevOps | Optional workflows behind single sign-on |
 | Self-check | A heartbeat that checks the monitoring and alert path |
 
-**Experimental in 0.9.1:** console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on. **Platform > Settings** in the console has the current list.
+**Experimental in 0.9.2:** console actions, the password recovery link, user-group changes from the console, Platform Management and the Context Analyzer add-on. **Platform > Settings** in the console has the current list.
 
 [What you get](docs/usage/what-you-get.md) lists every capability, what tests cover and what is still unproven.
 

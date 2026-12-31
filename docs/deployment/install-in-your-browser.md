@@ -64,9 +64,9 @@ Each part of Tockmox has a name, such as `chat.int.example.com`. One DNS record,
     ```bash
     mkdir -p "$HOME/tockmox-install"
     cd "$HOME/tockmox-install"
-    curl -fsSLO https://raw.githubusercontent.com/tockmox/tockmox/v0.9.1/install/kit/tockmox-kit
+    curl -fsSLO https://raw.githubusercontent.com/tockmox/tockmox/v0.9.2/install/kit/tockmox-kit
     chmod +x tockmox-kit
-    ./tockmox-kit build --ref v0.9.1
+    ./tockmox-kit build --ref v0.9.2
     ```
 
     **Success condition:** the output has `helm.tgz: OK`, `kubectl: OK` and `kubeseal.tgz: OK`, and ends without an error.
@@ -149,5 +149,5 @@ The installer stops here and waits for you. **Do this at once.** Until you do, a
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

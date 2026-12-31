@@ -592,7 +592,8 @@ the only link that cannot pass for the wrong reason.
 **Do this if** you run 0.9.1 or earlier. Those versions never delete the backups of the model
 gateway's database, so the shipped store (10 GiB) fills with time. When it is full, no new
 backup is made, and the databases can run out of disk and stop. From 0.9.2 the backups stay
-14 days, and you do not need this.
+14 days, and you do not need this. **The upgrade to 0.9.2 deletes older backups for good.** To
+keep them longer, [set the time first](../deployment/upgrade.md#from-091-to-092).
 
 **1. See how full the store is.**
 
@@ -2329,5 +2330,5 @@ about your database. Run it yourself once.
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

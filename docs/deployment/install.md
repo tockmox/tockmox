@@ -190,12 +190,12 @@ Your cluster downloads Tockmox from GitHub. Run this on the same network as the 
 **WORKSTATION**
 
 ```bash
-git ls-remote https://github.com/tockmox/tockmox.git refs/tags/v0.9.1
+git ls-remote https://github.com/tockmox/tockmox.git refs/tags/v0.9.2
 ```
 
-**Are you installing a different release,** such as a release candidate? Put its name in place of `v0.9.1`.
+**Are you installing a different release,** such as a release candidate? Put its name in place of `v0.9.2`.
 
-**Success condition:** it prints one long number and `refs/tags/v0.9.1`. If it prints nothing, asks for a user name or fails, the cluster cannot download Tockmox either. For a cluster with no internet access, see [install with no internet access](airgap.md#5-serve-both-git-repositories-inside-the-boundary--required).
+**Success condition:** it prints one long number and `refs/tags/v0.9.2`. If it prints nothing, asks for a user name or fails, the cluster cannot download Tockmox either. For a cluster with no internet access, see [install with no internet access](airgap.md#5-serve-both-git-repositories-inside-the-boundary--required).
 
 ### 1a. Choose interactive or a config file
 
@@ -223,7 +223,7 @@ git ls-remote https://github.com/tockmox/tockmox.git refs/tags/v0.9.1
     | `global.lanCIDR` | Your LAN range. Too small breaks parts of the platform, and too large lets too much in | `192.0.2.0/24` |
     | `addressPool.range` | Your free addresses: inside the LAN range, outside the DHCP range | `192.0.2.200-192.0.2.209` |
 
-3. Check `revision`, under `tockmox:`. It is the release that gets installed, and it **has to be the one you [verified](verify.md#1-verify-the-signed-tag)**. If you switched your clone to another release, enter that name here, such as `v0.9.1`. The `v` belongs to it.
+3. Check `revision`, under `tockmox:`. It is the release that gets installed, and it **has to be the one you [verified](verify.md#1-verify-the-signed-tag)**. If you switched your clone to another release, enter that name here, such as `v0.9.2`. The `v` belongs to it.
 
 4. Leave these two as they are, unless you have a reason:
 
@@ -255,7 +255,7 @@ cd "$TOCKMOX" && ./install/tockmox-install.sh --config tockmox.yaml --dry-run
 **Success condition:** it ends with lines like these:
 
 ```
-  ✓ revision v0.9.1 resolves in https://github.com/tockmox/tockmox.git
+  ✓ revision v0.9.2 resolves in https://github.com/tockmox/tockmox.git
   ✓ settings valid
   ! dry-run: nothing will be written
   ✓ installer finished. Nothing was applied to your cluster.
@@ -1189,5 +1189,5 @@ Corrections to earlier versions of this page are in [why the installation works 
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->
