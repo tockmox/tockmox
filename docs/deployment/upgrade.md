@@ -29,6 +29,11 @@ same change. It is `retentionPolicy`, under `modelGateway`, `database`, `backup`
 longer time takes more of the store, and the shipped store holds 10 GiB. If you named a store of
 your own in `objectStoreName`, the upgrade does not touch it.
 
+If you set your own values under `objectStore` and leave `create` at `true`, the chart still
+makes the store, and the 14 days apply to it too, unless you set `retentionPolicy` there. With
+`create` set to `false`, the chart makes no store from those values, so a `retentionPolicy`
+there does nothing; the store you wrote yourself keeps the retention in its own resource.
+
 **You are on 0.9.0 or older?** Read the list below for 0.9.0 to 0.9.1 as well.
 
 1. **Set the values once,** with [the first block](#before-you-begin): `CURRENT_REVISION` is `v0.9.1`, and `TARGET_REVISION` is `v0.9.2`.

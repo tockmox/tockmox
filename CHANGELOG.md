@@ -7,8 +7,6 @@ Breaking changes come first in their release, in their own section, each with
 the action required beneath it. Entries are bullets: what changed and what it
 costs you, with the reasoning in the documentation rather than here.
 
-## [Unreleased]
-
 ## [0.9.2] ... 2026-12-31
 
 One fix that matters: a default site no longer fills its own backup store with the model
