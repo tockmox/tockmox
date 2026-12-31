@@ -810,6 +810,25 @@ authentik:
       - secretRef:
           name: tockmox-forge-approver-watch
           optional: true
+      # One client-secret Secret per app under apps/, named tockmox-sso-<app>. Optional: an app that was
+      # never switched on has none, and the pods start without it. Only the app's own chart's sign-in
+      # step makes it. An install that keeps the value in tockmox-sso keeps working (it is read first).
+      # tools/test_app_sign_in_mounts.py pins this list to the apps folder.
+      - secretRef:
+          name: tockmox-sso-actual
+          optional: true
+      - secretRef:
+          name: tockmox-sso-grocy
+          optional: true
+      - secretRef:
+          name: tockmox-sso-searxng
+          optional: true
+      - secretRef:
+          name: tockmox-sso-tandoor
+          optional: true
+      - secretRef:
+          name: tockmox-sso-vaultwarden
+          optional: true
   blueprints:
     configMaps:
       - tockmox-sso-blueprints
@@ -1005,6 +1024,32 @@ authentik:
               echo "the mounted blueprints changed since this worker started: restarting onto them"
               exit 1
             fi
+    # APP SIGN-IN BLUEPRINTS, MOUNTED WITHOUT A HAND EDIT. Each app under apps/ makes a ConfigMap
+    # <app>-sso-blueprint when it is switched on. Listed in `authentik.blueprints.configMaps` a missing
+    # name stops the worker from starting, so these are worker volumes instead, each `optional`: an app
+    # that is off leaves an empty folder and the worker ignores it. They sit under /blueprints/mounted,
+    # the folder the worker scans and the probe above hashes. Read-only, no subPath, one ConfigMap each.
+    # A site that still lists one of these by hand in `authentik.blueprints.configMaps` loads that
+    # blueprint from two folders: take it out of the list (the content is the same, so nothing breaks
+    # while both are present). A site that replaces `worker.volumes` drops these.
+    # tools/test_app_sign_in_mounts.py pins both lists to the apps folder.
+    volumes:
+      - name: sign-in-actual
+        configMap: {name: actual-sso-blueprint, optional: true}
+      - name: sign-in-grocy
+        configMap: {name: grocy-sso-blueprint, optional: true}
+      - name: sign-in-searxng
+        configMap: {name: searxng-sso-blueprint, optional: true}
+      - name: sign-in-tandoor
+        configMap: {name: tandoor-sso-blueprint, optional: true}
+      - name: sign-in-vaultwarden
+        configMap: {name: vaultwarden-sso-blueprint, optional: true}
+    volumeMounts:
+      - {name: sign-in-actual, mountPath: /blueprints/mounted/app-actual, readOnly: true}
+      - {name: sign-in-grocy, mountPath: /blueprints/mounted/app-grocy, readOnly: true}
+      - {name: sign-in-searxng, mountPath: /blueprints/mounted/app-searxng, readOnly: true}
+      - {name: sign-in-tandoor, mountPath: /blueprints/mounted/app-tandoor, readOnly: true}
+      - {name: sign-in-vaultwarden, mountPath: /blueprints/mounted/app-vaultwarden, readOnly: true}
     # AN UPGRADE THAT ADDS A BLUEPRINT. The default RollingUpdate
     # starts the new worker while the old one is still running, and for that
     # window two workers share one task queue in the database. The new pod
