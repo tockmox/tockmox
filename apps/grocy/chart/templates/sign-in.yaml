@@ -51,7 +51,7 @@ spec:
               service: { name: {{ $g.identity.server }}, port: { number: 80 } }
 ---
 # Registers Grocy with the identity provider, gives it a tile, and says who may open it. It takes effect
-# once your site's identity values name this ConfigMap (README.md, step 3). Kept when the switch goes
+# while Grocy is switched on, with no name to add by hand. Kept when the switch goes
 # off: the identity provider's worker cannot start while a ConfigMap on its list is missing.
 apiVersion: v1
 kind: ConfigMap

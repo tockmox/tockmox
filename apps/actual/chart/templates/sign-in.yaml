@@ -3,7 +3,7 @@
 {{- $url := printf "https://%s" (include "actual.host" .) }}
 # SPDX-License-Identifier: Apache-2.0
 # Registers Actual with the identity provider, gives it a tile, and says who may open it. It takes effect
-# once site/values/identity.yaml names this ConfigMap (README.md, step 3). Kept when the switch goes off:
+# while Actual is switched on, with no name to add by hand. Kept when the switch goes off:
 # the identity provider's worker cannot start while a ConfigMap on its list is missing.
 apiVersion: v1
 kind: ConfigMap
@@ -28,7 +28,7 @@ data:
         attrs:
           client_type: confidential
           client_id: tockmox-actual
-          client_secret: !Env ACTUAL_CLIENT_SECRET
+          client_secret: !Env [ACTUAL_CLIENT_SECRET, ""]
           grant_types:              # leave these out and every sign-in is rejected
             - authorization_code
             - refresh_token
