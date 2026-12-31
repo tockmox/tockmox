@@ -759,12 +759,12 @@ assert_artifact "F56 ... and bootstrap-secrets takes every word of it: it goes o
 fk_case f57
 fk_run
 assert_artifact "F57 the first publish finishes" "echo $FS_STATUS" "0"
-( export PATH="$REAL_PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-  git clone -q "$D/state/forge/tockmox/site.git" "$D/f57clone"
+( G=(env PATH="$REAL_PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git)
+  "${G[@]}" clone -q "$D/state/forge/tockmox/site.git" "$D/f57clone"
   printf 'merged in the forge\n' > "$D/f57clone/merged-in-the-forge"
-  git -C "$D/f57clone" add -A
-  git -C "$D/f57clone" -c user.name=t -c user.email=t@example.invalid commit -q -m "a merged change"
-  git -C "$D/f57clone" push -q origin main )
+  "${G[@]}" -C "$D/f57clone" add -A
+  "${G[@]}" -C "$D/f57clone" -c user.name=t -c user.email=t@example.invalid commit -q -m "a merged change"
+  "${G[@]}" -C "$D/f57clone" push -q origin main )
 F57_BEFORE="$(fk_git rev-parse main)"
 fk_run
 assert_artifact "F57 a folder behind the forge is refused" "echo $FS_STATUS" "1"
@@ -780,12 +780,12 @@ assert_artifact "F57 ... and nothing is pushed" "[ \"\$(fk_git rev-parse main)\"
 fk_case f58
 fk_run
 assert_artifact "F58 the first publish finishes" "echo $FS_STATUS" "0"
-( export PATH="$REAL_PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-  git clone -q "$D/state/forge/tockmox/site.git" "$D/f58clone"
+( G=(env PATH="$REAL_PATH" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null git)
+  "${G[@]}" clone -q "$D/state/forge/tockmox/site.git" "$D/f58clone"
   printf 'merged in the forge\n' > "$D/f58clone/merged-in-the-forge"
-  git -C "$D/f58clone" add -A
-  git -C "$D/f58clone" -c user.name=t -c user.email=t@example.invalid commit -q -m "a merged change"
-  git -C "$D/f58clone" push -q origin main )
+  "${G[@]}" -C "$D/f58clone" add -A
+  "${G[@]}" -C "$D/f58clone" -c user.name=t -c user.email=t@example.invalid commit -q -m "a merged change"
+  "${G[@]}" -C "$D/f58clone" push -q origin main )
 printf 'only in this folder\n' > "$D/site/only-here"   # the run commits what the folder holds, so this is a commit the forge lacks
 F58_BEFORE="$(fk_git rev-parse main)"
 fk_run
