@@ -1,4 +1,4 @@
-{{- if .Values.searxng.enabled }}
+{{- if include "searxng.enabled" . }}
 {{- $s := .Values.searxng }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}
 {{- $host := include "searxng.host" . }}

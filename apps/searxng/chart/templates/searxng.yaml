@@ -1,4 +1,4 @@
-{{- if .Values.searxng.enabled }}
+{{- if include "searxng.enabled" . }}
 {{- $s := .Values.searxng }}
 {{- $settings := .Files.Get "files/settings.yml" }}
 # SPDX-License-Identifier: Apache-2.0

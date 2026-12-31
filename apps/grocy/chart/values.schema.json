@@ -2,6 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "apps": {
+      "type": "object",
+      "properties": {
+        "grocy": { "type": "object", "properties": { "enabled": { "type": "boolean" } } }
+      }
+    },
     "grocy": {
       "type": "object",
       "additionalProperties": false,

@@ -1,4 +1,4 @@
-{{- if and .Values.searxng.enabled (include "searxng.monitoring" .) }}
+{{- if and (include "searxng.enabled" .) (include "searxng.monitoring" .) }}
 {{- $ns := .Release.Namespace }}
 {{- $m := .Values.searxng.monitoring }}
 # SPDX-License-Identifier: Apache-2.0

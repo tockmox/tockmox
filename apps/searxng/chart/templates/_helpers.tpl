@@ -4,6 +4,13 @@ app.kubernetes.io/part-of: searxng
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
+{{/* "true" when SearXNG is on. The switch is apps.searxng.enabled in the site's global.yaml; where that is not set,
+     the older searxng.enabled decides, so a site made by 0.9.x stays as it is. The new key wins when both are set. */}}
+{{- define "searxng.enabled" -}}
+{{- $a := (.Values.apps | default dict).searxng | default dict -}}
+{{- if ternary $a.enabled .Values.searxng.enabled (hasKey $a "enabled") }}true{{ end -}}
+{{- end -}}
+
 {{/* What must outlive the switch: Argo CD neither prunes it nor deletes it with the Application. */}}
 {{- define "searxng.keep" -}}
 argocd.argoproj.io/sync-options: Prune=false,Delete=false

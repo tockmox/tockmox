@@ -1,4 +1,4 @@
-{{- if and .Values.grocy.enabled (include "grocy.monitoring" .) }}
+{{- if and (include "grocy.enabled" .) (include "grocy.monitoring" .) }}
 {{- $ns := .Release.Namespace }}
 {{- $m := .Values.grocy.monitoring }}
 # SPDX-License-Identifier: Apache-2.0

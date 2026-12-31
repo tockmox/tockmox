@@ -1,4 +1,4 @@
-{{- if .Values.searxng.enabled }}
+{{- if include "searxng.enabled" . }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}
 {{- $host := include "searxng.host" . }}
 # SPDX-License-Identifier: Apache-2.0

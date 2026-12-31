@@ -1,4 +1,4 @@
-{{- if .Values.grocy.enabled }}
+{{- if include "grocy.enabled" . }}
 {{- $g := .Values.grocy }}
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v1

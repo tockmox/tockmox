@@ -4,6 +4,13 @@ app.kubernetes.io/part-of: tandoor
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
+{{/* "true" when Tandoor is on. The switch is apps.tandoor.enabled in the site's global.yaml; where that is not set,
+     the older tandoor.enabled decides, so a site made by 0.9.x stays as it is. The new key wins when both are set. */}}
+{{- define "tandoor.enabled" -}}
+{{- $a := (.Values.apps | default dict).tandoor | default dict -}}
+{{- if ternary $a.enabled .Values.tandoor.enabled (hasKey $a "enabled") }}true{{ end -}}
+{{- end -}}
+
 {{/* What must outlive the switch: Argo CD neither prunes it nor deletes it with the Application. */}}
 {{- define "tandoor.keep" -}}
 argocd.argoproj.io/sync-options: Prune=false,Delete=false

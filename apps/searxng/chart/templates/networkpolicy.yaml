@@ -1,4 +1,4 @@
-{{- if .Values.searxng.enabled }}
+{{- if include "searxng.enabled" . }}
 {{- $s := .Values.searxng }}
 {{- $g := .Values.global | default dict }}
 # SPDX-License-Identifier: Apache-2.0

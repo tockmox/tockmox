@@ -1,4 +1,4 @@
-{{- if and .Values.tandoor.enabled (include "tandoor.monitoring" .) }}
+{{- if and (include "tandoor.enabled" .) (include "tandoor.monitoring" .) }}
 {{- $ns := .Release.Namespace }}
 {{- $m := .Values.tandoor.monitoring }}
 # SPDX-License-Identifier: Apache-2.0

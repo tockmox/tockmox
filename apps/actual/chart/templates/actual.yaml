@@ -1,4 +1,4 @@
-{{- if .Values.actual.enabled }}
+{{- if include "actual.enabled" . }}
 {{- $a := .Values.actual }}
 {{- $g := .Values.global | default dict }}
 {{- $image := include "actual.image" (dict "ctx" . "image" $a.images.app) }}

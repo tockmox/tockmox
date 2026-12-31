@@ -2,6 +2,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "apps": {
+      "type": "object",
+      "properties": {
+        "tandoor": { "type": "object", "properties": { "enabled": { "type": "boolean" } } }
+      }
+    },
     "tandoor": {
       "type": "object",
       "additionalProperties": false,

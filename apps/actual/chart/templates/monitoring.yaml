@@ -1,4 +1,4 @@
-{{- if and .Values.actual.enabled (include "actual.monitoring" .) }}
+{{- if and (include "actual.enabled" .) (include "actual.monitoring" .) }}
 {{- $ns := .Release.Namespace }}
 {{- $m := .Values.actual.monitoring }}
 # SPDX-License-Identifier: Apache-2.0

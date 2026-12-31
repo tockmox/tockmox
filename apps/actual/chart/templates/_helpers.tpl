@@ -4,6 +4,13 @@ app.kubernetes.io/part-of: actual
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
+{{/* "true" when Actual is on. The switch is apps.actual.enabled in the site's global.yaml; where that is not set,
+     the older actual.enabled decides, so a site made by 0.9.x stays as it is. The new key wins when both are set. */}}
+{{- define "actual.enabled" -}}
+{{- $a := (.Values.apps | default dict).actual | default dict -}}
+{{- if ternary $a.enabled .Values.actual.enabled (hasKey $a "enabled") }}true{{ end -}}
+{{- end -}}
+
 {{/* What must outlive the switch: Argo CD neither prunes it nor deletes it with the Application. */}}
 {{- define "actual.keep" -}}
 argocd.argoproj.io/sync-options: Prune=false,Delete=false

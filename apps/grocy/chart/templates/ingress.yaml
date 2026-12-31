@@ -1,4 +1,4 @@
-{{- if and .Values.grocy.enabled (not .Values.grocy.restore.rehearsal) }}
+{{- if and (include "grocy.enabled" .) (not .Values.grocy.restore.rehearsal) }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}
 {{- $host := include "grocy.host" . }}
 # SPDX-License-Identifier: Apache-2.0

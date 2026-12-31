@@ -3,6 +3,12 @@
   "type": "object",
   "required": ["searxng"],
   "properties": {
+    "apps": {
+      "type": "object",
+      "properties": {
+        "searxng": { "type": "object", "properties": { "enabled": { "type": "boolean" } } }
+      }
+    },
     "searxng": {
       "type": "object",
       "additionalProperties": false,

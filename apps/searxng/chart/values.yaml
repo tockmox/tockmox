@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SearXNG's values. Everything sits under one key, so the site can set it in one place.
 searxng:
-  # THE SWITCH: false renders nothing. true turns SearXNG on.
+  # The older switch, read only where global.yaml does not set apps.searxng.enabled (which wins).
+  # false renders nothing. true turns SearXNG on.
   enabled: false
   # The address people use. Empty: searxng.<global.internalDomain>.
   host: ""
