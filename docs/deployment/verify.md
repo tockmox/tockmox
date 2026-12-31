@@ -43,7 +43,7 @@ Run everything on this page on your **workstation**.
 **YOU SUPPLY:** two values.
 
 - `YOUR_TOCKMOX_CLONE_PATH`: the full path of your clone, such as `$HOME/tockmox`. The installation page uses the same value.
-- `YOUR_TAG`: the release you want to install, such as `v0.9.1`. The [releases page](https://github.com/tockmox/tockmox/releases) lists them, and so does `git tag --list` in your clone.
+- `YOUR_TAG`: the release you want to install, such as `v0.9.2`. The [releases page](https://github.com/tockmox/tockmox/releases) lists them, and so does `git tag --list` in your clone.
 
 ```bash
 export TOCKMOX=YOUR_TOCKMOX_CLONE_PATH
@@ -223,5 +223,5 @@ Nothing here is needed to follow the page.
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

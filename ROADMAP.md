@@ -17,7 +17,7 @@ Priorities change. When an item changes direction or is dropped, this page says
 so with a date rather than quietly losing the entry.
 
 Reviewed at every release, and whenever anything on it stops being true.
-**Last reviewed: 2026-12-29**, at 0.9.1. Nothing on the list was finished or dropped.
+**Last reviewed: 2026-12-31**, at 0.9.2. Nothing on the list was finished or dropped.
 The disconnected install was skipped again.
 
 ## The one thing worth knowing about this list
@@ -97,7 +97,7 @@ On 2026-08-25 a greenfield install ran with the uplink cut at the route level
 for both IPv4 and IPv6: all nine layers healthy, 59 of 59 pods running, zero
 image pull failures. On 2026-11-25 it ran again from the mirror alone, on the
 built-in forge and a commit before 0.9.0: 55 checks, 52 passed, none failed, and
-3 expected failures. It was skipped for the 0.9.0 and 0.9.1 releases.
+3 expected failures. It was skipped for the 0.9.0, 0.9.1 and 0.9.2 releases.
 `docs/deployment/airgap.md` has both runs. Still ahead: a run on a release, an
 update of a disconnected site, and the same exercise as a gate that runs on a
 schedule rather than when someone remembers.

@@ -15,6 +15,32 @@ tockmox:
 
 # Upgrade to a new release
 
+<a id="from-091-to-092"></a>
+
+## From 0.9.1 to 0.9.2, do these
+
+**After this upgrade, backups of the model gateway's database older than 14 days are deleted
+for good.** This stops those backups from filling the backup store. It does not repair a store
+that is already full.
+
+**To keep them longer,** add the setting to `site/values/ai.yaml` before you upgrade, or in the
+same change. It is `retentionPolicy`, under `modelGateway`, `database`, `backup`,
+`objectStore`. A value such as `365d` keeps a year. An empty value (`""`) keeps every backup. A
+longer time takes more of the store, and the shipped store holds 10 GiB. If you named a store of
+your own in `objectStoreName`, the upgrade does not touch it.
+
+**You are on 0.9.0 or older?** Read the list below for 0.9.0 to 0.9.1 as well.
+
+1. **Set the values once,** with [the first block](#before-you-begin): `CURRENT_REVISION` is `v0.9.1`, and `TARGET_REVISION` is `v0.9.2`.
+2. **Check that all is well now:** [step 0](#0-write-down-what-you-are-on-now). Every part is `Synced` and `Healthy`.
+3. **Check the release's signature:** [verify what you downloaded](verify.md).
+4. **Decide how long backups stay** (above).
+5. **Take a [full backup](#before-you-upgrade-take-a-full-backup) if you want a way back.** Going back from 0.9.2 was not tested.
+6. **Move the revision:** [step 5](#5-move-the-revision).
+7. **Check it:** [step 6](#6-confirm-every-layer-landed-on-the-new-revision), and then [step 7](#7-confirm-the-workloads-actually-came-up).
+
+**Success condition:** step 6 shows `v0.9.2`, `Synced` and `Healthy` for every part, and chat answers.
+
 <a id="from-090-to-091"></a>
 
 ## From 0.9.0 to 0.9.1, do these
@@ -1818,5 +1844,5 @@ and the output you got rather than a summary of it.
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

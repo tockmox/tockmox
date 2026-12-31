@@ -48,7 +48,7 @@ you configured stops answering, and so does public certificate issuance if you
 use it. That is about running. Installing disconnected takes preparation (the
 images, charts, git server, internal CA and time source are carried in). A
 disconnected install was run twice, last on 2026-11-25, on an earlier commit. It was
-not run again for 0.9.0 or 0.9.1; [the difference](architecture.md#running-disconnected-and-installing-disconnected-are-different-claims).
+not run again for 0.9.0, 0.9.1 or 0.9.2; [the difference](architecture.md#running-disconnected-and-installing-disconnected-are-different-claims).
 
 **Upgrades can't overwrite your configuration.** Your settings live in a
 separate repository from the platform, so an upgrade physically can't touch
@@ -333,5 +333,5 @@ last completed run said.
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

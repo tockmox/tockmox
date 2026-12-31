@@ -9,6 +9,30 @@ costs you, with the reasoning in the documentation rather than here.
 
 ## [Unreleased]
 
+## [0.9.2] ... 2026-12-31
+
+One fix that matters: a default site no longer fills its own backup store with the model
+gateway's backups.
+
+**After the upgrade, backups of the model gateway's database older than 14 days are deleted
+for good.** To keep them longer, set the time **before** you upgrade, or in the same change
+(docs/deployment/upgrade.md, "From 0.9.1 to 0.9.2, do these").
+
+This release keeps a store from filling up in this way. It does not repair one that is already
+full.
+
+### What taking this patch costs
+
+- **Hand actions:** none beyond the nine `targetRevision` pins, if 14 days is enough for you.
+- **What is deleted:** the gateway's backups older than 14 days, and the log that goes with
+  them. They do not come back.
+- **Rollback:** setting the revision back does not bring deleted backups back. Going back from
+  0.9.2 was not tested.
+- **Images:** only the Tockmox UI's own image reference in `images.txt` moves.
+- **Settings:** one new setting, `modelGateway.database.backup.objectStore.retentionPolicy`.
+- **Air-gap:** a disconnected install was skipped for this release. The last one ran on
+  2026-11-25.
+
 ### Fixed
 
 - **The backup store no longer fills by itself.** In 0.9.1 and earlier, backups of the model
@@ -28,6 +52,22 @@ costs you, with the reasoning in the documentation rather than here.
   `bootstrap-forge`, `move-forge` and `move-in-forge` could end with only
   `sed: can't read ... pf.log`, because they read a file a moment before it existed. If you saw
   that message, run the same command again: it goes on.
+
+### Component versions
+
+- tockmox-common chart 0.9.1 -> 0.9.2 (Tockmox's shared chart, pinned in every layer)
+- Tockmox UI 0.9.1 -> 0.9.2
+
+### Known issues
+
+The known issues of 0.9.1 still stand, except that the gateway's backups now have a time limit.
+
+- **A store that is already full is not repaired by this upgrade.** On one test cluster with a
+  full store, both databases stopped, and they had not come back 40 minutes after there was
+  room again. A way out has not been tested. Do not delete anything, and ask for help.
+- **A time limit does not cap the size.** A site that writes a lot can still fill the shipped
+  store (10 GiB) within 14 days. Look at the free space now and then
+  (docs/operations/backup-restore.md, "Keep the store from filling").
 
 ## [0.9.1] ... 2026-12-29
 
@@ -3288,6 +3328,7 @@ on what hardware, and what has not: [project-status.md](docs/project-status.md).
   by default.
 
 [Unreleased]: https://github.com/tockmox/tockmox/compare/v0.9.0...main
+[0.9.2]: https://github.com/tockmox/tockmox/releases/tag/v0.9.2
 [0.9.1]: https://github.com/tockmox/tockmox/releases/tag/v0.9.1
 [0.9.0]: https://github.com/tockmox/tockmox/releases/tag/v0.9.0
 [0.8.7]: https://github.com/tockmox/tockmox/releases/tag/v0.8.7

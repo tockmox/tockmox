@@ -225,9 +225,9 @@
     },
     {
       "name": "ghcr.io/tockmox/tockmox-ui",
-      "purl": "pkg:oci/tockmox-ui?repository_url=ghcr.io/tockmox/tockmox-ui&tag=0.9.1",
+      "purl": "pkg:oci/tockmox-ui?repository_url=ghcr.io/tockmox/tockmox-ui&tag=0.9.2",
       "type": "container",
-      "version": "0.9.1"
+      "version": "0.9.2"
     },
     {
       "name": "nginx/nginx-unprivileged",
@@ -518,7 +518,7 @@
       ],
       "name": "tockmox",
       "type": "application",
-      "version": "0.9.1"
+      "version": "0.9.2"
     }
   },
   "specVersion": "1.5",

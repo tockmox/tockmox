@@ -40,7 +40,7 @@ Everything here runs on your own computer, the **WORKSTATION**, in one terminal.
 
 ## 1. Get Tockmox, and check it
 
-**YOU SUPPLY:** `YOUR_TAG`, the release to install, such as `v0.9.1`. The [releases page](https://github.com/tockmox/tockmox/releases) lists them.
+**YOU SUPPLY:** `YOUR_TAG`, the release to install, such as `v0.9.2`. The [releases page](https://github.com/tockmox/tockmox/releases) lists them.
 
 **WORKSTATION**
 
@@ -148,7 +148,7 @@ kubectl config view --minify --context="$KUBE_CONTEXT" \
     | `global.internalDomain` | Your internal domain | `int.example.com` |
     | `global.lanCIDR` | Your LAN range | `192.0.2.0/24` |
     | `addressPool.range` | Your free addresses | `192.0.2.200-192.0.2.209` |
-    | `revision`, under `tockmox:` | The release you checked in step 1 | `v0.9.1` |
+    | `revision`, under `tockmox:` | The release you checked in step 1 | `v0.9.2` |
 
 3. Check the file. This writes nothing.
 
@@ -385,5 +385,5 @@ The first time, it says that a record is missing, and shows it: `*.` and your do
 
 ---
 
-<sub>Tockmox v0.9.1 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
+<sub>Tockmox v0.9.2 &middot; &copy; 2026 Tockmox LLC &middot; code Apache-2.0, docs CC BY 4.0 &middot; Tockmox is a trademark</sub>
 <!-- tockmox:footer:end -->

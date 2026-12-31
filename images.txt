@@ -38,7 +38,7 @@ ghcr.io/jkroepke/access-log-exporter:1.0.4
 ghcr.io/jkroepke/kube-webhook-certgen:1.11.3
 ghcr.io/kubereboot/kured:1.23.0
 ghcr.io/open-webui/open-webui:v0.14.3
-ghcr.io/tockmox/tockmox-ui:0.9.1
+ghcr.io/tockmox/tockmox-ui:0.9.2
 nginx/nginx-unprivileged:1.31.11-alpine@sha256:7ed6972cf804e680256d3dabe6e60e74eb47ea5ca385e9bb82e49d534cc9d6c5
 python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 quay.io/argoproj/argocli:v4.1.8
