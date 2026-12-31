@@ -44,6 +44,9 @@ RUN apk upgrade --no-cache \
 COPY tockmox-ui/app ./app
 # The ai-node schemas sit beside app/ so app/ai_nodes.py finds them at ../ai-node/schema (the renderer's check and the enroll flow).
 COPY ai-node/schema ./ai-node/schema
+# The application recipes sit at ../apps, so app/apps_catalog.py lists them. The folder is copied whole, but
+# Dockerfile.dockerignore lets through only each apps/<name>/recipe.yaml, so nothing else from apps/ lands in the image.
+COPY apps ./apps
 COPY CHANGELOG.md ./notes/CHANGELOG.md
 # COPY keeps the files' modes from the build context, and a checkout on a synced or umask-077 filesystem is 0600:
 # the image then starts and cannot read its own code as 65534 (lab, 2026-10-07). Readable by all, owned by root.

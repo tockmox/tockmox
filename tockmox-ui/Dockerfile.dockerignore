@@ -6,4 +6,5 @@
 !tockmox-ui/requirements.txt
 !tockmox-ui/app/**
 !ai-node/schema/*.json
+!apps/*/recipe.yaml
 **/__pycache__
