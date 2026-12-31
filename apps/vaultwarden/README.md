@@ -98,12 +98,13 @@ grep -c 'VAULTWARDEN_CLIENT_SECRET' "$SITE_REPO/secrets/sso.sealed.yaml"
 **Check:** both numbers are 1 or more. Run this block **once**. A second run makes a new backup
 key, which cannot open the file backups made before it.
 
-**Keep a copy of the backup key** outside this cluster and outside Vaultwarden. This shows it:
+**Keep two copies, so a restore is possible after you lose the cluster:**
 
-```bash
-: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you start}"
-kubectl --context "$KUBE_CONTEXT" -n vaultwarden get secret vaultwarden-app -o jsonpath='{.data.backup-key}' | base64 -d; echo
-```
+- a copy of `secrets/vaultwarden-app.sealed.yaml` from your site repository, and
+- the sealing key backup, made as described in [escrow the sealed-secrets key](../../docs/operations/sealed-secrets-key-escrow.md).
+
+Keep both outside this cluster and outside Vaultwarden. The sealed file holds the backup key, and only the
+sealing key backup can open it.
 
 ### 3. Let it use the backup store and sign-in
 
@@ -329,7 +330,7 @@ or wake the phone apps. The apps still update when you open them.
 | The pod says `CreateContainerConfigError` or waits at `Init` | Its secret or your site's certificate has not arrived | Do step 2. If you use a public issuer, set `privateCA: false` |
 | The button leads to an error at the identity provider | Sign-in does not know Vaultwarden yet | Check step 3, then restart the worker as shown there |
 | Every backup says `failed` | The store does not let Vaultwarden in | Check the lists in `platform.yaml` and `policy.yaml` |
-| A restore says that the backup key does not open the backup | The Secret has another key than the one it was made with | Put the old `backup-key` back in `secrets/vaultwarden-app.sealed.yaml` |
+| A restore says that the backup key does not open the backup | The Secret has another key than the one it was made with | Use the copy of `secrets/vaultwarden-app.sealed.yaml` you kept in step 2, with the sealing key backup it was made with ([escrow](../../docs/operations/sealed-secrets-key-escrow.md)) |
 
 ## What Vaultwarden is
 
