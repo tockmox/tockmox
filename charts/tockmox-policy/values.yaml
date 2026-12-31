@@ -616,12 +616,13 @@ platformNetpol:
   #   apps:
   #     tandoor: { enabled: true }
   # For an application that keeps data (actual, grocy, tandoor, vaultwarden) and
-  # is true here, its namespace may reach the object store's S3 port 3900 and
-  # nothing else. Off or unset adds nothing, and so does searxng, which stores no
-  # data. Turning an application off drops this access although its data is kept,
-  # so a kept database can no longer back up until it is turned on again. This is
-  # the policy half only: the platform layer's garage.credentialsNamespaces
-  # (the copy of the store credentials) is still a list to keep.
+  # has a switch here, its namespace may reach the object store's S3 port 3900
+  # and nothing else. The switch's value does not matter: enabled: false keeps
+  # this access, so a switched-off application keeps its backups. An application
+  # with no switch here gets none, and so does searxng, which stores no data. To
+  # mean "never switched on", leave the key out. This is the policy half only: the
+  # platform layer's garage.credentialsNamespaces (the copy of the store
+  # credentials) is still a list to keep.
   apps: {}
   # Namespaces, beyond `namespaces.monitoring`, whose Prometheus may scrape the
   # platform and devops namespaces (inventory-devops 4.10). The scrape

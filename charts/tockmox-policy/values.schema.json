@@ -958,7 +958,7 @@
         "apps": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Each application's own switch. enabled: true adds the namespace of an application that keeps data (actual, grocy, tandoor, vaultwarden) to the clients of the object store's S3 port 3900, and nothing else. Off or unset adds nothing; searxng stores no data and adds nothing.",
+          "description": "Each application's own switch. A switch present here adds the namespace of an application that keeps data (actual, grocy, tandoor, vaultwarden) to the clients of the object store's S3 port 3900, and nothing else, whatever its enabled value: enabled: false keeps the access, so a switched-off application keeps its backups. An application with no switch entry adds nothing; searxng stores no data and adds nothing.",
           "properties": {
             "actual": {
               "type": "object",

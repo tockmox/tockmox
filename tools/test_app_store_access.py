@@ -6,7 +6,10 @@ platformNetpol.apps.<app>.enabled in the policy layer adds that application's
 namespace to the clients of the object store's S3 port (allow-s3-from-backup-
 clients). This test renders the layers with `helm template` and shows:
 
-  - an app that is off or unset adds no access, and the render is the same as
+  - an app whose switch is present keeps its access when it is switched off
+    (enabled: false), so a switched-off app keeps its backups: it adds exactly
+    its own namespace, to port 3900 only;
+  - an app with no switch entry adds no access, and the render is the same as
     with no app keys at all;
   - an app that is on, and keeps data, adds exactly its own namespace, to port
     3900 only, with no wildcard and no other policy changed;
@@ -156,11 +159,18 @@ class AppStoreAccess(unittest.TestCase):
         for app in self.recipes:
             self.assertNotIn(app, self.base_clients, "%s is a client with no switch" % app)
 
-    def test_off_adds_nothing_and_renders_as_unset(self):
+    # TEST EDITED for the owner's ruling (2026-12-31 11:02 CT): a switch that is present but
+    # off keeps its namespace as an S3 client (the ruling: a switched-off app
+    # keeps its backups); it used to add nothing.
+    def test_off_keeps_its_namespace_and_nothing_else(self):
         for app in self.with_data:
             with self.subTest(app=app):
-                off = self.charts.render(POLICY, switch(app, enabled=False))
-                self.assertEqual(off, self.base)
+                docs = self.charts.render(POLICY, switch(app, enabled=False))
+                clients, ports = s3_clients(docs)
+                self.assertEqual(clients, self.base_clients + [app])
+                self.assertEqual(ports, [("TCP", 3900)])
+                self.assertEqual(without_s3_policy(docs), without_s3_policy(self.base),
+                                 "switching %s off changed something besides the S3 policy" % app)
 
     def test_an_empty_switch_block_renders_as_unset(self):
         self.assertEqual(self.charts.render(POLICY, {"platformNetpol": {"apps": {}}}), self.base)
