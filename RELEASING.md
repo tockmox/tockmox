@@ -531,12 +531,20 @@ commit.
 
 ## The tag
 
-Tag on `release-X.Y`, at the commit that just passed CI:
+Tag on `release-X.Y`, at the commit that just passed CI. Sign the tag with the
+script:
 
 ```bash
-git tag -s vX.Y.Z -m "Tockmox X.Y.Z"
+tools/sign-release-tag.sh vX.Y.Z
 git push origin vX.Y.Z
 ```
+
+Use the same script for a candidate, with its name: `tools/sign-release-tag.sh
+vX.Y.Z-rcN`.
+
+The script runs `tools/site-pin-at-tag.sh` for the tag first. If the site
+template does not pin the tag, or the template cannot be read, the script signs
+nothing. Re-pin the template, merge it, and run the script again.
 
 Signed (`-s`), because `docs/deployment/verify.md` tells users to check the
 signature.
@@ -829,7 +837,9 @@ lands, is in [operator gates](docs/development/releasing-operator-gates.md).
   [`tockmox/tockmox-site-template`](https://github.com/tockmox/tockmox-site-template),
   re-pinned by hand. The tag push runs `tools/site-pin-at-tag.sh`
   (`release-tag.yaml`) and goes red if the template's `main` does not
-  pin that tag; it is an alarm, not a gate. The re-pin merges before the tag, so
+  pin that tag; that run is an alarm, not a gate. The gate before the tag is
+  `tools/sign-release-tag.sh`, which signs nothing when the template does not
+  pin the tag. The re-pin merges before the tag, so
   the template names an unresolvable ref for hours at every release
   ([the re-pin window](#the-re-pin-window)); preflight check 5 reports whether
   the ref resolves. Evidence: the template's history, and
