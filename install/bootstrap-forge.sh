@@ -1327,13 +1327,25 @@ gita() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader GIT_CONFIG_VALUE_0
 REMOTE_HEAD="$(gita ls-remote "$PUSH_URL" refs/heads/main 2>/dev/null | cut -f1 || true)"
 LOCAL_HEAD="$(git -C "$SITE" rev-parse HEAD)"
 if [[ -n "$REMOTE_HEAD" && "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
-  git -C "$SITE" merge-base --is-ancestor "$REMOTE_HEAD" "$LOCAL_HEAD" 2>/dev/null \
-    || die "the forge's main ($REMOTE_HEAD) is not an ancestor of $SITE's ($LOCAL_HEAD).
-       The forge holds history this directory does not. Refusing to overwrite it.
-       This folder is out of date. Get a current clone of the repository from the forge
-       (docs/administration/site-forge.md, \"Changing your site\"), then run the same command again
-       with --site naming that clone and a new --kit-out file name. A change that exists only in this
-       folder is not in the clone: send it to the forge as a pull request."
+  # The folder may not hold the forge's newer commits, and then "behind" cannot be told from "has its own commit".
+  # Fetch only brings objects into the folder (no ref changes); a failed fetch leaves the refusal in its own-commit words.
+  gita -C "$SITE" fetch -q "$PUSH_URL" main >/dev/null 2>&1 || true
+  if git -C "$SITE" merge-base --is-ancestor "$REMOTE_HEAD" "$LOCAL_HEAD" 2>/dev/null; then
+    :
+  elif git -C "$SITE" merge-base --is-ancestor "$LOCAL_HEAD" "$REMOTE_HEAD" 2>/dev/null; then
+    die "the forge holds commits that $SITE does not have (the forge's main is $REMOTE_HEAD, this folder's is $LOCAL_HEAD).
+       This folder is out of date. Refusing to overwrite it, and nothing was pushed.
+       Get a current clone of the repository from the forge (docs/administration/site-forge.md, \"Changing your site\"),
+       then run the same command again with --site naming that clone and a new --kit-out file name:
+       $(printf '%q' "$HERE/tockmox-install.sh") bootstrap-forge --site PATH_TO_CLONE --context $CTX --kit-out NEW_FILE"
+  else
+    die "$SITE has a commit the forge does not have ($LOCAL_HEAD), and the forge's main ($REMOTE_HEAD) has commits this folder does not.
+       Refusing to overwrite it, and nothing was pushed. A fresh clone would lose that commit.
+       First send that commit to the forge as a pull request (docs/administration/site-forge.md, \"Changing your site\").
+       This folder is out of date as well. Get a current clone of the repository from the forge once that change is merged,
+       then run the same command again with --site naming that clone and a new --kit-out file name:
+       $(printf '%q' "$HERE/tockmox-install.sh") bootstrap-forge --site PATH_TO_CLONE --context $CTX --kit-out NEW_FILE"
+  fi
 fi
 if [[ "$REMOTE_HEAD" != "$LOCAL_HEAD" ]]; then
   # Protection may already be on from an earlier run; lift it for the installer's own push.
@@ -1434,13 +1446,26 @@ if [[ -n "$CHARTS_DIR" ]]; then
        already serves, or delete that tag in the forge yourself."
   fi
   if [[ -n "$CH_MAIN" && "$CH_MAIN" != "$CHARTS_COMMIT" ]]; then
-    git -C "$CHARTS_DIR" merge-base --is-ancestor "$CH_MAIN" "$CHARTS_COMMIT" 2>/dev/null \
-      || die "the forge's ${CHARTS_REPO} main (${CH_MAIN}) is not an ancestor of tag ${CHARTS_TAG} (${CHARTS_COMMIT}) in ${CHARTS_DIR}.
-       The forge holds history this checkout does not. Refusing to overwrite it.
-       This checkout is out of date. Get a current clone of the ${CHARTS_REPO} repository from the forge,
+    # As for the site: bring the forge's commits into the checkout (objects only) so "behind" is told from "own commit".
+    gita -C "$CHARTS_DIR" fetch -q "$CH_URL" main >/dev/null 2>&1 || true
+    if git -C "$CHARTS_DIR" merge-base --is-ancestor "$CHARTS_COMMIT" "$CH_MAIN" 2>/dev/null; then
+      die "the forge holds commits of ${CHARTS_REPO} that ${CHARTS_DIR} does not have (the forge's main is ${CH_MAIN}, tag ${CHARTS_TAG} is ${CHARTS_COMMIT}).
+       This checkout is out of date. Refusing to overwrite it, and nothing was pushed.
+       Get a current clone of the ${CHARTS_REPO} repository from the forge (docs/administration/site-forge.md, \"Changing your site\"),
        add the release you are installing on top of its main under a tag the forge does not have, then
        run the same command again with --charts-repo naming that clone, --charts-tag naming that tag
-       and a new --kit-out file name."
+       and a new --kit-out file name:
+       $(printf '%q' "$HERE/tockmox-install.sh") bootstrap-forge --context $CTX --charts-repo PATH_TO_CLONE --charts-tag NEW_TAG --kit-out NEW_FILE"
+    elif ! git -C "$CHARTS_DIR" merge-base --is-ancestor "$CH_MAIN" "$CHARTS_COMMIT" 2>/dev/null; then
+      die "${CHARTS_DIR} has a commit of ${CHARTS_REPO} the forge does not have, and the forge's main (${CH_MAIN}) has commits this checkout does not.
+       Refusing to overwrite it, and nothing was pushed. A fresh clone would lose that commit.
+       First send that commit to the forge as a pull request (docs/administration/site-forge.md, \"Changing your site\").
+       This checkout is out of date as well. Get a current clone of the ${CHARTS_REPO} repository from the forge once that change is merged,
+       add the release you are installing on top of its main under a tag the forge does not have, then
+       run the same command again with --charts-repo naming that clone, --charts-tag naming that tag
+       and a new --kit-out file name:
+       $(printf '%q' "$HERE/tockmox-install.sh") bootstrap-forge --context $CTX --charts-repo PATH_TO_CLONE --charts-tag NEW_TAG --kit-out NEW_FILE"
+    fi
   fi
   if [[ "$CH_MAIN" == "$CHARTS_COMMIT" && "$CH_TAG" == "$CHARTS_COMMIT" && "$CH_VTAG" == "$CHARTS_SERVED_COMMIT" ]]; then
     ok "the forge already holds ${CHARTS_REPO} at tag ${CHARTS_TAG} (${CHARTS_COMMIT:0:12}) and ${CHARTS_SERVED_TAG} (${CHARTS_SERVED_COMMIT:0:12})"
