@@ -93,6 +93,14 @@ class AppSignInMounts(unittest.TestCase):
         for cm in self.apps.values():
             self.assertNotIn(cm, listed)
 
+    def test_no_app_blueprint_has_a_bare_env(self):
+        # A bare !Env with nothing set stops every blueprint, so each one gives its variable a default.
+        for app in self.apps:
+            path = os.path.join(ROOT, "apps", app, "chart", "templates", "sign-in.yaml")
+            with open(path, encoding="utf-8") as f:
+                bare = re.findall(r"!Env(?!\s*\[)", f.read())
+            self.assertEqual(bare, [], "apps/%s sign-in.yaml holds a bare !Env" % app)
+
     def test_nothing_else_added_to_worker(self):
         for key in ("volumes", "volumeMounts"):
             self.assertIn(key, self.worker)
