@@ -955,6 +955,38 @@
             "type": "string"
           }
         },
+        "apps": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Each application's own switch. enabled: true adds the namespace of an application that keeps data (actual, grocy, tandoor, vaultwarden) to the clients of the object store's S3 port 3900, and nothing else. Off or unset adds nothing; searxng stores no data and adds nothing.",
+          "properties": {
+            "actual": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "enabled": { "type": "boolean" } }
+            },
+            "grocy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "enabled": { "type": "boolean" } }
+            },
+            "searxng": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "enabled": { "type": "boolean" } }
+            },
+            "tandoor": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "enabled": { "type": "boolean" } }
+            },
+            "vaultwarden": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": { "enabled": { "type": "boolean" } }
+            }
+          }
+        },
         "extraPrometheusNamespaces": {
           "type": "array",
           "description": "Extra namespaces whose Prometheus pods may scrape the platform and devops namespaces, beyond namespaces.monitoring.",

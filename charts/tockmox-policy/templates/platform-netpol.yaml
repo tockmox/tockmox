@@ -247,6 +247,21 @@ spec:
           port: {{ . }}
         {{- end }}
 {{- if include "tockmox.capabilityEnabled" (dict "ctx" $ "capability" "dataProtection") }}
+{{- /*
+THE APPLICATIONS' OWN SWITCHES. platformNetpol.apps.<app>.enabled: true adds that
+application's namespace (its name) to the clients below, so turning an app on
+needs no hand-edited list. Only the applications that keep data, and so back up,
+are listed: one that stores nothing (searxng) is accepted in the schema and adds
+nothing. Off or unset adds nothing, and a name already in extraS3ClientNamespaces
+is not repeated. Keep the list in step with tools/test_app_store_access.py, which
+derives it from the recipe of each app.
+*/ -}}
+{{- $s3Clients := $pn.extraS3ClientNamespaces | default list -}}
+{{- range $app := list "actual" "grocy" "tandoor" "vaultwarden" }}
+{{- if and (dig $app "enabled" false (($pn.apps | default dict))) (not (has $app $s3Clients)) }}
+{{- $s3Clients = append $s3Clients $app }}
+{{- end }}
+{{- end }}
 ---
 # BACKUP CLIENTS -> THE OBJECT STORE, S3 PORT ONLY.
 #
@@ -281,7 +296,7 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.namespaces.authentik }}
-        {{- range ($pn.extraS3ClientNamespaces | default list) }}
+        {{- range $s3Clients }}
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ . }}
