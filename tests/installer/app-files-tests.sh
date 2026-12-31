@@ -56,7 +56,7 @@ assert_artifact \
 # so it is the one line left for them to fill in. Any other FILL_IN_ or PLACEHOLDER_ is a failure.
 assert_artifact \
   "the only value left to fill in is vaultwarden's first-account e-mail" \
-  "grep -h 'FILL_IN_\|PLACEHOLDER_' '$AF_SITE'/apps/*.yaml 2>/dev/null | sed 's/^ *//'" \
+  "grep -h -e 'FILL_IN_' -e 'PLACEHOLDER_' '$AF_SITE'/apps/*.yaml 2>/dev/null | sed 's/^ *//'" \
   "firstAccount: FILL_IN_YOUR_EMAIL"
 
 # A second run over the same site, with --force, changes no switch file. (Without --force it refuses, I5.)
