@@ -843,6 +843,8 @@ run_gate "the key policy refuses every bad key write, and the red leg reopens wi
 # what it writes, and its render is scoped to one ConfigMap (each widening planted and caught).
 run_gate "the open-applications job lists every unbound application, writes one ConfigMap and is scoped to it" bash -c 'python3 -c "import pytest, yaml" 2>/dev/null || { echo "SKIPPED: no pytest or PyYAML for python3"; exit 2; }; python3 -m pytest -q -p no:cacheprovider tests/identity-open-applications'
 run_gate "the rendered agent-egress proxy refuses what it must, in a real Smokescreen" bash tests/agent-egress/proxy-proof.sh
+# Every application's recipe has a one-line summary of at most 120 characters, read from its folder.
+run_gate "every application's recipe has a one-line summary of at most 120 characters" python3 tools/test_app_catalog.py
 
 # NOT a tools/check-*.sh script, and included anyway. CONTRIBUTING.md points
 # contributors at this one command, so a gate that runs in ci.yaml and not here

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Grocy
+summary: Keeps your stock, shopping lists, recipes and chores.
 # Grocy 4.8.1 is MIT licensed, per its repository. Tockmox runs the image unmodified and ships none of
 # Grocy's code: the files in this folder are Tockmox's own.
 license: MIT

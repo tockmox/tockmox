@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 name: Vaultwarden
+summary: A password manager that works with the Bitwarden apps and browser extensions.
 # LICENSE.txt was read at tag 1.38.0: the plain GNU AGPL, version 3, with nothing added. Tockmox runs the image
 # unmodified and ships none of Vaultwarden's code: the files in this folder are Tockmox's own.
 license: AGPL-3.0
