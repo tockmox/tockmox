@@ -23,7 +23,7 @@ pass=0; fail=0
 ok()  { pass=$((pass+1)); printf 'ok   %s\n' "$1"; }
 bad() { fail=$((fail+1)); printf 'FAIL %s\n     %s\n' "$1" "${2:-}"; }
 has() { # LABEL FILE FIXED-TEXT ... the file must carry the text on one line
-  grep -qF -- "$3" "$2" && ok "$1" || bad "$1" "no line in ${2#"${TREE}"/} carries: $3"
+  if grep -qF -- "$3" "$2"; then ok "$1"; else bad "$1" "no line in ${2#"${TREE}"/} carries: $3"; fi
 }
 
 # ------------------------------------------------------------------ 1. the page
