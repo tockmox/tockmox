@@ -1,4 +1,4 @@
-{{- if and .Values.vaultwarden.enabled (not .Values.vaultwarden.restore.rehearsal) }}
+{{- if and (include "vaultwarden.enabled" .) (not .Values.vaultwarden.restore.rehearsal) }}
 {{- $t := .Values.vaultwarden }}
 {{- $url := printf "%s://%s" (include "vaultwarden.scheme" .) (include "vaultwarden.host" .) }}
 # SPDX-License-Identifier: Apache-2.0

@@ -1,4 +1,4 @@
-{{- if .Values.vaultwarden.enabled }}
+{{- if include "vaultwarden.enabled" . }}
 {{- $t := .Values.vaultwarden }}
 {{- $db := $t.database }}
 {{- $live := not $t.restore.rehearsal }}

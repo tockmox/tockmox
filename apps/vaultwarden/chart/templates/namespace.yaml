@@ -1,4 +1,4 @@
-{{- if .Values.vaultwarden.enabled }}
+{{- if include "vaultwarden.enabled" . }}
 {{- if or (hasPrefix "tockmox-" .Release.Namespace) (hasPrefix "kube-" .Release.Namespace) (eq .Release.Namespace "default") }}
 {{- fail (printf "Vaultwarden needs a namespace of its own, and %q is not one. Set destination.namespace in the Application." .Release.Namespace) }}
 {{- end }}

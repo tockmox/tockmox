@@ -9,6 +9,13 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 argocd.argoproj.io/sync-options: Prune=false,Delete=false
 {{- end -}}
 
+{{/* "true" when Vaultwarden is on. The switch is apps.vaultwarden.enabled in the site's global.yaml; where that is not set,
+     the older vaultwarden.enabled decides, so a site made by 0.9.x stays as it is. The new key wins when both are set. */}}
+{{- define "vaultwarden.enabled" -}}
+{{- $a := (.Values.apps | default dict).vaultwarden | default dict -}}
+{{- if ternary $a.enabled .Values.vaultwarden.enabled (hasKey $a "enabled") }}true{{ end -}}
+{{- end -}}
+
 {{- define "vaultwarden.host" -}}
 {{- .Values.vaultwarden.host | default (printf "vaultwarden.%s" (required "global.internalDomain is empty: read your site/values/global.yaml, or set vaultwarden.host and vaultwarden.identity.host" (.Values.global | default dict).internalDomain)) -}}
 {{- end -}}

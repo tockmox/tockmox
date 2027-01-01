@@ -1,4 +1,4 @@
-{{- if and .Values.vaultwarden.enabled (not .Values.vaultwarden.restore.rehearsal) }}
+{{- if and (include "vaultwarden.enabled" .) (not .Values.vaultwarden.restore.rehearsal) }}
 {{- $db := .Values.vaultwarden.database.name }}
 # SPDX-License-Identifier: Apache-2.0
 # Two questions with one script. A Job: did the first database backup complete? A CronJob: are the newest

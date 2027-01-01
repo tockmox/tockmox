@@ -1,4 +1,4 @@
-{{- if .Values.vaultwarden.enabled }}
+{{- if include "vaultwarden.enabled" . }}
 {{- $t := .Values.vaultwarden }}
 {{- $g := .Values.global | default dict }}
 # SPDX-License-Identifier: Apache-2.0
