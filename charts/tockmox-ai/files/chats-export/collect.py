@@ -16,6 +16,14 @@ weekly restore check reads that chat back.
 """
 import io
 import tarfile
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import sys
+import time
 
 WORK = "chats-export-work"
 CREATED = re.compile(r"^\d{8}T\d{6}Z$")
