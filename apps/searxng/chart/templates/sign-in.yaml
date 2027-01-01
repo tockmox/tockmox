@@ -71,6 +71,8 @@ data:
         attrs:
           mode: forward_single
           external_host: "{{ $url }}"
+          # The tile's picture is fetched by the browser without a session on this address: let that one file through.
+          skip_path_regex: '^/static/themes/simple/img/searxng\.png$'
           authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
           invalidation_flow: !Find [authentik_flows.flow, [slug, default-provider-invalidation-flow]]
       - model: authentik_core.application
@@ -83,6 +85,7 @@ data:
           provider: !KeyOf provider-searxng
           meta_launch_url: "{{ $url }}"
           meta_description: "Private web search"
+          meta_icon: "{{ $url }}/static/themes/simple/img/searxng.png"
           group: "Apps"
           open_in_new_tab: true
       {{- range $i, $group := $s.signIn.groups }}
