@@ -1,4 +1,4 @@
-{{- if and .Values.vaultwarden.enabled (not .Values.vaultwarden.restore.rehearsal) }}
+{{- if and (include "vaultwarden.enabled" .) (not .Values.vaultwarden.restore.rehearsal) }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}
 {{- $host := include "vaultwarden.host" . }}
 # SPDX-License-Identifier: Apache-2.0

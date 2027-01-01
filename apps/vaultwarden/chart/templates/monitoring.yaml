@@ -1,4 +1,4 @@
-{{- if and .Values.vaultwarden.enabled (include "vaultwarden.monitoring" .) }}
+{{- if and (include "vaultwarden.enabled" .) (include "vaultwarden.monitoring" .) }}
 {{- $ns := .Release.Namespace }}
 {{- $m := .Values.vaultwarden.monitoring }}
 # SPDX-License-Identifier: Apache-2.0

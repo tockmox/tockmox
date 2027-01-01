@@ -4,7 +4,7 @@
 # issuer, the time zone and the network ranges come from your site's
 # site/values/global.yaml, which the Argo CD Application reads first.
 vaultwarden:
-  # THE SWITCH. false renders nothing at all.
+  # The older switch, read only where global.yaml does not set apps.vaultwarden.enabled (which wins). false renders nothing at all.
   enabled: false
 
   # The web address. Empty means vaultwarden.<global.internalDomain>.
