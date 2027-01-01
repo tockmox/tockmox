@@ -142,6 +142,19 @@ spec:
         - protocol: TCP
           port: {{ . }}
         {{- end }}
+    {{- if (.Values.global | default dict).chatWebSearch }}
+    # Web search through the SearXNG app, when global.chatWebSearch is on: its pods, its port, nothing else.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: searxng
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: searxng
+      ports:
+        - protocol: TCP
+          port: 8080
+    {{- end }}
     {{- with $e.extraEgress }}
     # Site-supplied, appended verbatim. Every entry is a deliberate hole in the
     # containment argument, so record why beside it in your values.

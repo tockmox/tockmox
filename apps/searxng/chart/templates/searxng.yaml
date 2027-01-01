@@ -1,6 +1,12 @@
 {{- if include "searxng.enabled" . }}
 {{- $s := .Values.searxng }}
 {{- $settings := .Files.Get "files/settings.yml" }}
+{{- if (.Values.global | default dict).chatWebSearch }}
+{{- /* The chat console reads the JSON answer. Only when global.chatWebSearch is on; the comments of the file are not kept. */}}
+{{- $doc := fromYaml $settings }}
+{{- $_ := set $doc.search "formats" (list "html" "json") }}
+{{- $settings = toYaml $doc }}
+{{- end }}
 # SPDX-License-Identifier: Apache-2.0
 # SearXNG keeps nothing of value. Its settings come from this chart and its cache can be lost, so there is
 # no volume and no backup. The secret key comes from a Secret the site makes, never from this chart.

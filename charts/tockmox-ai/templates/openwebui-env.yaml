@@ -21,4 +21,11 @@ data:
   {{- if ($ow.apiKeys | default dict).enabled }}
   ENABLE_API_KEYS: "true"
   {{- end }}
+  {{- if (.Values.global | default dict).chatWebSearch }}
+  {{- /* One switch, global.chatWebSearch, read by three layers: this one tells the console where to search; the
+         policy layer opens the way; the SearXNG app offers the JSON answer. The address is the app's own Service. */}}
+  ENABLE_WEB_SEARCH: "true"
+  WEB_SEARCH_ENGINE: "searxng"
+  SEARXNG_QUERY_URL: "http://searxng.searxng.svc:8080/search?q=<query>"
+  {{- end }}
 {{- end }}

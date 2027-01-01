@@ -831,17 +831,19 @@ on a dashboard without being any.
 
 ## Intended components
 
-![The parts of the AI plane. You reach Open WebUI, which calls LiteLLM. LiteLLM calls local models, and external APIs only if you allow it. A RAG index is planned, and SearXNG is not shipped.](../diagrams/rendered/ai-plane-components.svg)
+![The parts of the AI plane. You reach Open WebUI, which calls LiteLLM. LiteLLM calls local models, and external APIs only if you allow it. A RAG index is planned, and SearXNG is an optional application.](../diagrams/rendered/ai-plane-components.svg)
 
 **Text equivalent.** You reach Open WebUI, the chat console. Open WebUI calls
 LiteLLM, which does routing and policy. LiteLLM calls local model hosts, and
 calls external APIs only if you configure it to. A RAG index over your documents
-is planned, and SearXNG for private search is not shipped and not planned as an
-add-on. Until the index ships, [Knowledge mode](../administration/knowledge-mode.md)
+is planned. SearXNG ships as an [application](../../apps/searxng/README.md), off
+until you turn it on, and one line (`global.chatWebSearch`) lets the console use
+it for web search; the searches still reach public search engines. Until the index ships, [Knowledge mode](../administration/knowledge-mode.md)
 configures the console's own document Q&A, for public and internal material,
 with embeddings through the gateway. **Solid lines exist today: Open WebUI, LiteLLM, and whatever local model
-hosts your model list names. SearXNG and the RAG index are dashed because they
-ship in nothing today.**
+hosts your model list names. The RAG index is dashed because it ships in
+nothing today; SearXNG is dashed in the picture because it is an optional
+application, not part of this layer.**
 
 **LiteLLM as the mediation point** is what makes routing, policy and audit
 possible at all. Every request passes through one place, which is where routing,
