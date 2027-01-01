@@ -612,17 +612,25 @@ platformNetpol:
   # you add a database that backs up to the shipped Garage.
   extraS3ClientNamespaces: []
   # The applications' own switches, so that turning an application on adds its
-  # namespace to the S3 clients above without a hand-edited list:
+  # namespace to the S3 clients above without a hand-edited list. An application
+  # counts as switched when the key Platform > Settings saves is present, true or
+  # false:
   #   apps:
-  #     tandoor: { enabled: true }
+  #     tandoor: { enabled: true }      # top level, not under platformNetpol
+  # or when the older switch here is present:
+  #   platformNetpol:
+  #     apps:
+  #       tandoor: { enabled: true }
   # For an application that keeps data (actual, grocy, tandoor, vaultwarden) and
-  # has a switch here, its namespace may reach the object store's S3 port 3900
-  # and nothing else. The switch's value does not matter: enabled: false keeps
-  # this access, so a switched-off application keeps its backups. An application
-  # with no switch here gets none, and so does searxng, which stores no data. To
-  # mean "never switched on", leave the key out. This is the policy half only: the
-  # platform layer's garage.credentialsNamespaces (the copy of the store
-  # credentials) is still a list to keep.
+  # is switched by either key, its namespace may reach the object store's S3 port
+  # 3900 and nothing else; both keys together add it once. The value does not
+  # matter: enabled: false keeps this access, so a switched-off application keeps
+  # its backups. An application with no key gets none, and so does searxng, which
+  # stores no data. To mean "never switched on", leave the key out, and never set
+  # apps.<app>.enabled as a default for these applications: its presence is what
+  # grants the access. This is the policy half only: the platform layer's
+  # garage.credentialsNamespaces (the copy of the store credentials) is still a
+  # list to keep.
   apps: {}
   # Namespaces, beyond `namespaces.monitoring`, whose Prometheus may scrape the
   # platform and devops namespaces (inventory-devops 4.10). The scrape

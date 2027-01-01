@@ -52,6 +52,10 @@ names = set()
 for vf in sorted(glob.glob(f"{root}/tockmox-*/values.yaml")):
     with open(vf) as fh:
         names |= set(((yaml.safe_load(fh) or {}).get("apps") or {}).keys())
+# A fixed list, not a chart default: these applications live in apps/, and the page saves
+# apps.<app>.enabled for them. A default for them would grant the backup access to every site,
+# so the names are listed here and no values.yaml declares them.
+names |= {"actual", "grocy", "tandoor", "vaultwarden"}
 enum = sorted(names)
 bad = 0
 for sf in sorted(glob.glob(f"{root}/tockmox-*/values.schema.json")):

@@ -967,8 +967,10 @@ garage:
   # a Secret into each; into a namespace that is not there yet the sync fails with
   # `namespaces "<name>" not found`, and on a fresh install the next layers never
   # start. The two defaults exist because the policy layer (wave 1) creates them.
-  # An application's namespace is added here by its own switch in platformNetpol.apps,
-  # so you do not list it by hand; a site's own entry here stays, once. That namespace
+  # An application's namespace is added here by its own switch in platformNetpol.apps
+  # (the older key; the page's apps.<app>.enabled grants the network path in the
+  # policy layer and is not read here yet), so you do not list it by hand; a site's
+  # own entry here stays, once. That namespace
   # is created by the application's manifests, which sync later, so a switch that is on
   # before its namespace exists fails this layer's sync the same way, until it does.
   # A namespace of your own, for example the one your worked-example app lives in
