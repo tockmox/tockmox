@@ -19,7 +19,10 @@
 #   prose         skipped, as listed
 #
 # Every difference not recorded in tools/site-template-divergences.txt is
-# printed and fails the run. Run it at each release, before the template
+# printed and fails the run, and so does a record that no longer matches a
+# difference (a stale record). SITE_TEMPLATE_INSTALLER and SITE_TEMPLATE_RECORD
+# replace the installer and the record file, for tools/test-site-template-diff.sh.
+# Run it at each release, before the template
 # re-pin (RELEASING.md), against the tree about to be tagged.
 set -uo pipefail
 TPL="${1:?usage: $0 <tockmox-site-template checkout>}"
@@ -56,10 +59,10 @@ cfg = {
 open(f"{work}/cfg.yaml", "w").write(yaml.safe_dump(cfg, sort_keys=False))
 print(f"template pins {rev}; generating with the installer in this tree")
 PY
-bash install/tockmox-install.sh --config "$work/cfg.yaml" --no-cluster > "$work/install.log" 2>&1 \
+bash "${SITE_TEMPLATE_INSTALLER:-install/tockmox-install.sh}" --config "$work/cfg.yaml" --no-cluster > "$work/install.log" 2>&1 \
   || { echo "site-template-diff: the installer failed"; tail -20 "$work/install.log"; exit 2; }
 
-python3 - "$TPL" "$work/site" tools/site-template-divergences.txt <<'PY'
+python3 - "$TPL" "$work/site" "${SITE_TEMPLATE_RECORD:-tools/site-template-divergences.txt}" <<'PY'
 import os, sys, yaml
 tpl, gen, rec = sys.argv[1:4]
 allowed = {"only-template": set(), "only-generated": set(), "prose": set(), "gitignore": set()}
@@ -105,6 +108,7 @@ def diff(a, b, path=""):
         for i, (x, y) in enumerate(zip(a, b)): out += diff(x, y, f"{path}[{i}]")
         return out
     return [] if a == b else [f"{path}: generated {a!r}, template {b!r}"[:220]]
+needed = set()  # patterns the installer writes that the template lacks
 for p in sorted(T & G):
     if p in allowed["prose"]: continue
     if p.endswith((".yaml", ".yml")):
@@ -115,11 +119,14 @@ for p in sorted(T & G):
         for line in diff(a, b): problems.append(f"{p}: {line}")
     elif os.path.basename(p) == ".gitignore":
         pats = lambda f: {l.strip() for l in open(f) if l.strip() and not l.lstrip().startswith("#")}
-        missing = sorted(pats(os.path.join(gen, p)) - pats(os.path.join(tpl, p)) - allowed["gitignore"])
-        for m in missing: problems.append(f"{p}: the installer ignores {m!r} and the template does not")
+        unmatched = pats(os.path.join(gen, p)) - pats(os.path.join(tpl, p))
+        needed |= unmatched
+        for m in sorted(unmatched - allowed["gitignore"]): problems.append(f"{p}: the installer ignores {m!r} and the template does not")
     else:
         if open(os.path.join(gen, p), "rb").read() != open(os.path.join(tpl, p), "rb").read():
             problems.append(f"{p}: differs, and is not YAML, a .gitignore or recorded prose")
+for m in sorted(allowed["gitignore"] - needed):
+    problems.append(f"recorded as gitignore but no longer is: {m} (update the record)")
 if problems:
     print("site-template-diff: UNRECORDED DIFFERENCES")
     for x in problems: print("  " + x)

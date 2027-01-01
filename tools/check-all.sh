@@ -654,6 +654,7 @@ run_gate "the add-on manifest gate goes red on a missing manifest, browser code,
 run_gate "the upgrade-wedging shapes from the 0.7.0 lab pass stay fixed" bash tools/check-upgrade-safety.sh
 run_gate "the upgrade-safety gate goes red on a migrations Job that is not a Sync hook, a pre-upgrade backup that does not wait, or a drift from upstream" bash tools/check-upgrade-safety.sh --selftest
 run_gate "the upgrade-record checker goes red on an unhealthy layer, a missing data row and an unmarked deviation, and green on a complete record" bash tools/test-check-upgrade-record.sh
+run_gate "the template diff flags a recorded gitignore pattern the installer no longer writes" bash tools/test-site-template-diff.sh
 # A pipe into `grep -q` under pipefail fails at random: grep exits at the first
 # match and the writer dies of SIGPIPE (141). Over a hundred of these made this
 # script go red on pushes whose PR run had passed.
