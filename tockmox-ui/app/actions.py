@@ -764,14 +764,18 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
         from . import apps_catalog
         folder, en = str(t.get("app", "")), bool(t.get("enabled"))
         try:
-            name = next((a.name for a in apps_catalog.load() if a.folder == folder), folder)
+            recipe = next((a for a in apps_catalog.load() if a.folder == folder), None)
         except ValueError:
-            name = folder
+            recipe = None
+        name = recipe.name if recipe else folder
         word = "on" if en else "off"
+        adds = (recipe.adds if recipe else "") or f"{name}, with its sign-in, backups and checks"
+        keeps = (recipe.keeps if recipe else "") or "Its data and its backups stay. Turn it on again and everything is there."
+        on_short = short_on(propose, adds)
+        if recipe and recipe.first:
+            on_short["lines"].insert(0, f"Do this first: {recipe.first}")
         return {"title": f"Turn {name} {word}?", "summary": f"Asked to turn {name} {word}" if propose else f"Turned {name} {word}",
-                "short": short_on(propose, f"{name}, with its sign-in, backups and checks") if en else
-                short_off(propose, f"{name}, and its tile's link",
-                          "Its data and its backups stay. Turn it on again and everything is there."),
+                "short": on_short if en else short_off(propose, f"{name}, and its tile's link", keeps),
                 "press": f"Turn {word}", "target": name,
                 "effect": _save_words(propose, f"turning {name} {word}"),
                 "undo": ("Decline the change. Once applied, turn" if propose else "Turn")

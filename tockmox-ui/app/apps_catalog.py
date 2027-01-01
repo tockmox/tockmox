@@ -23,6 +23,14 @@ class App:
     name: str
     kind: str
     summary: str
+    adds: str = ""        # what the switch adds, as "This adds <adds>."
+    first: str = ""       # what the person must do before turning it on, if anything
+    keeps: str = ""       # what turning it off keeps
+    open_host: str = ""   # the name in front of the site's domain where it is opened
+    sign_in: str = ""     # the first sign-in steps, shown with Open while it is on
+
+
+SWITCH_FIELDS = ("adds", "first", "keeps", "open_host", "sign_in")
 
 
 def _apps_dirs() -> list[Path]:
@@ -51,7 +59,16 @@ def _recipe(path: Path) -> App:
     summary = raw.get("summary") or ""
     if not isinstance(summary, str) or "\n" in summary.strip():
         raise ValueError(f"{path}: summary must be one line of text")
-    return App(folder=path.parent.name, name=raw["name"], kind=raw["kind"], summary=summary.strip())
+    sw = raw.get("switch") or {}
+    if not isinstance(sw, dict):
+        raise ValueError(f"{path}: switch is a mapping of {', '.join(SWITCH_FIELDS)}")
+    texts = {}
+    for field in SWITCH_FIELDS:
+        v = sw.get(field) or ""
+        if not isinstance(v, str) or "\n" in v.strip():
+            raise ValueError(f"{path}: switch.{field} must be one line of text")
+        texts[field] = v.strip()
+    return App(folder=path.parent.name, name=raw["name"], kind=raw["kind"], summary=summary.strip(), **texts)
 
 
 def load(path: Path | None = None) -> tuple[App, ...]:
