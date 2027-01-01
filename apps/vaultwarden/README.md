@@ -76,35 +76,29 @@ kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get configmap vaultwarden
 
 **Check:** both are found. Vaultwarden itself waits for step 2.
 
-### 2. Make its secrets
+### 2. Let the cluster make its secrets
 
-This makes two random values and seals them, so that only your cluster can read them. Nothing is shown.
+Nothing to make by hand. The cluster makes two random values in the Secret `vaultwarden-app`: the key the backups
+are locked with, and the client secret for sign-in. It copies the client secret where sign-in reads it. Nothing is
+shown, and a value that is already there is never changed. Running it again changes nothing.
 
 ```bash
 : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you start}"
-seal() { kubeseal --context "$KUBE_CONTEXT" --format yaml --controller-name sealed-secrets --controller-namespace kube-system "$@"; }
-client_secret="$(openssl rand -hex 32)"
-kubectl --context "$KUBE_CONTEXT" create secret generic vaultwarden-app --namespace vaultwarden \
-  --from-literal=backup-key="$(openssl rand -hex 32)" --from-literal=client-secret="$client_secret" \
-  --dry-run=client -o yaml | seal > "$SITE_REPO/secrets/vaultwarden-app.sealed.yaml"
-kubectl --context "$KUBE_CONTEXT" create secret generic tockmox-sso --namespace tockmox-authentik \
-  --from-literal=VAULTWARDEN_CLIENT_SECRET="$client_secret" \
-  --dry-run=client -o yaml | seal --merge-into "$SITE_REPO/secrets/sso.sealed.yaml"
-unset client_secret
-grep -c 'kind: SealedSecret' "$SITE_REPO/secrets/vaultwarden-app.sealed.yaml"
-grep -c 'VAULTWARDEN_CLIENT_SECRET' "$SITE_REPO/secrets/sso.sealed.yaml"
+kubectl --context "$KUBE_CONTEXT" -n vaultwarden get secret vaultwarden-app -o go-template='{{range $k, $v := .data}}{{$k}} {{end}}'
 ```
 
-**Check:** both numbers are 1 or more. Run this block **once**. A second run makes a new backup
-key, which cannot open the file backups made before it.
+**Check:** the line shows `backup-key` and `client-secret`. It shows only the names, not the values.
 
-**Keep two copies, so a restore is possible after you lose the cluster:**
+**Keep a copy of the backup key outside this cluster.** A backup cannot be opened without it, and a cluster you lose
+takes its only copy with it. Print it once, and put it in your password manager or another place outside this cluster
+and outside Vaultwarden:
 
-- a copy of `secrets/vaultwarden-app.sealed.yaml` from your site repository, and
-- the sealing key backup, made as described in [escrow the sealed-secrets key](../../docs/operations/sealed-secrets-key-escrow.md).
+```bash
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you start}"
+kubectl --context "$KUBE_CONTEXT" -n vaultwarden get secret vaultwarden-app -o jsonpath='{.data.backup-key}' | base64 -d
+```
 
-Keep both outside this cluster and outside Vaultwarden. The sealed file holds the backup key, and only the
-sealing key backup can open it.
+Clear the screen afterwards. Anyone who has this value can open your backups.
 
 ### 3. Let it use the backup store and sign-in
 
@@ -238,7 +232,7 @@ backups never mix with the ones it came from.
 ```
 
 - **Leave these lines there afterwards.** They describe the database you now have.
-- **It needs the backup key** the backup was made with. The Secret from your site repository has it.
+- **It needs the backup key** the backup was made with. The copy you kept in step 2 has it.
 - **The old database is not deleted.** Remove it yourself when you are sure.
 - **Files come back only into an empty volume.** If files are there, they are left as they are.
 - **If you need it a second time,** use `vaultwarden-db-3`, with `serverName: vaultwarden-db-2`.
@@ -260,7 +254,16 @@ See [Import](IMPORT.md). **Read it first: the file you export is not locked.**
    ```
 
    The value is what stands between the quotes, from `$argon2id$` on.
-2. Add it to `secrets/vaultwarden-app.sealed.yaml` as the key `admin-token-hash`, as in step 2, with `--merge-into`.
+2. Add it to the Secret in the cluster as the key `admin-token-hash`. The cluster does not make this one, and it
+   never changes a value that is there, so this is the only place it is set:
+
+   ```bash
+   : "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you start}"
+   read -r -s -p "Hash: " hash; echo
+   kubectl --context "$KUBE_CONTEXT" -n vaultwarden patch secret vaultwarden-app --type merge \
+     -p "{\"stringData\":{\"admin-token-hash\":\"$hash\"}}" > /dev/null
+   unset hash
+   ```
 3. Set `adminPage: { enabled: true }`, send both changes, and open `vaultwarden.<your domain>/admin`.
 
 - **Vaultwarden does not start with a password that is not hashed.**
@@ -280,7 +283,7 @@ nowhere.
 
 1. In `site/values/identity.yaml`, take `vaultwarden-sso-blueprint` out of the list. **Do this first and let it
    arrive.** Sign-in for everything cannot restart while the list names something that is gone.
-2. Delete `apps/vaultwarden.yaml` and `secrets/vaultwarden-app.sealed.yaml`, and send the change.
+2. Delete `apps/vaultwarden.yaml`, and send the change.
 3. Delete what was kept:
 
    ```bash
@@ -330,7 +333,7 @@ or wake the phone apps. The apps still update when you open them.
 | The pod says `CreateContainerConfigError` or waits at `Init` | Its secret or your site's certificate has not arrived | Do step 2. If you use a public issuer, set `privateCA: false` |
 | The button leads to an error at the identity provider | Sign-in does not know Vaultwarden yet | Check step 3, then restart the worker as shown there |
 | Every backup says `failed` | The store does not let Vaultwarden in | Check the lists in `platform.yaml` and `policy.yaml` |
-| A restore says that the backup key does not open the backup | The Secret has another key than the one it was made with | Use the copy of `secrets/vaultwarden-app.sealed.yaml` you kept in step 2, with the sealing key backup it was made with ([escrow](../../docs/operations/sealed-secrets-key-escrow.md)) |
+| A restore says that the backup key does not open the backup | The Secret has another key than the one the backup was made with | Put the backup key you kept in step 2 back into `backup-key` of the `vaultwarden-app` Secret, then restore again |
 
 ## What Vaultwarden is
 

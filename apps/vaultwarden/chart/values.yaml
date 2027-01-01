@@ -20,7 +20,8 @@ vaultwarden:
   # the first account. Everyone after that needs an invitation from inside Vaultwarden.
   firstAccount: ""
 
-  # The Secret you make: keys `client-secret` and `backup-key`, and `admin-token-hash` if you want the admin page.
+  # The Secret the cluster makes its random values in: `backup-key` and `client-secret`. A Job adds what is missing
+  # and never changes a value that exists. `admin-token-hash` is yours to add, if you want the admin page.
   secretName: vaultwarden-app
 
   signIn:
