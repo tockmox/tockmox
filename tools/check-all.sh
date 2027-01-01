@@ -846,6 +846,9 @@ run_gate "the open-applications job lists every unbound application, writes one 
 run_gate "the rendered agent-egress proxy refuses what it must, in a real Smokescreen" bash tests/agent-egress/proxy-proof.sh
 # Every application's recipe has a one-line summary of at most 120 characters, read from its folder.
 run_gate "every application's recipe has a one-line summary of at most 120 characters" python3 tools/test_app_catalog.py
+# An application that keeps data reaches the backup store when its switch is present: the page's key or the older one.
+run_gate "an application's switch, the page's key or the older one, lets it reach the backup store and nothing else" python3 tools/test_app_store_access.py
+run_gate "the page's apps.<app>.enabled key grants the backup access, no default sets it, and the settings check lists its names" python3 tools/test_app_store_access_page_switch.py
 
 # NOT a tools/check-*.sh script, and included anyway. CONTRIBUTING.md points
 # contributors at this one command, so a gate that runs in ci.yaml and not here
