@@ -1,4 +1,4 @@
-{{- if .Values.grocy.enabled }}
+{{- if include "grocy.enabled" . }}
 # SPDX-License-Identifier: Apache-2.0
 # Nothing in, nothing out, for every pod. Each policy after this one opens one path.
 # They stay when the switch goes off, like the rest of the namespace.

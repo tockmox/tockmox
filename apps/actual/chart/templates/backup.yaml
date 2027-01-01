@@ -1,4 +1,4 @@
-{{- if .Values.actual.enabled }}
+{{- if include "actual.enabled" . }}
 {{- $a := .Values.actual }}
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v1

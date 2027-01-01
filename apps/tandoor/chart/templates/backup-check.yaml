@@ -1,4 +1,4 @@
-{{- if and .Values.tandoor.enabled (not .Values.tandoor.restore.rehearsal) }}
+{{- if and (include "tandoor.enabled" .) (not .Values.tandoor.restore.rehearsal) }}
 {{- $db := .Values.tandoor.database.name }}
 # SPDX-License-Identifier: Apache-2.0
 # Two questions with one script. A Job: did the first database backup complete? A CronJob: are the newest

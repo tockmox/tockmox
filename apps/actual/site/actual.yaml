@@ -20,7 +20,8 @@ spec:
           - $site/site/values/global.yaml
         valuesObject:
           actual:
-            # THE SWITCH: true turns Actual Budget on, false turns it off and keeps its data.
+            # The older switch. The switch is apps.actual.enabled in site/values/global.yaml, and wins where set.
+            # Here, true turns Actual Budget on, false turns it off and keeps its data.
             enabled: false
     - repoURL: FILL_IN_SITE_REPO
       targetRevision: main

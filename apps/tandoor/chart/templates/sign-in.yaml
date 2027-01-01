@@ -1,4 +1,4 @@
-{{- if and .Values.tandoor.enabled (not .Values.tandoor.restore.rehearsal) }}
+{{- if and (include "tandoor.enabled" .) (not .Values.tandoor.restore.rehearsal) }}
 {{- $t := .Values.tandoor }}
 {{- $url := printf "%s://%s" (include "tandoor.scheme" .) (include "tandoor.host" .) }}
 # SPDX-License-Identifier: Apache-2.0

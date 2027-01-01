@@ -1,4 +1,4 @@
-{{- if .Values.tandoor.enabled }}
+{{- if include "tandoor.enabled" . }}
 # SPDX-License-Identifier: Apache-2.0
 apiVersion: v1
 kind: ConfigMap

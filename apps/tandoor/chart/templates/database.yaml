@@ -1,4 +1,4 @@
-{{- if .Values.tandoor.enabled }}
+{{- if include "tandoor.enabled" . }}
 {{- $t := .Values.tandoor }}
 {{- $db := $t.database }}
 {{- $live := not $t.restore.rehearsal }}

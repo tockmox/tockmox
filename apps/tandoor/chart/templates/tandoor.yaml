@@ -1,4 +1,4 @@
-{{- if .Values.tandoor.enabled }}
+{{- if include "tandoor.enabled" . }}
 {{- $t := .Values.tandoor }}
 {{- $g := .Values.global | default dict }}
 {{- $host := include "tandoor.host" . }}

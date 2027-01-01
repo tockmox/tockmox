@@ -1,4 +1,4 @@
-{{- if and .Values.actual.enabled (not .Values.actual.restore.rehearsal) }}
+{{- if and (include "actual.enabled" .) (not .Values.actual.restore.rehearsal) }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}
 {{- $host := include "actual.host" . }}
 # SPDX-License-Identifier: Apache-2.0

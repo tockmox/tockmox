@@ -1,4 +1,4 @@
-{{- if and .Values.tandoor.enabled (not .Values.tandoor.restore.rehearsal) }}
+{{- if and (include "tandoor.enabled" .) (not .Values.tandoor.restore.rehearsal) }}
 {{- $t := .Values.tandoor }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}
 {{- $host := include "tandoor.host" . }}

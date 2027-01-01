@@ -20,7 +20,8 @@ spec:
           - $site/site/values/global.yaml
         valuesObject:
           tandoor:
-            # THE SWITCH: true turns Tandoor on, false turns it off and keeps your recipes.
+            # The older switch. The switch is apps.tandoor.enabled in site/values/global.yaml, and wins where set.
+            # Here, true turns Tandoor on, false turns it off and keeps your recipes.
             enabled: false
     - repoURL: FILL_IN_SITE_REPO
       targetRevision: main

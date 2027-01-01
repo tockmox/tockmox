@@ -3,7 +3,8 @@
 # Everything about Actual Budget sits under `actual`. The web domain, the certificate issuer and the time
 # zone come from your site's site/values/global.yaml, which the Argo CD Application reads first.
 actual:
-  # THE SWITCH. false renders nothing at all.
+  # The older switch, read only where global.yaml does not set apps.actual.enabled (which wins).
+  # false renders nothing at all.
   enabled: false
 
   # The web address. Empty means actual.<global.internalDomain>.

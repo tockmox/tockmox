@@ -1,4 +1,4 @@
-{{- if and .Values.grocy.enabled (not .Values.grocy.restore.rehearsal) }}
+{{- if and (include "grocy.enabled" .) (not .Values.grocy.restore.rehearsal) }}
 {{- $g := .Values.grocy }}
 {{- $url := printf "%s://%s" (include "grocy.scheme" .) (include "grocy.host" .) }}
 {{- $issuer := (.Values.global | default dict).certIssuer }}

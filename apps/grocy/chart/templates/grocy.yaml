@@ -1,4 +1,4 @@
-{{- if .Values.grocy.enabled }}
+{{- if include "grocy.enabled" . }}
 {{- $g := .Values.grocy }}
 {{- $image := include "grocy.image" (dict "ctx" . "image" $g.images.app) }}
 # SPDX-License-Identifier: Apache-2.0
