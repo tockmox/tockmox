@@ -1026,6 +1026,47 @@ if [[ -d "$SITE_PATH" && -n "$(ls -A "$SITE_PATH" 2>/dev/null)" ]]; then
     warn "--force: regenerating into $SITE_PATH. Files you edited by hand are overwritten."
   fi
 fi
+# An apps block in global.yaml switches applications on, and a person or the console may have written it there. The
+# file is rewritten below, so the block is read here, before anything is written, and put back unchanged after the
+# generated part. A block this cannot read stops the run here, and the old file stays as it is.
+GLOBAL_YAML="$SITE_PATH/site/values/global.yaml"
+APPS_BLOCK=""
+if [[ -f "$GLOBAL_YAML" ]]; then
+  apps_rc=0
+  # The x after the block keeps its trailing newlines, which a command substitution would strip. Exit codes 11 to
+  # 14 are the refusals; any other failure (awk cannot read the file) is refused too.
+  APPS_BLOCK="$(awk '
+    /^apps:/ {
+      if (++seen > 1) { bad = 11; exit bad }
+      inb = 1
+      rest = substr($0, 6)
+      if (rest !~ /^[[:blank:]]*(\{\})?[[:blank:]]*(#.*)?$/) { bad = 14; exit bad }
+      if (rest ~ /^[[:blank:]]*\{\}/) content = 1
+      buf = $0 "\n"
+      next
+    }
+    inb && /^[^[:blank:]#]/ { inb = 0 }
+    inb {
+      if (index($0, "\t")) { bad = 13; exit bad }
+      if ($0 ~ /^[[:blank:]]*[^#[:blank:]]/) content = 1
+      buf = buf $0 "\n"
+    }
+    END {
+      if (bad) exit bad
+      if (!seen) exit 0
+      if (!content) exit 12
+      printf "%s", buf
+    }
+  ' "$GLOBAL_YAML" && echo x)" || apps_rc=$?
+  case "$apps_rc" in
+    0)  APPS_BLOCK="${APPS_BLOCK%x}" ;;
+    11) die "the apps block in $GLOBAL_YAML cannot be read, so nothing was written: more than one top-level apps key. Keep one, then run again." ;;
+    12) die "the apps block in $GLOBAL_YAML cannot be read, so nothing was written: nothing under apps. Put the applications you want on under it, or remove the key." ;;
+    13) die "the apps block in $GLOBAL_YAML cannot be read, so nothing was written: a line in it is indented with a tab. Indent with spaces, then run again." ;;
+    14) die "the apps block in $GLOBAL_YAML cannot be read, so nothing was written: apps has a value on its own line. Put the applications on the lines under it." ;;
+    *)  die "the apps block in $GLOBAL_YAML cannot be read, so nothing was written. Fix the file by hand, then run again." ;;
+  esac
+fi
 say "Generating site repository"
 if $DRY_RUN; then warn "dry-run: nothing will be written"; fi
 
@@ -1071,6 +1112,8 @@ global:
   # what needs the built-in forge: the console's Platform > Changes page.
   siteForge: ${SITE_FORGE}
 EOF
+  # The apps block read above goes back in unchanged, comments included, so a switch that was set stays set.
+  if [[ -n "$APPS_BLOCK" ]]; then printf '%s' "$APPS_BLOCK" >> "$GLOBAL_YAML"; fi
   for l in "${LAYERS_ON[@]}"; do
     if [[ "$l" == "policy" && -n "${NS_OVERRIDES:-}" ]]; then
       wr "$SITE_PATH/site/values/${l}.yaml" <<EOF

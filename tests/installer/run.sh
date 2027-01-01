@@ -616,6 +616,8 @@ assert_artifact "the ntfy credentials are minted through a local container runti
 . "$HERE/assistant-report-tests.sh"
 # shellcheck disable=SC1091
 . "$HERE/app-files-tests.sh"
+# shellcheck disable=SC1091
+. "$HERE/global-apps-kept-tests.sh"
 
 # ----------------------------------------------------------------
 # install/ui: the installer page, against a fake installer and a fake kubectl. Python's own test runner.
