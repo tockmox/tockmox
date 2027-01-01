@@ -63,6 +63,7 @@ KINDS = {
     "set-capability": ("changes", "low", True, "Applied a change setting"),
     "bump-release": ("changes", "medium", True, "Opened a change upgrading Tockmox"),
     "set-feature": ("changes", "low", True, "Applied a change setting"),
+    "set-app": ("changes", "low", True, "Applied a change setting"),
     "assign-job": ("changes", "low", True, "Applied a change giving"),
     "move-forge": ("moveForge", "high", True, "Moved the site repository"),
 }
@@ -79,12 +80,12 @@ CHANGE_KINDS = ("approve-change", "decline-change", "revert-change")
 # on Platform > Changes.
 # add-admin is Save only for a sole approver: it hands out the right to approve, so with another approver it waits.
 SOLE_KINDS = ("add-admin",)
-SAVE_KINDS = ("open-change", "add-admin", "set-capability", "set-feature", "assign-job")
+SAVE_KINDS = ("open-change", "add-admin", "set-capability", "set-feature", "set-app", "assign-job")
 FORGE_PERSON_KINDS = ("approve-change", "decline-change") + SAVE_KINDS
 # The kinds that OPEN a change as the change bot from a page that renders one: a Save, or an upgrade, which waits.
 # open-change carries a draft the page staged with the service (its digest); add-admin is computed by the service from
 # what main says now.
-OPEN_KINDS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "assign-job")
+OPEN_KINDS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "set-app", "assign-job")
 DRAFT_WHATS = ("models", "nodes")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 ADMIN_USERNAME = re.compile(r"[^\s\x00-\x1f\x7f]{1,150}")   # sso.adminUsers' own schema: no whitespace
@@ -112,6 +113,7 @@ BUMP_KINDS = ("patch", "minor", "major")
 PREFLIGHT_STATES = ("ok", "critical", "warning", "unknown")
 APPLICATIONS_FOLDER = "bootstrap/applications"
 SHA = re.compile(r"[0-9a-f]{40}")
+APP_READ = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")     # a git blob id: SHA-1, or SHA-256 on a forge that uses it
 SOURCE_NAME = re.compile(r"[A-Za-z0-9_-]{1,100}")      # a forge sign-in source: one path segment, nothing else
 REPO = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 RECOVERY_HOURS = (1, 24, 72)
@@ -455,6 +457,18 @@ def check(cfg: Config, it: dict) -> dict:
             raise Refused(f"setting a console feature names one of {sorted(FEATURES)} and on or off")
         if p:
             raise Refused("setting a console feature takes no parameters")
+    elif kind == "set-app":
+        from . import apps_switch
+        name, en, read = t.get("app"), t.get("enabled"), t.get("read")
+        if not (isinstance(name, str) and apps_switch.known(name)) or not isinstance(en, bool) \
+                or set(t) - {"app", "enabled", "read"}:
+            raise Refused("setting an application names one of the applications this console lists and on or off")
+        if name in apps_switch.OWN_FILE_ONLY:
+            raise Refused(f"{name} is switched in its own file for now, not from the console")
+        if not isinstance(read, str) or not APP_READ.fullmatch(read):
+            raise Refused("setting an application names the version of the site's values the page was read from")
+        if p:
+            raise Refused("setting an application takes no parameters")
     elif kind == "assign-job":
         job, role = t.get("job"), t.get("role")
         if not (isinstance(job, str) and JOB_NAME.fullmatch(job) and isinstance(role, str) and ROLE_ID.fullmatch(role)) \
@@ -744,6 +758,22 @@ def describe(it: dict, fmt_time=lambda ts: time.strftime("%H:%M", time.localtime
                           + ("with the Platform area (Overview, Organization, Schedule, and Cases and Specialists where "
                              "they are connected) for administrators." if en else
                              "without the Platform area: its pages answer 404 and leave the menu."),
+                "undo": ("Decline the change. Once applied, turn" if propose else "Turn")
+                        + f" {name} {'off' if en else 'on'} again from Platform > Settings."}
+    if k == "set-app":
+        from . import apps_catalog
+        folder, en = str(t.get("app", "")), bool(t.get("enabled"))
+        try:
+            name = next((a.name for a in apps_catalog.load() if a.folder == folder), folder)
+        except ValueError:
+            name = folder
+        word = "on" if en else "off"
+        return {"title": f"Turn {name} {word}?", "summary": f"Asked to turn {name} {word}" if propose else f"Turned {name} {word}",
+                "short": short_on(propose, f"{name}, with its sign-in, backups and checks") if en else
+                short_off(propose, f"{name}, and its tile's link",
+                          "Its data and its backups stay. Turn it on again and everything is there."),
+                "press": f"Turn {word}", "target": name,
+                "effect": _save_words(propose, f"turning {name} {word}"),
                 "undo": ("Decline the change. Once applied, turn" if propose else "Turn")
                         + f" {name} {'off' if en else 'on'} again from Platform > Settings."}
     if k == "assign-job":

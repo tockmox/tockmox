@@ -66,6 +66,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from . import actions as act
+from . import apps_catalog, apps_switch
 from . import names as names_mod
 from .auth import OIDC
 from .forge import Forge, Paused
@@ -74,7 +75,7 @@ from . import values_edit as ve
 # The kinds that open a change as the change bot; each records the person who asked (Tockmox-Requested-By).
 names_mod.install()
 
-OPENS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "assign-job")
+OPENS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "set-app", "assign-job")
 
 
 def _username(claims) -> str:
@@ -800,6 +801,8 @@ class Service:
                     "summary": f"Sets {'.'.join(keys)} to {str(en).lower()} in {self.cfg.values_file('ai')}. Once "
                                f"applied, Argo CD restarts the console {'with' if en else 'without'} the {name} area.",
                     "slug": f"feature-{f}", "applied": ""}
+        if kind == "set-app":
+            return self._app_plan(str(t.get("app", "")), bool(t.get("enabled")), str(t.get("read", "")))
         if kind == "assign-job":
             job, role = str(t.get("job", "")), str(t.get("role", ""))
             return {"path": self.cfg.values_file("ai"), "edits": [(list(act.ASSIGN_PATH) + [job], role)],
@@ -808,6 +811,40 @@ class Service:
                                f"Platform Management lists the scheduled job {job}, which matched no role, under {role}.",
                     "slug": "assign-job", "applied": ""}
         raise act.Refused(f"{kind} does not open a change")
+
+    def _app_plan(self, app: str, en: bool, read: str) -> dict:
+        """apps.<app>.enabled in global.yaml, and nothing else. Refused when the file is not the one the page was read
+        from (read: its blob id then), so a switch is never set from a view that is out of date."""
+        path = self.cfg.values_file("global")
+        with self.forge._bot() as c:
+            now = self.forge._blob(c, path, self.cfg.changes_base)
+        if now != read:
+            raise act.Refused(f"{path} has changed since this page was read: open Platform > Settings again and choose "
+                              "again. Nothing was written")
+        word = "on" if en else "off"
+        key = ".".join(apps_switch.key(app))
+        return {"path": path, "edits": [(apps_switch.key(app), en)], "title": f"Turn {app} {word}",
+                "summary": f"Sets {key} to {str(en).lower()} in {path}, the file every layer reads. Once applied, Argo "
+                           f"CD {'adds' if en else 'removes'} {app}'s workloads. Its data and backups stay.",
+                "slug": f"app-{app}", "applied": ""}
+
+    def apps_state(self) -> dict:
+        """Platform > Settings, Applications: {"blob", "apps": {folder: {"on", "where"} or {"error"}}}. blob is the id of
+        global.yaml as main has it now, which a Save names so it is refused if the file moved. One application whose
+        own file cannot be read is {"error"} and is shown as cannot tell, never as off."""
+        path = self.cfg.values_file("global")
+        base = self.cfg.changes_base
+        out: dict = {"blob": "", "apps": {}}
+        with self.forge._bot() as c:
+            out["blob"] = self.forge._blob(c, path, base)
+            doc = self.forge._doc(c, path, base)
+            for a in apps_catalog.load():
+                try:
+                    on, where = apps_switch.switch(doc, self.forge._text(c, apps_switch.own_path(a.folder), base), a.folder)
+                    out["apps"][a.folder] = {"on": on, "where": where}
+                except (ValueError, act.Refused):
+                    out["apps"][a.folder] = {"error": "not readable"}
+        return out
 
     def _capability_plan(self, cap: str, en: bool) -> dict:
         """capabilities.<cap>.enabled in the file every layer reads. Refused when a layer's own values file also sets
@@ -1008,7 +1045,7 @@ class Service:
         except Paused as e:
             raise act.Refused("the forge stopped answering; look at Platform > Changes before saving again") from e
 
-    do_open_change = do_add_admin = do_set_capability = do_set_feature = do_assign_job = _save
+    do_open_change = do_add_admin = do_set_capability = do_set_feature = do_set_app = do_assign_job = _save
 
     def do_bump_release(self, it, who, claims=None):
         return self._open(it, who, claims)
@@ -1378,6 +1415,23 @@ def create_service(doc: dict | None = None, transports: dict | None = None, now=
         except Exception:  # noqa: BLE001 - its text stays in this pod
             log.warning("settings: could not be read", exc_info=True)
             return JSONResponse({"error": "the settings could not be read"}, status_code=502)
+
+    @app.get("/v1/changes/apps")
+    def apps_state():
+        if not svc.cfg.on("set-app"):
+            return JSONResponse({"error": "the change actions are not turned on here"}, status_code=404)
+        why = svc.forge.unready()
+        if why:
+            return JSONResponse({"error": why}, status_code=503)
+        try:
+            return svc.apps_state()
+        except Paused:
+            return JSONResponse({"paused": True, "error": "the site forge is not answering"}, status_code=503)
+        except act.Refused as e:
+            return JSONResponse({"error": e.reason}, status_code=502)
+        except Exception:  # noqa: BLE001 - its text stays in this pod
+            log.warning("apps: could not be read", exc_info=True)
+            return JSONResponse({"error": "the applications could not be read"}, status_code=502)
 
     @app.get("/v1/forge/state")
     def forge_state():

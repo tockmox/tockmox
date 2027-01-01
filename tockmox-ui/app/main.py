@@ -41,6 +41,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from . import actions as act
 from . import actions_routes
 from . import applying
+from . import apps_catalog, apps_switch
 from . import deployments
 from . import docs_site as docs_mod
 from . import feed as feedmod
@@ -869,12 +870,28 @@ def create_app(settings: Settings | None = None, transports: Transports | None =
         off_in_git = nav.docs_href(s.docs_url if docs_site.published() else "", docs_repo_link(),
                                    "administration/capabilities.md") + "#turn-off-backups-or-network-isolation"
         return render(request, "capabilities.html", u, apps_reading=rd, now=now, off_in_git=off_in_git,
+                      app_rows=application_rows(rd, now),
                       rows=[r for r in rows if r["stability"] != "experimental"],
                       x_rows=[r for r in rows if r["stability"] == "experimental"],
                       features=[f for f in feats if f["stability"] != "experimental"],
                       x_features=[f for f in feats if f["stability"] == "experimental"],
                       feature_change_on=bool(s.actions and s.actions.any and s.actions.on("set-feature")
                                              and not now["paused"] and not now["err"]))
+
+    def application_rows(rd, now) -> list[dict] | None:
+        """The Applications part of Platform > Settings (apps_switch.py): None where this site's Save is off, so the part
+        is not drawn. A read that failed gives rows that say cannot tell and carry no button; so does a page whose
+        settings could not be read (now: what Settings reads), where nothing can be saved."""
+        get = getattr(app.state, "apps_state", None)
+        st = get() if get else {"can_save": False}
+        if not st["can_save"]:
+            return None
+        try:
+            catalog = apps_catalog.load()
+        except ValueError:
+            return []
+        return apps_switch.rows(catalog, st["read"], rd.data if rd.fetched_at is not None else None,
+                                not now["paused"] and not now["err"])
 
     def console_features() -> list[dict]:
         """Every console feature the registry knows or the site configures: on or off, how mature, and whether

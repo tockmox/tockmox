@@ -280,6 +280,10 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
             en = str(q.get("enabled", ""))
             return {"feature": str(q.get("feature", "")), "enabled": en == "true" if en in ("true", "false") else en}, \
                 "/platform/settings", ""
+        if kind == "set-app":                                  # from Platform > Settings, Applications
+            en = str(q.get("enabled", ""))
+            return {"app": str(q.get("app", "")), "enabled": en == "true" if en in ("true", "false") else en,
+                    "read": str(q.get("read", ""))}, "/platform/settings", ""
         if kind == "assign-job":
             job, role = str(q.get("job", "")), str(q.get("role", ""))
             pl = getattr(request.app.state, "platform", None) or {}
@@ -848,6 +852,18 @@ def register(app, s, render, user_of, need_login, forbidden, csrf_ok, sessions, 
         return out
 
     app.state.settings_state = settings_state
+
+    def apps_state() -> dict:
+        """What Platform > Settings shows as the Applications: {"can_save", "read"}. read is the service's answer, or None
+        when it did not give one (the rows then read cannot tell, with no button)."""
+        out = {"can_save": bool(cfg.any and cfg.on("set-app")), "read": None}
+        if out["can_save"]:
+            code, j = service_get("/v1/changes/apps")
+            if code == 200 and isinstance(j.get("apps"), dict):
+                out["read"] = j
+        return out
+
+    app.state.apps_state = apps_state
 
     @app.get("/platform/history")
     def history(request: Request):

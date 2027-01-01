@@ -54,6 +54,26 @@
   </tbody>
 </table>
 </div>
+{% if app_rows is not none %}
+<h2 id="applications">Applications</h2>
+<p class="muted">Each application is off until you turn it on. Turning one off stops it; its data and its backups stay.</p>
+<div class="table-wrap" role="region" aria-labelledby="apps-cap" tabindex="0">
+<table class="id-table" role="table">
+  <caption id="apps-cap">Applications</caption>
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Application</th><th scope="col" role="columnheader">State</th><th scope="col" role="columnheader">What it is</th><th scope="col" role="columnheader"><span class="sr-only">Change</span></th></tr></thead>
+  <tbody role="rowgroup">
+  {% for a in app_rows %}
+    <tr role="row">
+      <th scope="row" role="rowheader">{{ a.name }}</th>
+      <td role="cell" data-label="State">{% if a.state == "On" %}{{ badge("ok", "On") }}{% elif a.state == "Off" %}<span class="tag-off">Off</span>{% elif a.state == "Turning on" %}<span class="turning"><span class="ap-turn" aria-hidden="true"></span>Turning on</span>{% elif a.state == "Needs you" %}{{ badge("warning", "Needs you") }}{% else %}{{ badge("unknown", "Cannot tell") }}{% endif %}{% if a.reason %}<br><span class="muted small">{{ a.reason }}</span>{% endif %}</td>
+      <td role="cell" data-label="What it is">{{ a.summary }}{% if a.note %}<br><span class="muted small">{{ a.note }}</span>{% endif %}</td>
+      <td role="cell" data-label="Actions">{% if a.button %}<a class="btn-ghost" href="/actions/confirm?kind=set-app&amp;app={{ a.folder | urlencode }}&amp;enabled={{ 'true' if a.button == 'on' else 'false' }}&amp;read={{ a.read | urlencode }}">{{ "Turn on" if a.button == "on" else "Turn off" }}<span class="visually-hidden">: {{ a.name }}</span></a>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
 {% macro feature_row(f, mark=false) -%}
     <tr role="row">
       <th scope="row" role="rowheader">{{ f.name }}{% if mark %}<span class="fmark" title="{{ marker_title('Experimental') }}">Experimental</span>{% endif %}</th>
