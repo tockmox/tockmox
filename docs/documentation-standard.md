@@ -267,6 +267,41 @@ In practice:
 for people who run clusters. The difficulty belongs in the domain, not
 in the sentence.
 
+### Sentences in a procedure step
+
+These rules apply to the numbered steps of a page whose frontmatter says
+`type: HowTo`. The first three come from Simplified Technical English
+(ASD-STE100), the controlled-language standard written for maintenance
+procedures. The 20-word limit is the figure as we recall it from that source; it
+has not been checked against the current edition, so confirm it before citing it
+outside this repository.
+
+- **At most 20 words per step.** The count leaves out code, paths, versions,
+  acronyms and CamelCase names, and counts a hyphenated word once.
+- **One instruction per sentence.** A step with two sentences, or with ", then",
+  becomes two steps.
+- **Active voice.** "Run the script", not "The script is run". The gate flags
+  "is", "are", "was", "were", "be" or "been" followed by a past participle, as a
+  proxy. Whether a sentence reads well stays a review judgment.
+- **One name for one thing.** Use the names in the table below. The gate flags
+  the other names in a step.
+
+The gate prints a count for every how-to page on every run. It blocks only on
+the pages listed in `tools/docs-style-procedure-baseline.txt`, so a page joins
+that list once it passes. No page is rewritten to merge these rules.
+
+### Agreed names
+
+| Use | Not |
+|---|---|
+| site repository | site repo |
+| ArgoCD | Argo CD |
+| Kubernetes | k8s |
+
+`tools/check-docs-style.sh` reads this table. The Not column takes one or more
+variants separated by commas. The Secret name `tockmox-site-repo` is an
+identifier, not a name for the repository, so it stays as written in code.
+
 ## `status: stable` describes the document, never the procedure
 
 Frontmatter `status:` is a **document lifecycle** state. `stable` means the page

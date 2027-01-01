@@ -1,0 +1,8 @@
+# Procedure pages that block on the sentence rules in docs/documentation-standard.md
+# ("Sentences in a procedure step"). One path per line, from the repo root.
+#
+# A page joins this list only once `tools/check-docs-style.sh` reports zero hits
+# for it. Nothing is listed to make the gate pass, and no page is rewritten to
+# merge the rules. This list is empty when the rules land: every run prints the
+# count for each how-to page, and a follow-up reads those counts and lists the
+# pages that already pass.
