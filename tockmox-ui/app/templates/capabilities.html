@@ -66,7 +66,7 @@
     <tr role="row">
       <th scope="row" role="rowheader">{{ a.name }}</th>
       <td role="cell" data-label="State">{% if a.state == "On" %}{{ badge("ok", "On") }}{% elif a.state == "Off" %}<span class="tag-off">Off</span>{% elif a.state == "Turning on" %}<span class="turning"><span class="ap-turn" aria-hidden="true"></span>Turning on</span>{% elif a.state == "Needs you" %}{{ badge("warning", "Needs you") }}{% else %}{{ badge("unknown", "Cannot tell") }}{% endif %}{% if a.reason %}<br><span class="muted small">{{ a.reason }}</span>{% endif %}</td>
-      <td role="cell" data-label="What it is">{{ a.summary }}{% if a.note %}<br><span class="muted small">{{ a.note }}</span>{% endif %}</td>
+      <td role="cell" data-label="What it is">{{ a.summary }}{% if a.note %}<br><span class="muted small">{{ a.note }}</span>{% endif %}{% if a.open %}<br><a href="{{ a.open }}" target="_blank" rel="noopener">Open<span class="visually-hidden">: {{ a.name }}</span></a>{% if a.sign_in %}<br><span class="muted small">First sign-in: {{ a.sign_in }}</span>{% endif %}{% endif %}</td>
       <td role="cell" data-label="Actions">{% if a.button %}<a class="btn-ghost" href="/actions/confirm?kind=set-app&amp;app={{ a.folder | urlencode }}&amp;enabled={{ 'true' if a.button == 'on' else 'false' }}&amp;read={{ a.read | urlencode }}">{{ "Turn on" if a.button == "on" else "Turn off" }}<span class="visually-hidden">: {{ a.name }}</span></a>{% endif %}</td>
     </tr>
   {% endfor %}

@@ -2,6 +2,12 @@
 # The recipe for SearXNG. tools/check-app-recipe.py reads it; the app test reads its tests block.
 name: SearXNG
 summary: A private web search page that asks several search engines for you, with no account.
+# What Platform > Settings says about the switch (each one line).
+switch:
+  adds: "a private search page at its own web address, with sign-in through the platform and a check that it answers"
+  keeps: "It keeps no data, so nothing is lost."
+  open_host: searxng
+  sign_in: "Press Open and sign in with your Tockmox account. It has no password of its own."
 license: "AGPL-3.0"  # the license in its repository
 kind: open-source
 default: off

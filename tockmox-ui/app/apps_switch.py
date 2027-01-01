@@ -10,9 +10,11 @@ The Save writes one key, apps.<app>.enabled, through the console's own Save (act
 """
 from __future__ import annotations
 
+import time
+
 import yaml
 
-from . import apps_catalog
+from . import applying, apps_catalog
 from . import values_edit as ve
 
 # Applications whose chart does not read apps.<app>.enabled yet: they are switched in their own file, so the console
@@ -69,9 +71,17 @@ def switch(global_doc: dict, own_text: str, app: str) -> tuple[bool, str]:
     return False, "none"
 
 
-def state(on: bool, argo: dict | None) -> tuple[str, str]:
+def state(on: bool, argo: dict | None, since: float | None = None, now: float | None = None) -> tuple[str, str]:
     """(state, reason): Off, Turning on, On or Needs you. argo: the Application's row from Argo CD, or None when it has
-    none yet (just switched on, not yet created)."""
+    none yet (just switched on, not yet created). since: when the switch was last saved on (the merge), and now: the
+    time; turning on for longer than applying.LIMIT_S reads Needs you."""
+    st, why = _state(on, argo)
+    if st == "Turning on" and since and now and now - since > applying.LIMIT_S:
+        return "Needs you", "It has been turning on for more than ten minutes. Look at Status for why."
+    return st, why
+
+
+def _state(on: bool, argo: dict | None) -> tuple[str, str]:
     if not on:
         return "Off", ""
     if argo is None:
@@ -86,21 +96,27 @@ def state(on: bool, argo: dict | None) -> tuple[str, str]:
     return "Turning on", ""
 
 
-def rows(apps, read: dict | None, argo: list | None, can_save: bool) -> list[dict]:
-    """One row per application: {"folder", "name", "summary", "state", "reason", "note", "button", "read"}.
-    button: "on", "off" or "" (none). read: the service's answer, {"blob", "apps": {folder: {"on", "where"} or
-    {"error"}}}, None when it did not answer; argo: Argo CD's Applications, None when they could not be read."""
+def rows(apps, read: dict | None, argo: list | None, can_save: bool, now: float | None = None) -> list[dict]:
+    """One row per application: {"folder", "name", "summary", "state", "reason", "note", "button", "read", "open",
+    "sign_in"}. button: "on", "off" or "" (none). open and sign_in: the address and the first sign-in steps, only while
+    the application is On. read: the service's answer, {"blob", "apps": {folder: {"on", "where", "open", "since"} or
+    {"error"}}}, None when it did not answer (since: when the switch was last saved on, epoch seconds, or 0);
+    argo: Argo CD's Applications, None when they could not be read. now: the time (default the clock)."""
     by_name = {a["name"]: a for a in argo or []}
+    now = time.time() if now is None else now
     out = []
     for a in apps:
         r = {"folder": a.folder, "name": a.name, "summary": a.summary, "state": "Cannot tell", "reason": "", "note": "",
-             "button": "", "read": (read or {}).get("blob", "")}
+             "button": "", "read": (read or {}).get("blob", ""), "open": "", "sign_in": ""}
         got = ((read or {}).get("apps") or {}).get(a.folder)
         if not isinstance(got, dict) or not isinstance(got.get("on"), bool) or argo is None:
             r["reason"] = "The site's files or Argo CD could not be read just now."
             out.append(r)
             continue
-        r["state"], r["reason"] = state(got["on"], by_name.get(a.folder))
+        since = got.get("since")
+        r["state"], r["reason"] = state(got["on"], by_name.get(a.folder), since if isinstance(since, (int, float)) else None, now)
+        if r["state"] == "On" and isinstance(got.get("open"), str) and got["open"].startswith(("https://", "http://")):
+            r["open"], r["sign_in"] = got["open"], a.sign_in
         if a.folder in OWN_FILE_ONLY:
             r["note"] = OWN_FILE_ONLY[a.folder]
         elif can_save and r["read"]:

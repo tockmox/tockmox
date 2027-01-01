@@ -78,6 +78,15 @@ names_mod.install()
 OPENS = ("open-change", "add-admin", "set-capability", "bump-release", "set-feature", "set-app", "assign-job")
 
 
+def _epoch(v) -> float:
+    """An ISO time as epoch seconds, 0 when it is not one."""
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(v).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0
+
+
 def _username(claims) -> str:
     """The identity provider username of the person acting: what the forge registers them under, so it can be
     compared with the person the forge later signs in to approve."""
@@ -838,10 +847,19 @@ class Service:
         with self.forge._bot() as c:
             out["blob"] = self.forge._blob(c, path, base)
             doc = self.forge._doc(c, path, base)
+            applied = self.forge.changes().get("applied") or []          # newest first
+            dom = ve.get_path(doc, ["global", "internalDomain"])
+            scheme = "https" if ve.get_path(doc, ["global", "certIssuer"]) else "http"
             for a in apps_catalog.load():
                 try:
                     on, where = apps_switch.switch(doc, self.forge._text(c, apps_switch.own_path(a.folder), base), a.folder)
                     out["apps"][a.folder] = {"on": on, "where": where}
+                    if on:
+                        last = next((x for x in applied if x.get("title") in (f"Turn {a.folder} on", f"Turn {a.folder} off")), None)
+                        if last and last["title"].endswith(" on"):
+                            out["apps"][a.folder]["since"] = _epoch(last.get("merged_at"))
+                        if a.open_host and isinstance(dom, str) and dom:
+                            out["apps"][a.folder]["open"] = f"{scheme}://{a.open_host}.{dom}"
                 except (ValueError, act.Refused):
                     out["apps"][a.folder] = {"error": "not readable"}
         return out

@@ -162,6 +162,58 @@ def test_vaultwarden_shows_its_state_and_says_it_is_switched_in_its_file_and_has
     assert all(not r["note"] for f, r in by.items() if f != "vaultwarden")
 
 
+def test_turning_on_for_more_than_ten_minutes_needs_you_and_says_why():
+    progressing = {"sync": "Synced", "health": "Progressing", "op": {}}
+    assert apps_switch.state(True, progressing, since=1000, now=1000 + 599)[0] == "Turning on"
+    st, why = apps_switch.state(True, progressing, since=1000, now=1000 + 601)
+    assert st == "Needs you" and "ten minutes" in why
+    assert apps_switch.state(True, None, since=1000, now=1000 + 601)[0] == "Needs you"
+    assert apps_switch.state(True, {"sync": "Synced", "health": "Healthy", "op": {}}, 1000, 5000)[0] == "On"
+    assert apps_switch.state(False, None, 1000, 5000)[0] == "Off"
+
+
+def test_the_row_of_an_app_that_is_on_shows_open_and_the_first_sign_in_steps():
+    read = read_ok(searxng=True)
+    read["apps"]["searxng"]["open"] = "https://searxng.int.example.com"
+    by = {r["folder"]: r for r in apps_switch.rows(catalog(), read, [argo_of("searxng")], True)}
+    s = by["searxng"]
+    assert s["state"] == "On" and s["open"] == "https://searxng.int.example.com" and "sign in" in s["sign_in"]
+    assert by["grocy"]["open"] == "" and by["grocy"]["sign_in"] == ""
+    read["apps"]["searxng"]["open"] = "javascript:alert(1)"
+    assert {r["folder"]: r for r in apps_switch.rows(catalog(), read, [argo_of("searxng")], True)}["searxng"]["open"] == ""
+
+
+def test_the_row_of_an_app_that_has_been_turning_on_too_long_reads_needs_you():
+    read = read_ok(searxng=True)
+    read["apps"]["searxng"]["since"] = 1000
+    by = {r["folder"]: r for r in apps_switch.rows(catalog(), read, [argo_of("searxng", health="Progressing")], True, now=2000)}
+    assert by["searxng"]["state"] == "Needs you" and "ten minutes" in by["searxng"]["reason"]
+
+
+def test_the_recipe_texts_reach_the_confirm_panels():
+    on = act.describe(act.intent("set-app", {"app": "searxng", "enabled": True, "read": "a" * 40}, {}, "a"))
+    assert "private search page" in " ".join(on["short"]["lines"])
+    off = act.describe(act.intent("set-app", {"app": "searxng", "enabled": False, "read": "a" * 40}, {}, "a"))
+    assert "nothing is lost" in " ".join(off["short"]["lines"])
+
+
+def test_the_recipe_block_is_read_and_a_bad_one_is_refused(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "recipe.yaml").write_text("name: A\nkind: open-source\nswitch:\n  first: do this\n  adds: x\n")
+    a = apps_catalog.load(tmp_path)[0]
+    assert (a.first, a.adds, a.keeps, a.open_host) == ("do this", "x", "", "")
+    (tmp_path / "a" / "recipe.yaml").write_text("name: A\nkind: open-source\nswitch:\n  adds: [x]\n")
+    with pytest.raises(ValueError, match="switch.adds"):
+        apps_catalog.load(tmp_path)
+
+
+def test_the_service_says_where_to_open_and_when_the_switch_was_saved(tmp_path):
+    fg = forge("global:\n  internalDomain: int.example.com\n  certIssuer: ca\napps:\n  searxng:\n    enabled: true\n")
+    s, fg, _ = tc.service(tmp_path, fg)
+    got = s.apps_state()["apps"]["searxng"]
+    assert got["on"] is True and got["open"] == "https://searxng.int.example.com"
+
+
 # ---------------------------------------------------------------- the intent
 
 @pytest.mark.parametrize("t,why", [
