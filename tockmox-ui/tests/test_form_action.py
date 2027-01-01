@@ -61,7 +61,8 @@ def origin(url: str) -> str:
 
 @pytest.mark.parametrize("kind", PAGES)
 def test_every_hop_of_the_form_is_one_the_page_allows(tmp_path, kind):
-    assert set(PAGES) | {"open-change"} == set(act.FORGE_PERSON_KINDS)
+    # TEST EDITED: the application switch is a new Save kind. set-app joins the Save kinds; its own hops are walked in test_apps_switch.py
+    assert set(PAGES) | {"open-change", "set-app"} == set(act.FORGE_PERSON_KINDS)
     c, fg = console(tmp_path, extra=cf.features_with_platform() if kind == "assign-job" else None)
     if kind == "assign-job":
         c.app.state.platform["unowned"] = lambda: ["mystery-thing"]

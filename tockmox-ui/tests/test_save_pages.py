@@ -176,7 +176,8 @@ def test_a_file_that_moved_since_it_was_applied_is_refused_by_save_too(tmp_path)
 
 def test_an_upgrade_and_a_revert_stay_two_steps():
     assert "bump-release" not in act.SAVE_KINDS and "revert-change" not in act.SAVE_KINDS
-    assert set(KINDS) | {"set-capability"} == set(act.SAVE_KINDS)
+    # TEST EDITED: the application switch is a new Save kind. set-app joins the Save kinds; it is tested in test_apps_switch.py
+    assert set(KINDS) | {"set-capability", "set-app"} == set(act.SAVE_KINDS)
 
 
 # ---------------------------------------------------------------- the console
