@@ -48,7 +48,7 @@ For data, see [backup and restore](../operations/backup-restore.md).
 | `TockmoxForgeApproverOutsideGroup` or `TockmoxForgeApproversCheckDown` | Someone outside the admin group can approve changes, or the check for that has stopped | See [the approvers watcher](site-forge.md#the-approvers-watcher) |
 | The check refuses the passphrase, bundle or checksum | The kit or copy is not usable as given | Fix it now, before you need it |
 | Every layer shows `ComparisonError` | The forge is not answering | If its volume is intact, restart it. If its claim is gone, [look for a kept volume](../operations/backup-restore.md#a-volume-was-deleted) first. If it is lost, [repair](#repair-only-the-forge) |
-| `HTTP 400` from a bucket, although the credentials are right | Your `curl` is too old to sign the request the way some stores need. Seen with curl 7.81 on Ubuntu 22.04 | Use a computer with a newer `curl`, or fetch the copy with another S3 tool and use [a copy on media](#the-copy-and-the-dump-on-media). Which `curl` is new enough was not tested |
+| `HTTP 400` from a bucket, although the credentials are right | An older `curl` may not sign the requests some S3 compatible stores need. The installer checks this before it reads the bucket | Use a computer with a newer `curl`, or fetch the copy with another S3 tool and use [a copy on media](#the-copy-and-the-dump-on-media) |
 | `--site-out ... already exists` | An earlier check or rebuild left its checked-out copy there | Name a new directory. Nothing was installed |
 
 After a rebuild or a repair, **keep the new recovery kit**. See the step's success condition.
@@ -428,10 +428,9 @@ and refused if it does not match. Bring the forge dump on the same media and nam
 it with `--dump FILE`; it is checked the same way, against `FILE.sha256` or
 `--dump-sha256 HEX`.
 
-**An older curl.** A restore from a bucket signs its requests with `curl`. An
-older `curl`, such as 7.81, passes the first check and can still fail to sign
-requests to some S3 compatible stores: reading the copy then fails, for example
-with HTTP 400. In that case fetch the copy yourself and use
+**An older curl.** An older `curl` may not sign the requests some S3 compatible
+stores need, and the restore then stops with HTTP 400; the installer checks the
+signing before it reads the bucket. In that case fetch the copy yourself and use
 `--restore-from file:PATH`.
 
 **The forge dump is checked before anything touches the cluster**, beside the copy:
