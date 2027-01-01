@@ -123,6 +123,22 @@ Go to `searxng.<your domain>`, or press the SearXNG tile, and sign in as you do 
 **Check:** you see a search box, and a search gives results. In a private window you get the sign-in page, not the
 search box.
 
+## Let the AI chat search the web with it
+
+One line in your `site/values/global.yaml` lets the chat console (Open WebUI) use SearXNG as its web search:
+
+```yaml
+global:
+  chatWebSearch: true
+```
+
+It is off until you set it. On, three things change, and nothing else: the console is told where to search, its
+network policy may reach SearXNG on port 8080, and SearXNG also answers in JSON, which the console reads. Restart the
+console after changing it. Turn on SearXNG first (above): with it off, the console's search finds nothing.
+
+**The chat's searches still reach public search engines,** the same as searches typed into SearXNG. They go through
+SearXNG, so the engines see your home's public address, not who asked, but they do see the words.
+
 ## Your data
 
 There is none. SearXNG's settings come from [chart/files/settings.yml](chart/files/settings.yml), and its cache can

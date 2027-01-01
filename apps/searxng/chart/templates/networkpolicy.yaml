@@ -54,6 +54,29 @@ spec:
             matchLabels: { app.kubernetes.io/name: traefik }
       ports:
         - { protocol: TCP, port: 8080 }
+{{- if $g.chatWebSearch }}
+---
+# The chat console, when global.chatWebSearch is on: it asks for the JSON answer and reads no more.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-chat
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    {{- include "searxng.keep" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: searxng }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: tockmox-ai }
+          podSelector:
+            matchLabels: { app.kubernetes.io/component: open-webui }
+      ports:
+        - { protocol: TCP, port: 8080 }
+{{- end }}
 {{- if include "searxng.monitoring" . }}
 ---
 # The probe behind the alert.
