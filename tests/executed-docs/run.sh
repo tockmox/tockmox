@@ -269,6 +269,27 @@ eo_lookup() {
   return 1
 }
 
+# ------------------------------------------------------------ hermetic checks
+#
+# Cluster-free tests of claims the docs and the inventory make, run BEFORE any route is provisioned, so a red one
+# costs no cluster and stops the run. They prove a page states its claim and the inventory carries its row; they do
+# not prove what a live run does, and the inventory row says so. Still nightly: this script is not a per-commit gate.
+HERMETIC_FAILED=0
+for t in no-email-registration-test.sh; do
+  HOUT="$(bash "${HERE}/${t}" 2>&1)"; HRC=$?
+  if [ "$HRC" -ne 0 ]; then HERMETIC_FAILED=$((HERMETIC_FAILED + 1)); fi
+  { echo "hermetic ${t}: rc=${HRC}"; printf '%s\n' "$HOUT" | tail -20; } | tee -a "$REPORT"
+done
+if [ "$HERMETIC_FAILED" -gt 0 ]; then
+  {
+    echo ""
+    echo "THIS RUN CANNOT REPORT SUCCESS."
+    echo ""
+    echo "${HERMETIC_FAILED} hermetic check(s) failed. No cluster was provisioned."
+  } | tee -a "$REPORT"
+  exit 1
+fi
+
 # ---------------------------------------------------------------- route waves
 #
 # ONE CLUSTER PER INSTALL ROUTE. A path that asserts on an artifact only its own
