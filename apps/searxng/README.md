@@ -32,7 +32,16 @@ export SITE_REPO=YOUR_SITE_REPOSITORY_FOLDER
 export TOCKMOX=YOUR_TOCKMOX_FOLDER
 ```
 
-## Turn it on
+## Turn it on in the page
+
+In the console, open **Platform > Settings** and find SearXNG under Applications. The row says what the switch adds
+and what turning it off keeps (nothing is lost: SearXNG stores no data). Turn it on and press Save. When it is
+running, the row shows **Open** and **First sign-in**: press Open and sign in with your Tockmox account. If it is not
+running after ten minutes, the row reads **Needs you**, with the reason.
+
+To turn it off, use the same switch and Save. The steps below do the same by hand, in your site repository.
+
+## Turn it on by hand
 
 Send each change to your site repository the way you always do
 ([changing your site](../../docs/administration/site-forge.md#changing-your-site)).
