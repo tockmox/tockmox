@@ -369,9 +369,9 @@
     },
     {
       "name": "valkey/valkey",
-      "purl": "pkg:oci/valkey?repository_url=valkey/valkey&tag=9.1.5-alpine",
+      "purl": "pkg:oci/valkey?repository_url=valkey/valkey&tag=9.2.2-alpine",
       "type": "container",
-      "version": "9.1.5-alpine"
+      "version": "9.2.2-alpine"
     },
     {
       "description": "Helm chart dependency of tockmox-ai",
