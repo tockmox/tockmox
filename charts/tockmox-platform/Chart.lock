@@ -4,7 +4,7 @@ dependencies:
   version: 0.9.1
 - name: cert-manager
   repository: https://charts.jetstack.io
-  version: v1.21.4
+  version: v1.22.0
 - name: metallb
   repository: https://metallb.github.io/metallb
   version: 0.16.2
@@ -26,5 +26,5 @@ dependencies:
 - name: snapshot-controller
   repository: https://piraeus.io/helm-charts/
   version: 5.4.1
-digest: sha256:c92c4e5996349b2237ed941f9055bbb1844defc350aedf37e28c33c659fe7cde
-generated: "2026-12-27T23:38:36.000000Z"
+digest: sha256:641dfef3081bfcf0f556747212320ae20750a15a4f8072d4dce7ba3ceb3f2621
+generated: "2027-01-02T02:27:21.249036853Z"
