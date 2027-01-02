@@ -9,7 +9,7 @@
 {{- end }}
 # SPDX-License-Identifier: Apache-2.0
 # SearXNG keeps nothing of value. Its settings come from this chart and its cache can be lost, so there is
-# no volume and no backup. The secret key comes from a Secret the site makes, never from this chart.
+# no volume and no backup. The secret key comes from a Secret that secrets.yaml makes in the cluster.
 apiVersion: v1
 kind: ConfigMap
 metadata:

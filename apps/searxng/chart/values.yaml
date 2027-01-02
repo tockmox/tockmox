@@ -8,9 +8,14 @@ searxng:
   host: ""
   images:
     app: docker.io/searxng/searxng:2026.10.29-cff884f98@sha256:dc2f7ed8a215b2f8244eaed083acdd50406f0de18bf43410cc460a4b511b7424
-  # The secret key SearXNG signs its cookies with. The site makes this Secret; the chart never makes a value.
-  # It must hold the key secret-key, and that key must not be the default.
+    # kubectl and sha256sum, for the job that makes the secret key. Tandoor runs the same image.
+    tools: alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
+  # The secret key SearXNG signs its cookies with. The chart makes this Secret in the cluster, with a random
+  # secret-key, when that key is missing. A Secret that already holds it (made by hand or sealed) is kept as it
+  # is, and the Secret stays when the switch goes off. The key must not be the default.
   secretName: searxng-app
+  # Where the Kubernetes API answers, for the job that makes the key. Empty: global.serviceCIDR and global.lanCIDR.
+  apiServerCIDRs: []
   signIn:
     # Who may search. Each is a group in the identity provider.
     groups: [tockmox-admins, tockmox-users]

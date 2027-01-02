@@ -5,8 +5,10 @@ You type a search, SearXNG asks several search engines for you, and shows the re
 
 **It is off until you turn it on.** Nothing here runs on its own.
 
-> **This is new.** Turning it on, signing in, searching and the alert were tested on one throwaway machine. The
-> commands below were not: the test applies the same files directly.
+> **This is new.** Turning it on, signing in, searching and the alert were tested on one throwaway machine, with
+> the files applied directly. **Not yet tested:** pressing the switch in the console page (the page and the chart
+> were tested apart, not together), the chart making its own secret key in a cluster (it is checked only in the
+> rendered files), and the commands in the hand section below.
 
 ## What a search engine still sees
 
@@ -20,10 +22,43 @@ SearXNG keeps no record of the searches.
 | You need | Why |
 |---|---|
 | Tockmox 0.10.0 or later, with sign-in on | SearXNG has no sign-in of its own |
-| `kubectl`, `kubeseal` and `openssl` on your computer | For the commands below |
-| Your site repository on your computer | You turn SearXNG on by adding a file to it |
-| The name `searxng.<your domain>` in your home DNS, pointing where your other Tockmox names point | Your computers look it up |
+| The name `searxng.<your domain>` in your home DNS, pointing where your other Tockmox names point | Your computers look it up. Nothing makes this name for you |
+| An administrator's sign-in to the identity provider's admin interface | One list there needs a name added (see "Do these first") |
 
+## Turn it on in the page
+
+### Do these first
+
+The switch makes everything inside the cluster: the namespace, the workload, its secret key (a random one, made in
+the cluster, never shown), the sign-in entry and its tile. Two things it cannot make, so a person does them:
+
+1. **Make the DNS name** `searxng.<your domain>` (or the name you set in `host`), pointing where your other Tockmox
+   names point. Without it your computer cannot find the page.
+2. **Let the sign-in answer for the address.** One service in the identity provider, the **embedded outpost**,
+   answers for pages that have no sign-in of their own, and it keeps a list of them. The name `tockmox-searxng` is
+   not on it until a person adds it, and until then Open shows an error from the sign-in, not the search box. It
+   can only be added after the switch has been on for a few minutes, because the name does not exist before then.
+   How depends on your site; it is step 2 of the hand section below, and the same in the page.
+
+Nothing else is needed: you do not seal a secret, and you do not edit the sign-in's list of blueprints (the
+identity layer picks SearXNG's blueprint up by itself while the switch is on).
+
+### Then turn it on
+
+In the console, open **Platform > Settings** and find SearXNG under Applications. The row says what the switch adds
+and what turning it off keeps (nothing is lost: SearXNG stores no data). Turn it on and press Save. Wait a few
+minutes, then do the second thing above. When it is running, the row shows **Open** and **First sign-in**: press
+Open and sign in with your Tockmox account. If it is not running after ten minutes, the row reads **Needs you**,
+with the reason.
+
+### Turn it off
+
+Use the same switch and Save. SearXNG stops. The namespace, the secret key and the sign-in entry stay, so turning it
+on again needs none of the above again.
+
+## Turn it on by hand
+
+Without the console, in your site repository. You need `kubectl` and your site repository on your computer.
 Set these once, with your own values. `TOCKMOX` is your copy of the Tockmox repository.
 
 ```bash
@@ -32,10 +67,9 @@ export SITE_REPO=YOUR_SITE_REPOSITORY_FOLDER
 export TOCKMOX=YOUR_TOCKMOX_FOLDER
 ```
 
-## Turn it on
-
 Send each change to your site repository the way you always do
-([changing your site](../../docs/administration/site-forge.md#changing-your-site)).
+([changing your site](../../docs/administration/site-forge.md#changing-your-site)). Make the DNS name first (see
+"Do these first").
 
 ### 1. Add the switch
 
@@ -57,51 +91,24 @@ Open `apps/searxng.yaml` and change `enabled: false` to `enabled: true`. **That 
 change, wait a few minutes, then look:
 
 ```bash
-: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you start}"
+: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Turn it on by hand}"
 kubectl --context "$KUBE_CONTEXT" get namespace searxng
+kubectl --context "$KUBE_CONTEXT" -n searxng get secret searxng-app
 kubectl --context "$KUBE_CONTEXT" -n tockmox-authentik get configmap searxng-sso-blueprint
 ```
 
-**Check:** both are found. SearXNG itself waits for step 2.
+**Check:** all three are found. The secret key is made for you in the cluster and is never shown. If you would
+rather bring your own, seal a Secret named `searxng-app` in the namespace `searxng` with the key `secret-key`: the
+chart keeps a key that is already there.
 
-### 2. Make its secret
-
-This makes a random value and seals it, so that only your cluster can read it. Nothing is shown.
-
-```bash
-: "${KUBE_CONTEXT:?export KUBE_CONTEXT first, see Before you start}"
-kubectl --context "$KUBE_CONTEXT" create secret generic searxng-app --namespace searxng \
-  --from-literal=secret-key="$(openssl rand -hex 32)" --dry-run=client -o yaml \
-  | kubeseal --context "$KUBE_CONTEXT" --format yaml --controller-name sealed-secrets \
-    --controller-namespace kube-system > "$SITE_REPO/secrets/searxng-app.sealed.yaml"
-grep -c 'kind: SealedSecret' "$SITE_REPO/secrets/searxng-app.sealed.yaml"
-```
-
-**Check:** it prints 1 or more.
-
-### 3. Tell the sign-in about it
-
-Add one line to a list. **A list replaces the one before it, so keep every entry that is there.**
-
-```yaml
-# site/values/identity.yaml
-authentik:
-  blueprints:
-    configMaps:
-      - tockmox-sso-blueprints
-      - searxng-sso-blueprint
-```
-
-Send steps 2 and 3 together.
-
-### 4. Let the sign-in answer for its address
+### 2. Let the sign-in answer for its address
 
 One service in the identity provider, the **embedded outpost**, answers for pages that have no sign-in of their own.
 It keeps a list of them. Which way you add SearXNG depends on your site:
 
 - **If one of the consoles under `sso.forwardAuth.apps` is on** (Prometheus, Alertmanager, Longhorn, Traefik), your
-  site owns that list. When step 3 has arrived, add this to `site/values/identity.yaml`. Keep every name that is
-  there:
+  site owns that list. When step 1 has arrived and `searxng-sso-blueprint` is found, add this to
+  `site/values/identity.yaml`. Keep every name that is there:
 
   ```yaml
   # site/values/identity.yaml
@@ -110,13 +117,13 @@ It keeps a list of them. Which way you add SearXNG depends on your site:
       keepProviders: [tockmox-searxng]
   ```
 
-  **Not before step 3 has arrived.** A name that does not exist yet stops the sign-in settings of every application.
+  **Not before the blueprint is found.** A name that does not exist yet stops the sign-in settings of every application.
 
 - **If none of them is on,** do it by hand, once. In the identity provider's admin interface, open
   **Applications > Outposts**, edit the embedded outpost, and add `tockmox-searxng` to its applications. In its
   configuration, set `authentik_host` to `https://auth.<your domain>/` if it is empty.
 
-### 5. Open it
+### 3. Open it
 
 Go to `searxng.<your domain>`, or press the SearXNG tile, and sign in as you do everywhere else.
 
@@ -147,16 +154,15 @@ be lost. So there is no database and no backup. Settings that you change in the 
 **You get an alert** (`SearxngDown`) when SearXNG has not answered for five minutes. It asks SearXNG inside the
 cluster, so it does not notice a problem with the web address or the sign-in.
 
-## Turn it off
+## Turn it off by hand
 
 Set `enabled: false` in `apps/searxng.yaml`. SearXNG stops. The namespace, the secret and the sign-in entry stay, and
 the tile leads nowhere.
 
-To remove it for good: take `tockmox-searxng` out of `keepProviders`, and let that arrive. Take
-`searxng-sso-blueprint` out of the list of step 3, and **let that arrive before you delete anything.** Then delete
-`apps/searxng.yaml`, `secrets/searxng-app.sealed.yaml`, the namespace `searxng` and the ConfigMap
+To remove it for good: take `tockmox-searxng` out of `keepProviders`, and **let that arrive before you delete
+anything.** Then delete `apps/searxng.yaml`, the namespace `searxng` (this deletes its secret key) and the ConfigMap
 `searxng-sso-blueprint`, and in the identity provider's admin interface the application and the provider
-`tockmox-searxng`.
+`tockmox-searxng`. If you sealed your own secret, delete `secrets/searxng-app.sealed.yaml` too.
 
 ## Settings
 
