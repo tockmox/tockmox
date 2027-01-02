@@ -9,6 +9,10 @@
 {{- fail "A restored database needs a new name: set tandoor.database.name to something other than tandoor.restore.serverName, or its own backups would collide with the ones it was restored from." }}
 {{- end }}
 # SPDX-License-Identifier: Apache-2.0
+{{- /* The platform layer makes this Namespace when global.platformMakesNamespaces lists
+the app and apps.tandoor has the key enabled; it is declared here in every other state,
+so one chart owns it. The same two tests are in the platform layer's garage-bootstrap.yaml. */}}
+{{- if not (and (has "tandoor" ((.Values.global | default dict).platformMakesNamespaces | default list)) (hasKey ((.Values.apps | default dict).tandoor | default dict) "enabled")) }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -17,4 +21,5 @@ metadata:
     {{- include "tandoor.labels" . | nindent 4 }}
   annotations:
     {{- include "tandoor.keep" . | nindent 4 }}
+{{- end }}
 {{- end }}

@@ -9,6 +9,10 @@
 {{- fail "grocy.restore.rehearsal needs grocy.restore.enabled" }}
 {{- end }}
 # SPDX-License-Identifier: Apache-2.0
+{{- /* The platform layer makes this Namespace when global.platformMakesNamespaces lists
+the app and apps.grocy has the key enabled; it is declared here in every other state,
+so one chart owns it. The same two tests are in the platform layer's garage-bootstrap.yaml. */}}
+{{- if not (and (has "grocy" ((.Values.global | default dict).platformMakesNamespaces | default list)) (hasKey ((.Values.apps | default dict).grocy | default dict) "enabled")) }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -17,4 +21,5 @@ metadata:
     {{- include "grocy.labels" . | nindent 4 }}
   annotations:
     {{- include "grocy.keep" . | nindent 4 }}
+{{- end }}
 {{- end }}
