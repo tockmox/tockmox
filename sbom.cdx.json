@@ -195,9 +195,9 @@
     },
     {
       "name": "ghcr.io/goauthentik/server",
-      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.8.7",
+      "purl": "pkg:oci/server?repository_url=ghcr.io/goauthentik/server&tag=2026.11.1",
       "type": "container",
-      "version": "2026.8.7"
+      "version": "2026.11.1"
     },
     {
       "name": "ghcr.io/jkroepke/access-log-exporter",
@@ -261,33 +261,33 @@
     },
     {
       "name": "quay.io/jetstack/cert-manager-acmesolver",
-      "purl": "pkg:oci/cert-manager-acmesolver?repository_url=quay.io/jetstack/cert-manager-acmesolver&tag=v1.21.4",
+      "purl": "pkg:oci/cert-manager-acmesolver?repository_url=quay.io/jetstack/cert-manager-acmesolver&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.4"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-cainjector",
-      "purl": "pkg:oci/cert-manager-cainjector?repository_url=quay.io/jetstack/cert-manager-cainjector&tag=v1.21.4",
+      "purl": "pkg:oci/cert-manager-cainjector?repository_url=quay.io/jetstack/cert-manager-cainjector&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.4"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-controller",
-      "purl": "pkg:oci/cert-manager-controller?repository_url=quay.io/jetstack/cert-manager-controller&tag=v1.21.4",
+      "purl": "pkg:oci/cert-manager-controller?repository_url=quay.io/jetstack/cert-manager-controller&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.4"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-startupapicheck",
-      "purl": "pkg:oci/cert-manager-startupapicheck?repository_url=quay.io/jetstack/cert-manager-startupapicheck&tag=v1.21.4",
+      "purl": "pkg:oci/cert-manager-startupapicheck?repository_url=quay.io/jetstack/cert-manager-startupapicheck&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.4"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/jetstack/cert-manager-webhook",
-      "purl": "pkg:oci/cert-manager-webhook?repository_url=quay.io/jetstack/cert-manager-webhook&tag=v1.21.4",
+      "purl": "pkg:oci/cert-manager-webhook?repository_url=quay.io/jetstack/cert-manager-webhook&tag=v1.22.0",
       "type": "container",
-      "version": "v1.21.4"
+      "version": "v1.22.0"
     },
     {
       "name": "quay.io/kiwigrid/k8s-sidecar",
@@ -411,16 +411,16 @@
     {
       "description": "Helm chart dependency of tockmox-exporters",
       "name": "prometheus-snmp-exporter",
-      "purl": "pkg:generic/helm/prometheus-snmp-exporter@9.22.0",
+      "purl": "pkg:generic/helm/prometheus-snmp-exporter@9.22.1",
       "type": "application",
-      "version": "9.22.0"
+      "version": "9.22.1"
     },
     {
       "description": "Helm chart dependency of tockmox-identity",
       "name": "authentik",
-      "purl": "pkg:generic/helm/authentik@2026.8.7",
+      "purl": "pkg:generic/helm/authentik@2026.11.1",
       "type": "application",
-      "version": "2026.8.7"
+      "version": "2026.11.1"
     },
     {
       "description": "Helm chart dependency of tockmox-observability",
@@ -446,9 +446,9 @@
     {
       "description": "Helm chart dependency of tockmox-platform",
       "name": "cert-manager",
-      "purl": "pkg:generic/helm/cert-manager@v1.21.4",
+      "purl": "pkg:generic/helm/cert-manager@v1.22.0",
       "type": "application",
-      "version": "v1.21.4"
+      "version": "v1.22.0"
     },
     {
       "description": "Helm chart dependency of tockmox-platform",

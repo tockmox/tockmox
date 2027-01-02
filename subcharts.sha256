@@ -3,12 +3,12 @@
 deb80119aa72342845776db1ed004714ce87cbc807d9eecaa72f4837ee5f79f5  charts/tockmox-crds/charts/prometheus-operator-crds-33.0.2.tgz
 1298c830d7dcaddbbb0637c8206a92eff7d0378700e09914872f012ef59cb64a  charts/tockmox-devops/charts/argo-workflows-2.0.23.tgz
 6d8803478db1d50a870760bda7e4d035468ea1885d64a82829fbe819c783df6e  charts/tockmox-exporters/charts/prometheus-blackbox-exporter-11.26.2.tgz
-92d6505588ce1d41b60809311d0b0a135edd01ae50933a05cb2bac45fcb1526f  charts/tockmox-exporters/charts/prometheus-snmp-exporter-9.22.0.tgz
-6308b057c0c9a3e1b57d38eb42825bb2ce667c4e4d4caf3ee880f6ca0ecc97bf  charts/tockmox-identity/charts/authentik-2026.8.7.tgz
+58dbac4e5a6f7e2fb6d3bf06686e21c2e383b17c5ce4beede2760d214c839f76  charts/tockmox-exporters/charts/prometheus-snmp-exporter-9.22.1.tgz
+20ca868afe7b892af269c32e811da7591773b11ef5b93306fa0ffa16757d1a22  charts/tockmox-identity/charts/authentik-2026.11.1.tgz
 e2af4b49a3daac2ef6710c3ee77ea05bee785aa994964b808648a16a90c0147b  charts/tockmox-observability/charts/alloy-1.17.0.tgz
 5969ad38f5b3c05065374a990327ac76bfdc4283b6a76ffe9dd5c7f20f602ad7  charts/tockmox-observability/charts/kube-prometheus-stack-92.22.0.tgz
 361679598382e5178f9666a9af28b6ea6392122ad8bea728eba63ef98f1242e7  charts/tockmox-observability/charts/loki-21.6.7.tgz
-5c5c7bc9ef81192ea5b4e3f32cf5d1524557d39c26b86ef4f3ebd96429750ae2  charts/tockmox-platform/charts/cert-manager-v1.21.4.tgz
+32282a777ad6a5719960dc9792877520bfa209dd5344e27f642860f28bd19301  charts/tockmox-platform/charts/cert-manager-v1.22.0.tgz
 9df3f074ecaa8af10277ad155899470618ea9a565d7c7c48187bdc7887655960  charts/tockmox-platform/charts/cloudnative-pg-0.29.2.tgz
 9451342cd13283a626fa63671eb593e88f734a848bdc02f49d42fd1b4ac224db  charts/tockmox-platform/charts/kured-6.1.0.tgz
 8f1fce6959cb6fd900213d56a2b9ae39764302bfc26f08df6e81d12c7f834f4d  charts/tockmox-platform/charts/longhorn-1.13.1.tgz
