@@ -69,7 +69,7 @@ Alertmanager-reading observability capability for the Alertmanager kinds.
 {{- $mf := $a.moveForge | default dict -}}
 {{- $mfOn := $chOn -}}
 {{- if and (hasKey $mf "enabled") (not (kindIs "invalid" $mf.enabled)) -}}{{- $mfOn = and $chOn $mf.enabled -}}{{- end -}}
-{{- $mfImage := include "tockmox.image" (dict "ctx" . "repo" (($a.moveForge | default dict).image | default "alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887")) -}}
+{{- $mfImage := include "tockmox.image" (dict "ctx" . "repo" (($a.moveForge | default dict).image | default "alpine/k8s:1.38.0@sha256:458c9a0c7d1d2b41405b932f03a55d0564b303d29ef65b6e7fbfdd0c989b47a9")) -}}
 {{- $_ := set $out "moveForge" (dict "enabled" $mfOn "image" $mfImage) -}}
 {{- end -}}
 {{- $out | toYaml -}}

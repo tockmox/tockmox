@@ -147,7 +147,7 @@ FORGE_IMAGE_TAG_DEFAULT="15.0.15"
 # python3 and kubectl in one image the AI layer already pins, so the air-gap set gains nothing.
 # Read by tools/gen-images.sh; Renovate moves it with the charts' alpine/k8s pins, and the
 # tockmox-actions admission policy pins the same string (tockmoxUi.actions.moveForge.image).
-MOVE_IMAGE_DEFAULT="alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887"
+MOVE_IMAGE_DEFAULT="alpine/k8s:1.38.0@sha256:458c9a0c7d1d2b41405b932f03a55d0564b303d29ef65b6e7fbfdd0c989b47a9"
 FORGE_NS_DEFAULT="tockmox-forge"
 RELEASE="tockmox-forge"
 ORG="tockmox"
