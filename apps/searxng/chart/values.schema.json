@@ -20,10 +20,12 @@
           "type": "object",
           "required": ["app"],
           "properties": {
-            "app": { "type": "string", "pattern": "@sha256:[0-9a-f]{64}$" }
+            "app": { "type": "string", "pattern": "@sha256:[0-9a-f]{64}$" },
+            "tools": { "type": "string", "pattern": "@sha256:[0-9a-f]{64}$" }
           }
         },
         "secretName": { "type": "string", "minLength": 1 },
+        "apiServerCIDRs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "signIn": {
           "type": "object",
           "additionalProperties": false,

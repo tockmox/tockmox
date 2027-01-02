@@ -15,6 +15,7 @@ default: off
 stores_no_data: "SearXNG answers a search and keeps nothing: its settings come from the chart, and its cache can be lost"
 images:
   - docker.io/searxng/searxng:2026.10.29-cff884f98@sha256:dc2f7ed8a215b2f8244eaed083acdd50406f0de18bf43410cc460a4b511b7424
+  - alpine/k8s:1.37.4@sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887
 parts:
   sign_in: chart/templates/sign-in.yaml
   database: { na: "SearXNG keeps no data of value: its settings come from the chart and its cache can be lost" }
