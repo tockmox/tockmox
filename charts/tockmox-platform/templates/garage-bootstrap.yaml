@@ -74,11 +74,30 @@ lists stays, once. A switched-off app (the key is present, enabled: false) keeps
 its access, as the policy layer does. The four apps are the ones that keep data,
 the same list the policy layer reads.
 */ -}}
+{{- /*
+The switch is the page's apps.<app>.enabled, present true or false, or the older
+platformNetpol.apps.<app>. Either one is enough and a name is added once. No
+default of ours sets apps.<app>: its presence is what grants the access.
+
+THE NAMESPACE. The copy needs the namespace to exist, and the app's own chart
+creates it later than this layer. When global.platformMakesNamespaces lists the
+app and the page's key is present, this layer makes the namespace (the
+createCredentialsNamespaces block below, wave -3, Prune=false,Delete=false) and
+the app's own chart stops declaring it, on the same two conditions. Each chart
+reads the same two values, so the Namespace is rendered once across both in every
+state. With the list empty (the default) nothing changes: the app's chart keeps
+it. tools/test_app_store_credentials.py pins every state.
+*/ -}}
 {{- $credNamespaces := $g.credentialsNamespaces | default list -}}
+{{- $createNamespaces := $g.createCredentialsNamespaces | default list -}}
 {{- $pn := .Values.platformNetpol | default dict -}}
 {{- $appSwitches := $pn.apps | default dict -}}
+{{- $pageApps := .Values.apps | default dict -}}
+{{- $platformMakes := (.Values.global | default dict).platformMakesNamespaces | default list -}}
 {{- range $app := list "actual" "grocy" "tandoor" "vaultwarden" }}
-{{- if and (hasKey $appSwitches $app) (not (has $app $credNamespaces)) }}{{- $credNamespaces = append $credNamespaces $app }}{{- end }}
+{{- $pageKey := hasKey ((index $pageApps $app) | default dict) "enabled" }}
+{{- if and (or (hasKey $appSwitches $app) $pageKey) (not (has $app $credNamespaces)) }}{{- $credNamespaces = append $credNamespaces $app }}{{- end }}
+{{- if and $pageKey (has $app $platformMakes) (not (has $app $createNamespaces)) }}{{- $createNamespaces = append $createNamespaces $app }}{{- end }}
 {{- end }}
 {{- $copyTargets := $credNamespaces -}}
 {{- range $drNamespaces }}
@@ -238,7 +257,7 @@ one (Pod Security labels, an admission mutator's opt-out). The per-namespace map
 wins on a clash; the four labels this chart sets are refused.
 */ -}}
 {{- $nsOwned := list "name" "app.kubernetes.io/part-of" "tockmox.com/managed-by" "tockmox.com/layer" }}
-{{- range $ns := ($g.createCredentialsNamespaces | default list) }}
+{{- range $ns := $createNamespaces }}
 {{- $extra := merge (deepCopy ((index ($g.credentialsNamespaceLabels | default dict) $ns) | default dict)) (deepCopy ($.Values.global.namespaceLabels | default dict)) }}
 {{- range $k, $_ := $extra }}
 {{- if has $k $nsOwned }}

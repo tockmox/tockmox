@@ -53,6 +53,16 @@ global:
   # tockmox.com/managed-by, tockmox.com/layer, and in policy pod-security.*) is
   # refused at render time; Pod Security levels belong to `podSecurity`.
   namespaceLabels: {}
+  # HAND-OVER OF A DATA APP'S NAMESPACE. Names of data apps (actual, grocy, tandoor,
+  # vaultwarden) whose Namespace this layer makes, when the page's apps.<app>.enabled
+  # is present, so the backup store's credentials never point at a namespace that is
+  # not there yet. The app's own chart stops declaring that Namespace on the same two
+  # conditions (it reads this same key), so there is one owner in every state. Empty
+  # means the app's chart keeps it. A SITE THAT ALREADY RUNS THE APP sets this only
+  # after checking that the live Namespace carries Prune=false,Delete=false (the
+  # app charts set it on their Namespace; read it from the cluster first). Put it in
+  # site/values/global.yaml, which every layer reads.
+  platformMakesNamespaces: []
 # ---------------------------------------------------------------------------
 # The way in ... for this layer's own UI. Longhorn's console ships with no
 # authentication of its own, and an unauthenticated storage console that can
@@ -967,12 +977,12 @@ garage:
   # a Secret into each; into a namespace that is not there yet the sync fails with
   # `namespaces "<name>" not found`, and on a fresh install the next layers never
   # start. The two defaults exist because the policy layer (wave 1) creates them.
-  # An application's namespace is added here by its own switch in platformNetpol.apps
-  # (the older key; the page's apps.<app>.enabled grants the network path in the
-  # policy layer and is not read here yet), so you do not list it by hand; a site's
-  # own entry here stays, once. That namespace
+  # An application's namespace is added here by its own switch: the page's
+  # apps.<app>.enabled, true or false, or the older platformNetpol.apps.<app>. So you
+  # do not list it by hand; a site's own entry here stays, once. That namespace
   # is created by the application's manifests, which sync later, so a switch that is on
-  # before its namespace exists fails this layer's sync the same way, until it does.
+  # before its namespace exists fails this layer's sync the same way, until
+  # global.platformMakesNamespaces lists the app and this layer makes it.
   # A namespace of your own, for example the one your worked-example app lives in
   # (whose manifests sync later, in site-apps), does not exist yet: name it in
   # `createCredentialsNamespaces` below and this layer creates it first, and

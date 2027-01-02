@@ -849,6 +849,7 @@ run_gate "every application's recipe has a one-line summary of at most 120 chara
 # An application that keeps data reaches the backup store when its switch is present: the page's key or the older one.
 run_gate "an application's switch, the page's key or the older one, lets it reach the backup store and nothing else" python3 tools/test_app_store_access.py
 run_gate "the page's apps.<app>.enabled key grants the backup access, no default sets it, and the settings check lists its names" python3 tools/test_app_store_access_page_switch.py
+run_gate "a data app's switch gives it the store's credentials, and its namespace has one owner in every state of the hand-over" python3 tools/test_app_store_credentials.py
 
 # NOT a tools/check-*.sh script, and included anyway. CONTRIBUTING.md points
 # contributors at this one command, so a gate that runs in ci.yaml and not here

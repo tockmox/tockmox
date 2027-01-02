@@ -15,6 +15,10 @@
 {{- fail "A restored database needs a new name: set vaultwarden.database.name to something other than vaultwarden.restore.serverName, or its own backups would collide with the ones it was restored from." }}
 {{- end }}
 # SPDX-License-Identifier: Apache-2.0
+{{- /* The platform layer makes this Namespace when global.platformMakesNamespaces lists
+the app and apps.vaultwarden has the key enabled; it is declared here in every other state,
+so one chart owns it. The same two tests are in the platform layer's garage-bootstrap.yaml. */}}
+{{- if not (and (has "vaultwarden" ((.Values.global | default dict).platformMakesNamespaces | default list)) (hasKey ((.Values.apps | default dict).vaultwarden | default dict) "enabled")) }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -23,4 +27,5 @@ metadata:
     {{- include "vaultwarden.labels" . | nindent 4 }}
   annotations:
     {{- include "vaultwarden.keep" . | nindent 4 }}
+{{- end }}
 {{- end }}
